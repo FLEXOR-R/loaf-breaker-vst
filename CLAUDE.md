@@ -234,6 +234,10 @@ un séquenceur plus grand, plus de possibilités"; private, shared with a friend
   lb_scan as any), the 909 drums as the base, HH / OH: each hat step closed or open (lbcore lb_seq_t `hopen[32]`, ABI 17;
   SeqPanel draws an open hat step's top hollow with "OH", the step inspector's HH / OH sends lb_step 2 c 0, the
   firmware's K1 of a held hat step; coretest checks it), the hat's SPACE K1 OH DECAY / K2 OH LEVEL, HI-HAT now HAT.
+- Firmware 0.9.99 (28 Nov 2026): the Drums Lab's twelve DnB / crossbreed drum presets, the reverb at 11.025 kHz (half its
+  RAM and CPU, the same tail), eight motions (M1-M8, chains M5+M6 M7+M8 M5>M8), a changed group parked while playing (no
+  SAVE OR STOP), the FM-1's dub line 0.65 s (the VST's own 2 s unchanged), SPEAKER (no speaker here: LB_BIG never cuts).
+  The menus through lb_scan as any; nothing in lbcore changed. Numbers on: 0.9.100, 0.9.101 ... (never 0.10).
 - GESTION redone (28 Nov 2026, FLEXOR: "cette page est horrible a utiliser, je veux une refonte plus facile"; his pick B
   of two mock-ups, https://claude.ai/artifact/Bu8yTj3qVDZzkBb9ot8o8Q, store refonte/choix): plugin/Source/Exchange.*
   two decks as a file manager, SOURCE left and DESTINATION right, each LA VST / LE FM-1 / MA BIBLIOTHEQUE (picking the
