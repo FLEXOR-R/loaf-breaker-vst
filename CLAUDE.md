@@ -234,6 +234,16 @@ un séquenceur plus grand, plus de possibilités"; private, shared with a friend
   lb_scan as any), the 909 drums as the base, HH / OH: each hat step closed or open (lbcore lb_seq_t `hopen[32]`, ABI 17;
   SeqPanel draws an open hat step's top hollow with "OH", the step inspector's HH / OH sends lb_step 2 c 0, the
   firmware's K1 of a held hat step; coretest checks it), the hat's SPACE K1 OH DECAY / K2 OH LEVEL, HI-HAT now HAT.
+- GESTION redone (28 Nov 2026, FLEXOR: "cette page est horrible a utiliser, je veux une refonte plus facile"; his pick B
+  of two mock-ups, https://claude.ai/artifact/Bu8yTj3qVDZzkBb9ot8o8Q, store refonte/choix): plugin/Source/Exchange.*
+  two decks as a file manager, SOURCE left and DESTINATION right, each LA VST / LE FM-1 / MA BIBLIOTHEQUE (picking the
+  other side's swaps them; INVERSER), KICKS / PATTERNS / TRACKS on top (the library: kicks only). A click selects on the
+  left (> hears); dragged onto a place on the right, or the selection then a click there, or COPIER (each at its own
+  number; the library's at the first places free) is a change (`cart`): the place red, its new name, "remplace" the old
+  one; a right click undoes it. Nothing written until APPLIQUER: the library's files, then the FM-1's backup (putFm1,
+  putKicksFm1) written at once (USB, or the .bak saved), then the VST (takeFm1, putKicksVst). An unread FM-1 deck offers
+  LIRE / .BAK in place; the library deck NOUVEAU DOSSIER, OUVRIR LE DOSSIER, a folder clicked the new kicks' folder, right
+  click rename / move / delete, double click rename. LOAF_TEST_OPEN=gestion opens it at once (Xvfb + xdotool checks).
 - Firmware 0.9.85 (26 Nov 2026): KIL MUTES, the PRE EQ's gains / frequencies and BRK FLT as knob functions, ARP's
   ASSIGN and MOTION tabs (the cards show them through lb_scan as any tab). The motions are saved after km2 in
   OBJ_KMEM2 (the object longer): fm1sync copies objects whole by their stored length, so they travel both ways.
