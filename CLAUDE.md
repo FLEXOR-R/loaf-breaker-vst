@@ -238,6 +238,10 @@ un séquenceur plus grand, plus de possibilités"; private, shared with a friend
   RAM and CPU, the same tail), eight motions (M1-M8, chains M5+M6 M7+M8 M5>M8), a changed group parked while playing (no
   SAVE OR STOP), the FM-1's dub line 0.65 s (the VST's own 2 s unchanged), SPEAKER (no speaker here: LB_BIG never cuts).
   The menus through lb_scan as any; nothing in lbcore changed. Numbers on: 0.9.100, 0.9.101 ... (never 0.10).
+- Firmware 0.9.101 (29 Nov 2026; there was no 0.9.100): the SNARE LAB (the snare's parts after SPACE: CRACK, BODY,
+  NOISE, CLAP, CLAP +, GATE, MAKE: the cards through lb_scan as any; each snare memory's in set2.slab, after the KICK
+  LAB in OBJ_KLAB, so it travels with fm1sync's whole objects), XSUB FREQ on a knob the frequency alone, a break picked
+  in a drop's build in at the drop. Nothing in lbcore changed.
 - GESTION redone (28 Nov 2026, FLEXOR: "cette page est horrible a utiliser, je veux une refonte plus facile"; his pick B
   of two mock-ups, https://claude.ai/artifact/Bu8yTj3qVDZzkBb9ot8o8Q, store refonte/choix): plugin/Source/Exchange.*
   two decks as a file manager, SOURCE left and DESTINATION right, each LA VST / LE FM-1 / MA BIBLIOTHEQUE (picking the
