@@ -301,6 +301,7 @@ void lb_model(lb_model_t *m)
         }
     }
     m->wstyle = (int)ws_style();
+    m->drum = ui.page == PG_PERC && ui.einst >= 1u && ui.einst <= 3u ? (int)ui.einst : 0;
     if (plat_ms() < ui.msg_until) {
         lb_copy(m->say[0], ui.msg[0], sizeof m->say[0]);
         lb_copy(m->say[1], ui.msg[1], sizeof m->say[1]);

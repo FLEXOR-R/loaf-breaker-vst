@@ -90,7 +90,10 @@ public:
     struct Root;
     std::unique_ptr<Root> root;
 
+    void pickDrum(int d) { pendingDrum = d; drumTries = 0; drumNext = 0.0; }   // 1..3 SN HH CP: EDIT until it is the one
 private:
+    int pendingDrum = 0, drumTries = 0;
+    double drumNext = 0.0;
     void timerCallback() override;
     uint32_t modelSerial = 0, waveSerial = 0, picSerial = 0, partsSerial = 0, seqSerial = 0, patsSerial = 0, tracksSerial = 0;
     juce::String lastDom;

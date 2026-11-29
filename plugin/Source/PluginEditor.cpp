@@ -811,7 +811,7 @@ struct SoundHero : Part
             else if (h == 102) ed.tap(LB_SAVE);
         } else {
             if (h >= 200 && h < 203) ed.proc.hear(h - 199);
-            else if (h >= 210 && h < 213 && h - 209 != what && ed.m.tab_on >= 0) ed.turn(LB_SELECT, (h - 209) - what);
+            else if (h >= 210 && h < 213 && h - 209 != what) ed.pickDrum(h - 209);   // (EDIT presses: KICK SN HH CP round)
         }
     }
 };
@@ -3445,6 +3445,17 @@ void LoafBreakerEditor::timerCallback()
     // a source asked for (SOUNDS: KICK, DRUMS, BREAK): SEL + EDIT (the next: KICK > DRUMS > BREAK > KICK) until it is the
     // one, a press every 250 ms (27 Nov 2026, FLEXOR: "sur drum je clique sur kick, ça va sur break": DRUMS to KICK takes
     // two, and the second waited for the model to change, which it no longer did once on BREAK)
+    // a drum asked for on the DRUMS card (29 Nov 2026, the firmware's 0.9.102: EDIT goes round KICK SN HH CP, the tabs
+    // are the drum's sections): EDIT until it is the one, a press every 250 ms, at most 4
+    if (pendingDrum > 0) {
+        const double now = juce::Time::getMillisecondCounterHiRes();
+        if ((juce::String(m.label) == "DRUMS" && m.drum == pendingDrum) || drumTries >= 4) pendingDrum = 0;
+        else if (now >= drumNext) {
+            ++drumTries;
+            drumNext = now + 250.0;
+            tap(LB_EDIT);
+        }
+    }
     if (pendingSource.isNotEmpty()) {
         const double now = juce::Time::getMillisecondCounterHiRes();
         if (juce::String(m.label) == pendingSource || sourceTries >= 4) pendingSource.clear();
@@ -3536,7 +3547,7 @@ int LoafBreakerEditor::heroKind() const
     if (seqView()) return -1;
     if (songView()) return -1;
     if (d == "SOUNDS" && l == "KICK") return 0;
-    if (d == "SOUNDS" && l == "DRUMS") return juce::jlimit(1, 3, m.tab_on + 1);
+    if (d == "SOUNDS" && l == "DRUMS") return juce::jlimit(1, 3, m.drum);   // (the firmware's 0.9.102: its tabs its sections)
     return 9;
 }
 void LoafBreakerEditor::togglePads()

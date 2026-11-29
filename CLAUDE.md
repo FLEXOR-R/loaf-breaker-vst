@@ -242,6 +242,12 @@ un séquenceur plus grand, plus de possibilités"; private, shared with a friend
   NOISE, CLAP, CLAP +, GATE, MAKE: the cards through lb_scan as any; each snare memory's in set2.slab, after the KICK
   LAB in OBJ_KLAB, so it travels with fm1sync's whole objects), XSUB FREQ on a knob the frequency alone, a break picked
   in a drop's build in at the drop. Nothing in lbcore changed.
+- Firmware 0.9.102 (29 Nov 2026): the HAT LAB and CLAP LAB (the cards through lb_scan as any), the drums' pages as the
+  KICK menu (their tabs their sections P SOUND SHAPE SPACE ..., EDIT the next drum KICK SN HH CP round; SELECT past
+  the last tab the next sound), a P tab first (the KICK menu opens on P: coretest turns SELECT once to ATTACK), SEQ's
+  BAR and LANE views (the PATTERN tabs P1 BAR LANE FULL DRUMS GROOVE: seqView true on all but GROOVE). lbcore ABI 18:
+  lb_model_t `drum` (1..3 SN HH CP on DRUMS), heroKind reads it (tab_on was the drum before); the hero's drum row picks
+  one by EDIT presses (LBE::pickDrum, pendingDrum: one every 250 ms, at most 4).
 - GESTION redone (28 Nov 2026, FLEXOR: "cette page est horrible a utiliser, je veux une refonte plus facile"; his pick B
   of two mock-ups, https://claude.ai/artifact/Bu8yTj3qVDZzkBb9ot8o8Q, store refonte/choix): plugin/Source/Exchange.*
   two decks as a file manager, SOURCE left and DESTINATION right, each LA VST / LE FM-1 / MA BIBLIOTHEQUE (picking the

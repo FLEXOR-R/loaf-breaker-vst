@@ -24,6 +24,8 @@ int main(void)
     }
     tap(LB_EDIT);
     run(200);
+    lb_turn(LB_SELECT, 1);               /* (the firmware's 0.9.102: the KICK menu opens on P, its PRESET alone; ATTACK next) */
+    run(200);
     lb_model(&a);
     n = lb_scan(p, 32);
     check(n >= 4, "the KICK's ATTACK: its parts scanned");

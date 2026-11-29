@@ -37,10 +37,12 @@ typedef struct {
     char dpre[3][16];                    /* SN HH CP: their presets, their levels */
     float dlev[3];
     int wstyle;                          /* the FM-1's WAVE TYPE (SYSTEM › DISPLAY): 0 RGB, 1 SERATO, 2 3 BAND, 3 BLUE */
+    int drum;                            /* (ABI 18) SOUNDS › DRUMS: the drum edited, 1..3 SN HH CP (its tabs are its
+                                          * sections since the firmware's 0.9.102); 0 otherwise */
 } lb_model_t;
 enum { LB_FX, LB_SEL, LB_ENV, LB_LFO, LB_EDIT, LB_GLO, LB_HOME, LB_SAVE, LB_ARP, LB_SEQ, LB_PLAY, LB_REC, LB_OCTDN, LB_OCTUP };
 enum { LB_SELECT, LB_ALGO, LB_PRESET, LB_K1, LB_K2, LB_K3, LB_K4 };
-#define LB_ABI 17
+#define LB_ABI 18
 LB_API int lb_abi(void);
 /* boot (with the saved flash image given before, or a new FM-1's), then run up to `ms` simulated milliseconds silently
  * (the start screen; the mode question answered EXPERT) */
