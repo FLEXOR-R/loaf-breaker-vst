@@ -248,6 +248,10 @@ un séquenceur plus grand, plus de possibilités"; private, shared with a friend
   BAR and LANE views (the PATTERN tabs P1 BAR LANE FULL DRUMS GROOVE: seqView true on all but GROOVE). lbcore ABI 18:
   lb_model_t `drum` (1..3 SN HH CP on DRUMS), heroKind reads it (tab_on was the drum before); the hero's drum row picks
   one by EDIT presses (LBE::pickDrum, pendingDrum: one every 250 ms, at most 4).
+- Firmware 0.9.103 (30 Nov 2026): HOME › SHRED (breakcore schemes and moves, the black keys SHR and SCH: the cards
+  and pads through lb_scan / lb_model as any), SEQ › STEP (the PATTERN tab STEP shows its cards, not SeqPanel:
+  seqView false there), SONG › DROP rearranged (AFTER DROP KICK), the drop at the loop's end. The firmware's
+  rec_key_on is gone (REC was never a black key since 0.9.93): lbcore's key 11 is always REC.
 - GESTION redone (28 Nov 2026, FLEXOR: "cette page est horrible a utiliser, je veux une refonte plus facile"; his pick B
   of two mock-ups, https://claude.ai/artifact/Bu8yTj3qVDZzkBb9ot8o8Q, store refonte/choix): plugin/Source/Exchange.*
   two decks as a file manager, SOURCE left and DESTINATION right, each LA VST / LE FM-1 / MA BIBLIOTHEQUE (picking the

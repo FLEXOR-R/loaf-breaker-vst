@@ -263,7 +263,7 @@ void lb_model(lb_model_t *m)
     }
     for (i = 0; i < 12u; i++) {
         uint32_t f = bk_fn_shown(i);
-        if (i == 11u && !rec_key_on()) {
+        if (i == 11u) {                 /* (REC: never a black key since firmware 0.9.93; rec_key_on gone in 0.9.103) */
             lb_copy(m->pad[i], "REC", sizeof m->pad[i]);
             lb_copy(m->padlong[i], rec_bk() ? "SECOND SEL" : "RECORD", sizeof m->padlong[i]);   /* (firmware 0.9.93:
                                           * REC MODE BLACK KEYS, REC as SEL; REC no longer a black key) */
@@ -445,7 +445,7 @@ int lb_key_knobs(int black, int i, lb_keyknobs_t *o)
     }
     if (i < 0 || i > 11)
         return 0;
-    if (i == 11 && !rec_key_on()) {       /* (REC with no function: it records) */
+    if (i == 11) {                        /* (REC: it records, or the second SEL) */
         lb_cp(o->fn, "REC", 24);
         return 1;
     }
@@ -479,7 +479,7 @@ void lb_key_knob_turn(int black, int i, int k, int d)
         ui.key_layer = kl;
         return;
     }
-    if (i < 0 || i > 11 || (i == 11 && !rec_key_on()))
+    if (i < 0 || i > 11 || i == 11)
         return;
     {
         uint32_t f = bk_fn((uint32_t)i);
