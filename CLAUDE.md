@@ -257,6 +257,10 @@ un séquenceur plus grand, plus de possibilités"; private, shared with a friend
   black key PLY, SHRED's fourteen schemes, RISE's RETURN 1/16 and 1/8, HOME's tabs without LIVE, the drums and the
   kick's voice from fast RAM (the FM-1's second core: none in the VST's core, CPU2_ON off), AMEN20 164 out of the FM-1's
   bank (the VST's bank file has all the breaks anyway). Nothing in lbcore changed.
+- Firmware 0.9.105 (1 Dec 2026): POLY renamed BRK SEQ, right after SPLIT on HOME; its LOOP and FX rows, lanes 1-15 steps
+  too, SHRED's fourteen schemes as its presets (SHRED: MOVE and EVERY alone; the SCH key BRK SEQ off / on as BSQ), the
+  FM-1's page laid out to show everything, SEL + ALGORITHM the break there. The cards through lb_scan as any; nothing
+  in lbcore changed.
 - GESTION redone (28 Nov 2026, FLEXOR: "cette page est horrible a utiliser, je veux une refonte plus facile"; his pick B
   of two mock-ups, https://claude.ai/artifact/Bu8yTj3qVDZzkBb9ot8o8Q, store refonte/choix): plugin/Source/Exchange.*
   two decks as a file manager, SOURCE left and DESTINATION right, each LA VST / LE FM-1 / MA BIBLIOTHEQUE (picking the
