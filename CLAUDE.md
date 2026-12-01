@@ -261,6 +261,9 @@ un séquenceur plus grand, plus de possibilités"; private, shared with a friend
   too, SHRED's fourteen schemes as its presets (SHRED: MOVE and EVERY alone; the SCH key BRK SEQ off / on as BSQ), the
   FM-1's page laid out to show everything, SEL + ALGORITHM the break there. The cards through lb_scan as any; nothing
   in lbcore changed.
+- Firmware 0.9.106 (1 Dec 2026): KDR KSN KHH KCP's K1 LATCH (the KeyPanel shows it through lb_key_knobs as any key's
+  knob), a held key's empty knobs the page's, the FM-1's context cards framed (its own screen). Nothing in lbcore
+  changed.
 - GESTION redone (28 Nov 2026, FLEXOR: "cette page est horrible a utiliser, je veux une refonte plus facile"; his pick B
   of two mock-ups, https://claude.ai/artifact/Bu8yTj3qVDZzkBb9ot8o8Q, store refonte/choix): plugin/Source/Exchange.*
   two decks as a file manager, SOURCE left and DESTINATION right, each LA VST / LE FM-1 / MA BIBLIOTHEQUE (picking the
