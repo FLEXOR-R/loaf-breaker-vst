@@ -252,6 +252,11 @@ un séquenceur plus grand, plus de possibilités"; private, shared with a friend
   and pads through lb_scan / lb_model as any), SEQ › STEP (the PATTERN tab STEP shows its cards, not SeqPanel:
   seqView false there), SONG › DROP rearranged (AFTER DROP KICK), the drop at the loop's end. The firmware's
   rec_key_on is gone (REC was never a black key since 0.9.93): lbcore's key 11 is always REC.
+- Firmware 0.9.104 (1 Dec 2026): HOME › POLY (a sequencer of the break's kick, snare and hat slices with its own 16
+  patterns and 12 built-in presets, ALGORITHM the row, the white keys its steps: the cards through lb_scan as any), the
+  black key PLY, SHRED's fourteen schemes, RISE's RETURN 1/16 and 1/8, HOME's tabs without LIVE, the drums and the
+  kick's voice from fast RAM (the FM-1's second core: none in the VST's core, CPU2_ON off), AMEN20 164 out of the FM-1's
+  bank (the VST's bank file has all the breaks anyway). Nothing in lbcore changed.
 - GESTION redone (28 Nov 2026, FLEXOR: "cette page est horrible a utiliser, je veux une refonte plus facile"; his pick B
   of two mock-ups, https://claude.ai/artifact/Bu8yTj3qVDZzkBb9ot8o8Q, store refonte/choix): plugin/Source/Exchange.*
   two decks as a file manager, SOURCE left and DESTINATION right, each LA VST / LE FM-1 / MA BIBLIOTHEQUE (picking the
