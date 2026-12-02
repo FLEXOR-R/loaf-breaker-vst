@@ -278,6 +278,9 @@ un séquenceur plus grand, plus de possibilités"; private, shared with a friend
 - Firmware 0.9.110 (2 Dec 2026): BRK SEQ at BREAK TIME HALF: its steps the break's own 16ths (on_step every other
   16th), every step heard, the pattern as long as the break; its rolls, STOP and a SEQ step's ROLL in the break's 16ths.
   Nothing in lbcore changed.
+- Firmware 0.9.111 (2 Dec 2026): BREAK TIME's third value HALF FAST (BRK SEQ in the tempo's 16ths as before 0.9.110:
+  the cards through lb_scan as any), the black keys' latched switches (KIL KBR X2 X4 TRI, KDR KSN KHH KCP) kept with SAVE
+  in set2.sw (OBJ_KLAB: fm1sync copies it whole). Nothing in lbcore changed.
 - GESTION redone (28 Nov 2026, FLEXOR: "cette page est horrible a utiliser, je veux une refonte plus facile"; his pick B
   of two mock-ups, https://claude.ai/artifact/Bu8yTj3qVDZzkBb9ot8o8Q, store refonte/choix): plugin/Source/Exchange.*
   two decks as a file manager, SOURCE left and DESTINATION right, each LA VST / LE FM-1 / MA BIBLIOTHEQUE (picking the
