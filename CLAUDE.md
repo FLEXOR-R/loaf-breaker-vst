@@ -275,6 +275,9 @@ un séquenceur plus grand, plus de possibilités"; private, shared with a friend
   colour; the FM-1's own screen, so the preview's alone), BRK SEQ's MIX after each bar's rows on ALGORITHM and drawn as a
   stage of its own, PICK FOLLOW to start, the seven D+ TYPEs of 0.9.108 removed (KICK_T_TYPES 9 again: a kick saved on
   one plays FOLD; the D+ TYPE card's list through lb_scan as any). Nothing in lbcore changed.
+- Firmware 0.9.110 (2 Dec 2026): BRK SEQ at BREAK TIME HALF: its steps the break's own 16ths (on_step every other
+  16th), every step heard, the pattern as long as the break; its rolls, STOP and a SEQ step's ROLL in the break's 16ths.
+  Nothing in lbcore changed.
 - GESTION redone (28 Nov 2026, FLEXOR: "cette page est horrible a utiliser, je veux une refonte plus facile"; his pick B
   of two mock-ups, https://claude.ai/artifact/Bu8yTj3qVDZzkBb9ot8o8Q, store refonte/choix): plugin/Source/Exchange.*
   two decks as a file manager, SOURCE left and DESTINATION right, each LA VST / LE FM-1 / MA BIBLIOTHEQUE (picking the
