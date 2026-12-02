@@ -284,8 +284,12 @@ un séquenceur plus grand, plus de possibilités"; private, shared with a friend
 - Firmware 0.9.112 (2 Dec 2026): the KICK menu's tabs P ATTACK BODY TAIL DIST EQ FX1 FX2 MORE: DIST's new HARMONICS, DRIVE
   ENV, WRECK, MB DRIVE; the EQ tab PRE L M H then the KICK EQ as LOW / MID / HIGH (cards named so, each DB FREQ Q LEVEL;
   EQ B / EQ S gone from MORE). The PRE EQ's curve still found by its card's title PRE LOW (eqPreFor): it shows on the EQ
-  tab; the KICK EQ's three cards plain sliders for now (eqFor looked for EQ BANDS' LOW MID HIGH in one card). Their
-  subtitles in Ui.cpp. MIDI clock in without a Start (the firmware's issue #6) the FM-1's alone. Nothing in lbcore.
+  tab; the KICK EQ's curve on its LOW card (2 Dec 2026, FLEXOR: "ajoute la courbe sur l'eq du kick"): `eqKickFor`,
+  Card.eqKick; the two EQs' settings share their names (LOW DB ..), so every EQ read and write is scoped to its own
+  cards (`eqScope` 1 PRE, 2 the KICK EQ, 0 any: findP / findPm through `inScope`, set by drawEq and the mouse from
+  `scopeOf(card)`); its curve the firmware's own sums (eqGain: the shelves' and the bell's |H|^2 with their Q, then
+  LEVEL); a point dragged its gain alone, as the EQ BANDS card's was. Their subtitles in Ui.cpp. MIDI clock in without a
+  Start (the firmware's issue #6) the FM-1's alone. Nothing in lbcore.
 - GESTION redone (28 Nov 2026, FLEXOR: "cette page est horrible a utiliser, je veux une refonte plus facile"; his pick B
   of two mock-ups, https://claude.ai/artifact/Bu8yTj3qVDZzkBb9ot8o8Q, store refonte/choix): plugin/Source/Exchange.*
   two decks as a file manager, SOURCE left and DESTINATION right, each LA VST / LE FM-1 / MA BIBLIOTHEQUE (picking the

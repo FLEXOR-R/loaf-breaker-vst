@@ -937,7 +937,7 @@ struct MenuContent : Part
         bool listed = false;             // (a part of one list: its values listed whole, PRESET)
         bool fxPick = false;             // (an effect's page: the effect, picked by PRESETS)
     };
-    struct Card { juce::String title, sub; juce::Colour chip; juce::Rectangle<float> r; bool live = false, faders = false, rings = false, eq = false, eqPre = false; std::vector<Param> ps; };
+    struct Card { juce::String title, sub; juce::Colour chip; juce::Rectangle<float> r; bool live = false, faders = false, rings = false, eq = false, eqPre = false, eqKick = false; std::vector<Param> ps; };
     // an EQ's bands (the kick's EQ BANDS, an EQ in the chain): its curve, its three points dragged
     static bool eqFor(const Card& c)
     {
@@ -961,23 +961,44 @@ struct MenuContent : Part
             if ((q.name == "LOW" || q.name == "MID") && q.val.containsIgnoreCase("DB")) n++;
         return n == 2;
     }
-    bool preEq() const { for (auto& c : cards) if (c.eqPre) return true; return false; }
-    float eqRange() const { return preEq() ? 18.0f : 12.0f; }   // (the PRE EQ's bands -18 .. +18 dB, the EQs' -12 .. +12)
+    // (the firmware's 0.9.112, FLEXOR: "ajoute la courbe sur l'eq du kick"): KICK › EQ holds the PRE EQ (PRE LOW, PRE MID,
+    // PRE HIGH) and then the KICK EQ, after the distortion (cards LOW, MID, HIGH, each DB FREQ Q LEVEL: the same names as
+    // the PRE EQ's): its curve on LOW's card, each point its gain alone (FLEXOR's, as its EQ BANDS before)
+    static bool eqKickFor(const Card& c)
+    {
+        if (c.title == "LOW")
+            for (auto& q : c.ps)
+                if (q.name == "LOW DB") return true;
+        return false;
+    }
+    // an EQ's settings read and set among its own cards only: eqScope 1 the PRE EQ's (PRE LOW ..), 2 the KICK EQ's (LOW,
+    // MID, HIGH), 0 any card (an EQ of the chain, the kick's EQ BANDS before 0.9.112)
+    mutable int eqScope = 0;
+    static int scopeOf(const Card& c) { return c.eqPre ? 1 : c.eqKick ? 2 : 0; }
+    bool inScope(const Card& c) const
+    {
+        if (eqScope == 1) return c.title.startsWith("PRE ");
+        if (eqScope == 2) return c.title == "LOW" || c.title == "MID" || c.title == "HIGH";
+        return true;
+    }
+    bool preEq() const { return eqScope == 1; }
+    float eqRange() const { return eqScope == 1 ? 18.0f : 12.0f; }   // (the PRE EQ's bands -18 .. +18 dB, the EQs' -12 .. +12)
     static float parseHz(const juce::String& v) { const auto t = v.toUpperCase(); return t.getFloatValue() * (t.contains("KHZ") ? 1000.0f : 1.0f); }
-    const Param* findP(const juce::String& name) const { for (auto& c : cards) for (auto& q : c.ps) if (q.name == name) return &q; return nullptr; }
-    Param* findPm(const juce::String& name) { for (auto& c : cards) for (auto& q : c.ps) if (q.name == name) return &q; return nullptr; }
+    const Param* findP(const juce::String& name) const { for (auto& c : cards) if (inScope(c)) for (auto& q : c.ps) if (q.name == name) return &q; return nullptr; }
+    Param* findPm(const juce::String& name) { for (auto& c : cards) if (inScope(c)) for (auto& q : c.ps) if (q.name == name) return &q; return nullptr; }
     struct EqPt { float hz, db; juce::String gain, freq; };
     std::array<EqPt, 3> eqPoints() const
     {
         auto v = [&](const juce::String& n, float d) { auto* q = findP(n); return q ? q->val.getFloatValue() : d; };
         auto hz = [&](const juce::String& n, float d) {   // (FLEXOR: "j'utilise l'onglet d'après pour régler les
                                          // fréquences, ce à quoi le graphique répondra visuellement": seen there, kept)
-            const juce::String k = juce::String(ed.m.label) + "|" + juce::String(ed.m.kslot) + "|" + n;
+            const juce::String k = juce::String(ed.m.label) + "|" + juce::String(ed.m.kslot) + "|" + juce::String(eqScope) + "|" + n;
             if (auto* q = findP(n)) { const float f = parseHz(q->val); if (f > 0.0f) hzSeen[k] = f; return f > 0.0f ? f : d; }
             const auto it = hzSeen.find(k);
             return it != hzSeen.end() ? it->second : d;
         };
-        if (preEq() && (findP("LOW DB") || findP("MID DB") || findP("HIGH DB")))   // (0.9.87: PRE L / PRE M / PRE H)
+        if (eqScope && (findP("LOW DB") || findP("MID DB") || findP("HIGH DB")))   // (0.9.87: PRE L / PRE M / PRE H; 0.9.112
+                                             // the KICK EQ's LOW / MID / HIGH alike)
             return { EqPt { hz("LOW FREQ", 126.0f), v("LOW DB", 0), "LOW DB", "LOW FREQ" }, EqPt { hz("MID FREQ", 999.0f), v("MID DB", 0), "MID DB", "MID FREQ" },
                      EqPt { hz("HIGH FREQ", 5700.0f), v("HIGH DB", 0), "HIGH DB", "HIGH FREQ" } };
         return { EqPt { hz("LO FREQ", 126.0f), v("LOW", 0), "LOW", "LO FREQ" }, EqPt { hz("MID FREQ", 999.0f), v("MID", 0), "MID", "MID FREQ" },
@@ -986,6 +1007,30 @@ struct MenuContent : Part
     float eqGain(float hz) const
     {
         const auto p = eqPoints();
+        if (eqScope == 2) {                  // (the KICK EQ as the firmware has it, brk_fx_kick_eq: a low shelf, a bell, a high
+                                             // shelf, each its Q, then LEVEL; the FM-1's own curve's sums, ui/kick.c)
+            auto qOf = [&](const char* n, float d) { auto* r = findP(n); return r ? juce::jmax(0.1f, r->val.getFloatValue()) : d; };
+            const float Q[3] = { qOf("LOW Q", 0.707f), qOf("MID Q", 1.1f), qOf("HIGH Q", 0.707f) };
+            float db = 0.0f;
+            for (int j = 0; j < 3; ++j) {
+                if (std::abs(p[(size_t) j].db) < 0.25f) continue;
+                const float a = std::pow(10.0f, p[(size_t) j].db / 40.0f), w = hz / p[(size_t) j].hz, w2 = w * w;
+                const float aq = a * w2 / (Q[j] * Q[j]);
+                float nu, de;
+                if (j != 1) {
+                    const float lo = (a - w2) * (a - w2) + aq, hi = (1.0f - a * w2) * (1.0f - a * w2) + aq;
+                    nu = a * a * (j == 0 ? lo : hi);
+                    de = j == 0 ? hi : lo;
+                } else {
+                    const float b = (1.0f - w2) * (1.0f - w2);
+                    nu = b + (w * a / Q[j]) * (w * a / Q[j]);
+                    de = b + (w / (a * Q[j])) * (w / (a * Q[j]));
+                }
+                db += 10.0f * std::log10(nu / juce::jmax(1e-9f, de));
+            }
+            auto* lv = findP("LEVEL");
+            return db + (lv && lv->val.containsIgnoreCase("DB") ? lv->val.getFloatValue() : 0.0f);
+        }
         auto* qq = findP("MID Q");
         const float q = qq ? juce::jmax(0.2f, qq->val.getFloatValue()) : 1.1f;
         const float mid = p[1].db / (1.0f + std::pow(q * (hz / p[1].hz - p[1].hz / hz), 2.0f));
@@ -1109,7 +1154,8 @@ struct MenuContent : Part
             c.rings = ringsFor(c);
             c.faders |= c.rings;                 // (laid out and dragged as faders: columns, up / down)
             c.eqPre = eqPreFor(c);
-            c.eq = eqFor(c) || c.eqPre;
+            c.eqKick = eqKickFor(c);
+            c.eq = eqFor(c) || c.eqPre || c.eqKick;
             int shown = 0;
             for (auto& q : c.ps) shown += q.name.isNotEmpty();
             if (shown == 1 && c.ps.size() == 1 && c.ps[0].kind == menus::List && c.ps[0].n > 1 && c.ps[0].n <= 40)
@@ -1312,7 +1358,7 @@ struct MenuContent : Part
             if (! listed && c.ps.size() == 1 && q.kind == menus::List && q.n > 1 && q.n <= 40) q.listed = true;
             relayout |= was != std::make_tuple(q.kind, q.tiles, q.listed, q.n);
         }
-        for (auto& c : cards) relayout |= c.rings != ringsFor(c) || c.faders != (fadersFor(c) || ringsFor(c)) || c.eq != (eqFor(c) || eqPreFor(c)) || c.eqPre != eqPreFor(c);
+        for (auto& c : cards) relayout |= c.rings != ringsFor(c) || c.faders != (fadersFor(c) || ringsFor(c)) || c.eq != (eqFor(c) || eqPreFor(c) || eqKickFor(c)) || c.eqPre != eqPreFor(c) || c.eqKick != eqKickFor(c);
         if (relayout) { rebuild(); return; }
         repaint();
         followLive();
@@ -1340,6 +1386,7 @@ struct MenuContent : Part
     void drawEq(juce::Graphics& g, const Card& c)
     {
         const auto& sk = s();
+        eqScope = scopeOf(c);
         const auto a = eqArea(c);
         g.setColour(sk.bg.brighter(0.02f));
         g.fillRoundedRectangle(a, 3.0f);
@@ -1384,7 +1431,7 @@ struct MenuContent : Part
             g.setColour(sk.ink);
             g.setFont(ui::labelBold(8.0f));
             g.drawText(N[i], (int) x - 20, (int) y - 22, 40, 12, juce::Justification::centred);
-            if (c.eqPre && eqDrag == i && eqCardI >= 0 && eqCardI < (int) cards.size() && &cards[(size_t) eqCardI] == &c) {
+            if ((c.eqPre || c.eqKick) && eqDrag == i && eqCardI >= 0 && eqCardI < (int) cards.size() && &cards[(size_t) eqCardI] == &c) {
                 auto* gq = findP(pts[(size_t) i].gain);   // (dragged: its gain and its frequency beside it)
                 auto* fq = findP(pts[(size_t) i].freq);
                 const juce::String t = (gq ? gq->val : juce::String()) + "  " + (fq ? fq->val : juce::String());
@@ -1681,6 +1728,7 @@ struct MenuContent : Part
         for (int ci = 0; ci < (int) cards.size(); ++ci)
             if (auto& c = cards[(size_t) ci]; c.eq && eqArea(c).contains(e.position)) {
                 const auto a = eqArea(c);
+                eqScope = scopeOf(c);
                 const auto pts = eqPoints();
                 eqDrag = -1;
                 float bd = 40.0f;                // (a point taken by its column: up / down its gain alone, FLEXOR: "il ne
@@ -1729,6 +1777,7 @@ struct MenuContent : Part
     {
         if (eqDrag >= 0 && eqCardI >= 0 && eqCardI < (int) cards.size()) {
             const auto a = eqArea(cards[(size_t) eqCardI]);
+            eqScope = scopeOf(cards[(size_t) eqCardI]);
             const auto pts = eqPoints();
             const bool pre = cards[(size_t) eqCardI].eqPre;
             eqTo(pts[(size_t) eqDrag].gain, eqDb(a, e.position.y), false);   // (the kick's EQ: the gain alone, its frequencies
