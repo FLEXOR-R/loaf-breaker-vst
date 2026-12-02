@@ -281,6 +281,11 @@ un séquenceur plus grand, plus de possibilités"; private, shared with a friend
 - Firmware 0.9.111 (2 Dec 2026): BREAK TIME's third value HALF FAST (BRK SEQ in the tempo's 16ths as before 0.9.110:
   the cards through lb_scan as any), the black keys' latched switches (KIL KBR X2 X4 TRI, KDR KSN KHH KCP) kept with SAVE
   in set2.sw (OBJ_KLAB: fm1sync copies it whole). Nothing in lbcore changed.
+- Firmware 0.9.112 (2 Dec 2026): the KICK menu's tabs P ATTACK BODY TAIL DIST EQ FX1 FX2 MORE: DIST's new HARMONICS, DRIVE
+  ENV, WRECK, MB DRIVE; the EQ tab PRE L M H then the KICK EQ as LOW / MID / HIGH (cards named so, each DB FREQ Q LEVEL;
+  EQ B / EQ S gone from MORE). The PRE EQ's curve still found by its card's title PRE LOW (eqPreFor): it shows on the EQ
+  tab; the KICK EQ's three cards plain sliders for now (eqFor looked for EQ BANDS' LOW MID HIGH in one card). Their
+  subtitles in Ui.cpp. MIDI clock in without a Start (the firmware's issue #6) the FM-1's alone. Nothing in lbcore.
 - GESTION redone (28 Nov 2026, FLEXOR: "cette page est horrible a utiliser, je veux une refonte plus facile"; his pick B
   of two mock-ups, https://claude.ai/artifact/Bu8yTj3qVDZzkBb9ot8o8Q, store refonte/choix): plugin/Source/Exchange.*
   two decks as a file manager, SOURCE left and DESTINATION right, each LA VST / LE FM-1 / MA BIBLIOTHEQUE (picking the

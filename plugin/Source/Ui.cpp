@@ -380,6 +380,10 @@ juce::String subtitle(const juce::String& tab, const juce::String& part)
         { "SUB FX", "L'EFFET DU GRAVE" }, { "PUNCH FX", "L'EFFET DU COUP" }, { "GRIT FX", "L'EFFET DU GRAIN" },
         { "CLICK FX", "L'EFFET DU CLIC" }, { "KNOBS", "K1-K4 DU FM-1" }, { "ASSIGN", "CE QUE TOURNENT K1-K4" },
         { "TOOLS", "MUTER, COMPARER, VOIR" }, { "EQ BANDS", "L'EQ DU KICK" }, { "EQ SHAPE", "SES FREQUENCES" },
+        { "LOW", "L'EQ DU KICK, APRES LA DISTO" }, { "MID", "L'EQ DU KICK, APRES LA DISTO" },
+        { "HIGH", "L'EQ DU KICK, APRES LA DISTO" }, { "PRE LOW", "AVANT LA DISTO" }, { "PRE MID", "AVANT LA DISTO" },
+        { "PRE HIGH", "AVANT LA DISTO" }, { "HARMONICS", "DES HARMONIQUES DANS LE DRIVE" },
+        { "DRIVE ENV", "LE DRIVE DANS LE TEMPS" }, { "WRECK", "UNE AUTRE DISTORSION" }, { "MB DRIVE", "CHAQUE BANDE SATUREE" },
         { "SOUND", "LE CORPS" }, { "SHAPE", "L'ATTAQUE, LA SALETE" }, { "SPACE", "CHUTE, MONTEE, PIECE" },
     };
     juce::ignoreUnused(tab);
