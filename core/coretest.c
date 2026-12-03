@@ -242,6 +242,26 @@ int main(void)
               "the macros' functions set and read back");
         lb_sk_set(fb, 0.5f);
     }
+    {                                    /* (ABI 21) KICK, DRUMS, BREAK as outputs: each heard while the pattern plays */
+        static float lr[2 * 256], st[3 * 256];
+        double e[4] = { 0, 0, 0, 0 };
+        int k;
+        if (!lb_playing()) tap(LB_PLAY);
+        for (i = 0; i < 400; i++) {      /* (~2.3 s) */
+            lb_ms(i % 15 == 0);
+            lb_audio_ex(lr, st, 256);
+            for (k = 0; k < 256; k++) {
+                e[0] += (double) (st[3 * k] * st[3 * k]);
+                e[1] += (double) (st[3 * k + 1] * st[3 * k + 1]);
+                e[2] += (double) (st[3 * k + 2] * st[3 * k + 2]);
+                e[3] += (double) (lr[2 * k] * lr[2 * k]);
+            }
+            if (i == 100) lb_drum_hit(1);
+            if (i == 200) lb_drum_hit(0);
+        }
+        printf("     energy: kick %.2f drums %.2f break %.2f main %.2f\n", e[0], e[1], e[2], e[3]);
+        check(e[0] > 1.0 && e[1] > 0.01 && e[2] > 1.0 && e[3] > 1.0, "the KICK, DRUMS and BREAK outputs each heard");
+    }
     printf("%s\n", bad ? "FAILED" : "OK");
     return bad != 0;
 }

@@ -19,6 +19,7 @@ public:
     void (*init)(uint32_t ms) = nullptr;
     void (*ms)(int frame) = nullptr;
     void (*audio)(float* lr, uint32_t frames) = nullptr;
+    void (*audioEx)(float* lr, float* st, uint32_t frames) = nullptr;   // (ABI 21) and KICK DRUMS BREAK
     int (*midiIn)(uint32_t pkt) = nullptr;
     int (*midiOut)(uint32_t* pkt) = nullptr;
     void (*button)(int b, int down) = nullptr;

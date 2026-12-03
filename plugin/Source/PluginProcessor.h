@@ -164,6 +164,11 @@ private:
     int fifoN = 0;
     juce::LagrangeInterpolator interp[2];   // (unused since 3 Dec 2026: the sinc below)
     SincResampler rs;                    // (3 Dec 2026) the core's 44.1 kHz to the host's rate, windowed sinc
+    // (3 Dec 2026, FLEXOR: "met tout") the KICK, DRUMS and BREAK outputs (buses 1-3, the DAW's to turn on): the core's
+    // stems (lbcore lb_audio_ex, 3 a frame, indexed as fifo), resampled as the main one (KICK + DRUMS, BREAK twice)
+    std::vector<float> sfifo, schunk, stmp[3];
+    SincResampler rsS[2];
+    std::vector<float> gainRamp;
     Loudness loud;                       // the master's LUFS and true peak, shown only
 public:
     std::atomic<float> lufsM { -100.0f }, lufsS { -100.0f }, lufsI { -100.0f }, tpDb { -100.0f };

@@ -63,6 +63,13 @@ struct SincResampler
             x[1].push_back(lr[2 * i + 1]);
         }
     }
+    void pushPair(const float* src, int n, int stride, int a, int b)   // two channels of a wider interleaved input
+    {
+        for (int i = 0; i < n; ++i) {
+            x[0].push_back(src[stride * i + a]);
+            x[1].push_back(src[stride * i + b]);
+        }
+    }
     void process(double ratio, float* outL, float* outR, int n)
     {
         for (int i = 0; i < n; ++i) {

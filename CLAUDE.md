@@ -324,6 +324,14 @@ un séquenceur plus grand, plus de possibilités"; private, shared with a friend
   (patternMidi: drums channel 10 36 38 42/46 39 with HITS as ratchets, the break's steps as notes 48.., 2 or 4 bars, the
   tempo) dragged out (performExternalDragDropOfFiles, a .mid in the temp folder). Presets: MENU › Presets, the whole VST
   (getStateInformation) as .lbpreset in Documents/LOAF BREAKER/Presets and its folders; loaded by setStateInformation.
+- KICK, DRUMS, BREAK outputs (3 Dec 2026, FLEXOR: "met tout"): three optional stereo buses after the main one (the
+  DAW turns them on: Ableton's "LOAF BREAKER" outputs on an audio track's input, FL Studio's wrapper's outputs). The
+  firmware's LB_BIG `lb_stem` (dev 5692adb: each as it goes into the chain, the kick after its KICK EQ / FX, the drums
+  after their filter, the break after HOME's DJ filter; the GAP on them; mono, the right side a copy), lbcore ABI 21
+  `lb_audio_ex` (3 floats a frame), the processor's `sfifo` beside `fifo`, two more SincResamplers (`rsS`: KICK + DRUMS,
+  BREAK), the volume and the DAW gate on them. The chain's FX, the limiter and the send effects are the main output's
+  alone: the three outputs are not its parts summed. Stems are recorded by the DAW (no export of the VST's own).
+  coretest: each heard; lbtest: the four buses on, the break heard on its own (its buffers as wide as the buses).
 - Firmware 0.9.114 (3 Dec 2026): the rolls' presses (early in a step at once, a tap heard), the core's host tempo
   (LB_BIG, above). The VST 0.9.114: the host's tempo, DAW mode, the KICK EQ's curve already in 0.9.113.
 - GESTION redone (28 Nov 2026, FLEXOR: "cette page est horrible a utiliser, je veux une refonte plus facile"; his pick B

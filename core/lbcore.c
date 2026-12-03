@@ -47,27 +47,40 @@ void lb_init(uint32_t ms)
 }
 /* the render's own 24-bit blocks (sim_render, APP_BLOCK frames), to float: no 16-bit step (rf_audio's) on the PC */
 static int32_t lb_blk[2 * APP_BLOCK];
+static float lb_sb[3][APP_BLOCK];        /* (ABI 21) the block's KICK, DRUMS, BREAK (the firmware's LB_BIG lb_stem) */
 static uint32_t lb_blk_at = APP_BLOCK;
-void lb_audio(float *lr, uint32_t frames)
+void lb_audio_ex(float *lr, float *st, uint32_t frames)
 {
     while (frames) {
         uint32_t n, k;
         if (lb_blk_at >= APP_BLOCK) {
-            if (rf_booted && !rf_halted)
+            if (rf_booted && !rf_halted) {
                 sim_render(lb_blk);
-            else
+                memcpy(lb_sb, lb_stem, sizeof lb_sb);
+            } else {
                 memset(lb_blk, 0, sizeof lb_blk);
+                memset(lb_sb, 0, sizeof lb_sb);
+            }
             lb_blk_at = 0;
         }
         n = APP_BLOCK - lb_blk_at < frames ? APP_BLOCK - lb_blk_at : frames;
         for (k = 0; k < 2u * n; k++)
             lr[k] = (float)lb_blk[2u * lb_blk_at + k] * (1.0f / 8388608.0f);
+        if (st) {
+            for (k = 0; k < n; k++) {
+                st[3u * k] = lb_sb[0][lb_blk_at + k];
+                st[3u * k + 1u] = lb_sb[1][lb_blk_at + k];
+                st[3u * k + 2u] = lb_sb[2][lb_blk_at + k];
+            }
+            st += 3u * n;
+        }
         lb_blk_at += n;
         lb_frames += n;                  /* (the firmware's LB_BIG: the core's own clock, in frames) */
         lr += 2u * n;
         frames -= n;
     }
 }
+void lb_audio(float *lr, uint32_t frames) { lb_audio_ex(lr, 0, frames); }
 int lb_midi_in(uint32_t pkt)
 {
     if ((pkt >> 8 & 0xFFu) == 0xF8u && (pkt & 0x0Fu) == 0x0Fu)   /* (a clock tick: the frame it comes in at, ABI 19) */

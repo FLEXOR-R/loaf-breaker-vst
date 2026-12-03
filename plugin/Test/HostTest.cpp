@@ -24,10 +24,11 @@ struct PlayHead : juce::AudioPlayHead
 static double rms(const juce::AudioBuffer<float>& b)
 {
     double s = 0;
-    for (int c = 0; c < b.getNumChannels(); ++c)
+    const int nc = std::min(2, b.getNumChannels());   // (the main output: the others are KICK, DRUMS, BREAK)
+    for (int c = 0; c < nc; ++c)
         for (int i = 0; i < b.getNumSamples(); ++i)
             s += (double) b.getSample(c, i) * b.getSample(c, i);
-    return std::sqrt(s / (b.getNumChannels() * b.getNumSamples()));
+    return std::sqrt(s / (nc * b.getNumSamples()));
 }
 
 int main(int argc, char** argv)
@@ -63,10 +64,11 @@ int main(int argc, char** argv)
     ph.rate = rate;
     if (argc > 3) ph.bpm = std::atof(argv[3]);
     p->setPlayHead(&ph);
-    p->enableAllBuses();
+    p->enableAllBuses();                 // (the KICK, DRUMS and BREAK outputs too: a buffer as wide as they all are)
     p->prepareToPlay(rate, block);
+    const int nch = std::max(2, p->getTotalNumOutputChannels());
     const int seconds = 12;
-    juce::AudioBuffer<float> all(2, (int) rate * seconds), buf(2, block);
+    juce::AudioBuffer<float> all(2, (int) rate * seconds), buf(nch, block);
     juce::MidiBuffer midi;
     double cpu = 0;
     for (int at = 0; at + block <= all.getNumSamples(); at += block) {
@@ -93,7 +95,7 @@ int main(int argc, char** argv)
         static const int SIZES[] = { maxB, 1, 37, 2048, 511, 3, maxB, 1024, 96, maxB };
         for (int rep = 0; rep < 3; ++rep)
             for (int sz : SIZES) {
-                juce::AudioBuffer<float> b(2, sz);
+                juce::AudioBuffer<float> b(nch, sz);
                 b.clear();
                 p->processBlock(b, midi);
                 ph.sample += sz;
@@ -111,7 +113,7 @@ int main(int argc, char** argv)
     q->setStateInformation(st.getData(), (int) st.getSize());
     // stopped: silence after a moment
     ph.playing = false;
-    juce::AudioBuffer<float> stop(2, block);
+    juce::AudioBuffer<float> stop(nch, block);
     double after = 0;
     for (int i = 0; i < (int) (rate * 3 / block); ++i) {
         stop.clear();
@@ -174,6 +176,32 @@ int main(int argc, char** argv)
         } else
             std::printf("DAW mode: no parameter (skipped)\n"), dawOpen = 1, dawQuiet = dawShut = 0;
     }
+    // (3 Dec 2026) KICK, DRUMS, BREAK: the three outputs turned on as a DAW does, the host playing: the break heard on
+    // its own, the main output as before
+    double stBrk = 1, stMain = 1, stKick = 1;
+    {
+        auto lay = p->getBusesLayout();
+        for (int b = 1; b < lay.outputBuses.size(); ++b) lay.outputBuses.getReference(b) = juce::AudioChannelSet::stereo();
+        if (lay.outputBuses.size() == 4 && p->setBusesLayout(lay)) {
+            p->prepareToPlay(rate, block);
+            ph.playing = true;
+            juce::AudioBuffer<float> mb(8, block);
+            juce::MidiBuffer none;
+            stBrk = stMain = stKick = 0;
+            for (int i = 0; i < (int) (rate * 3 / block); ++i) {
+                mb.clear();
+                p->processBlock(mb, none);
+                ph.sample += block;
+                if (i > (int) (rate / block)) {
+                    stMain = std::max(stMain, (double) mb.getRMSLevel(0, 0, block));
+                    stKick = std::max(stKick, (double) mb.getRMSLevel(2, 0, block));
+                    stBrk = std::max(stBrk, (double) mb.getRMSLevel(6, 0, block));
+                }
+            }
+            std::printf("outputs: main rms %.4f, KICK %.4f, BREAK %.4f\n", stMain, stKick, stBrk);
+        } else
+            std::printf("outputs: the four not accepted\n"), stBrk = stMain = 0;
+    }
     p->releaseResources();
     juce::WavAudioFormat wav;
     std::unique_ptr<juce::FileOutputStream> os(juce::File(juce::File::getCurrentWorkingDirectory().getChildFile(argv[2])).createOutputStream());
@@ -185,7 +213,7 @@ int main(int argc, char** argv)
     }
     if (ctlP != nullptr) { ctlP->setValue("fm1ctl", false); ctlP->saveIfNeeded(); }
     const bool ok = level > 0.01 && bigLevel > 0.01 && after < 0.01 && ctlOn > 0.005 && ctlOff < 0.005 &&
-                    dawQuiet < 0.001 && dawOpen > 0.01 && dawShut < 0.001;
+                    dawQuiet < 0.001 && dawOpen > 0.01 && dawShut < 0.001 && stMain > 0.01 && stBrk > 0.005;
     std::puts(ok ? "OK" : "FAIL: no sound while the host plays, sound after it stopped, or the controller's key not heard");
     return ok ? 0 : 1;
 }

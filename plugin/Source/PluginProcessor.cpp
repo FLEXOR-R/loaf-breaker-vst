@@ -24,7 +24,10 @@ static juce::AudioProcessorValueTreeState::ParameterLayout layout()
 }
 
 LoafBreakerProcessor::LoafBreakerProcessor()
-    : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+    : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)
+                                      .withOutput("Kick", juce::AudioChannelSet::stereo(), false)
+                                      .withOutput("Drums", juce::AudioChannelSet::stereo(), false)
+                                      .withOutput("Break", juce::AudioChannelSet::stereo(), false)),
       params(*this, nullptr, "LOAF", layout())
 {
     for (int i = 0; i < NMACRO; ++i) {
@@ -130,7 +133,12 @@ bool LoafBreakerProcessor::boot()
 
 bool LoafBreakerProcessor::isBusesLayoutSupported(const BusesLayout& l) const
 {
-    return l.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
+    if (l.getMainOutputChannelSet() != juce::AudioChannelSet::stereo() || ! l.inputBuses.isEmpty())
+        return false;
+    for (int b = 1; b < l.outputBuses.size(); ++b)   // (KICK, DRUMS, BREAK: off, or stereo)
+        if (! l.outputBuses[b].isDisabled() && l.outputBuses[b] != juce::AudioChannelSet::stereo())
+            return false;
+    return true;
 }
 
 void LoafBreakerProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
@@ -144,11 +152,16 @@ void LoafBreakerProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     tmpL.assign((size_t) maxCore + 1024, 0.0f);
     tmpR.assign((size_t) maxCore + 1024, 0.0f);
     chunk.assign(2 * 256, 0.0f);
+    schunk.assign(3 * 256, 0.0f);
+    sfifo.assign((size_t) (maxCore + 1024) * 3, 0.0f);
+    for (auto& t : stmp) t.assign((size_t) juce::jmax(samplesPerBlock, 16) + 16, 0.0f);
+    gainRamp.assign((size_t) juce::jmax(samplesPerBlock, 16) + 16, 1.0f);
     fifoN = 0;
     interp[0].reset();
     interp[1].reset();
     if (sampleRate != CORE_RATE) {       // (3 Dec 2026) a windowed sinc, its half-length's latency told to the host
         rs.prepare(CORE_RATE / sampleRate, maxCore + 1024);
+        for (auto& r : rsS) r.prepare(CORE_RATE / sampleRate, maxCore + 1024);
         setLatencySamples((int) std::lround(SincResampler::latency() * sampleRate / CORE_RATE));
     } else
         setLatencySamples(0);
@@ -267,8 +280,9 @@ void LoafBreakerProcessor::produceCore(int n)
             continue;
         }
         const int m = (int) std::min<uint64_t>((uint64_t) std::min(n, 256), nextMs - coreFrames);
-        core.audio(chunk.data(), (uint32_t) m);
+        core.audioEx(chunk.data(), schunk.data(), (uint32_t) m);
         std::copy(chunk.begin(), chunk.begin() + 2 * m, fifo.begin() + 2 * fifoN);
+        std::copy(schunk.begin(), schunk.begin() + 3 * m, sfifo.begin() + 3 * fifoN);
         fifoN += m;
         coreFrames += (uint64_t) m;
         n -= m;
@@ -505,6 +519,16 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     float* outL = buffer.getWritePointer(0);
     float* outR = buffer.getNumChannels() > 1 ? buffer.getWritePointer(1) : nullptr;
     const float gain = params.getRawParameterValue("volume")->load();
+    // (3 Dec 2026) KICK, DRUMS, BREAK: buses 1-3 when the DAW turned them on; mono stems, the right side a copy
+    float* stemOut[3] = { nullptr, nullptr, nullptr };
+    for (int c = 0; c < 3; ++c) {
+        if (c + 1 < getBusCount(false) && getBus(false, c + 1)->isEnabled()) {
+            auto b = getBusBuffer(buffer, false, c + 1);
+            if (b.getNumChannels() > 0) {
+                stemOut[c] = b.getWritePointer(0);
+            }
+        }
+    }
     int done = 0;
     auto it = events.cbegin();
     while (done < n) {
@@ -533,12 +557,18 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
                 outL[done + i] = fifo[2 * i] * gain;
                 if (outR) outR[done + i] = fifo[2 * i + 1] * gain;
             }
+            for (int c = 0; c < 3; ++c)
+                if (stemOut[c])
+                    for (int i = 0; i < m; ++i)
+                        stemOut[c][done + i] = sfifo[(size_t) (3 * i + c)] * gain;
             fifoN = 0;
         } else {                         // (3 Dec 2026: a windowed sinc, not Lagrange's four points)
             const int need = rs.needed(ratio, m);
             if (need > 0) {
                 produceCore(need);
                 rs.push(fifo.data(), fifoN);
+                rsS[0].pushPair(sfifo.data(), fifoN, 3, 0, 1);   // (always fed: the stems in step with the main)
+                rsS[1].pushPair(sfifo.data(), fifoN, 3, 2, 2);
                 fifoN = 0;
             }
             rs.process(ratio, outL + done, outR ? outR + done : nullptr, m);
@@ -546,6 +576,14 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
                 outL[done + i] *= gain;
                 if (outR) outR[done + i] *= gain;
             }
+            float* so[3];                // (an output off: into scratch, its input consumed all the same)
+            for (int c = 0; c < 3; ++c) so[c] = stemOut[c] ? stemOut[c] + done : stmp[c].data();
+            rsS[0].process(ratio, so[0], so[1], m);
+            rsS[1].process(ratio, so[2], nullptr, m);
+            for (int c = 0; c < 3; ++c)
+                if (stemOut[c])
+                    for (int i = 0; i < m; ++i)
+                        stemOut[c][done + i] *= gain;
         }
         done = until;
     }
@@ -555,8 +593,17 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             dawGain += juce::jlimit(-st, st, dawTo - dawGain);
             outL[i] *= dawGain;
             if (outR) outR[i] *= dawGain;
+            for (int c = 0; c < 3; ++c)
+                if (stemOut[c]) stemOut[c][i] *= dawGain;
         }
     }
+    for (int c = 0; c < 3; ++c)          // (each stem's right side its left: mono, as the FM-1's voices are)
+        if (c + 1 < getBusCount(false) && getBus(false, c + 1)->isEnabled()) {
+            auto b = getBusBuffer(buffer, false, c + 1);
+            if (b.getNumChannels() > 1) {
+                b.copyFrom(1, 0, b, 0, 0, n);
+            }
+        }
     {                                    // a kick heard from the library or a backup, over it
         const juce::SpinLock::ScopedTryLockType pl(previewLock);
         if (pl.isLocked() && ! preview.empty()) {

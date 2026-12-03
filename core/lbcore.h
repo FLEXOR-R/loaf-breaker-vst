@@ -42,7 +42,7 @@ typedef struct {
 } lb_model_t;
 enum { LB_FX, LB_SEL, LB_ENV, LB_LFO, LB_EDIT, LB_GLO, LB_HOME, LB_SAVE, LB_ARP, LB_SEQ, LB_PLAY, LB_REC, LB_OCTDN, LB_OCTUP };
 enum { LB_SELECT, LB_ALGO, LB_PRESET, LB_K1, LB_K2, LB_K3, LB_K4 };
-#define LB_ABI 20
+#define LB_ABI 21
 LB_API int lb_abi(void);
 /* boot (with the saved flash image given before, or a new FM-1's), then run up to `ms` simulated milliseconds silently
  * (the start screen; the mode question answered EXPERT) */
@@ -51,6 +51,9 @@ LB_API void lb_init(uint32_t ms);
 LB_API void lb_ms(int frame);
 /* `frames` stereo frames at 44.1 kHz, interleaved, -1..1 */
 LB_API void lb_audio(float *lr, uint32_t frames);
+/* (ABI 21, 3 Dec 2026) the same, and `st` (3 floats a frame, or 0) the KICK, DRUMS and BREAK each as it goes into the
+ * chain (mono, at the main's scale; the FX, the limiter and MASTER are the main output's alone): the VST's own outputs */
+LB_API void lb_audio_ex(float *lr, float *st, uint32_t frames);
 LB_API int lb_midi_in(uint32_t pkt);      /* a USB-MIDI packet (cable 0) */
 LB_API int lb_midi_out(uint32_t *pkt);
 LB_API void lb_button(int b, int down);   /* LB_FX .. LB_OCTUP */
