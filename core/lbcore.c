@@ -75,6 +75,23 @@ int lb_midi_in(uint32_t pkt)
     return rf_midi_in(pkt);
 }
 void lb_host_tempo(float bpm) { lb_hbpm = bpm; }
+int lb_sk_n(void) { return (int)SK_N; }
+int lb_sk_name(int f, char *out, int cap)
+{
+    int i = 0;
+    if (f < 0 || f >= (int)SK_N || cap < 1)
+        return 0;
+    for (; SK_NAME[f][i] && i < cap - 1; i++)
+        out[i] = SK_NAME[f][i];
+    out[i] = 0;
+    return 1;
+}
+float lb_sk_get(int f) { return f >= 0 && f < (int)SK_N ? sk_norm((uint32_t)f, 0) : 0.0f; }
+void lb_sk_set(int f, float v)
+{
+    if (f >= 0 && f < (int)SK_N)
+        mo_put((uint32_t)f, v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v);
+}
 int lb_midi_out(uint32_t *pkt) { return rf_midi_out_take(pkt); }
 void lb_button(int b, int down)
 {

@@ -1,6 +1,7 @@
 /* LOAF BREAKER VST: the core's menus and sequencer checked, as the plugin calls them (CI, Linux and Windows: the state
  * kept and put back by lbsnap.c is the platform's own code). Exit 0: all good. */
 #include <stdio.h>
+#include <math.h>
 #include <string.h>
 #include "lbcore.h"
 static int bad;
@@ -224,6 +225,22 @@ int main(void)
         lb_host_tempo(0.0f);
         printf("     host 141.5: %.2f, host 97.25: %.2f\n", (double) h1, (double) h2);
         check(h1 > 141.4f && h1 < 141.6f && h2 > 97.19f && h2 < 97.31f, "the host's tempo followed, stopped, exactly");
+    }
+    {                                    /* (ABI 20) the macros' knob functions: DRIVE and BRK FLT set and read back */
+        char nm[32];
+        int fd = -1, fb = -1;
+        for (i = 0; i < lb_sk_n(); i++) {
+            lb_sk_name(i, nm, sizeof nm);
+            if (!strcmp(nm, "DRIVE")) fd = i;
+            if (!strcmp(nm, "BRK FLT")) fb = i;
+        }
+        lb_sk_set(fd, 0.7f);
+        lb_sk_set(fb, 0.25f);
+        for (i = 0; i < 20; i++) lb_ms(i % 15 == 0);
+        printf("     %d functions; DRIVE 0.7: %.3f, BRK FLT 0.25: %.3f\n", lb_sk_n(), (double) lb_sk_get(fd), (double) lb_sk_get(fb));
+        check(fd >= 0 && fb >= 0 && lb_sk_get(fd) > 0.67f && lb_sk_get(fd) < 0.73f && lb_sk_get(fb) > 0.23f && lb_sk_get(fb) < 0.27f,
+              "the macros' functions set and read back");
+        lb_sk_set(fb, 0.5f);
     }
     printf("%s\n", bad ? "FAILED" : "OK");
     return bad != 0;

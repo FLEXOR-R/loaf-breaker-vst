@@ -2,6 +2,7 @@
 // rate), its simulated clock a millisecond per 44.1 samples; the host's transport reaches it as a MIDI clock (start
 // at the next bar, 24 ticks a beat, stop), the host's notes as MIDI (48..63 the slices, 36 / 38 / 39 / 42 the drums).
 #pragma once
+#include "Dsp.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include "Core.h"
@@ -113,6 +114,16 @@ public:
     void setController(bool on);
     bool controller() const { return ctlWant.load(); }
     int dawState() const { return dawShown.load(); }   // (DAW mode: 0 off, 1 silent, 2 heard)
+    // (3 Dec 2026) the automatable macros: each a firmware knob function (-1 none), saved with the project
+    static constexpr int NMACRO = 8;
+    std::atomic<int> macroFn[NMACRO];
+    std::atomic<int> macroSt[NMACRO];    // 0 as it is, 1 its function's value to read, 2 read (macroRead) for the editor
+    std::atomic<float> macroRead[NMACRO];
+    float macroApplied[NMACRO] {};
+    std::atomic<float>* macroParam[NMACRO] {};   // (the host's values, read without a string in the audio thread)
+    juce::StringArray skNames;           // the functions' names (read once the core is up)
+    void setMacro(int i, int fn);        // message thread: a function given, the macro set to its value
+    void macroPoll();                    // message thread: a read value handed to the host
     int controllerState() const { return ctlState.load(); }
     uint32_t fm1Keys() const { return ctlKeys.load(); }
     uint32_t fm1Buttons() const { return ctlBtns.load(); }
@@ -151,7 +162,13 @@ private:
     // resampling: the core's output FIFO (interleaved) and one interpolator a channel
     std::vector<float> fifo;
     int fifoN = 0;
-    juce::LagrangeInterpolator interp[2];
+    juce::LagrangeInterpolator interp[2];   // (unused since 3 Dec 2026: the sinc below)
+    SincResampler rs;                    // (3 Dec 2026) the core's 44.1 kHz to the host's rate, windowed sinc
+    Loudness loud;                       // the master's LUFS and true peak, shown only
+public:
+    std::atomic<float> lufsM { -100.0f }, lufsS { -100.0f }, lufsI { -100.0f }, tpDb { -100.0f };
+    std::atomic<bool> loudResetWanted { false };
+private:
     double hostRate = 44100.0;
     std::vector<float> tmpL, tmpR, chunk;
 

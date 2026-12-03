@@ -67,6 +67,15 @@ struct MasterView : Part
     int mode;                             // 0 the header's, 1 big over the page, 2 its own window
     std::vector<LoafBreakerProcessor::MwCol> cols;
     float secs() const { return mode == 0 ? 1.5f : 4.0f; }   // (the time shown)
+    // (3 Dec 2026) the master's loudness (BS.1770) and true peak, as a mastering meter reads them: shown, never applied
+    static juce::String lu(float v) { return v < -70.0f ? juce::String("-") : juce::String(v, 1); }
+    juce::String loudText(bool full) const
+    {
+        const auto& p = ed.proc;
+        if (! full) return "LUFS " + lu(p.lufsS.load()) + "   TP " + lu(p.tpDb.load());
+        return "M " + lu(p.lufsM.load()) + "   S " + lu(p.lufsS.load()) + "   I " + lu(p.lufsI.load()) + " LUFS     TRUE PEAK "
+               + lu(p.tpDb.load()) + " dB";
+    }
     juce::Rectangle<float> bigBtn() const { return { (float) getWidth() - 46.0f, 3.0f, 20.0f, 16.0f }; }
     juce::Rectangle<float> floatBtn() const { return { (float) getWidth() - 23.0f, 3.0f, 20.0f, 16.0f }; }
     juce::Rectangle<float> closeBtn() const { return { (float) getWidth() - 40.0f, 6.0f, 32.0f, 22.0f }; }
@@ -121,6 +130,11 @@ struct MasterView : Part
                 g.setColour(sk.ink);
                 ui::fitText(g, tb, juce::Rectangle<float>(6.0f, 26.0f, juce::jmin(r.getWidth() - 56.0f, 224.0f), r.getHeight() - 28.0f), ui::value(22.0f), juce::Justification::centredLeft);
             }
+            if (ta.isEmpty() && tb.isEmpty()) {   // (the loudness, small, where the message goes)
+                g.setColour(ed.proc.tpDb.load() > -1.0f ? sk.hot : sk.dim);
+                g.setFont(ui::label(9.0f));
+                g.drawText(loudText(false), juce::Rectangle<float>(6.0f, r.getHeight() - 15.0f, 200.0f, 13.0f), juce::Justification::centredLeft);
+            }
             if (ed.proc.controller()) {
                 const bool on = ed.proc.controllerState() == 2;
                 g.setColour(on ? sk.hot : sk.dim);
@@ -134,6 +148,10 @@ struct MasterView : Part
         g.setColour(sk.dim);
         g.setFont(ui::label(8.5f).withExtraKerningFactor(0.14f));
         if (getWidth() > 560) g.drawText("MASTER  /  " + juce::String(secs(), 0) + " S", juce::Rectangle<float>(12.0f, 6.0f, 160.0f, 17.0f), juce::Justification::centredLeft);
+        if (getWidth() > 760) {
+            g.setColour(ed.proc.tpDb.load() > -1.0f ? sk.hot : sk.ink);
+            g.drawText(loudText(true), juce::Rectangle<float>(170.0f, 6.0f, 420.0f, 17.0f), juce::Justification::centredLeft);
+        }
         const float right = mode == 1 ? popBtn().getX() - 8.0f : r.getRight() - 8.0f;
         for (int i = 0; i < ui::WAVE_N; ++i) {
             const auto c = chip(right, i);
@@ -1881,6 +1899,52 @@ static juce::Colour headOver(const ui::Skin& sk, juce::Colour under)
     return under.getPerceivedBrightness() > 0.5f ? under.darker(1.2f) : under.brighter(1.0f);
 }
 
+// (3 Dec 2026, FLEXOR: "met tout") the pattern as a MIDI clip for the DAW: the drums on channel 10 (36 KICK, 38 SNARE, 42 /
+// 46 HAT closed / open, 39 CLAP, each step's HITS as its ratchet), the break's steps as the slices' notes (48.., the white
+// keys, as the VST plays them from MIDI), over the longest lane (2 or 4 bars), at the tempo shown
+static juce::File patternMidi(const lb_seq_t& q, double bpm)
+{
+    const int ppq = 96, s16 = ppq / 4;
+    int bars = 2;
+    for (int d = 0; d < 4; ++d) bars = juce::jmax(bars, juce::jlimit(1, 4, q.bars[d]));
+    const int steps = bars * 16;
+    juce::MidiMessageSequence mt;
+    mt.addEvent(juce::MidiMessage::tempoMetaEvent((int) std::lround(60000000.0 / juce::jlimit(40.0, 300.0, bpm))), 0.0);
+    mt.addEvent(juce::MidiMessage::timeSignatureMetaEvent(4, 4), 0.0);
+    static const int DRUM[4] = { 36, 38, 42, 39 };
+    for (int d = 0; d < 4; ++d) {
+        const int len = 16 * juce::jlimit(1, 4, q.bars[d]);
+        for (int st = 0; st < steps; ++st) {
+            const int i = st % len;
+            if (! ((q.mask[d][(i >> 4) & 3] >> (i & 15)) & 1)) continue;
+            const int hits = (q.sb[d][i & 63] & 3) + 1;
+            const int note = d == 2 && q.hopen[i & 31] ? 46 : DRUM[d];
+            for (int h = 0; h < hits; ++h) {
+                const int t = st * s16 + h * s16 / hits;
+                mt.addEvent(juce::MidiMessage::noteOn(10, note, (juce::uint8) 110), t);
+                mt.addEvent(juce::MidiMessage::noteOff(10, note), t + s16 / hits - 1);
+            }
+        }
+    }
+    const int bl = juce::jmax(1, q.blen);
+    for (int st = 0; st < steps; ++st) {
+        const int i = st % bl, sl = q.brk[i][0];
+        if (sl == 0) continue;
+        const int slice = sl == 1 ? i * juce::jmax(1, q.slices) / bl : sl - 2;
+        if (slice < 0 || slice > 15) continue;
+        mt.addEvent(juce::MidiMessage::noteOn(1, 48 + slice, (juce::uint8) 100), st * s16);
+        mt.addEvent(juce::MidiMessage::noteOff(1, 48 + slice), st * s16 + s16 - 1);
+    }
+    mt.updateMatchedPairs();
+    juce::MidiFile mf;
+    mf.setTicksPerQuarterNote(ppq);
+    mf.addTrack(mt);
+    auto f = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("LOAF BREAKER P" + juce::String(q.pat + 1) + ".mid");
+    f.deleteFile();
+    if (auto os = f.createOutputStream()) mf.writeTo(*os);
+    return f;
+}
+
 struct SeqPanel : Part
 {
     explicit SeqPanel(LBE& e) : Part(e) {}
@@ -1909,6 +1973,8 @@ struct SeqPanel : Part
     // the bank: 64 buttons, 4 groups; the tools at the right
     juce::Rectangle<float> patBtn(int n) const { return { 92.0f + n * 16.4f + (n / 16) * 10.0f, 6.0f, 15.0f, BANK_H - 10.0f }; }
     juce::Rectangle<float> tool(int i) const { return { (float) getWidth() - 8.0f - (4 - i) * 86.0f, 5.0f, 82.0f, BANK_H - 8.0f }; }
+    juce::Rectangle<float> midiChip() const { return { 10.0f, BANK_H + 2.0f, HEAD_W - 6.0f, RULER_H + 4.0f }; }   // (dragged to the DAW)
+    bool midiDrag = false;
     juce::Rectangle<float> insp() const { const float y = gridArea().getBottom() + 6.0f; return { 8.0f, y, getWidth() - 16.0f, getHeight() - y - 4.0f }; }
 
     void paint(juce::Graphics& g) override
@@ -1944,6 +2010,7 @@ struct SeqPanel : Part
             g.setFont(ui::label(i % 16 ? 10.0f : 11.0f));
             g.drawText(i % 16 ? juce::String(i + 1) : "MESURE " + juce::String(i / 16 + 1), (int) (ga.getX() + i * colW()) + 2, (int) (BANK_H + 4), 80, (int) RULER_H, juce::Justification::centredLeft);
         }
+        ui::button(g, midiChip(), "MIDI  >  GLISSER DANS LE DAW", midiDrag, false, 10.0f);
         for (int r = 0; r < 5; ++r) drawLane(g, r);
         // the bar lines
         for (int b = 1; b < 4; ++b) {
@@ -2185,6 +2252,8 @@ struct SeqPanel : Part
     {
         const auto p = e.position;
         downAt = p;
+        midiDrag = midiChip().contains(p);   // (the MIDI clip: dragged out, below)
+        if (midiDrag) { repaint(); return; }
         // bank, tools
         for (int n = 0; n < 64; ++n) if (patBtn(n).contains(p)) { ed.proc.step(5, n, 0, 0, 0); return; }
         for (int i = 0; i < 4; ++i)
@@ -2260,6 +2329,15 @@ struct SeqPanel : Part
     }
     void mouseDrag(const juce::MouseEvent& e) override
     {
+        if (midiDrag) {                  // the pattern as a .mid, dropped where the DAW takes it
+            if (e.getDistanceFromDragStart() < 6) return;
+            midiDrag = false;
+            repaint();
+            const auto f = patternMidi(ed.seq, (double) ed.m.bpm);
+            if (f.existsAsFile())
+                juce::DragAndDropContainer::performExternalDragDropOfFiles({ f.getFullPathName() }, false, this);
+            return;
+        }
         if (sliderCtl >= 0 && sliderCtl < (int) ctls.size()) {
             auto& k = ctls[(size_t) sliderCtl];
             const float px = juce::jlimit(3.0f, 24.0f, k.r.getWidth() * 1.3f / juce::jmax(1, k.n - 1));
@@ -2289,7 +2367,7 @@ struct SeqPanel : Part
             if (want != brkSent) { ed.proc.step(4, 0, selCol & 31, 0, want - brkSent); brkSent = want; }
         }
     }
-    void mouseUp(const juce::MouseEvent&) override { paintRow = -1; sliderCtl = -1; painted.clear(); }
+    void mouseUp(const juce::MouseEvent&) override { paintRow = -1; sliderCtl = -1; painted.clear(); if (midiDrag) { midiDrag = false; repaint(); } }
     // the keyboard (FLEXOR: "se déplacer facilement de gauche à droite et de haut en bas dans le séquenceur et appuyer
     // sur entrée pour mettre une step"): the cursor (the step picked), the step on / off, its values, the lane moved
     void command(int c)
@@ -3457,6 +3535,7 @@ void LoafBreakerEditor::paint(juce::Graphics& g) { g.fillAll(ui::cur().bg); }
 
 void LoafBreakerEditor::timerCallback()
 {
+    proc.macroPoll();                    // (3 Dec 2026: a macro just given a function takes its value)
     proc.idlePump();                     // (no audio running: the firmware runs on all the same)
     if (machineWin != nullptr) {         // the separate preview above the VST (and its DAW) while they are in front,
                                          // not above the other applications
@@ -3976,6 +4055,11 @@ void LoafBreakerEditor::toast(const juce::String& t)
     root->header.repaint();
 }
 
+static juce::File presetDir()            // (3 Dec 2026) Documents/LOAF BREAKER/Presets, beside the kicks' library
+{
+    return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("LOAF BREAKER").getChildFile("Presets");
+}
+
 void LoafBreakerEditor::menu()
 {
     juce::PopupMenu skins, fm1Skins;
@@ -4023,11 +4107,76 @@ void LoafBreakerEditor::menu()
         sm.addItem(50, "Fenetre  (ECHAP)", screen != 0, screen == 0);
         mm.addSubMenu("Affichage", sm);
     }
+    juce::Array<juce::File> presetFiles;   // (3 Dec 2026) the presets: the whole VST (its kicks, patterns, tracks, the
+    {                                      // macros...) a file each in Documents/LOAF BREAKER/Presets and its folders
+        const auto dir = presetDir();
+        presetFiles = dir.findChildFiles(juce::File::findFiles, true, "*.lbpreset");
+        presetFiles.sort();
+        juce::PopupMenu pr;
+        pr.addItem(60, "Enregistrer le preset...");
+        pr.addItem(61, "Ouvrir le dossier des presets");
+        pr.addSeparator();
+        std::map<juce::String, juce::PopupMenu> folders;
+        for (int i = 0; i < presetFiles.size() && i < 800; ++i) {
+            const auto rel = presetFiles[i].getParentDirectory().getRelativePathFrom(dir);
+            auto& m = rel == "." ? pr : folders[rel];
+            m.addItem(2000 + i, presetFiles[i].getFileNameWithoutExtension());
+        }
+        for (auto& f : folders) pr.addSubMenu(f.first, f.second);
+        if (presetFiles.isEmpty()) pr.addItem(62, "(aucun preset pour l'instant)", false);
+        mm.addSubMenu("Presets", pr);
+    }
+    {                                    // (3 Dec 2026, FLEXOR: "met tout") the macros the DAW automates
+        juce::PopupMenu mac;
+        for (int i = 0; i < LoafBreakerProcessor::NMACRO; ++i) {
+            const int fn = proc.macroFn[i].load();
+            juce::PopupMenu one;
+            one.addItem(1000 + i * 100, "Aucune", true, fn < 0);
+            one.addSeparator();
+            for (int f = 0; f < proc.skNames.size(); ++f)
+                one.addItem(1000 + i * 100 + 1 + f, proc.skNames[f], true, fn == f);
+            mac.addSubMenu("MACRO " + juce::String(i + 1) + " :  " + (fn >= 0 && fn < proc.skNames.size() ? proc.skNames[fn] : juce::String("-")), one);
+        }
+        mac.addSeparator();
+        mac.addItem(999, "Les 8 macros s'automatisent dans le DAW (MACRO 1-8)", false);
+        mm.addSubMenu("Macros (automation)", mac);
+    }
     mm.addSeparator();
     mm.addSubMenu("Machine FM-1", fm1);
+    presetList = presetFiles;
     juce::Component::SafePointer<LoafBreakerEditor> self(this);
     mm.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&root->header), [self](int r) {
         if (! self || r == 0) return;
+        if (r >= 2000 && r - 2000 < self->presetList.size()) {   // a preset: the VST as it was saved
+            juce::MemoryBlock b;
+            if (self->presetList[r - 2000].loadFileAsData(b)) {
+                self->proc.setStateInformation(b.getData(), (int) b.getSize());
+                self->toast("PRESET : " + self->presetList[r - 2000].getFileNameWithoutExtension());
+            }
+            return;
+        }
+        if (r == 61) { presetDir().createDirectory(); presetDir().startAsProcess(); return; }
+        if (r == 60) {
+            presetDir().createDirectory();
+            self->chooser = std::make_unique<juce::FileChooser>("Enregistrer le preset", presetDir().getChildFile("MON PRESET.lbpreset"), "*.lbpreset");
+            self->chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                                           | juce::FileBrowserComponent::warnAboutOverwriting,
+                [self](const juce::FileChooser& fc) {
+                    auto f = fc.getResult();
+                    if (! self || f == juce::File()) return;
+                    f = f.withFileExtension("lbpreset");
+                    juce::MemoryBlock b;
+                    self->proc.getStateInformation(b);
+                    self->toast(f.replaceWithData(b.getData(), b.getSize()) ? "PRESET ENREGISTRE : " + f.getFileNameWithoutExtension() : "ECRITURE IMPOSSIBLE");
+                });
+            return;
+        }
+        if (r >= 1000 && r < 1000 + LoafBreakerProcessor::NMACRO * 100) {   // a macro's function
+            const int i = (r - 1000) / 100, f = (r - 1000) % 100 - 1;
+            self->proc.setMacro(i, f);
+            self->toast("MACRO " + juce::String(i + 1) + " : " + (f >= 0 ? self->proc.skNames[f] : juce::String("AUCUNE")));
+            return;
+        }
         if (r >= 100 && r < 200) { ui::setSkin(r - 100); self->root->repaint(); return; }
         if (r == 99) { ui::setSkin(ui::FOLLOW_FM1); self->root->repaint(); return; }
         if (r == 98) { self->persoEditor(); return; }

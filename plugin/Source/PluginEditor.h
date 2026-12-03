@@ -47,6 +47,7 @@ public:
     double toastUntil = 0.0;
     bool showMachine = true;
     void menu();
+    juce::Array<juce::File> presetList;   // (the presets the MENU listed, by its ids)
     void toggleMachine();
     void relayout();                             // (the page laid out again: a view shown or hidden)
     void machineSeparate(bool separate);         // the FM-1's screen in a window of its own

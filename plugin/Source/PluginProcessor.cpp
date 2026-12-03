@@ -15,6 +15,11 @@ static juce::AudioProcessorValueTreeState::ParameterLayout layout()
     // et s'additionne ... déclenché par le clip, un mode DAW"): while the host plays, the VST silent until a clip sends it
     // notes, then heard (its own pattern and the notes over it) until a whole bar has passed without one
     l.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { "daw", 1 }, "DAW mode", false));
+    // (3 Dec 2026, FLEXOR: "met tout") eight macros the DAW automates, each given a knob function of the firmware (MENU ›
+    // Macros): the setting moved as SEL + K or a motion moves it, nothing else of the sound changed
+    for (int i = 0; i < LoafBreakerProcessor::NMACRO; ++i)
+        l.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID { "macro" + juce::String(i + 1), 1 },
+                                                          "MACRO " + juce::String(i + 1), juce::NormalisableRange<float>(0.0f, 1.0f), 0.0f));
     return l;
 }
 
@@ -22,6 +27,10 @@ LoafBreakerProcessor::LoafBreakerProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       params(*this, nullptr, "LOAF", layout())
 {
+    for (int i = 0; i < NMACRO; ++i) {
+        macroFn[i] = -1; macroSt[i] = 0; macroRead[i] = 0.0f;
+        macroParam[i] = params.getRawParameterValue("macro" + juce::String(i + 1));
+    }
     fifo.assign(2 * 8192, 0.0f);          // (before any prepareToPlay: the idle pump uses them too)
     tmpL.assign(8192, 0.0f);
     tmpR.assign(8192, 0.0f);
@@ -101,6 +110,19 @@ bool LoafBreakerProcessor::boot()
     clockRunning = false;
     hostWasPlaying = false;
     coreScreenWrites = 0xFFFFFFFFu;
+    if (skNames.isEmpty() && core.skN != nullptr) {   // (the knob functions' names, for the macros' menu)
+        char nm[32];
+        for (int f = 0; f < core.skN(); ++f)
+            skNames.add(core.skName(f, nm, (int) sizeof nm) ? juce::String(nm) : juce::String());
+    }
+    {                                    // the macros' functions as the project saved them; their values applied anew
+        const auto t = juce::StringArray::fromTokens(params.state.getProperty("macros").toString(), ",", "");
+        for (int i = 0; i < NMACRO; ++i) {
+            macroFn[i] = i < t.size() && t[i].isNotEmpty() ? t[i].getIntValue() : -1;
+            macroSt[i] = 0;
+            macroApplied[i] = -1.0f;     // (-1: none applied yet: the first block puts the host's value)
+        }
+    }
     error.clear();
     ready = true;
     return true;
@@ -125,6 +147,12 @@ void LoafBreakerProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     fifoN = 0;
     interp[0].reset();
     interp[1].reset();
+    if (sampleRate != CORE_RATE) {       // (3 Dec 2026) a windowed sinc, its half-length's latency told to the host
+        rs.prepare(CORE_RATE / sampleRate, maxCore + 1024);
+        setLatencySamples((int) std::lround(SincResampler::latency() * sampleRate / CORE_RATE));
+    } else
+        setLatencySamples(0);
+    loud.prepare(sampleRate);
 }
 
 void LoafBreakerProcessor::send(Cmd c, int a, int b)
@@ -371,6 +399,7 @@ void LoafBreakerProcessor::hostClock(int numSamples, juce::MidiBuffer& out)
     }
     const double ppq0 = *ppqOpt, spq = hostRate * 60.0 / bpm;   // samples a quarter note
     if (! hostWasPlaying) {               // just started: LOAF BREAKER starts at the next bar (now if on one)
+        loudResetWanted = true;           // (the integrated loudness from the start)
         const double bar = std::ceil(ppq0 / 4.0 - 1e-6) * 4.0;
         startAtPpq = bar;
         nextTick = (int64_t) std::ceil(ppq0 * 24.0 - 1e-6);
@@ -408,6 +437,23 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     else if (core.hostTempo != nullptr)
         core.hostTempo(0.0f);            // (SYNC off: the VST's own tempo)
     core.sync(params.getRawParameterValue("sync")->load() > 0.5f);
+    if (core.skSet != nullptr)           // (3 Dec 2026) the macros: a host value moved, its function moved there
+        for (int i = 0; i < NMACRO; ++i) {
+            const int fn = macroFn[i].load();
+            if (fn < 0) continue;
+            if (macroSt[i].load() == 1) {   // (a function just given: the macro takes its value, nothing moved)
+                macroRead[i] = core.skGet(fn);
+                macroApplied[i] = macroRead[i];
+                macroSt[i] = 2;
+                continue;
+            }
+            if (macroSt[i].load() == 2) continue;
+            const float v = macroParam[i]->load();
+            if (std::abs(v - macroApplied[i]) > 0.002f) {
+                core.skSet(fn, v);
+                macroApplied[i] = v;
+            }
+        }
     const bool ctlOn = ctlWant.load();
     float dawTo = 1.0f;                  // (DAW mode: the gate, worked out before the host's MIDI is taken)
     if (params.getRawParameterValue("daw")->load() > 0.5f) {
@@ -488,23 +534,18 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
                 if (outR) outR[done + i] = fifo[2 * i + 1] * gain;
             }
             fifoN = 0;
-        } else {
-            const int need = (int) std::ceil(m * ratio) + 4;
-            if (fifoN < need)
-                produceCore(need - fifoN);
-            for (int i = 0; i < fifoN; ++i) {
-                tmpL[(size_t) i] = fifo[2 * i];
-                tmpR[(size_t) i] = fifo[2 * i + 1];
+        } else {                         // (3 Dec 2026: a windowed sinc, not Lagrange's four points)
+            const int need = rs.needed(ratio, m);
+            if (need > 0) {
+                produceCore(need);
+                rs.push(fifo.data(), fifoN);
+                fifoN = 0;
             }
-            const int used = interp[0].process(ratio, tmpL.data(), outL + done, m);
-            if (outR) interp[1].process(ratio, tmpR.data(), outR + done, m);
+            rs.process(ratio, outL + done, outR ? outR + done : nullptr, m);
             for (int i = 0; i < m; ++i) {
                 outL[done + i] *= gain;
                 if (outR) outR[done + i] *= gain;
             }
-            const int left = juce::jmax(0, fifoN - used);
-            std::copy(fifo.begin() + 2 * used, fifo.begin() + 2 * (used + left), fifo.begin());
-            fifoN = left;
         }
         done = until;
     }
@@ -537,10 +578,16 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             pl = juce::jmax(pl, std::abs(a));
             pr = juce::jmax(pr, std::abs(b));
             scopeRing[(size_t) at] = 0.5f * (a + b);
+            loud.add(a, b);                  // (the LUFS and true peak: read, never changed)
             at = (at + 1) % (int) scopeRing.size();
             mwFeed(0.5f * (a + b));      // the Master's waveform
         }
         scopeAt = at;
+        if (loudResetWanted.exchange(false)) loud.reset();
+        lufsM = (float) loud.momentary;
+        lufsS = (float) loud.shortTerm;
+        lufsI = (float) loud.integrated;
+        tpDb = loud.truePeak > 1e-9 ? (float) (20.0 * std::log10(loud.truePeak)) : -100.0f;
         peakL = juce::jmax(peakL.load(), pl);
         peakR = juce::jmax(peakR.load(), pr);
     }
@@ -1048,3 +1095,23 @@ bool LoafBreakerProcessor::putKicksVst(const std::vector<juce::MemoryBlock>& blo
 juce::AudioProcessorEditor* LoafBreakerProcessor::createEditor() { return new LoafBreakerEditor(*this); }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new LoafBreakerProcessor(); }
+
+void LoafBreakerProcessor::setMacro(int i, int fn)   // (message thread) a macro given a function, or none (-1)
+{
+    if (i < 0 || i >= NMACRO) return;
+    macroFn[i] = fn;
+    macroSt[i] = fn >= 0 ? 1 : 0;
+    juce::StringArray t;
+    for (int k = 0; k < NMACRO; ++k) t.add(juce::String(macroFn[k].load()));
+    params.state.setProperty("macros", t.joinIntoString(","), nullptr);
+}
+
+void LoafBreakerProcessor::macroPoll()   // (message thread) a read value handed to the host, the macro where its function is
+{
+    for (int i = 0; i < NMACRO; ++i)
+        if (macroSt[i].load() == 2) {
+            if (auto* p = params.getParameter("macro" + juce::String(i + 1)))
+                p->setValueNotifyingHost(macroRead[i].load());
+            macroSt[i] = 0;
+        }
+}

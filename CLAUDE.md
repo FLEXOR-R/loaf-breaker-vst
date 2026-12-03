@@ -310,6 +310,20 @@ un séquenceur plus grand, plus de possibilités"; private, shared with a friend
   from the host (not channel 16 while the FM-1 is the controller), shut at the bar line once a whole bar has passed
   without one (`dawLastPpq`; no position: two seconds); the core runs on meanwhile, so it comes back in time. Host stopped:
   heard, to edit. lbtest checks it (no note silent, a note heard, five seconds without silent).
+- Outside the engine's sound (3 Dec 2026, FLEXOR: "met tout", within his rule above): plugin/Source/Dsp.h
+  `SincResampler` (48 taps Kaiser beta 8.6, 512 phases linearly mixed, cutoff 0.95 of the lower Nyquist; the core's
+  44.1 kHz to the host's rate in processBlock: rs.needed / push / process; measured against JUCE's Lagrange 4 points at
+  48 kHz: flat to 18 kHz (-0.36 dB at 19.5 k) and > 90 dB clean, where Lagrange lost 2.5 dB at 16 k with its images 13 dB
+  under), its 24 input samples' latency told the host (setLatencySamples); `Loudness` (BS.1770 K-weighting, momentary,
+  short-term, integrated gated, true peak 4 x 12 taps) on the output, shown only (the header's Master view: LUFS S and
+  TP; big / its window: M S I and TRUE PEAK), the integrated reset at each host start. Macros: parameters MACRO 1-8
+  (automatable), MENU › Macros a firmware knob function each (lbcore ABI 20 lb_sk_n / lb_sk_name / lb_sk_get / lb_sk_set:
+  track.c's SK_NAME, sk_norm, mo_put), params.state "macros"; processBlock moves a function when its macro moved,
+  a function just given takes the macro to its value (macroSt 1 read on the audio thread, 2 handed to the host by the
+  editor's timer, macroPoll). The pattern as a MIDI clip: the sequencer's chip MIDI > GLISSER DANS LE DAW
+  (patternMidi: drums channel 10 36 38 42/46 39 with HITS as ratchets, the break's steps as notes 48.., 2 or 4 bars, the
+  tempo) dragged out (performExternalDragDropOfFiles, a .mid in the temp folder). Presets: MENU › Presets, the whole VST
+  (getStateInformation) as .lbpreset in Documents/LOAF BREAKER/Presets and its folders; loaded by setStateInformation.
 - Firmware 0.9.114 (3 Dec 2026): the rolls' presses (early in a step at once, a tap heard), the core's host tempo
   (LB_BIG, above). The VST 0.9.114: the host's tempo, DAW mode, the KICK EQ's curve already in 0.9.113.
 - GESTION redone (28 Nov 2026, FLEXOR: "cette page est horrible a utiliser, je veux une refonte plus facile"; his pick B

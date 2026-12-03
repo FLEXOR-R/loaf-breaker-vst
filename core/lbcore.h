@@ -42,7 +42,7 @@ typedef struct {
 } lb_model_t;
 enum { LB_FX, LB_SEL, LB_ENV, LB_LFO, LB_EDIT, LB_GLO, LB_HOME, LB_SAVE, LB_ARP, LB_SEQ, LB_PLAY, LB_REC, LB_OCTDN, LB_OCTUP };
 enum { LB_SELECT, LB_ALGO, LB_PRESET, LB_K1, LB_K2, LB_K3, LB_K4 };
-#define LB_ABI 19
+#define LB_ABI 20
 LB_API int lb_abi(void);
 /* boot (with the saved flash image given before, or a new FM-1's), then run up to `ms` simulated milliseconds silently
  * (the start screen; the mode question answered EXPERT) */
@@ -65,6 +65,12 @@ LB_API void lb_tempo(int detents);              /* the tempo, 1 BPM a detent (SE
 /* (ABI 19, 3 Dec 2026) the host's tempo as it is, every block, playing or stopped (0: none): with SYNC on the core
  * plays at it, no longer fitted from the clock's ticks (the firmware's LB_BIG lb_hbpm) */
 LB_API void lb_host_tempo(float bpm);
+/* (ABI 20, 3 Dec 2026) the firmware's knob functions (SEL + K1-K4's, the motions'): how many, a name, the value 0..1 read
+ * and set (turned there as a motion does; DRUM FLT and BRK FLT straight): the VST's automatable macros */
+LB_API int lb_sk_n(void);
+LB_API int lb_sk_name(int f, char *out, int cap);
+LB_API float lb_sk_get(int f);
+LB_API void lb_sk_set(int f, float v);
 LB_API void lb_master(int v);                   /* 0..1023 */
 LB_API uint32_t lb_screen(uint16_t *rgb565);    /* the 240 x 240 screen copied; its change count */
 LB_API uint32_t lb_leds(uint8_t *out, uint32_t n);   /* the LEDs (columns x lines), n bytes at most */
