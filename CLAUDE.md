@@ -310,6 +310,8 @@ un séquenceur plus grand, plus de possibilités"; private, shared with a friend
   from the host (not channel 16 while the FM-1 is the controller), shut at the bar line once a whole bar has passed
   without one (`dawLastPpq`; no position: two seconds); the core runs on meanwhile, so it comes back in time. Host stopped:
   heard, to edit. lbtest checks it (no note silent, a note heard, five seconds without silent).
+- Firmware 0.9.114 (3 Dec 2026): the rolls' presses (early in a step at once, a tap heard), the core's host tempo
+  (LB_BIG, above). The VST 0.9.114: the host's tempo, DAW mode, the KICK EQ's curve already in 0.9.113.
 - GESTION redone (28 Nov 2026, FLEXOR: "cette page est horrible a utiliser, je veux une refonte plus facile"; his pick B
   of two mock-ups, https://claude.ai/artifact/Bu8yTj3qVDZzkBb9ot8o8Q, store refonte/choix): plugin/Source/Exchange.*
   two decks as a file manager, SOURCE left and DESTINATION right, each LA VST / LE FM-1 / MA BIBLIOTHEQUE (picking the
