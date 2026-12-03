@@ -337,6 +337,12 @@ un séquenceur plus grand, plus de possibilités"; private, shared with a friend
 - Download links (26 Nov 2026, FLEXOR: "j'apprécie quand tu me mets un lien de téléchargement directement ici"): each
   reply that brings a TEST or a release gives the zip's direct link (the `vst-test` / `vst-vA.B.C` release's asset)
   once its run has finished.
+- **The VST and the FM-1 sound the same** (3 Dec 2026, FLEXOR: "tout ce qui modifierait le résultat de la FM1 ou d'un
+  transfert, tout ce qui dénaturerait la nature de cohésion du vst et du firmware c'est pas la peine, pour le reste on
+  peut discuter"): nothing in the VST that makes its sound differ from the FM-1's (no oversampling of the engine, no
+  other filters, reverb, stretch or rate inside the core, no HQ mode, not even at export) or changes what a transfer
+  carries. Welcome: what stays outside the engine's sound (a cleaner conversion of its 44.1 kHz output to the host's
+  rate, host automation, multiple outputs, meters, latency reporting, the DAW's workflow).
 - **The FM-1 first, always** (FLEXOR, 24 Nov 2026: "synchroniser la VST et loaf breaker pour la fm1 ... toujours
   d'abord s'occuper de la fm1, me demander si il faut publier, et ensuite faire les modifs et possiblement la
   publication de la vst"): a change is made in the firmware (FLEXOR-R/loaf-breaker, dev, its TEST) first; then ask
