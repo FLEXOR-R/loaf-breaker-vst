@@ -332,6 +332,7 @@ un séquenceur plus grand, plus de possibilités"; private, shared with a friend
   BREAK), the volume and the DAW gate on them. The chain's FX, the limiter and the send effects are the main output's
   alone: the three outputs are not its parts summed. Stems are recorded by the DAW (no export of the VST's own).
   coretest: each heard; lbtest: the four buses on, the break heard on its own (its buffers as wide as the buses).
+- Firmware 0.9.115 (3 Dec 2026): the KICK, DRUMS, BREAK outputs (above); the FM-1 the same as 0.9.114.
 - Firmware 0.9.114 (3 Dec 2026): the rolls' presses (early in a step at once, a tap heard), the core's host tempo
   (LB_BIG, above). The VST 0.9.114: the host's tempo, DAW mode, the KICK EQ's curve already in 0.9.113.
 - GESTION redone (28 Nov 2026, FLEXOR: "cette page est horrible a utiliser, je veux une refonte plus facile"; his pick B
