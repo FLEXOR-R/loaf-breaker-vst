@@ -188,10 +188,17 @@ struct Header : Part
             p->setValueNotifyingHost(p->getValue() > 0.5f ? 0.0f : 1.0f);
         });
         addAndMakeVisible(*sync);
+        // (3 Dec 2026, FLEXOR: "un mode DAW"): DAW mode on / off; lit while on, "DAW >" while a clip opens it
+        daw = std::make_unique<PixButton>(e, "DAW", [&e](bool d) {
+            if (! d) return;
+            auto* p = e.proc.params.getParameter("daw");
+            p->setValueNotifyingHost(p->getValue() > 0.5f ? 0.0f : 1.0f);
+        });
+        addAndMakeVisible(*daw);
         addAndMakeVisible(master);
     }
     MasterView master { ed, 0 };
-    std::unique_ptr<PixButton> play, menu, sync, maxi;
+    std::unique_ptr<PixButton> play, menu, sync, maxi, daw;
     float vl = 0, vr = 0, hl = 0, hr = 0, tdrag = 0.0f;
     bool tempoHover = false, tempoDrag = false;
     // the tempo: dragged up / down or the wheel, 1 BPM a step (SELECT never touches it in the VST)
@@ -237,6 +244,7 @@ struct Header : Part
     {
         play->setBounds(380, 18, 110, 48);
         sync->setBounds(640, 46, 70, 20);
+        daw->setBounds(640, 22, 70, 20);
         menu->setBounds(getWidth() - 96, 22, 80, 40);
         maxi->setBounds(getWidth() - 146, 22, 42, 40);
         master.setBounds(1036, 10, 210 + juce::jmax(0, getWidth() - W), 64);   // (the Master's waveform: wider with the window)
@@ -270,6 +278,12 @@ struct Header : Part
         g.setFont(ui::value(46.0f));
         g.drawText(juce::String(m.bpm, 1), 506, 24, 130, 44, juce::Justification::centredLeft);
         sync->on = ed.proc.params.getRawParameterValue("sync")->load() > 0.5f;
+        {
+            const int ds = ed.proc.dawState();
+            daw->on = ds != 0;
+            const juce::String t = ds == 2 ? "DAW >" : "DAW";
+            if (daw->text != t) { daw->text = t; daw->repaint(); }
+        }
         play->on = m.playing != 0;
         play->text = m.playing ? "STOP" : "PLAY";
         // the break and the pattern

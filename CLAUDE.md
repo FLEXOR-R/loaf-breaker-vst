@@ -303,6 +303,13 @@ un séquenceur plus grand, plus de possibilités"; private, shared with a friend
   loop's sync in the core's samples. Measured (a stand-in for the processor, 512 / 1024 blocks, callbacks 12 ms uneven, a
   bounce): the tempo exact from the start and at once on a change, the loop within the measure's own 256-frame
   granularity. coretest: the host's tempo followed stopped. Not in a real DAW by Claude.
+- DAW mode (3 Dec 2026, FLEXOR: "un mode mute dans la VST pour que lorsque je joue un pattern midi dans ableton la vst
+  démarre et s'additionne ... déclenché par le clip, un mode DAW"): the parameter "daw" (DAW mode, automatable, saved
+  with the project), the header's DAW button left of SYNC's place above it (lit on; "DAW >" while heard). While the host
+  plays, the output gated (PluginProcessor.cpp processBlock: `dawGate`, `dawGain` 5 ms ramps): opened by any note-on
+  from the host (not channel 16 while the FM-1 is the controller), shut at the bar line once a whole bar has passed
+  without one (`dawLastPpq`; no position: two seconds); the core runs on meanwhile, so it comes back in time. Host stopped:
+  heard, to edit. lbtest checks it (no note silent, a note heard, five seconds without silent).
 - GESTION redone (28 Nov 2026, FLEXOR: "cette page est horrible a utiliser, je veux une refonte plus facile"; his pick B
   of two mock-ups, https://claude.ai/artifact/Bu8yTj3qVDZzkBb9ot8o8Q, store refonte/choix): plugin/Source/Exchange.*
   two decks as a file manager, SOURCE left and DESTINATION right, each LA VST / LE FM-1 / MA BIBLIOTHEQUE (picking the

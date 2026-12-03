@@ -11,6 +11,10 @@ static juce::AudioProcessorValueTreeState::ParameterLayout layout()
     l.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID { "volume", 1 }, "Volume",
                                                       juce::NormalisableRange<float>(0.0f, 1.0f), 0.8f));
     l.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { "sync", 1 }, "Host sync", true));
+    // (3 Dec 2026, FLEXOR: "un mode mute dans la VST pour que lorsque je joue un pattern midi dans ableton la vst démarre
+    // et s'additionne ... déclenché par le clip, un mode DAW"): while the host plays, the VST silent until a clip sends it
+    // notes, then heard (its own pattern and the notes over it) until a whole bar has passed without one
+    l.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { "daw", 1 }, "DAW mode", false));
     return l;
 }
 
@@ -405,6 +409,40 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         core.hostTempo(0.0f);            // (SYNC off: the VST's own tempo)
     core.sync(params.getRawParameterValue("sync")->load() > 0.5f);
     const bool ctlOn = ctlWant.load();
+    float dawTo = 1.0f;                  // (DAW mode: the gate, worked out before the host's MIDI is taken)
+    if (params.getRawParameterValue("daw")->load() > 0.5f) {
+        double ppq = -1.0;
+        bool hplay = false;
+        if (auto* ph = getPlayHead())
+            if (auto pos = ph->getPosition()) {
+                hplay = pos->getIsPlaying();
+                if (auto q = pos->getPpqPosition()) ppq = *q;
+            }
+        bool note = false;
+        for (const auto m : midi) {
+            const auto& msg = m.getMessage();
+            if (msg.isNoteOn() && ! (ctlOn && msg.getChannel() == 16)) note = true;
+        }
+        if (! hplay)                     // (the host stopped: heard, to edit and audition)
+            dawGate = false, dawTo = 1.0f;
+        else {
+            if (note) {
+                dawGate = true;
+                dawLastPpq = ppq;
+                dawSince = 0;
+            } else if (dawGate) {
+                dawSince += n;
+                // off at the bar line once a whole bar has passed without a note (no position: two seconds)
+                if (ppq >= 0.0 && dawLastPpq >= 0.0 ? ppq >= (std::floor(dawLastPpq / 4.0) + 2.0) * 4.0 : dawSince > (int64_t) (2.0 * hostRate))
+                    dawGate = false;
+            }
+            dawTo = dawGate ? 1.0f : 0.0f;
+        }
+        dawShown = hplay ? (dawGate ? 2 : 1) : 2;
+    } else {
+        dawGate = false;
+        dawShown = 0;
+    }
     for (const auto m : midi) {
         const auto* d = m.getMessage().getRawData();
         if (ctlOn && m.getMessage().getRawDataSize() >= 3 && d[0] >= 0x80 && d[0] < 0xF0 && (d[0] & 0x0F) == 0x0F) {
@@ -469,6 +507,14 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             fifoN = left;
         }
         done = until;
+    }
+    if (dawTo != 1.0f || dawGain != 1.0f) {   // (DAW mode: in and out over 5 ms, no click)
+        const float st = (float) (1.0 / (0.005 * hostRate));
+        for (int i = 0; i < n; ++i) {
+            dawGain += juce::jlimit(-st, st, dawTo - dawGain);
+            outL[i] *= dawGain;
+            if (outR) outR[i] *= dawGain;
+        }
     }
     {                                    // a kick heard from the library or a backup, over it
         const juce::SpinLock::ScopedTryLockType pl(previewLock);

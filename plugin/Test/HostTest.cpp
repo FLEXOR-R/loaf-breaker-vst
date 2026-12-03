@@ -141,6 +141,39 @@ int main(int argc, char** argv)
         ctlOn = ctlRun(0x9F);
         std::printf("controller: channel 16 rms %.4f, channel 1 rms %.5f\n", ctlOn, ctlOff);
     }
+    // (3 Dec 2026) DAW mode: the host playing, the VST silent until a clip sends a note, then heard, then silent again
+    // a bar after the last note
+    double dawQuiet = 1, dawOpen = 0, dawShut = 1;
+    {
+        juce::AudioProcessorParameter* dp = nullptr;
+        for (auto* prm : p->getParameters())
+            if (prm->getName(64) == "DAW mode") dp = prm;
+        if (dp != nullptr) {
+            dp->setValueNotifyingHost(1.0f);
+            ph.playing = true;
+            juce::MidiBuffer nm;
+            const int per = (int) (rate * 0.5 / block);   // (blocks of a half second)
+            auto run = [&](int blocks, int noteAt) {
+                double lv = 0;
+                for (int i = 0; i < blocks; ++i) {
+                    nm.clear();
+                    if (i == noteAt) nm.addEvent(juce::MidiMessage::noteOn(1, 48, (juce::uint8) 110), 0);
+                    if (i == noteAt + 4) nm.addEvent(juce::MidiMessage::noteOff(1, 48), 0);
+                    stop.clear();
+                    p->processBlock(stop, nm);
+                    ph.sample += block;
+                    if (i > blocks / 2) lv = std::max(lv, rms(stop));
+                }
+                return lv;
+            };
+            dawQuiet = run(per * 4, -100);              // two seconds playing, no note: silent
+            dawOpen = run(per * 2, 0);                  // a note: heard (its slice and the pattern)
+            dawShut = run(per * 10, -100);              // five seconds without one (over two bars): silent again
+            dp->setValueNotifyingHost(0.0f);
+            std::printf("DAW mode: no note rms %.5f, a note rms %.4f, then none rms %.5f\n", dawQuiet, dawOpen, dawShut);
+        } else
+            std::printf("DAW mode: no parameter (skipped)\n"), dawOpen = 1, dawQuiet = dawShut = 0;
+    }
     p->releaseResources();
     juce::WavAudioFormat wav;
     std::unique_ptr<juce::FileOutputStream> os(juce::File(juce::File::getCurrentWorkingDirectory().getChildFile(argv[2])).createOutputStream());
@@ -151,7 +184,8 @@ int main(int argc, char** argv)
         if (w) { os.release(); w->writeFromAudioSampleBuffer(all, 0, all.getNumSamples()); }
     }
     if (ctlP != nullptr) { ctlP->setValue("fm1ctl", false); ctlP->saveIfNeeded(); }
-    const bool ok = level > 0.01 && bigLevel > 0.01 && after < 0.01 && ctlOn > 0.005 && ctlOff < 0.005;
+    const bool ok = level > 0.01 && bigLevel > 0.01 && after < 0.01 && ctlOn > 0.005 && ctlOff < 0.005 &&
+                    dawQuiet < 0.001 && dawOpen > 0.01 && dawShut < 0.001;
     std::puts(ok ? "OK" : "FAIL: no sound while the host plays, sound after it stopped, or the controller's key not heard");
     return ok ? 0 : 1;
 }

@@ -112,6 +112,7 @@ public:
     void keyKnobTurn(int black, int i, int k, int d);
     void setController(bool on);
     bool controller() const { return ctlWant.load(); }
+    int dawState() const { return dawShown.load(); }   // (DAW mode: 0 off, 1 silent, 2 heard)
     int controllerState() const { return ctlState.load(); }
     uint32_t fm1Keys() const { return ctlKeys.load(); }
     uint32_t fm1Buttons() const { return ctlBtns.load(); }
@@ -218,6 +219,12 @@ private:
     // the controller (the audio thread's, but the atomics)
     Fm1Ctl ctl;
     std::atomic<bool> ctlWant { false };
+    // DAW mode (the "daw" parameter): the gate, open while a clip sends notes (dawOpen shown in the header)
+    bool dawGate = false;
+    double dawLastPpq = 0.0;
+    int64_t dawSince = 0;
+    float dawGain = 1.0f;
+    std::atomic<int> dawShown { 0 };     // 0 off, 1 on and silent, 2 on and heard
     std::atomic<int> kkWant { -1 };
     lb_keyknobs_t kkBuf {};
     uint32_t kkSerial = 0;
