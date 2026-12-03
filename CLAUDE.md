@@ -290,6 +290,10 @@ un séquenceur plus grand, plus de possibilités"; private, shared with a friend
   `scopeOf(card)`); its curve the firmware's own sums (eqGain: the shelves' and the bell's |H|^2 with their Q, then
   LEVEL); a point dragged its gain alone, as the EQ BANDS card's was. Their subtitles in Ui.cpp. MIDI clock in without a
   Start (the firmware's issue #6) the FM-1's alone. Nothing in lbcore.
+- Firmware 0.9.113 (3 Dec 2026): the MIDI clock in set on every 8th (the host's transport is the core's clock in: the
+  loop held to the DAW's beats tighter, measured at real time with the processor's own blocks of 512, +0.027 of a 16th
+  on 0.9.112, +0.008 now, no drift), and another firmware's saves no longer read (a mark in the settings and set2:
+  fm1sync copies both objects whole, so the mark travels). Nothing in lbcore changed.
 - GESTION redone (28 Nov 2026, FLEXOR: "cette page est horrible a utiliser, je veux une refonte plus facile"; his pick B
   of two mock-ups, https://claude.ai/artifact/Bu8yTj3qVDZzkBb9ot8o8Q, store refonte/choix): plugin/Source/Exchange.*
   two decks as a file manager, SOURCE left and DESTINATION right, each LA VST / LE FM-1 / MA BIBLIOTHEQUE (picking the
