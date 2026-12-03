@@ -42,7 +42,7 @@ typedef struct {
 } lb_model_t;
 enum { LB_FX, LB_SEL, LB_ENV, LB_LFO, LB_EDIT, LB_GLO, LB_HOME, LB_SAVE, LB_ARP, LB_SEQ, LB_PLAY, LB_REC, LB_OCTDN, LB_OCTUP };
 enum { LB_SELECT, LB_ALGO, LB_PRESET, LB_K1, LB_K2, LB_K3, LB_K4 };
-#define LB_ABI 18
+#define LB_ABI 19
 LB_API int lb_abi(void);
 /* boot (with the saved flash image given before, or a new FM-1's), then run up to `ms` simulated milliseconds silently
  * (the start screen; the mode question answered EXPERT) */
@@ -62,6 +62,9 @@ LB_API void lb_turn_hw(int role, int detents);
 /* the FM-1 playing the VST (its CONTROLLER): its white keys the slices on SEQ too, as on HOME (1), or the page's (0) */
 LB_API void lb_ctl_keys(int on);
 LB_API void lb_tempo(int detents);              /* the tempo, 1 BPM a detent (SELECT never in the VST) */
+/* (ABI 19, 3 Dec 2026) the host's tempo as it is, every block, playing or stopped (0: none): with SYNC on the core
+ * plays at it, no longer fitted from the clock's ticks (the firmware's LB_BIG lb_hbpm) */
+LB_API void lb_host_tempo(float bpm);
 LB_API void lb_master(int v);                   /* 0..1023 */
 LB_API uint32_t lb_screen(uint16_t *rgb565);    /* the 240 x 240 screen copied; its change count */
 LB_API uint32_t lb_leds(uint8_t *out, uint32_t n);   /* the LEDs (columns x lines), n bytes at most */

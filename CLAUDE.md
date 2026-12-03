@@ -294,6 +294,15 @@ un séquenceur plus grand, plus de possibilités"; private, shared with a friend
   loop held to the DAW's beats tighter, measured at real time with the processor's own blocks of 512, +0.027 of a 16th
   on 0.9.112, +0.008 now, no drift), and another firmware's saves no longer read (a mark in the settings and set2:
   fm1sync copies both objects whole, so the mark travels). Nothing in lbcore changed.
+- The host's tempo (3 Dec 2026, FLEXOR: "sur ableton mac le bpm ne se synchronise pas et ne s'actualise pas correctement
+  avec la vst ... pour tous les supports imaginables"): the core fitted the tempo from the clock's ticks stamped by the
+  PC's wall clock: stopped, it kept its own; at a start it played two beats at its old tempo (measured: nearly a 16th
+  ahead, back in 1.5 s); uneven callbacks moved it; a bounce could not be fitted. lbcore ABI 19 `lb_host_tempo` (the
+  processor's hostClock every block, playing or stopped, 0 with SYNC off), lb_audio's `lb_frames`, lb_midi_in pushing
+  each tick's frame (`lb_tk_ring`): the firmware's LB_BIG (dev dabe522) sets the host's tempo as it is and times the
+  loop's sync in the core's samples. Measured (a stand-in for the processor, 512 / 1024 blocks, callbacks 12 ms uneven, a
+  bounce): the tempo exact from the start and at once on a change, the loop within the measure's own 256-frame
+  granularity. coretest: the host's tempo followed stopped. Not in a real DAW by Claude.
 - GESTION redone (28 Nov 2026, FLEXOR: "cette page est horrible a utiliser, je veux une refonte plus facile"; his pick B
   of two mock-ups, https://claude.ai/artifact/Bu8yTj3qVDZzkBb9ot8o8Q, store refonte/choix): plugin/Source/Exchange.*
   two decks as a file manager, SOURCE left and DESTINATION right, each LA VST / LE FM-1 / MA BIBLIOTHEQUE (picking the

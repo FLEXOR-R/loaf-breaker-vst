@@ -43,6 +43,7 @@ public:
     int (*flashSet)(const uint8_t* in, uint32_t n) = nullptr;
     void (*save)() = nullptr;
     void (*sync)(int on) = nullptr;
+    void (*hostTempo)(float bpm) = nullptr;
     void (*bank)(const uint8_t* p, uint32_t n) = nullptr;
     int (*breaks)() = nullptr;
     int (*get)(int what) = nullptr;

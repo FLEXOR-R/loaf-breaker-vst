@@ -353,6 +353,10 @@ void LoafBreakerProcessor::hostClock(int numSamples, juce::MidiBuffer& out)
         return;
     const bool playing = pos->getIsPlaying();
     const double bpm = pos->getBpm().orFallback(170.0);
+    // (3 Dec 2026, FLEXOR: "sur ableton mac le bpm ne se synchronise pas et ne s'actualise pas correctement"): the
+    // host's tempo itself, every block, playing or stopped; the core no longer measures it from the clock's ticks
+    if (pos->getBpm().hasValue() && core.hostTempo != nullptr)
+        core.hostTempo((float) bpm);
     const auto ppqOpt = pos->getPpqPosition();
     if (! playing || ! ppqOpt.hasValue()) {
         if (clockRunning || hostWasPlaying)
@@ -397,6 +401,8 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     juce::MidiBuffer events;
     if (params.getRawParameterValue("sync")->load() > 0.5f)
         hostClock(n, events);
+    else if (core.hostTempo != nullptr)
+        core.hostTempo(0.0f);            // (SYNC off: the VST's own tempo)
     core.sync(params.getRawParameterValue("sync")->load() > 0.5f);
     const bool ctlOn = ctlWant.load();
     for (const auto m : midi) {

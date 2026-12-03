@@ -63,11 +63,18 @@ void lb_audio(float *lr, uint32_t frames)
         for (k = 0; k < 2u * n; k++)
             lr[k] = (float)lb_blk[2u * lb_blk_at + k] * (1.0f / 8388608.0f);
         lb_blk_at += n;
+        lb_frames += n;                  /* (the firmware's LB_BIG: the core's own clock, in frames) */
         lr += 2u * n;
         frames -= n;
     }
 }
-int lb_midi_in(uint32_t pkt) { return rf_midi_in(pkt); }
+int lb_midi_in(uint32_t pkt)
+{
+    if ((pkt >> 8 & 0xFFu) == 0xF8u && (pkt & 0x0Fu) == 0x0Fu)   /* (a clock tick: the frame it comes in at, ABI 19) */
+        lb_tk_ring[lb_tk_w++ % 64u] = lb_frames;
+    return rf_midi_in(pkt);
+}
+void lb_host_tempo(float bpm) { lb_hbpm = bpm; }
 int lb_midi_out(uint32_t *pkt) { return rf_midi_out_take(pkt); }
 void lb_button(int b, int down)
 {

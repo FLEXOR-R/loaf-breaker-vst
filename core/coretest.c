@@ -210,6 +210,21 @@ int main(void)
         printf("     tempo %.1f, FM-1 SELECT +2: %.1f, VST SELECT +1: %.1f (%s)\n", (double) b0, (double) b1, (double) b2, m.dom);
         check(b1 > b0 + 1.5f && b1 < b0 + 2.5f && b2 == b1, "the FM-1's SELECT the tempo, the VST's not");
     }
+    {                                    /* (ABI 19) the host's tempo, stopped, with SYNC on: the core's at once; SYNC off:
+                                          * its own again kept */
+        lb_model_t m;
+        float h1, h2;
+        lb_sync(1);
+        lb_host_tempo(141.5f);
+        for (i = 0; i < 20; i++) lb_ms(i % 15 == 0);
+        lb_model(&m); h1 = m.bpm;
+        lb_host_tempo(97.25f);
+        for (i = 0; i < 20; i++) lb_ms(i % 15 == 0);
+        lb_model(&m); h2 = m.bpm;
+        lb_host_tempo(0.0f);
+        printf("     host 141.5: %.2f, host 97.25: %.2f\n", (double) h1, (double) h2);
+        check(h1 > 141.4f && h1 < 141.6f && h2 > 97.19f && h2 < 97.31f, "the host's tempo followed, stopped, exactly");
+    }
     printf("%s\n", bad ? "FAILED" : "OK");
     return bad != 0;
 }
