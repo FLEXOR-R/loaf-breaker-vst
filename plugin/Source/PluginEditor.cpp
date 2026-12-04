@@ -3351,6 +3351,13 @@ struct BseqPanel : Part
         for (int l = 0; l < 5; ++l) {
             const float rh = ga.getHeight() / 5.0f;
             juce::Rectangle<float> lab(ga.getX(), ga.getY() + l * rh + 2.0f, 64.0f, rh - 4.0f);
+            if (q.row < 20 && q.row / 4 == l) {   // (4 Dec 2026, FLEXOR: the lane ALGORITHM is on, outlined, as on the FM-1)
+                const juce::Rectangle<float> band(ga.getX() - 6.0f, lab.getY() - 2.0f, ga.getWidth() + 12.0f, lab.getHeight() + 4.0f);
+                g.setColour(juce::Colours::white.withAlpha(0.07f));
+                g.fillRoundedRectangle(band, 4.0f);
+                g.setColour(juce::Colours::white);
+                g.drawRoundedRectangle(band, 4.0f, 2.0f);
+            }
             g.setColour(laneCol(l));
             g.fillRoundedRectangle(lab, 3.0f);
             g.setColour(juce::Colours::black);

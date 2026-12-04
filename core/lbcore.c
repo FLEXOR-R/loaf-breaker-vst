@@ -945,6 +945,7 @@ void lb_bseq(lb_bseq_t *o)
     brk_status(&st);
     o->off = poly_off != 0;
     o->cur = set2.pl_cur;
+    o->row = (int)pl_row();
     pl_name(set2.pl_cur, t);
     lb_copy(o->name, t, sizeof o->name);
     for (l = 0; l < 5u; l++) {

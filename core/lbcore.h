@@ -47,7 +47,7 @@ typedef struct {
 } lb_model_t;
 enum { LB_FX, LB_SEL, LB_ENV, LB_LFO, LB_EDIT, LB_GLO, LB_HOME, LB_SAVE, LB_ARP, LB_SEQ, LB_PLAY, LB_REC, LB_OCTDN, LB_OCTUP };
 enum { LB_SELECT, LB_ALGO, LB_PRESET, LB_K1, LB_K2, LB_K3, LB_K4 };
-#define LB_ABI 23
+#define LB_ABI 24
 LB_API int lb_abi(void);
 /* boot (with the saved flash image given before, or a new FM-1's), then run up to `ms` simulated milliseconds silently
  * (the start screen; the mode question answered EXPERT) */
@@ -223,6 +223,7 @@ typedef struct {
     int fxn;
     char fxname[24][12];
     char mix[4][2][16];                  /* MIX: VARY GAPS PICK and the next pattern, name and value */
+    int row;                             /* (ABI 24) the row ALGORITHM is on: lane * 4 + bar, 20 MIX */
 } lb_bseq_t;
 LB_API void lb_bseq(lb_bseq_t *o);
 /* an edit through BRK SEQ's own code: op 1 lane a's step b on / off (FX: the effect picked put or taken), 2 the pattern
