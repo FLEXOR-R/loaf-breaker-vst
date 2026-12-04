@@ -185,6 +185,26 @@ void LoafBreakerProcessor::bseqEdit(int op, int a, int b)
     else if (scope.blockSize2 > 0) cmdBuf[scope.startIndex2] = it;
 }
 
+void LoafBreakerProcessor::viewEdit(int kind, int op, int a, int b, int c)
+{
+    const auto scope = cmdFifo.write(1);
+    CmdItem it { (uint8_t) CmdView, (int8_t) op, (int16_t) a, (int8_t) juce::jlimit(-127, 127, b) };
+    it.d = (int8_t) juce::jlimit(-127, 127, c);
+    it.e = (int8_t) kind;
+    if (scope.blockSize1 > 0) cmdBuf[scope.startIndex1] = it;
+    else if (scope.blockSize2 > 0) cmdBuf[scope.startIndex2] = it;
+}
+
+bool LoafBreakerProcessor::viewIfNew(uint32_t& serial, lb_view_t& out)
+{
+    const juce::SpinLock::ScopedLockType sl(screenLock);
+    if (serial == viewSerial)
+        return false;
+    out = viewBuf;
+    serial = viewSerial;
+    return true;
+}
+
 bool LoafBreakerProcessor::bseqIfNew(uint32_t& serial, lb_bseq_t& out)
 {
     const juce::SpinLock::ScopedLockType sl(screenLock);
@@ -227,6 +247,7 @@ void LoafBreakerProcessor::drainCommands()
         else if (it.cmd == CmdTrack) { core.trackPlay(it.a, it.b); tracksAge = 99; }
         else if (it.cmd == CmdKeyKnob) core.keyKnobTurn(it.a >> 5, it.a & 31, it.c, it.b);
         else if (it.cmd == CmdBseq && core.bseqEdit != nullptr) core.bseqEdit(it.a, it.b, it.c);
+        else if (it.cmd == CmdView && core.viewEdit != nullptr) core.viewEdit(it.e, it.a, it.b, it.c, it.d);
     };
     for (int i = 0; i < scope.blockSize1; ++i) run(cmdBuf[scope.startIndex1 + i]);
     for (int i = 0; i < scope.blockSize2; ++i) run(cmdBuf[scope.startIndex2 + i]);
@@ -263,6 +284,10 @@ void LoafBreakerProcessor::coreMs()
                 if (bseqWanted.load() && core.bseq != nullptr) {   // (HOME › BRK SEQ shown: its grid)
                     core.bseq(&bseqBuf);
                     bseqSerial++;
+                }
+                if (const int vk = viewWanted.load(); vk > 0 && core.view != nullptr) {   // (a page's own view shown)
+                    core.view(vk, &viewBuf);
+                    viewSerial++;
                 }
                 if (patsWanted || ++patsAge >= 30 || seqBuf.pat != lastPat) {   // (a second, an edit, another pattern)
                     core.patterns(patsBuf);

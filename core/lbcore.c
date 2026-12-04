@@ -1005,3 +1005,170 @@ int lb_bseq_edit(int op, int a, int b)
     }
     return 0;
 }
+
+/* ---- (ABI 23, 4 Dec 2026, FLEXOR: "les vues de chaos, shred, etc.") the pages' own views */
+static uint32_t lb_rgb(uint32_t c) { return c; }
+void lb_view(int kind, lb_view_t *o)
+{
+    uint32_t j, k, c;
+    brk_status_t st;
+    char t[24];
+    memset(o, 0, sizeof *o);
+    o->kind = kind;
+    brk_status(&st);
+    if (kind == 1) {                     /* the black keys: every layer, every function, the firmware's grid */
+        static const uint32_t FC[5] = {0xFFB438u, 0xB87CFFu, 0xFF5848u, 0xFF6EAAu, 0x50CCECu};
+        o->bk_layer = ui.opage == 2u ? 1 : ui.opage == 7u ? 2 : 0;
+        o->bk_sel = ui.bk_sel;
+        o->bk_preset = (int)bk_preset();
+        o->bk_recmode = rec_bk() != 0;
+        lb_copy(o->bk_presetname, BKP_NAME[bk_preset()], sizeof o->bk_presetname);
+        for (j = 0; j < 13u; j++) {
+            uint32_t sf = selb_fn(j), rf = recb_fn(j);
+            o->bk_fn[0][j] = j < 11u ? (int)bk_fn(j) : -1;
+            o->bk_fn[1][j] = sf ? (int)sf - 1 : -1;
+            o->bk_fn[2][j] = rf ? (int)rf - 1 : -1;
+            if (j < 11u)
+                o->bk_lit[j] = bk_fn(j) == BKF_ARP ? arpk_on(j) : bkf_lit(bk_fn(j), &st);
+        }
+        o->nf = (int)BKF_N;
+        for (k = 0; k < BKF_N && k < 64u; k++) {
+            lb_copy(o->fname[k], BKF_NAME[k], sizeof o->fname[k]);
+            lb_copy(o->flong[k], BKF_LONG[k], sizeof o->flong[k]);
+        }
+        for (c = 0; c < 50u; c++) {
+            uint8_t g = BK_GRID[c / 10u][c % 10u];
+            o->grid[c] = g == BKG_OWN ? -2 : g == BKG_NONE ? -1 : (int)g;
+        }
+        for (k = 0; k < 5u; k++) {
+            lb_copy(o->fam[k], BKG_FAM[k], sizeof o->fam[k]);
+            o->famcol[k] = lb_rgb(FC[k]);
+        }
+    } else if (kind == 2) {              /* ARP: the sixteen effects */
+        o->ar_on = (int)(ovl_sounding() | ovl_held | ovl_latched | ovl_pad_bits());
+        o->ar_lat = (int)ovl_latched;
+        o->ar_last = (int)ovl_last;
+        o->ar_latchmode = set.ovl_latch != 0;
+        for (k = 0; k < 16u; k++) {
+            o->ar_amt[k] = set.ovl_amt[k];
+            o->ar_route[k] = (int)arp_route(k);
+            lb_copy(o->ar_name[k], OVL_NAME[k], sizeof o->ar_name[k]);
+        }
+    } else if (kind == 3) {              /* MOTION: the pattern's, the motion playing's lanes */
+        uint32_t m = mo_cur(), kd = mo_of();
+        int32_t p = mo_pos(&st);
+        o->mo_kind = (int)kd;
+        lb_copy(o->mo_kindname, MO_KIND_NAME[kd % MO_KINDS], sizeof o->mo_kindname);
+        o->mo_cur = (int)m;
+        o->mo_rec = mo_arm != 0;
+        o->mo_pos = p < 0 ? -1 : p;
+        o->mo_len = kd ? (int)mo_len(kd) : 0;
+        o->mo_off = mo_off();
+        if (!m && kd)
+            m = mo_base(kd) + 1u;
+        for (k = 0; k < MO_LANES; k++) {
+            uint32_t f = m ? mo.fn[m - 1u][k] : 0u;
+            if (f && f <= SK_N)
+                lb_copy(o->mo_fn[k], SK_NAME[f - 1u], sizeof o->mo_fn[k]);
+            for (j = 0; j < MO_STEPS; j++)
+                o->mo_v[k][j] = f ? mo.v[m - 1u][k][j] : MO_NONE;
+        }
+    } else if (kind == 4) {              /* CHAOS: the slices' roles, this loop's chaos step by step */
+        const brk_break_t *b = brk_get_break();
+        o->ch_page = ui.page == PG_CHAOS ? ui.chpg : 0;
+        o->ch_on = !chaos_off && kx2.ch_tag == CH_TAG && (kx2.chaos[0] || kx2.chaos[1] || kx2.chaos[2]);
+        o->nsl = b ? (int)(b->nslices < 64u ? b->nslices : 64u) : 0;
+        for (k = 0; b && k < (uint32_t)o->nsl; k++)
+            o->role[k] = b->roles[k];
+        o->ch_step = st.playing ? (int)(st.step % 32u) : -1;
+        for (k = 0; k < 32u; k++) {
+            brk_step_t s;
+            brk_step_get(k, &s);
+            o->ch_plain[k] = -1;
+            if (s.on && s.slice >= 0)
+                o->ch_plain[k] = s.slice;
+            else if (s.on && b && b->len) {  /* (the loop's own: the slice starting within this step, as heard) */
+                uint32_t a = (uint32_t)((uint64_t)b->len * k / 32u), z = (uint32_t)((uint64_t)b->len * (k + 1u) / 32u), i;
+                for (i = 0; i < b->nslices && i < 64u; i++)
+                    if (b->slice[i] >= a && b->slice[i] < z) {
+                        o->ch_plain[k] = (int8_t)i;
+                        break;
+                    }
+            }
+            brk_chaos_peek(k, &s);
+            o->ch_heard[k] = s.on ? s.slice : -1;
+            o->ch_rev[k] = (s.flags & STEP_REVERSE) != 0;
+            o->ch_rat[k] = s.ratchet;
+        }
+        for (k = 0; k < 4u; k++) {
+            uint8_t pg = ui.chpg;
+            ui.chpg = (uint8_t)(o->ch_page < 3 ? o->ch_page : 0);
+            lb_copy(o->ch_k[k][0], ui.chpg == 2u ? BC_NAME[k] : ui.chpg ? CH2_NAME[k] : (k == 0 ? "CHAOS" : k == 1 ? "MATH" : k == 2 ? "ROLLS" : "SEED"), sizeof o->ch_k[k][0]);
+            chaos_value((int)k, t);
+            lb_copy(o->ch_k[k][1], t, sizeof o->ch_k[k][1]);
+            ui.chpg = pg;
+        }
+    }
+}
+int lb_view_edit(int kind, int op, int a, int b, int c)
+{
+    if (kind == 1) {
+        uint8_t op_was = ui.opage;
+        if (op == 1 && a >= 0 && a < 13) {
+            ui.bk_sel = (uint8_t)a;
+            bk_sel_fix();
+            return 1;
+        }
+        if (op == 2 && a >= 0 && a < 13 && b >= 0 && b < 3 && c >= -2 && c < (int)BKF_N) {
+            if (b == 0 && (a >= 11 || c < 0))
+                return 0;
+            bk_release_all();
+            if (b == 0) {
+                bk_custom_of();
+                set.bkeys.bk[2u + (uint32_t)a % 11u] = (uint8_t)c;
+            } else if (b == 1) {
+                uint8_t *v = a >= 11 ? &set2.oct[a - 11] : &kx2.selk[a % 11];
+                if (bk_preset() == BKP_FLEXOR && a < 11)
+                    bk_custom_of();
+                *v = (uint8_t)(c < 0 ? 0 : c + 1);
+            } else {
+                uint8_t *v;
+                if (a >= 11)
+                    v = &set2.oct[2 + a - 11];
+                else {
+                    if (bk_preset() == BKP_FLEXOR)
+                        bk_custom_of();
+                    v = rl_at((uint32_t)a % 11u);
+                }
+                *v = (uint8_t)(c < 0 ? 0 : c + 1);
+            }
+            ui.bk_sel = (uint8_t)a;
+            set_dirty = 1u;
+            changed_kick();              /* (a switch's key gone or come: the kick as heard) */
+            ui.redraw |= RG_BLOCKS | RG_FOOT;
+            return 1;
+        }
+        if (op == 3) {
+            ui.opage = 1u;
+            bk_turn(0, a);
+            ui.opage = op_was;
+            return 1;
+        }
+        return 0;
+    }
+    if (kind == 2 && op == 1 && a >= 0 && a < 16) {
+        lb_key((int)WK[a], b, 100);
+        return 1;
+    }
+    if (kind == 3) {
+        if (op == 1) {
+            mo_turn(1, a > 0 ? 1 : -1);
+            return 1;
+        }
+        if (op == 2) {
+            mo_turn(0, a);
+            return 1;
+        }
+    }
+    return 0;
+}

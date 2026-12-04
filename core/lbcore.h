@@ -47,7 +47,7 @@ typedef struct {
 } lb_model_t;
 enum { LB_FX, LB_SEL, LB_ENV, LB_LFO, LB_EDIT, LB_GLO, LB_HOME, LB_SAVE, LB_ARP, LB_SEQ, LB_PLAY, LB_REC, LB_OCTDN, LB_OCTUP };
 enum { LB_SELECT, LB_ALGO, LB_PRESET, LB_K1, LB_K2, LB_K3, LB_K4 };
-#define LB_ABI 22
+#define LB_ABI 23
 LB_API int lb_abi(void);
 /* boot (with the saved flash image given before, or a new FM-1's), then run up to `ms` simulated milliseconds silently
  * (the start screen; the mode question answered EXPERT) */
@@ -229,6 +229,48 @@ LB_API void lb_bseq(lb_bseq_t *o);
  * a detents on (as its PRESETS), 3 the FX row's effect a, 4 lane a's LENGTH b detents, 5 BRK SEQ on / off (the BSQ key's
  * switch); 1 done */
 LB_API int lb_bseq_edit(int op, int a, int b);
+/* (ABI 23, 4 Dec 2026, FLEXOR: "les vues de chaos, shred, etc.") the pages' own views, read from the firmware's state:
+ * kind 1 the black keys (ARP › BLACK, SEL BLK, REC BLK), 2 ARP's sixteen effects, 3 MOTION (the pattern's motion),
+ * 4 CHAOS / CHAOS+ / SHRED (the break's slices and their roles, this loop's chaos step by step) */
+typedef struct {
+    int kind;
+    /* 1: black keys */
+    int bk_layer;                        /* the page: 0 BLACK, 1 SEL BLK, 2 REC BLK */
+    int bk_sel, bk_preset, bk_recmode;   /* the key edited (0..10, 11 / 12 OCT- OCT+), the layout, REC MODE BLACK KEYS */
+    char bk_presetname[16];
+    int bk_fn[3][13];                    /* each layer's function per key: BLACK BKF_* (-1 none), SEL / REC -1 its own */
+    int bk_lit[11];                      /* each key's function heard now */
+    int nf;                              /* the functions: their short and long names */
+    char fname[64][4];
+    char flong[64][16];
+    int grid[50];                        /* the firmware's grid (5 rows of 10): BKF_* , -2 ITS OWN, -1 empty */
+    char fam[5][8];
+    uint32_t famcol[5];                  /* 0xRRGGBB */
+    /* 2: ARP */
+    int ar_on, ar_lat, ar_last, ar_latchmode;   /* bit per effect: sounding, latched; the effect touched last; LATCH */
+    int ar_amt[16], ar_route[16];        /* amount 0..100; 0 BOTH, 1 BREAK, 2 KICK */
+    char ar_name[16][8];
+    /* 3: MOTION */
+    int mo_kind, mo_cur, mo_rec, mo_pos, mo_len, mo_off;   /* the pattern's kind (name below), the motion playing
+                                          * (1..8), REC armed, the place (-1 stopped), the chain's steps, the MOT switch */
+    char mo_kindname[12];
+    char mo_fn[4][16];                   /* each lane's function, "" none */
+    uint8_t mo_v[4][64];                 /* the motion playing's values, 255 nothing */
+    /* 4: CHAOS */
+    int ch_page;                         /* 0 CHAOS, 1 CHAOS+, 2 SHRED */
+    int ch_on;                           /* heard */
+    int nsl;                             /* the break's slices and each one's roles (1 << K S H P) */
+    uint8_t role[64];
+    int ch_step;                         /* the break's step playing, -1 stopped */
+    int8_t ch_plain[32], ch_heard[32];   /* each step's slice as written, as the chaos plays it (-1 none) */
+    uint8_t ch_rev[32], ch_rat[32];      /* reversed, ratchet */
+    char ch_k[4][2][16];                 /* the page's four knobs, name and value */
+} lb_view_t;
+LB_API void lb_view(int kind, lb_view_t *o);
+/* an edit through the page's own code: kind 1: op 1 key a picked (layer b), op 2 key a's function on layer b set to f
+ * (c: BKF_*, -1 none / its own), op 3 the PRESET a detents; kind 2: op 1 effect a pressed (b 1) or let go (b 0); kind 3:
+ * op 1 REC on / off, op 2 the pattern's kind a detents; 1 done */
+LB_API int lb_view_edit(int kind, int op, int a, int b, int c);
 #ifdef __cplusplus
 }
 #endif

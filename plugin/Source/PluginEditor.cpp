@@ -3406,6 +3406,309 @@ struct BseqPanel : Part
     }
 };
 
+
+// (4 Dec 2026, FLEXOR: "les vues de chaos, shred, etc."): the pages' own views (lb_view), each drawn for the PC and
+// edited through the page's own code. 1 the black keys: the three layers' keys, the key picked, every function by
+// family (the FM-1's grid) to click; 2 ARP: the sixteen effects as pads (held while pressed); 3 MOTION: the motion
+// playing's four lanes, 64 steps each; 4 CHAOS / CHAOS+ / SHRED: the break's slices and their roles, the loop's steps
+// as written and as the chaos plays them
+struct ViewPanel : Part
+{
+    explicit ViewPanel(LBE& e) : Part(e) {}
+    lb_view_t v {};
+    uint32_t serial = 0;
+    int kind = 0, layer = -1, arpDown = -1, hover = -1;
+    static juce::Colour rgb(uint32_t c) { return juce::Colour(0xff000000u | c); }
+    static juce::Colour roleCol(int roles)
+    {
+        static const juce::uint32 C[4] = { 0xffff5848, 0xffffb438, 0xff50ccec, 0xffb87cff };
+        for (int i = 0; i < 4; ++i) if (roles >> i & 1) return juce::Colour(C[i]);
+        return juce::Colour(0xff6a6a72);
+    }
+    int lay() const { return layer >= 0 ? layer : v.bk_layer; }
+    // ---- black keys
+    juce::Rectangle<float> keyR(int row, int j) const
+    {
+        const float x0 = 120.0f, w = ((float) getWidth() - x0 - 14.0f) / 13.0f;
+        return { x0 + j * w + 1.0f, 46.0f + row * 40.0f, w - 4.0f, 34.0f };
+    }
+    juce::Rectangle<float> gridR(int c) const
+    {
+        const float top = 46.0f + 3 * 40.0f + 46.0f, w = ((float) getWidth() - 124.0f) / 10.0f;
+        const float h = juce::jmax(30.0f, ((float) getHeight() - top - 10.0f) / 5.0f);
+        return { 110.0f + (c % 10) * w + 1.0f, top + (c / 10) * h + 1.0f, w - 4.0f, h - 5.0f };
+    }
+    int famOf(int c) const { return c / 10 == 1 ? (c % 10 < 3 ? 0 : 1) : c / 10; }
+    int cellOf(int f, bool own) const
+    {
+        for (int c = 0; c < 50; ++c) if (own ? v.grid[c] == -2 : v.grid[c] == f) return c;
+        return -1;
+    }
+    juce::Rectangle<float> btn(int i) const { return { (float) getWidth() - 260.0f + i * 64.0f, 8.0f, 58.0f, 28.0f }; }
+    void paintKeys(juce::Graphics& g)
+    {
+        const auto& sk = s();
+        static const char* LN[3] = { "SEULE", "AVEC SEL", "AVEC REC" };
+        const int L = lay(), sel = v.bk_sel;
+        g.setFont(ui::labelBold(22.0f));
+        g.setColour(sk.ink);
+        g.drawText("TOUCHES NOIRES", juce::Rectangle<float>(14.0f, 6.0f, 300.0f, 32.0f), juce::Justification::centredLeft);
+        g.setColour(v.bk_preset == 2 ? sk.hot : sk.dim);
+        g.setFont(ui::label(15.0f));
+        g.drawText(juce::String(v.bk_presetname), juce::Rectangle<float>(300.0f, 6.0f, 240.0f, 32.0f), juce::Justification::centredLeft);
+        ui::button(g, btn(0), "<", false);
+        ui::button(g, btn(1), ">", false);
+        for (int row = 0; row < 3; ++row) {
+            const bool rowOn = row == L;
+            juce::Rectangle<float> lab(14.0f, keyR(row, 0).getY(), 100.0f, 34.0f);
+            g.setColour(rowOn ? sk.hot : sk.dim);
+            g.setFont(ui::labelBold(14.0f));
+            g.drawText(LN[row], lab, juce::Justification::centredLeft);
+            if (row == 2 && ! v.bk_recmode) { g.setColour(sk.dim.withAlpha(0.5f)); g.setFont(ui::label(11.0f)); g.drawText("REC MODE: CLASSIC", lab.translated(0, 14.0f), juce::Justification::centredLeft); }
+            for (int j = 0; j < 13; ++j) {
+                if (row == 0 && j >= 11) continue;
+                const int jj = row == 0 ? j : (j < 2 ? 11 + j : j - 2);   // (SEL / REC: OCT- OCT+ first, as the FM-1)
+                const auto r = keyR(row, row == 0 ? j + 2 : j);
+                const int f = v.bk_fn[row][jj];
+                const bool pick = rowOn && jj == sel, lit = row == 0 && jj < 11 && v.bk_lit[jj];
+                const int c = f >= 0 ? cellOf(f, false) : (row ? cellOf(0, true) : -1);
+                g.setColour(pick ? sk.hot : lit ? sk.accent.withAlpha(0.55f) : sk.bg.brighter(0.04f));
+                g.fillRoundedRectangle(r, 4.0f);
+                if (c >= 0 && ! pick) { g.setColour(rgb(v.famcol[famOf(c)])); g.fillRect(r.withTop(r.getBottom() - 3.0f)); }
+                g.setColour(rowOn ? sk.line.brighter(0.3f) : sk.line);
+                g.drawRoundedRectangle(r, 4.0f, 1.0f);
+                g.setColour(pick ? juce::Colours::black : sk.dim);
+                g.setFont(ui::label(10.0f));
+                g.drawText(jj >= 11 ? (jj == 11 ? "OCT-" : "OCT+") : juce::String(jj + 1), r.withHeight(14.0f), juce::Justification::centred);
+                g.setColour(pick ? juce::Colours::black : f >= 0 ? sk.ink : sk.dim);
+                g.setFont(ui::labelBold(15.0f));
+                g.drawText(f >= 0 && f < v.nf ? juce::String(v.fname[f]) : juce::String("-"), r.withTrimmedTop(13.0f), juce::Justification::centred);
+            }
+        }
+        // the key picked's function in full, then the grid
+        const int cur = sel >= 0 && sel < 13 ? v.bk_fn[L][sel] : -1;
+        const float ty = 46.0f + 3 * 40.0f + 6.0f;
+        g.setColour(sk.dim);
+        g.setFont(ui::label(13.0f));
+        const juce::String who = (sel >= 11 ? juce::String(sel == 11 ? "OCT-" : "OCT+") : "TOUCHE " + juce::String(sel + 1)) + (L == 1 ? " + SEL" : L == 2 ? " + REC" : "");
+        g.drawText(who, juce::Rectangle<float>(14.0f, ty, 200.0f, 30.0f), juce::Justification::centredLeft);
+        g.setColour(sk.hot);
+        g.setFont(ui::labelBold(26.0f));
+        const int hf = hover >= 0 ? v.grid[hover] : -3;
+        const juce::String nm = hf >= 0 ? juce::String(v.flong[hf]) : hf == -2 ? juce::String("SA PROPRE FONCTION")
+                               : cur >= 0 && cur < v.nf ? juce::String(v.flong[cur]) : juce::String(L ? "SA PROPRE FONCTION" : "-");
+        g.drawText(nm, juce::Rectangle<float>(200.0f, ty, 500.0f, 34.0f), juce::Justification::centredLeft);
+        const int cc = cur >= 0 ? cellOf(cur, false) : (L ? cellOf(0, true) : -1);
+        bool used[64] {};
+        for (int j = 0; j < 13; ++j) if (j != sel && v.bk_fn[L][j] >= 0 && v.bk_fn[L][j] < 64) used[v.bk_fn[L][j]] = true;
+        for (int c = 0; c < 50; ++c) {
+            const int f = v.grid[c];
+            if (f == -1 || (f == -2 && L == 0)) continue;
+            const auto r = gridR(c);
+            const bool on = c == cc, hv = c == hover, u = f >= 0 && used[f];
+            const auto fc = rgb(v.famcol[famOf(c)]);
+            g.setColour(on ? fc : hv ? sk.bg.brighter(0.12f) : sk.bg.brighter(0.04f));
+            g.fillRoundedRectangle(r, 4.0f);
+            g.setColour(fc);
+            g.fillRect(r.withTop(r.getBottom() - 3.0f));
+            g.setColour(on ? juce::Colours::black : u ? sk.ink : sk.dim);
+            g.setFont(ui::labelBold(juce::jmin(20.0f, r.getHeight() * 0.55f)));
+            g.drawText(f == -2 ? juce::String("PROPRE") : juce::String(v.fname[f]), r.withTrimmedBottom(3.0f), juce::Justification::centred);
+            if (c % 10 == 0) {               // (the row's family, at its left; the second row BREAK then LIVE)
+                g.setColour(fc);
+                g.setFont(ui::labelBold(14.0f));
+                g.drawText(c / 10 == 1 ? juce::String(v.fam[0]) + " / " + juce::String(v.fam[1]) : juce::String(v.fam[famOf(c)]),
+                           juce::Rectangle<float>(14.0f, r.getY(), 94.0f, r.getHeight()), juce::Justification::centredLeft);
+            }
+        }
+    }
+    // ---- ARP
+    juce::Rectangle<float> padR(int i) const
+    {
+        const float w = ((float) getWidth() - 28.0f) / 8.0f, h = juce::jmax(60.0f, ((float) getHeight() - 56.0f) / 2.0f);
+        return { 14.0f + (i % 8) * w + 2.0f, 46.0f + (i / 8) * h + 2.0f, w - 6.0f, h - 8.0f };
+    }
+    void paintArp(juce::Graphics& g)
+    {
+        const auto& sk = s();
+        g.setFont(ui::labelBold(22.0f));
+        g.setColour(sk.ink);
+        g.drawText(juce::String("ARP") + (v.ar_latchmode ? "  LATCH" : ""), juce::Rectangle<float>(14.0f, 6.0f, 400.0f, 32.0f), juce::Justification::centredLeft);
+        for (int i = 0; i < 16; ++i) {
+            const auto r = padR(i);
+            const bool on = v.ar_on >> i & 1, lat = v.ar_lat >> i & 1, last = v.ar_last == i;
+            g.setColour(on ? sk.hot : sk.bg.brighter(0.04f));
+            g.fillRoundedRectangle(r, 6.0f);
+            g.setColour(lat ? sk.accent : last ? sk.ink : sk.line);
+            g.drawRoundedRectangle(r, 6.0f, last || lat ? 2.0f : 1.0f);
+            g.setColour(on ? juce::Colours::black : last ? sk.hot : sk.ink);
+            ui::fitText(g, juce::String(v.ar_name[i]), r.reduced(10.0f, 8.0f).withTrimmedBottom(r.getHeight() * 0.4f), ui::labelBold(24.0f));
+            g.setColour(on ? juce::Colours::black : sk.dim);
+            g.setFont(ui::label(12.0f));
+            g.drawText(juce::String(i + 1) + (v.ar_route[i] == 1 ? "   BREAK" : v.ar_route[i] == 2 ? "   KICK" : ""), r.reduced(10.0f, 8.0f), juce::Justification::topRight);
+            auto bar = r.reduced(10.0f, 0.0f).withTop(r.getBottom() - 14.0f).withHeight(5.0f);
+            g.setColour(on ? juce::Colours::black.withAlpha(0.3f) : sk.line);
+            g.fillRect(bar);
+            g.setColour(on ? juce::Colours::black : sk.accent);
+            g.fillRect(bar.withWidth(bar.getWidth() * v.ar_amt[i] / 100.0f));
+        }
+    }
+    // ---- MOTION
+    void paintMotion(juce::Graphics& g)
+    {
+        const auto& sk = s();
+        g.setFont(ui::labelBold(22.0f));
+        g.setColour(v.mo_off ? sk.dim : sk.ink);
+        g.drawText("MOTION  " + juce::String(v.mo_kindname) + (v.mo_cur ? "   M" + juce::String(v.mo_cur) : juce::String()) + (v.mo_off ? "   (MOT OFF)" : ""),
+                   juce::Rectangle<float>(14.0f, 6.0f, 600.0f, 32.0f), juce::Justification::centredLeft);
+        ui::button(g, btn(0), "<", false);
+        ui::button(g, btn(1), ">", false);
+        ui::button(g, btn(2), "REC", v.mo_rec != 0);
+        const float top = 46.0f, lh = ((float) getHeight() - top - 10.0f) / 4.0f;
+        static const juce::uint32 C[4] = { 0xffff5848, 0xffffb438, 0xff50ccec, 0xffb87cff };
+        const int pos = v.mo_pos >= 0 ? v.mo_pos % 64 : -1;
+        for (int k = 0; k < 4; ++k) {
+            const juce::Rectangle<float> lane(14.0f, top + k * lh + 2.0f, (float) getWidth() - 28.0f, lh - 6.0f);
+            g.setColour(sk.bg.brighter(0.03f));
+            g.fillRoundedRectangle(lane, 4.0f);
+            g.setColour(juce::Colour(C[k]));
+            g.setFont(ui::labelBold(14.0f));
+            g.drawText("K" + juce::String(k + 1) + "  " + (v.mo_fn[k][0] ? juce::String(v.mo_fn[k]) : juce::String("-")), lane.withWidth(150.0f).reduced(8.0f, 4.0f), juce::Justification::topLeft);
+            const auto pl = lane.withTrimmedLeft(150.0f).reduced(4.0f, 6.0f);
+            const float w = pl.getWidth() / 64.0f;
+            for (int st = 0; st < 64; ++st) {
+                const int val = v.mo_v[k][st];
+                const juce::Rectangle<float> c(pl.getX() + st * w, pl.getY(), w - 1.0f, pl.getHeight());
+                if (st % 16 == 0) { g.setColour(sk.line); g.fillRect(c.withWidth(1.0f)); }
+                if (val != 255) {
+                    const float hh = c.getHeight() * val / 254.0f;
+                    g.setColour(juce::Colour(C[k]).withAlpha(v.mo_off ? 0.4f : 0.9f));
+                    g.fillRect(c.withTop(c.getBottom() - juce::jmax(1.0f, hh)));
+                }
+                if (st == pos) { g.setColour(juce::Colours::white); g.fillRect(c.withWidth(2.0f)); }
+            }
+        }
+    }
+    // ---- CHAOS
+    void paintChaos(juce::Graphics& g)
+    {
+        const auto& sk = s();
+        static const char* PN[3] = { "CHAOS", "CHAOS+", "SHRED" };
+        g.setFont(ui::labelBold(22.0f));
+        g.setColour(v.ch_on ? sk.ink : sk.dim);
+        g.drawText(juce::String(PN[juce::jlimit(0, 2, v.ch_page)]) + (v.ch_on ? "" : "   (OFF)"), juce::Rectangle<float>(14.0f, 6.0f, 300.0f, 32.0f), juce::Justification::centredLeft);
+        g.setFont(ui::label(14.0f));
+        juce::String ks;
+        for (int k = 0; k < 4; ++k) if (v.ch_k[k][0][0]) ks << v.ch_k[k][0] << " " << v.ch_k[k][1] << "     ";
+        g.setColour(sk.dim);
+        g.drawText(ks, juce::Rectangle<float>(300.0f, 6.0f, (float) getWidth() - 320.0f, 32.0f), juce::Justification::centredRight);
+        // the slices and their roles
+        const float sy = 46.0f, sw = ((float) getWidth() - 28.0f) / (float) juce::jmax(1, v.nsl);
+        g.setColour(sk.dim);
+        g.setFont(ui::label(11.0f));
+        g.drawText("LES SLICES ET CE QU'ILS CONTIENNENT", juce::Rectangle<float>(14.0f, sy, 400.0f, 14.0f), juce::Justification::centredLeft);
+        for (int i = 0; i < v.nsl; ++i) {
+            const juce::Rectangle<float> r(14.0f + i * sw + 1.0f, sy + 16.0f, sw - 3.0f, 40.0f);
+            g.setColour(roleCol(v.role[i]).withAlpha(v.role[i] ? 0.85f : 0.25f));
+            g.fillRoundedRectangle(r, 3.0f);
+            juce::String rl;
+            static const char* RN = "KSHP";
+            for (int b = 0; b < 4; ++b) if (v.role[i] >> b & 1) rl += juce::String::charToString(RN[b]);
+            g.setColour(juce::Colours::black);
+            g.setFont(ui::labelBold(juce::jmin(16.0f, sw * 0.6f)));
+            g.drawText(rl, r.withTrimmedTop(16.0f), juce::Justification::centred);
+            g.setFont(ui::label(10.0f));
+            g.drawText(juce::String(i + 1), r.withHeight(15.0f), juce::Justification::centred);
+        }
+        // the loop's 32 steps: as written, as the chaos plays them
+        const float top = sy + 70.0f, rh = juce::jmax(40.0f, ((float) getHeight() - top - 16.0f) / 2.0f), w = ((float) getWidth() - 128.0f) / 32.0f;
+        static const char* RL[2] = { "ECRIT", "JOUE" };
+        for (int row = 0; row < 2; ++row) {
+            g.setColour(row ? sk.hot : sk.dim);
+            g.setFont(ui::labelBold(14.0f));
+            g.drawText(RL[row], juce::Rectangle<float>(14.0f, top + row * rh, 100.0f, rh - 6.0f), juce::Justification::centredLeft);
+            for (int st = 0; st < 32; ++st) {
+                const int sl = row ? v.ch_heard[st] : v.ch_plain[st];
+                const bool changed = row && (v.ch_heard[st] != v.ch_plain[st] || v.ch_rev[st] || v.ch_rat[st] > 1);
+                const juce::Rectangle<float> c(114.0f + st * w + 1.0f, top + row * rh, w - 3.0f, rh - 6.0f);
+                g.setColour(sl >= 0 && sl < 64 ? roleCol(v.role[sl]).withAlpha(row && ! changed ? 0.5f : 0.9f) : sk.bg.brighter(0.03f));
+                g.fillRoundedRectangle(c, 3.0f);
+                if (changed) { g.setColour(juce::Colours::white); g.drawRoundedRectangle(c, 3.0f, 1.5f); }
+                if (st == v.ch_step) { g.setColour(juce::Colours::white); g.fillRect(c.withHeight(3.0f).translated(0.0f, -5.0f)); }
+                if (st % 4 == 0) { g.setColour(sk.line.brighter(0.2f)); g.fillRect(c.getX() - 2.0f, c.getY(), 1.0f, c.getHeight()); }
+                g.setColour(juce::Colours::black);
+                g.setFont(ui::labelBold(juce::jmin(15.0f, w * 0.55f)));
+                if (sl >= 0) g.drawText(juce::String(sl + 1), c.withTrimmedBottom(c.getHeight() * 0.4f), juce::Justification::centred);
+                g.setFont(ui::label(juce::jmin(12.0f, w * 0.45f)));
+                juce::String x;
+                if (row && v.ch_rev[st]) x << "R";
+                if (row && v.ch_rat[st] > 1) x << "x" << (int) v.ch_rat[st];
+                g.drawText(x, c.withTrimmedTop(c.getHeight() * 0.55f), juce::Justification::centred);
+            }
+        }
+    }
+    void paint(juce::Graphics& g) override
+    {
+        const auto& sk = s();
+        auto r = getLocalBounds().toFloat();
+        g.setColour(sk.panel);
+        g.fillRoundedRectangle(r, 5.0f);
+        g.setColour(sk.line);
+        g.drawRoundedRectangle(r.reduced(0.5f), 5.0f, 1.0f);
+        if (v.kind != kind) return;
+        if (kind == 1) paintKeys(g);
+        else if (kind == 2) paintArp(g);
+        else if (kind == 3) paintMotion(g);
+        else if (kind == 4) paintChaos(g);
+    }
+    void mouseMove(const juce::MouseEvent& e) override
+    {
+        int h = -1;
+        if (kind == 1) for (int c = 0; c < 50; ++c) if (gridR(c).contains(e.position) && v.grid[c] != -1) h = c;
+        if (h != hover) { hover = h; repaint(); }
+    }
+    void mouseExit(const juce::MouseEvent&) override { if (hover >= 0) { hover = -1; repaint(); } }
+    void mouseDown(const juce::MouseEvent& e) override
+    {
+        const auto p = e.position;
+        if (kind == 1) {
+            if (btn(0).contains(p)) { ed.proc.viewEdit(1, 3, -1, 0, 0); return; }
+            if (btn(1).contains(p)) { ed.proc.viewEdit(1, 3, 1, 0, 0); return; }
+            for (int row = 0; row < 3; ++row)
+                for (int j = 0; j < 13; ++j) {
+                    if (row == 0 && j >= 11) continue;
+                    const int jj = row == 0 ? j : (j < 2 ? 11 + j : j - 2);
+                    if (keyR(row, row == 0 ? j + 2 : j).contains(p)) {
+                        layer = row;
+                        v.bk_sel = jj;
+                        ed.proc.viewEdit(1, 1, jj, row, 0);
+                        repaint();
+                        return;
+                    }
+                }
+            for (int c = 0; c < 50; ++c)
+                if (gridR(c).contains(p) && v.grid[c] != -1 && ! (v.grid[c] == -2 && lay() == 0)) {
+                    const int f = v.grid[c] == -2 ? -1 : v.grid[c];
+                    ed.proc.viewEdit(1, 2, v.bk_sel, lay(), f);
+                    v.bk_fn[lay()][v.bk_sel] = f;
+                    repaint();
+                    return;
+                }
+        } else if (kind == 2) {
+            for (int i = 0; i < 16; ++i)
+                if (padR(i).contains(p)) { arpDown = i; ed.proc.viewEdit(2, 1, i, 1, 0); return; }
+        } else if (kind == 3) {
+            if (btn(0).contains(p)) ed.proc.viewEdit(3, 2, -1, 0, 0);
+            else if (btn(1).contains(p)) ed.proc.viewEdit(3, 2, 1, 0, 0);
+            else if (btn(2).contains(p)) ed.proc.viewEdit(3, 1, v.mo_rec ? -1 : 1, 0, 0);
+        }
+    }
+    void mouseUp(const juce::MouseEvent&) override
+    {
+        if (arpDown >= 0) { ed.proc.viewEdit(2, 1, arpDown, 0, 0); arpDown = -1; }
+    }
+};
+
 // ---------------------------------------------------------------------------------------- a key's settings ---
 // (FLEXOR: "gérer les paramètres des touches du clavier en faisant un clic gauche dessus, sinon difficile de configurer
 // en mode controleur"): the key clicked's four knobs as the FM-1 has them while it is held (a white key: LENGTH PITCH
@@ -3593,9 +3896,9 @@ struct MasterWindow : juce::DocumentWindow
 // ---------------------------------------------------------------------------------------------------- root ---
 struct LoafBreakerEditor::Root : Part
 {
-    explicit Root(LBE& e) : Part(e), header(e), cats(e), tabs(e), wave(e), hero(e), menus(e), seqp(e), song(e), machine(e), pads(e), keys(e), knobs(e), masterBig(e, 1), fscreen(e), bseq(e)
+    explicit Root(LBE& e) : Part(e), header(e), cats(e), tabs(e), wave(e), hero(e), menus(e), seqp(e), song(e), machine(e), pads(e), keys(e), knobs(e), masterBig(e, 1), fscreen(e), bseq(e), view(e)
     {
-        for (juce::Component* c : std::initializer_list<juce::Component*> { &header, &cats, &tabs, &wave, &hero, &menus, &seqp, &song, &pads, &keys, &knobs, &masterBig, &fscreen, &bseq, &machine })
+        for (juce::Component* c : std::initializer_list<juce::Component*> { &header, &cats, &tabs, &wave, &hero, &menus, &seqp, &song, &pads, &keys, &knobs, &masterBig, &fscreen, &bseq, &view, &machine })
             addAndMakeVisible(c);
         setSize(W, H);
         auto box = juce::Rectangle<int>::fromString(ui::settings().getUserSettings()->getValue("machineBox"));
@@ -3617,6 +3920,8 @@ struct LoafBreakerEditor::Root : Part
     MasterView masterBig;
     FirmScreen fscreen;
     BseqPanel bseq;
+    ViewPanel view;
+    int viewKind = 0;
     bool screenShown = false, bseqShown = false;
     bool seqShown = false, songShown = false;
     int heroShown = -1;                  // (LBE::heroKind: -1 none, 0 the kick, 1..3 a drum, 9 the break)
@@ -3643,9 +3948,14 @@ struct LoafBreakerEditor::Root : Part
         const bool live = dom == "LIVE";
         bseqShown = live && tab == "BRK SEQ";
         ed.proc.bseqWanted = bseqShown;
+        // (4 Dec 2026) the pages with a view of their own: the black keys, ARP, MOTION, CHAOS / CHAOS+ / SHRED
+        viewKind = dom == "ARP" ? (tab == "ARP" ? 2 : tab == "BLK" || tab == "BLACK" || tab == "SEL BLK" || tab == "SEL BLACK" || tab == "REC" || tab == "REC BLK" ? 1 : tab == "MOTION" ? 3 : 0)
+                 : live && (tab == "CHAOS" || tab == "CHAOS+" || tab == "SHRED") ? 4 : 0;
+        if (view.kind != viewKind) { view.kind = viewKind; view.layer = -1; view.serial = 0; }
+        ed.proc.viewWanted = viewKind;
         const bool waveBig = heroShown == 9 && live && ! bseqShown;
         const bool waveStrip = heroShown == 9 && ! waveBig;
-        screenShown = heroShown == 9 && ! bseqShown && ! (live && (tab == "PERFORM" || tab.isEmpty())) && dom != "EFFECTS";
+        screenShown = heroShown == 9 && ! bseqShown && viewKind == 0 && ! (live && (tab == "PERFORM" || tab.isEmpty())) && dom != "EFFECTS";
         const int kbH = 64;
         const int bottom = (padsShown ? h - 214 : h - 64) - kbH - 6;     // (the menus' foot)
         pads.setBounds(8, padsShown ? h - 210 : h - 56, w - 16, padsShown ? 202 : 48);
@@ -3667,12 +3977,18 @@ struct LoafBreakerEditor::Root : Part
         const int songH = juce::jmax(380, (bottom - 174) * 55 / 100);
         song.setBounds(8, 174, w - 16, songH);
         bseq.setVisible(bseqShown);
+        view.setVisible(viewKind != 0 && ! seqShown);
         fscreen.setVisible(screenShown);
         int mx = 8;
         if (bseqShown) {
             const int bh = juce::jmax(250, (bottom - top) * 62 / 100);
             bseq.setBounds(8, top, w - 16, bh);
             menus.setBounds(8, top + bh + 8, w - 16, juce::jmax(90, bottom - top - bh - 8));
+        } else if (viewKind != 0 && ! seqShown) {
+            const int vt = heroShown == 9 ? top : 174;
+            const int bh = viewKind == 1 ? bottom - vt - 70 : juce::jmax(250, (bottom - vt) * 62 / 100);
+            view.setBounds(8, vt, w - 16, juce::jmin(bh, bottom - vt - 60));
+            menus.setBounds(8, view.getBottom() + 8, w - 16, juce::jmax(60, bottom - view.getBottom() - 8));
         } else if (songShown) menus.setBounds(8, 174 + songH + 8, w - 16, juce::jmax(100, bottom - 174 - songH - 8));
         else if (heroShown < 0) menus.setBounds(8, 174, w - 16, bottom - 174);
         else {
@@ -3804,6 +4120,7 @@ void LoafBreakerEditor::timerCallback()
     root->knobs.update();                        // (4 Dec 2026: always, the FM-1's foot as it is)
     if (root->screenShown) root->fscreen.update();
     if (root->bseqShown && proc.bseqIfNew(root->bseq.serial, root->bseq.q)) root->bseq.repaint();
+    if (root->viewKind != 0 && proc.viewIfNew(root->view.serial, root->view.v)) root->view.repaint();
     if (proc.modelIfNew(modelSerial, m)) {
         root->header.repaint();
         root->cats.repaint();

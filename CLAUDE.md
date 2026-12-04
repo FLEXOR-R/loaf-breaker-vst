@@ -365,6 +365,13 @@ linked, not committed, so no build): keep it in step with the site's vst page). 
   the per-break keys and splits (sy_vf); the import's report names those the VST lacks. coretest: SEL's context, BRK SEQ.
   Next (FLEXOR's list): CHAOS / SHRED, SPLIT, the black keys' three layers, ARP, MOTION, DROP / BUILD, SEQ › STEP views;
   a mixer, help on hover, search, a LIVE layout, WAV breaks dropped in; the drum samples from the FM-1.
+- The pages' own views (4 Dec 2026, FLEXOR: "les vues de chaos, shred, etc."): lbcore ABI 23 `lb_view(kind)` /
+  `lb_view_edit` (1 the black keys: the three layers' keys, the firmware's BK_GRID by family, a function clicked set on
+  the key and layer picked; 2 ARP's sixteen effects as pads, held while pressed (lb_key on its white key); 3 MOTION: the
+  motion playing's four lanes, < > its kind, REC; 4 CHAOS / CHAOS+ / SHRED: the slices' roles, the loop's 32 steps as
+  written and as brk_chaos_peek plays them). PluginEditor.cpp `ViewPanel`, Root's `viewKind` (ARP's ARP / BLACK / SEL
+  BLACK / REC / MOTION tabs, LIVE's CHAOS / CHAOS+ / SHRED), the processor's viewWanted / viewIfNew (30 a second) and
+  CmdView. coretest checks each. Still the FM-1's screen: SPLIT, DROP / BUILD, SEQ › STEP.
 - GESTION redone (28 Nov 2026, FLEXOR: "cette page est horrible a utiliser, je veux une refonte plus facile"; his pick B
   of two mock-ups, https://claude.ai/artifact/Bu8yTj3qVDZzkBb9ot8o8Q, store refonte/choix): plugin/Source/Exchange.*
   two decks as a file manager, SOURCE left and DESTINATION right, each LA VST / LE FM-1 / MA BIBLIOTHEQUE (picking the

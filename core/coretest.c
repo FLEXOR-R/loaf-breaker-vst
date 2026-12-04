@@ -281,6 +281,27 @@ int main(void)
         check(q.st[1][4] == !was, "BRK SEQ: the step as toggled");
         lb_bseq_edit(1, 1, 4);
     }
+    {                                    /* (ABI 23) the pages' views: the black keys, ARP, MOTION, CHAOS */
+        static lb_view_t v;
+        int f0;
+        lb_view(1, &v);
+        check(v.nf >= 48 && v.grid[0] == 0 && v.grid[19] == -2 && v.fname[38][0] == 'H', "VIEW: black keys' functions and grid");
+        f0 = v.bk_fn[0][0];
+        check(lb_view_edit(1, 2, 0, 0, 38) == 1, "VIEW: key 1 given HRM");
+        lb_view(1, &v);
+        check(v.bk_fn[0][0] == 38 && v.bk_preset == 2, "VIEW: key 1 HRM, the layout CUSTOM");
+        lb_view_edit(1, 2, 0, 1, 12);
+        lb_view(1, &v);
+        check(v.bk_fn[1][0] == 12, "VIEW: key 1 with SEL KIL");
+        lb_view_edit(1, 2, 0, 1, -1);
+        lb_view_edit(1, 2, 0, 0, f0);
+        lb_view(2, &v);
+        check(v.ar_name[0][0] && v.ar_amt[0] >= 0, "VIEW: ARP's effects");
+        lb_view(3, &v);
+        check(v.mo_kindname[0] != 0, "VIEW: MOTION");
+        lb_view(4, &v);
+        check(v.nsl > 0, "VIEW: CHAOS, the break's slices");
+    }
     printf("%s\n", bad ? "FAILED" : "OK");
     return bad != 0;
 }

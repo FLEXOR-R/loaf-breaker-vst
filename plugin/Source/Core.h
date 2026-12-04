@@ -55,6 +55,8 @@ public:
     void (*model)(lb_model_t* m) = nullptr;
     void (*bseq)(lb_bseq_t* o) = nullptr;            // (ABI 22: HOME › BRK SEQ)
     int (*bseqEdit)(int op, int a, int b) = nullptr;
+    void (*view)(int kind, lb_view_t* o) = nullptr;   // (ABI 23: the pages' own views)
+    int (*viewEdit)(int kind, int op, int a, int b, int c) = nullptr;
     uint32_t (*wave)(float* cols, int n, float* slices, int* nslices) = nullptr;
     int (*keyIndex)(int black, int i) = nullptr;
     int (*keyKnobs)(int black, int i, lb_keyknobs_t* o) = nullptr;
