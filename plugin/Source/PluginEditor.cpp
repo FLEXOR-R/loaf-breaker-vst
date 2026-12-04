@@ -3708,7 +3708,8 @@ bool LoafBreakerEditor::seqView() const
 {
     if (juce::String(m.dom) != "PATTERN") return false;
     const juce::String t = m.tab_on >= 0 && m.tab_on < m.ntabs ? juce::String(m.tabs[m.tab_on]) : juce::String();
-    return t != "GROOVE" && t != "SETTINGS" && t != "STEP";   // (0.9.103: SEQ › STEP, its own cards)
+    return t != "GROOVE" && t != "GRV" && t != "SETTINGS" && t != "STEP";   // (0.9.103: SEQ › STEP, its own cards;
+                                                  // 0.9.117: GROOVE short as GRV when the tabs are tight)
 }
 // PERSO: each of the skin's nine colours picked (the one in use to start from)
 struct PersoEditor : juce::Component, juce::ChangeListener

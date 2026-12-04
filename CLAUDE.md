@@ -332,6 +332,14 @@ un séquenceur plus grand, plus de possibilités"; private, shared with a friend
   BREAK), the volume and the DAW gate on them. The chain's FX, the limiter and the send effects are the main output's
   alone: the three outputs are not its parts summed. Stems are recorded by the DAW (no export of the VST's own).
   coretest: each heard; lbtest: the four buses on, the break heard on its own (its buffers as wide as the buses).
+- Firmware 0.9.117-0.9.119 (3-4 Dec 2026): CLOCK IN X2 and /2, KIL's LINK TO, the black keys' settings leaving K3 to
+  the page; PATTERN's tabs P1+BP1 BAR LANE FULL STEP GROOVE (seqView: the grid but on STEP and GROOVE / GRV; KICK+BRK
+  in 0.9.117-0.9.118 only), BRK SEQ HOME's last tab again (its cards through lb_scan as any), each pattern its own BRK
+  SEQ pattern (set2.pbp: fm1sync copies OBJ_KLAB whole); the shortcuts: SEL + SELECT the tempo on every page (the VST's
+  own SELECT still never: its tabs), HOME held + SELECT HOME's tabs, SEL + ALGORITHM the break, SEL + PRESETS the kick
+  (the KICK menu: the pattern), REC + ALGORITHM BREAK TIME, the black key BTM (BKF_N 38: the pads name it through
+  lb_model), SYSTEM's ALGORITHM the part's element, SHRED's PRESETS the MOVE; RESET ALL's screen plain text. Nothing in
+  lbcore changed.
 - Firmware 0.9.116 (3 Dec 2026): the rolls on the next step every time (a step with no hit of its own no longer delays
   them; quantised again, 0.9.114's start at once gone), BRK SEQ's 14 new presets, REC + PRESETS on BRK SEQ (LOAD into
   the BP playing). The cards through lb_scan as any; nothing in lbcore changed.
