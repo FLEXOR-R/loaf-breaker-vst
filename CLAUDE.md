@@ -375,7 +375,9 @@ linked, not committed, so no build): keep it in step with the site's vst page). 
   OFF, the loop as it plays: split_turn), 6 SONG's DROP / BUILD / BUILD BRK (their knobs side by side through
   knob_name / knob_value / knob_turn with ui.tpage 2, 4, 6; the build's progress, DROP: build_click), 7 PATTERN › STEP
   (the steps, the one written next framed, a slice / REST / LOOP clicked written there as the FM-1's step_write,
-  stopped only; the step's ROLL < >). coretest checks each.
+  stopped only; the step's ROLL < >; FLEXOR: "les glisser directement pour faire ma mesure": a square, REST or LOOP
+  dragged onto a step writes it there, a step dragged onto another copies it, ViewPanel dragCode / dragFrom). coretest
+  checks each.
 - GESTION redone (28 Nov 2026, FLEXOR: "cette page est horrible a utiliser, je veux une refonte plus facile"; his pick B
   of two mock-ups, https://claude.ai/artifact/Bu8yTj3qVDZzkBb9ot8o8Q, store refonte/choix): plugin/Source/Exchange.*
   two decks as a file manager, SOURCE left and DESTINATION right, each LA VST / LE FM-1 / MA BIBLIOTHEQUE (picking the

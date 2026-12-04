@@ -3418,6 +3418,16 @@ struct ViewPanel : Part
     lb_view_t v {};
     uint32_t serial = 0;
     int kind = 0, layer = -1, arpDown = -1, hover = -1;
+    // (4 Dec 2026, FLEXOR: "prendre ... les kicks, les snares ... dans les carrés de couleurs et les glisser directement
+    // pour faire ma mesure"): STEP's drag and drop: a slice, REST or LOOP taken from below and let go on a step writes it
+    // there; a step dragged onto another copies it there. A click without dragging as before
+    int dragCode = -9, dragFrom = -1, dragOver = -1;
+    bool dragging = false;
+    juce::Point<float> dragAt;
+    int cellAt(juce::Point<float> p) const { for (int k = 0; k < v.stp_n; ++k) if (stCell(k).expanded(1.5f).contains(p)) return k; return -1; }
+    int codeOfStep(int k) const { const int x = v.stp_v[k]; return x >= 2 ? x - 2 : x == 1 ? -2 : -1; }
+    juce::String codeName(int c) const { return c >= 0 ? juce::String(c + 1) : c == -1 ? juce::String("REST") : juce::String("LOOP"); }
+    juce::Colour codeCol(int c) const { return c >= 0 && c < 64 ? roleCol(v.role[c]) : s().bg.brighter(0.15f); }
     static juce::Colour rgb(uint32_t c) { return juce::Colour(0xff000000u | c); }
     static juce::Colour roleCol(int roles)
     {
@@ -3768,7 +3778,7 @@ struct ViewPanel : Part
         g.drawText("STEP  " + juce::String(v.stp_cur + 1) + " / " + juce::String(v.stp_n), juce::Rectangle<float>(14.0f, 6.0f, 300.0f, 32.0f), juce::Justification::centredLeft);
         g.setFont(ui::label(14.0f));
         g.setColour(v.stp_playing ? sk.hot : sk.dim);
-        g.drawText(v.stp_playing ? "STOP POUR ECRIRE" : "UN SLICE CLIQUE S'ECRIT SUR LE PAS ENCADRE, PUIS LE SUIVANT", juce::Rectangle<float>(300.0f, 6.0f, (float) getWidth() - 314.0f, 32.0f), juce::Justification::centredRight);
+        g.drawText(v.stp_playing ? "STOP POUR ECRIRE" : "GLISSE UN CARRE SUR UN PAS (OU UN PAS SUR UN AUTRE) ; UN CLIC : SUR LE PAS ENCADRE", juce::Rectangle<float>(300.0f, 6.0f, (float) getWidth() - 314.0f, 32.0f), juce::Justification::centredRight);
         for (int k = 0; k < v.stp_n; ++k) {
             const auto c = stCell(k);
             const int val = v.stp_v[k];
@@ -3876,10 +3886,13 @@ struct ViewPanel : Part
                     for (int d = -1; d <= 1; d += 2)
                         if (v.dr_k[pg][k][0][0] && drArrow(pg, k, d).contains(p)) { ed.proc.viewEdit(6, 1, pg, k, d); return; }
         } else if (kind == 7) {
+            dragging = false;
+            dragOver = -1;
+            dragAt = p;
             for (int k = 0; k < v.stp_n; ++k)
-                if (stCell(k).contains(p)) { ed.proc.viewEdit(7, 1, k, 0, 0); v.stp_cur = k; repaint(); return; }
+                if (stCell(k).contains(p)) { ed.proc.viewEdit(7, 1, k, 0, 0); v.stp_cur = k; dragFrom = k; dragCode = codeOfStep(k); repaint(); return; }
             for (int i = 0; i < v.nsl + 2; ++i)
-                if (stSlice(i).contains(p)) { ed.proc.viewEdit(7, 2, i < v.nsl ? i : i == v.nsl ? -1 : -2, 0, 0); return; }
+                if (stSlice(i).contains(p)) { dragFrom = -1; dragCode = i < v.nsl ? i : i == v.nsl ? -1 : -2; return; }   // (written on mouseUp)
             if (stRoll(-1).contains(p)) ed.proc.viewEdit(7, 3, -1, 0, 0);
             else if (stRoll(1).contains(p)) ed.proc.viewEdit(7, 3, 1, 0, 0);
         } else if (kind == 3) {
@@ -3888,9 +3901,44 @@ struct ViewPanel : Part
             else if (btn(2).contains(p)) ed.proc.viewEdit(3, 1, v.mo_rec ? -1 : 1, 0, 0);
         }
     }
-    void mouseUp(const juce::MouseEvent&) override
+    void mouseDrag(const juce::MouseEvent& e) override
+    {
+        if (kind != 7 || dragCode == -9) return;
+        if (! dragging && e.getDistanceFromDragStart() > 6) dragging = true;
+        if (! dragging) return;
+        dragAt = e.position;
+        dragOver = cellAt(e.position);
+        repaint();
+    }
+    void mouseUp(const juce::MouseEvent& e) override
     {
         if (arpDown >= 0) { ed.proc.viewEdit(2, 1, arpDown, 0, 0); arpDown = -1; }
+        if (kind == 7 && dragCode != -9) {
+            const int to = dragging ? cellAt(e.position) : -1;
+            if (to >= 0 && to != dragFrom) {            // (dropped on a step: written there, then the step after it framed)
+                ed.proc.viewEdit(7, 1, to, 0, 0);
+                ed.proc.viewEdit(7, 2, dragCode, 0, 0);
+                if (! v.stp_playing) { v.stp_v[to] = (uint8_t) (dragCode >= 0 ? dragCode + 2 : dragCode == -1 ? 0 : 1); v.stp_cur = (to + 1) % juce::jmax(1, v.stp_n); }
+            } else if (! dragging && dragFrom < 0)        // (a click on a slice: on the step framed, as before)
+                ed.proc.viewEdit(7, 2, dragCode, 0, 0);
+            dragCode = -9;
+            dragFrom = dragOver = -1;
+            dragging = false;
+            repaint();
+        }
+    }
+    void paintOverChildren(juce::Graphics& g) override
+    {
+        if (kind != 7 || ! dragging || dragCode == -9) return;
+        if (dragOver >= 0) { g.setColour(juce::Colours::white); g.drawRoundedRectangle(stCell(dragOver).expanded(3.0f), 4.0f, 3.0f); }
+        const juce::Rectangle<float> t(dragAt.x - 26.0f, dragAt.y - 22.0f, 52.0f, 44.0f);
+        g.setColour(codeCol(dragCode).withAlpha(0.9f));
+        g.fillRoundedRectangle(t, 5.0f);
+        g.setColour(juce::Colours::white);
+        g.drawRoundedRectangle(t, 5.0f, 1.5f);
+        g.setColour(dragCode >= 0 ? juce::Colours::black : s().ink);
+        g.setFont(ui::labelBold(18.0f));
+        g.drawText(codeName(dragCode), t, juce::Justification::centred);
     }
 };
 
