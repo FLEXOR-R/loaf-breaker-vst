@@ -365,6 +365,13 @@ linked, not committed, so no build): keep it in step with the site's vst page). 
   the per-break keys and splits (sy_vf); the import's report names those the VST lacks. coretest: SEL's context, BRK SEQ.
   Next (FLEXOR's list): CHAOS / SHRED, SPLIT, the black keys' three layers, ARP, MOTION, DROP / BUILD, SEQ › STEP views;
   a mixer, help on hover, search, a LIVE layout, WAV breaks dropped in; the drum samples from the FM-1.
+- The import crash (4 Dec 2026, FLEXOR: "importer depuis la FM1 par USB ... ça a crash directement", "aussi avec un
+  .bak"): lb_patterns read another group's patterns through the firmware's edx_bank into ed_ps, the Studio's SysEx buffer,
+  never set in the VST: NULL, so a crash at once after importing an FM-1 with patterns past P16 (a VST alone never had
+  another group). lbcore's lb_patterns gives it a buffer of its own. Reproduced and checked with LOAF_TEST_IMPORT=FILE.bak
+  (the editor imports it 2.5 s after opening, as fm1Action 204). With it, Fm1Link opens and closes the FM-1's ports on
+  the message thread only, the controller's thread stopped first (beforeOpen / afterClose): never both threads on the
+  same MIDI device.
 - The pages' own views (4 Dec 2026, FLEXOR: "les vues de chaos, shred, etc."): lbcore ABI 23 `lb_view(kind)` /
   `lb_view_edit` (1 the black keys: the three layers' keys, the firmware's BK_GRID by family, a function clicked set on
   the key and layer picked; 2 ARP's sixteen effects as pads, held while pressed (lb_key on its white key); 3 MOTION: the

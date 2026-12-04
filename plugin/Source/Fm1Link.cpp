@@ -59,13 +59,29 @@ juce::String Fm1Link::portName()
     return {};
 }
 
+bool Fm1Link::begin(Progress p, Done d)
+{
+    if (busy()) return false;
+    onProgress = std::move(p);
+    onDone = std::move(d);
+    if (beforeOpen) beforeOpen();
+    juce::String why;
+    if (! open(why)) {
+        auto cb = onDone;
+        auto ac = afterClose;
+        auto a = alive;
+        juce::MessageManager::callAsync([a, ac, cb, why] { if (! *a) return; if (ac) ac(); if (cb) cb(false, why, {}); });
+        return false;
+    }
+    startThread();
+    return true;
+}
+
 void Fm1Link::fetch(Progress p, Done d)
 {
     if (busy()) return;
     sending = false;
-    onProgress = std::move(p);
-    onDone = std::move(d);
-    startThread();
+    begin(std::move(p), std::move(d));
 }
 
 void Fm1Link::send(const juce::MemoryBlock& img, Progress p, Done d)
@@ -73,9 +89,7 @@ void Fm1Link::send(const juce::MemoryBlock& img, Progress p, Done d)
     if (busy()) return;
     sending = true;
     image = img;
-    onProgress = std::move(p);
-    onDone = std::move(d);
-    startThread();
+    begin(std::move(p), std::move(d));
 }
 
 bool Fm1Link::open(juce::String& why)
@@ -163,15 +177,21 @@ void Fm1Link::progress(int pct, const juce::String& t)
 
 void Fm1Link::finish(bool ok, const juce::String& t, const juce::MemoryBlock& img)
 {
-    close();
     auto cb = onDone;
-    juce::MessageManager::callAsync([cb, ok, t, img] { if (cb) cb(ok, t, img); });
+    auto ac = afterClose;
+    auto a = alive;
+    Fm1Link* self = this;                // (closed on the message thread, the controller then back)
+    juce::MessageManager::callAsync([a, self, ac, cb, ok, t, img] {
+        if (! *a) return;
+        self->waitForThreadToExit(1000);
+        self->close();
+        if (ac) ac();
+        if (cb) cb(ok, t, img);
+    });
 }
 
 void Fm1Link::run()
 {
-    juce::String why;
-    if (! open(why)) { finish(false, why); return; }
     if (sending) doSend(); else doFetch();
 }
 

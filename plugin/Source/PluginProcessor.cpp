@@ -42,6 +42,8 @@ LoafBreakerProcessor::LoafBreakerProcessor()
     picThread = std::make_unique<PicThread>(*this);
     picThread->startThread(juce::Thread::Priority::low);
     ctl.paused = [this] { return link.busy(); };
+    link.beforeOpen = [this] { if (ctl.running()) ctl.stop(); };   // (the controller's ports closed first, here)
+    link.afterClose = [this] { if (ctlWant.load()) ctl.start(); };
     if (ui::settings().getUserSettings()->getBoolValue("fm1ctl", false))
         setController(true);
 }

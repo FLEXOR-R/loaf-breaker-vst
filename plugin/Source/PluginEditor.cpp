@@ -4272,6 +4272,12 @@ LoafBreakerEditor::LoafBreakerEditor(LoafBreakerProcessor& p) : AudioProcessorEd
         juce::Timer::callAfterDelay(1800, [self = juce::Component::SafePointer<LoafBreakerEditor>(this)] { if (self) self->importWizard(); });
     if (juce::SystemStats::getEnvironmentVariable("LOAF_TEST_OPEN", {}) == "gestion")   // (tests: the manager at once)
         juce::Timer::callAfterDelay(1500, [this] { openManager(); });
+    if (const auto bak = juce::SystemStats::getEnvironmentVariable("LOAF_TEST_IMPORT", {}); bak.isNotEmpty())   // (tests: a .bak imported
+        juce::Timer::callAfterDelay(2500, [this, bak] {                                                          // as fm1Action(204) does)
+            juce::MemoryBlock img;
+            juce::String rep;
+            if (juce::File(bak).loadFileAsData(img)) toast(proc.importFm1(img, rep) ? "IMPORTE" : rep);
+        });
     if (juce::SystemStats::getEnvironmentVariable("LOAF_TEST_OPEN", {}) == "playlist")
         juce::Timer::callAfterDelay(1500, [this] { playlistEditor(); });
 }

@@ -632,11 +632,18 @@ int lb_step(int op, int a, int b, int c, int d)
 void lb_patterns(uint8_t *out)
 {
     static uint8_t o[2u + 16u * 40u];
+    static pat_t ps[NPAT];               /* (4 Dec 2026, FLEXOR: "importer depuis la FM1 ... ça a crash directement":
+                                          * another group's patterns are read into ed_ps, the Studio's SysEx buffer,
+                                          * never set here: NULL, a crash once an FM-1's groups were imported) */
+    uint8_t *was = ed_ps;
     uint32_t g;
+    _Static_assert(sizeof ps >= sizeof pats.p, "a group's patterns");
+    ed_ps = (uint8_t *)ps;
     for (g = 0; g < NGRP; g++) {
         edx_bank(g, o);
         memcpy(out + g * 16u * 40u, o + 2, 16u * 40u);
     }
+    ed_ps = was;
 }
 
 /* ---- the pages as menus (lbcore.h lb_scan, lb_options): looked at ahead through the firmware's own code, the core

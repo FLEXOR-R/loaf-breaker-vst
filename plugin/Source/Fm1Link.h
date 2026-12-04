@@ -5,6 +5,8 @@
 #pragma once
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <functional>
+#include <atomic>
+#include <memory>
 
 class Fm1Link : private juce::Thread, private juce::MidiInputCallback
 {
@@ -13,7 +15,11 @@ public:
     using Progress = std::function<void(int, const juce::String&)>;
     using Done = std::function<void(bool, const juce::String&, const juce::MemoryBlock&)>;
     Fm1Link() : juce::Thread("FM-1 link") {}
-    ~Fm1Link() override { stopThread(4000); }
+    ~Fm1Link() override { *alive = false; stopThread(4000); close(); }
+    // (4 Dec 2026, FLEXOR: "importer depuis la FM1 par USB ... ça a crash directement"): the ports opened and closed on
+    // the message thread only, never while the controller's thread has the FM-1's (beforeOpen stops it, afterClose
+    // starts it again): Windows' MIDI in JUCE does not take the same device opened and closed from two threads at once
+    std::function<void()> beforeOpen, afterClose;
     bool busy() const { return isThreadRunning(); }
     void fetch(Progress p, Done d);                          // the FM-1's backup
     void send(const juce::MemoryBlock& image, Progress p, Done d);   // a restore
@@ -41,4 +47,6 @@ private:
     juce::MemoryBlock image;
     Progress onProgress;
     Done onDone;
+    std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>>(true);
+    bool begin(Progress p, Done d);       // (the message thread: the controller off, the ports open, the thread on)
 };
