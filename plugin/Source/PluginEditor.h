@@ -63,6 +63,8 @@ public:
     void masterFloat(bool on);
     void persoEditor();
     void openManager();
+    void fm1Action(int r);                       // 201-204: the FM-1's backup sent, fetched, exported, imported
+    void importWizard();                         // IMPORTER MA FM-1
     void breakMenu();                            // the breaks by category, the playlist
     void playlistEditor();
     void nav(int command);                       // KeyAction::Nav*
@@ -97,7 +99,7 @@ private:
     double drumNext = 0.0;
     void timerCallback() override;
     uint32_t modelSerial = 0, waveSerial = 0, picSerial = 0, partsSerial = 0, seqSerial = 0, patsSerial = 0, tracksSerial = 0;
-    juce::String lastDom;
+    juce::String lastDom, layoutKey;
     int ctlShown = 0;                    // (the controller's state as last said)
     uint64_t ctlHeld = 0;
     std::unique_ptr<lb_opts_t> optBuf { new lb_opts_t() };

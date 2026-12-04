@@ -108,7 +108,49 @@ static uint32_t sy_to_fm1(uint32_t v)    /* a break's number, the VST's to the F
     sy_used[v] = 1;
     return sy_v2f[v];
 }
-static uint32_t sy_to_vst(uint32_t f) { return f < sy_nf ? sy_f2v[f] : 0u; }   /* (the FM-1's own breaks: the first) */
+static uint32_t sy_unb, sy_unn;          /* (4 Dec 2026) the FM-1's own breaks named in its save (set2.un_*): the first's
+                                          * number, how many, each one's VST break (0xFF: not in the VST's bank) */
+static uint8_t sy_unv[8];
+static char sy_unm[8][13];
+static uint32_t sy_to_vst(uint32_t f)    /* (the FM-1's own breaks: by their name; unknown: the first) */
+{
+    if (f < sy_nf)
+        return sy_f2v[f];
+    if (f >= sy_unb && f - sy_unb < sy_unn && sy_unv[f - sy_unb] != 0xFFu)
+        return sy_unv[f - sy_unb];
+    return 0u;
+}
+static int32_t sy_vf(uint32_t v)         /* the VST's break v on the FM-1 (its bank's, or one of its own by name), -1 none */
+{
+    uint32_t f;
+    for (f = 0; f < sy_nf; f++)
+        if (v < sy_nv && sy_same(sy_vslot(v), sy_fslot(f)))
+            return (int32_t)f;
+    for (f = 0; f < sy_unn; f++)
+        if (sy_unv[f] == v)
+            return (int32_t)(sy_unb + f);
+    return -1;
+}
+static void sy_names(const uint8_t *klabo, int32_t n)   /* the FM-1's own breaks' names (an older save: none) */
+{
+    const set2_t *s2 = (const set2_t *)(klabo + sizeof(klab_obj_t));
+    uint32_t i, v;
+    sy_unb = sy_unn = 0;
+    if (!klabo || n < (int32_t)(sizeof(klab_obj_t) + offsetof(set2_t, uname) + sizeof s2->uname) ||
+        s2->magic != S2_MAGIC || s2->un_tag != UN_TAG)
+        return;
+    sy_unb = s2->un_base, sy_unn = s2->un_n > 8u ? 8u : s2->un_n;
+    for (i = 0; i < sy_unn; i++) {
+        memcpy(sy_unm[i], s2->uname[i], 12);
+        sy_unm[i][12] = 0;
+        sy_unv[i] = 0xFFu;
+        for (v = 0; v < sy_nv; v++)
+            if (!strncmp(sy_vslot(v)->name, sy_unm[i], 12)) {
+                sy_unv[i] = (uint8_t)v;
+                break;
+            }
+    }
+}
 static void sy_report_export(void)
 {
     uint32_t i, n = 0;
@@ -213,9 +255,9 @@ static void sy_kx2_from_fm1(const kx2_fm1_t *o, uint32_t n)
     kx2.selrec = o->selrec;
     kx2.sp_tag = SP_TAG2;
     for (v = 0; v < WK_NB; v++) {
-        for (f = 0; f < sy_nf && !(v < sy_nv && sy_same(sy_vslot(v), sy_fslot(f))); f++)
-            ;
-        if (f < sy_nf) {
+        int32_t ff = sy_vf(v);           /* (4 Dec 2026: the FM-1's own breaks too, by name) */
+        f = ff < 0 ? FM1_WK_NB : (uint32_t)ff;
+        if (f < FM1_WK_NB) {
             uint32_t s = o->sp[f], b = s & 31u;
             memcpy(kx2.wk[v], o->wk[f], sizeof kx2.wk[v]);
             memcpy(kx2.wks[v], o->wks[f], sizeof kx2.wks[v]);
@@ -317,6 +359,10 @@ int lb_fm1_import(const uint8_t *img, uint32_t n, char *report, uint32_t rcap)
         at += 8u + len;
     }
     sy_maps();
+    {
+        int kl = sy_at(OBJ_KLAB);
+        sy_names(kl >= 0 ? sy_buf[kl] : 0, kl >= 0 ? sy_len[kl] : 0);
+    }
     ps = sy_at(OBJ_PAT), ss = sy_at(OBJ_SETTINGS), st = sy_at(OBJ_STEP);
     if (ss >= 0 && sy_len[ss] > (int32_t)offsetof(settings_t, keys) + (int32_t)sizeof set.keys)
         sy_keys_now((const settings_t *)sy_buf[ss]);
@@ -331,7 +377,21 @@ int lb_fm1_import(const uint8_t *img, uint32_t n, char *report, uint32_t rcap)
         } else if (sy_len[i] > 0)
             plat_store_save(SY_OBJS[i], sy_buf[i], (uint32_t)sy_len[i]);
     }
-    sy_say("FROM THE FM-1: EVERYTHING IN; ITS OWN BREAKS (IF ANY) AS THE VST'S FIRST.");
+    sy_say("FROM THE FM-1: EVERYTHING IN.");
+    {
+        uint32_t i, miss = 0;
+        char t[48];
+        for (i = 0; i < sy_unn; i++)
+            if (sy_unv[i] == 0xFFu) {
+                snprintf(t, sizeof t, "%s%s", miss++ ? ", " : " YOUR BREAKS NOT IN THE VST (ITS FIRST IN THEIR PLACE): ",
+                         sy_unm[i]);
+                sy_say(t);
+            }
+        if (sy_unn && !miss)
+            sy_say(" YOUR OWN BREAKS FOUND BY NAME.");
+        else if (!sy_unn)
+            sy_say(" ITS OWN BREAKS (IF ANY: A SAVE FROM BEFORE 0.9.121) AS THE VST'S FIRST.");
+    }
     return 0;
 }
 

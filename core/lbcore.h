@@ -39,10 +39,15 @@ typedef struct {
     int wstyle;                          /* the FM-1's WAVE TYPE (SYSTEM › DISPLAY): 0 RGB, 1 SERATO, 2 3 BAND, 3 BLUE */
     int drum;                            /* (ABI 18) SOUNDS › DRUMS: the drum edited, 1..3 SN HH CP (its tabs are its
                                           * sections since the firmware's 0.9.102); 0 otherwise */
+    int kctx[4];                         /* (ABI 22, 4 Dec 2026, FLEXOR: "la même logique de menu contextuel ... sur les 4
+                                          * effets de knobs") each knob's context as the FM-1's foot frames it: 0 the
+                                          * page's, 1 a key held, 2 SEL, 3 REC (kname / kval / knorm then those it draws) */
+    int kbip[4];                         /* its gauge from the middle (the DJ filters) */
+    int locks;                           /* bit 0 SEL locked, 1 REC held, 2 REC locked, 3 REC MODE BLACK KEYS */
 } lb_model_t;
 enum { LB_FX, LB_SEL, LB_ENV, LB_LFO, LB_EDIT, LB_GLO, LB_HOME, LB_SAVE, LB_ARP, LB_SEQ, LB_PLAY, LB_REC, LB_OCTDN, LB_OCTUP };
 enum { LB_SELECT, LB_ALGO, LB_PRESET, LB_K1, LB_K2, LB_K3, LB_K4 };
-#define LB_ABI 21
+#define LB_ABI 22
 LB_API int lb_abi(void);
 /* boot (with the saved flash image given before, or a new FM-1's), then run up to `ms` simulated milliseconds silently
  * (the start screen; the mode question answered EXPERT) */
@@ -204,6 +209,26 @@ LB_API uint32_t lb_kick_render(const uint8_t *blob, float *lr, uint32_t frames);
 LB_API uint32_t lb_fm1_put_kicks(const uint8_t *fm1, uint32_t n, const uint8_t *blobs, const uint8_t *to, int nk,
                                  uint8_t *out, uint32_t cap);
 LB_API int lb_vst_put_kicks(const uint8_t *blobs, const uint8_t *to, int nk);                    /* follow the MIDI clock in (tempo, start, stop) */
+/* (ABI 22, 4 Dec 2026, FLEXOR: "un séquenceur de break bien visuel qui fonctionne de la même façon") HOME › BRK SEQ as
+ * the VST draws it: the pattern playing (BP1-BP16 or a built-in), each lane's steps (K S H L: on; FX: its byte, brk.h
+ * brk_poly_fx's), its length, the step playing */
+typedef struct {
+    int off, cur;                        /* switched off (the BSQ key); the pattern, set2.pl_cur's code */
+    char name[16];                       /* BP1 .. or the preset's name */
+    int n[5];                            /* each lane's steps (1..64): K S H L FX */
+    int head[5];                         /* the step playing in each, -1 stopped */
+    uint8_t st[5][64];
+    char mark[64][2];                    /* the FX row's letters, as the FM-1 draws them */
+    int fxsel;                           /* the effect the FX row's steps put (0..fxn-1) */
+    int fxn;
+    char fxname[24][12];
+    char mix[4][2][16];                  /* MIX: VARY GAPS PICK and the next pattern, name and value */
+} lb_bseq_t;
+LB_API void lb_bseq(lb_bseq_t *o);
+/* an edit through BRK SEQ's own code: op 1 lane a's step b on / off (FX: the effect picked put or taken), 2 the pattern
+ * a detents on (as its PRESETS), 3 the FX row's effect a, 4 lane a's LENGTH b detents, 5 BRK SEQ on / off (the BSQ key's
+ * switch); 1 done */
+LB_API int lb_bseq_edit(int op, int a, int b);
 #ifdef __cplusplus
 }
 #endif

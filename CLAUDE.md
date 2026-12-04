@@ -31,7 +31,7 @@ linked, not committed, so no build): keep it in step with the site's vst page). 
 - `plugin/`: JUCE 9.0.6 (FetchContent, or -DJUCE_DIR=), VST3 + Standalone (AU on a Mac). `Core.cpp` loads a COPY of
   the core library per instance (a temporary file: the firmware's state is global, so each instance has its own;
   setStateInformation reboots a fresh copy). The audio thread runs the core: 44.1 kHz, a core millisecond each 44.1
-  frames (lb_ms; its frame every 15 ms), resampled to the host's rate (LagrangeInterpolator). The host's transport
+  frames (lb_ms; its frame every 15 ms; with no audio device the Standalone runs it from idlePump, its buffers sized there), resampled to the host's rate (LagrangeInterpolator). The host's transport
   becomes the firmware's MIDI clock in (start at the next 4/4 bar, 24 ticks a beat, stop: hostClock), host MIDI goes in
   as USB-MIDI packets (48..63 slices, 36/38/39/42 drums). State: the firmware's flash image after lb_save (SAVE),
   gzipped, plus the parameters (volume, sync).
@@ -348,6 +348,23 @@ linked, not committed, so no build): keep it in step with the site's vst page). 
 - Firmware 0.9.115 (3 Dec 2026): the KICK, DRUMS, BREAK outputs (above); the FM-1 the same as 0.9.114.
 - Firmware 0.9.114 (3 Dec 2026): the rolls' presses (early in a step at once, a tap heard), the core's host tempo
   (LB_BIG, above). The VST 0.9.114: the host's tempo, DAW mode, the KICK EQ's curve already in 0.9.113.
+- The overhaul, first version (4 Dec 2026, FLEXOR: "revois complètement la VST ... la VST se comporte sur le firmware
+  même si elle garde sa souveraineté ... souvent, je joue sans l'aperçu de la FM1"; his choices on
+  https://claude.ai/artifact/QqsnQVPqKBTPwEUtjMnJeG, store `choix/vst`: every view, every extra; the waveform "assez
+  visible ... longue" off LIVE): the K1-K4 bar (KnobBar) always, the FM-1's foot as it draws it (the firmware's LB_BIG
+  `lb_cap_card` in main.c foot_card, lbcore lb_model's draw_foot capture: lb_model_t kctx 0 page / 1 a key held / 2 SEL
+  / 3 REC, kbip, locks; ABI 22), framed as the FM-1's cards (SEL amber, REC red, a key white), the screen's message
+  (say) and SEL / REC locked on its left, a card dragged or wheeled turns its knob; the break's waveform 260 high on
+  LIVE, a 132 strip elsewhere; a page with no view of its own (Root::screenShown: not LIVE PERFORM, not BRK SEQ, not
+  EFFECTS, not the KICK / drums / SEQ / TRACKS views) the FM-1's screen of it, big (FirmScreen), its cards beside;
+  HOME › BRK SEQ a grid (BseqPanel: every step of the five lanes, a click a step, the wheel on a lane's name its LENGTH,
+  < > the pattern, ON / OFF, the FX row's effects; lbcore lb_bseq / lb_bseq_edit through global.c's pl_* / poly_*);
+  IMPORTER MA FM-1 (MENU, and once at the first opening: importWizard, settings importAsked; USB or a .bak, fm1Action
+  201-204). The firmware's back-from-OFF (common.c off_turn) left out while lb_scan / lb_options / lb_set turn knobs
+  (off_hold). fm1sync: the FM-1's own breaks found by name (set2.un_*, the firmware's 0.9.121) for set.brk, the drops,
+  the per-break keys and splits (sy_vf); the import's report names those the VST lacks. coretest: SEL's context, BRK SEQ.
+  Next (FLEXOR's list): CHAOS / SHRED, SPLIT, the black keys' three layers, ARP, MOTION, DROP / BUILD, SEQ › STEP views;
+  a mixer, help on hover, search, a LIVE layout, WAV breaks dropped in; the drum samples from the FM-1.
 - GESTION redone (28 Nov 2026, FLEXOR: "cette page est horrible a utiliser, je veux une refonte plus facile"; his pick B
   of two mock-ups, https://claude.ai/artifact/Bu8yTj3qVDZzkBb9ot8o8Q, store refonte/choix): plugin/Source/Exchange.*
   two decks as a file manager, SOURCE left and DESTINATION right, each LA VST / LE FM-1 / MA BIBLIOTHEQUE (picking the

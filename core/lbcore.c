@@ -259,6 +259,17 @@ static void lb_cap_tab(const char *s, int on)
         lb_cap->tab_on = lb_cap->ntabs;
     lb_cap->ntabs++;
 }
+static lb_model_t *lb_capc;              /* (4 Dec 2026: the model whose knob cards draw_foot fills, its contexts) */
+static void lb_cap_card(uint32_t i, const char *name, const char *v, float norm, int bip, int ctx)
+{
+    if (!lb_capc || i > 3u)
+        return;
+    lb_copy(lb_capc->kname[i], name, sizeof lb_capc->kname[i]);
+    lb_copy(lb_capc->kval[i], v, sizeof lb_capc->kval[i]);
+    lb_capc->knorm[i] = norm;
+    lb_capc->kbip[i] = bip != 0;
+    lb_capc->kctx[i] = ctx;
+}
 static void lb_cap_part(const char *label, const char *part)
 {
     if (!lb_cap)
@@ -297,7 +308,14 @@ void lb_model(lb_model_t *m)
             m->knorm[i] = foot_norm((int)i);
         }
         lb_copy(m->kval[i], t, sizeof m->kval[i]);
+        m->kctx[i] = m->sel ? 2 : 0;
     }
+    lb_capc = m;                         /* (4 Dec 2026, FLEXOR: "la même logique de menu contextuel qui s'affiche et qui
+                                          * se surligne sur les 4 effets de knobs": the FM-1's foot as it draws it, its
+                                          * contexts: a key held, SEL, REC; the KICK and drums' own cards left as above) */
+    draw_foot(&st);
+    lb_capc = 0;
+    m->locks = (ui.sel_lock ? 1 : 0) | (rm_hold ? 2 : 0) | (rm_lock ? 4 : 0) | (rec_bk() ? 8 : 0);
     for (i = 0; i < 12u; i++) {
         uint32_t f = bk_fn_shown(i);
         if (i == 11u) {                 /* (REC: never a black key since firmware 0.9.93; rec_key_on gone in 0.9.103) */
@@ -663,7 +681,7 @@ static int lb_snap_ready(void)
         lb_snapbuf = snap_new();
     return lb_snapbuf != 0;
 }
-int lb_scan(lb_part_t *out, int max)
+static int lb_scan_in(lb_part_t *out, int max)
 {
     lb_model_t m;
     int n = 1;
@@ -735,7 +753,7 @@ static int lb_opt_walk(int knob, int d, char (*v)[LB_OPT_LEN], int max, int *wra
     }
     return n;
 }
-int lb_options(int part, int knob, lb_opts_t *o)
+static int lb_options_in(int part, int knob, lb_opts_t *o)
 {
     static char up[LB_OPT_MAX][LB_OPT_LEN], dn[LB_OPT_MAX][LB_OPT_LEN];   /* (overwritten by the putting back: copied
                                           * out first) */
@@ -780,7 +798,7 @@ int lb_options(int part, int knob, lb_opts_t *o)
 }
 /* a value set as the menus ask: part p's knob k moved `steps` values (each a change of its value, whatever detents
  * that takes), then back to the part that was shown; the firmware's own code all along (its clamps, its saves) */
-int lb_set(int part, int knob, int steps)
+static int lb_set_in(int part, int knob, int steps)
 {
     lb_model_t m;
     char last[24];
@@ -880,4 +898,110 @@ void lb_track_play(int op, int t)        /* 1 play track t, 2 stop, 3 pick it */
         ui.trk_cur = 0u;
         changed();
     }
+}
+
+int lb_scan(lb_part_t *out, int max)   /* (4 Dec 2026: the firmware's back-from-OFF left out: these turns are exact) */
+{
+    int r;
+    off_hold = 1u;
+    r = lb_scan_in(out, max);
+    off_hold = 0u;
+    return r;
+}
+
+int lb_options(int part, int knob, lb_opts_t *o)   /* (4 Dec 2026: the firmware's back-from-OFF left out: these turns are exact) */
+{
+    int r;
+    off_hold = 1u;
+    r = lb_options_in(part, knob, o);
+    off_hold = 0u;
+    return r;
+}
+
+int lb_set(int part, int knob, int steps)   /* (4 Dec 2026: the firmware's back-from-OFF left out: these turns are exact) */
+{
+    int r;
+    off_hold = 1u;
+    r = lb_set_in(part, knob, steps);
+    off_hold = 0u;
+    return r;
+}
+
+/* ---- (4 Dec 2026, FLEXOR: "un séquenceur de break bien visuel qui fonctionne de la même façon que le séquenceur")
+ * HOME › BRK SEQ for the VST's grid, read and edited through the firmware's own code (global.c pl_* / poly_*) */
+void lb_bseq(lb_bseq_t *o)
+{
+    brk_status_t st;
+    uint32_t l, k, pl = ui.plane;
+    char t[24];
+    memset(o, 0, sizeof *o);
+    brk_status(&st);
+    o->off = poly_off != 0;
+    o->cur = set2.pl_cur;
+    pl_name(set2.pl_cur, t);
+    lb_copy(o->name, t, sizeof o->name);
+    for (l = 0; l < 5u; l++) {
+        o->n[l] = (int)pl_n(l);
+        o->head[l] = pl_step_now(&st, l);
+        for (k = 0; k < 64u && k < (uint32_t)o->n[l]; k++)
+            o->st[l][k] = l == PL_FXL ? polyx_now->fx[k] : (uint8_t)pl_get(l, k);
+    }
+    for (k = 0; k < 64u; k++)
+        if (polyx_now->fx[k])
+            lb_copy(o->mark[k], pl_fx_mark(polyx_now->fx[k]), sizeof o->mark[k]);
+    o->fxsel = pl_fxsel % PL_FXN;
+    o->fxn = (int)PL_FXN;
+    for (k = 0; k < PL_FXN && k < 24u; k++)
+        lb_copy(o->fxname[k], PL_FX_NAME[k], sizeof o->fxname[k]);
+    ui.plane = PL_MIX;                   /* (MIX's knobs as its row shows them) */
+    for (k = 0; k < 3u; k++) {
+        lb_copy(o->mix[k][0], pl_kname((int)k), sizeof o->mix[k][0]);
+        poly_value((int)k, t);
+        lb_copy(o->mix[k][1], t, sizeof o->mix[k][1]);
+    }
+    ui.plane = (uint8_t)pl;
+    lb_copy(o->mix[3][0], "NEXT", sizeof o->mix[3][0]);
+    if (pl_next < PL_WHEEL) {
+        pl_name(pl_next, t);
+        lb_copy(o->mix[3][1], t, sizeof o->mix[3][1]);
+    }
+}
+int lb_bseq_edit(int op, int a, int b)
+{
+    uint32_t pl = ui.plane;
+    if (op == 1 && a >= 0 && a < 5 && b >= 0 && (uint32_t)b < pl_n((uint32_t)a)) {
+        if ((uint32_t)a == PL_FXL) {
+            uint8_t *f = &polyx_now->fx[b & 63], v = PL_FX_V[pl_fxsel % PL_FXN];
+            if (v == 0x80u)
+                *f ^= 0x80u;
+            else if (v < 8u)
+                *f = (uint8_t)((*f & 7u) == v ? *f & ~7u : (*f & ~7u) | v);
+            else
+                *f = (uint8_t)((*f & 0x78u) == v ? *f & ~0x78u : (*f & ~0x78u) | v);
+        } else
+            pl_put((uint32_t)a, (uint32_t)b, !pl_get((uint32_t)a, (uint32_t)b));
+        pl_changed();
+        return 1;
+    }
+    if (op == 2) {
+        poly_preset_turn(a);
+        return 1;
+    }
+    if (op == 3 && a >= 0 && (uint32_t)a < PL_FXN) {
+        pl_fxsel = (uint8_t)a;
+        return 1;
+    }
+    if (op == 4 && a >= 0 && a < 5) {
+        ui.plane = (uint8_t)(a * 4);
+        poly_turn(0, b);
+        ui.plane = (uint8_t)pl;
+        return 1;
+    }
+    if (op == 5) {
+        set2.pl_off ^= 1u;
+        poly_push();
+        set_dirty = 1u;
+        return 1;
+    }
+    return 0;
 }

@@ -53,6 +53,8 @@ public:
     int (*breaks)() = nullptr;
     int (*get)(int what) = nullptr;
     void (*model)(lb_model_t* m) = nullptr;
+    void (*bseq)(lb_bseq_t* o) = nullptr;            // (ABI 22: HOME › BRK SEQ)
+    int (*bseqEdit)(int op, int a, int b) = nullptr;
     uint32_t (*wave)(float* cols, int n, float* slices, int* nslices) = nullptr;
     int (*keyIndex)(int black, int i) = nullptr;
     int (*keyKnobs)(int black, int i, lb_keyknobs_t* o) = nullptr;

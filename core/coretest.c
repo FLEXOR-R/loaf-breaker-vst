@@ -262,6 +262,25 @@ int main(void)
         printf("     energy: kick %.2f drums %.2f break %.2f main %.2f\n", e[0], e[1], e[2], e[3]);
         check(e[0] > 1.0 && e[1] > 0.01 && e[2] > 1.0 && e[3] > 1.0, "the KICK, DRUMS and BREAK outputs each heard");
     }
+    {                                    /* (ABI 22) the K1-K4 bar's contexts: SEL held, its functions framed (2) */
+        lb_model_t m;
+        lb_button(LB_SEL, 1);
+        for (i = 0; i < 600; i++) lb_ms(i % 15 == 0);
+        lb_model(&m);
+        check(m.kctx[0] == 2 && m.kctx[3] == 2 && m.kname[0][0], "SEL held: K1-K4 SEL's, framed as on the FM-1");
+        lb_button(LB_SEL, 0);
+        for (i = 0; i < 100; i++) lb_ms(i % 15 == 0);
+    }
+    {                                    /* (ABI 22) HOME > BRK SEQ: a step put through its own code, read back */
+        static lb_bseq_t q;
+        lb_bseq(&q);
+        int was = q.st[1][4];
+        check(q.n[0] >= 1 && q.n[4] >= 1 && q.fxn > 10, "BRK SEQ read: its lanes and the FX row's effects");
+        check(lb_bseq_edit(1, 1, 4) == 1, "BRK SEQ: a snare step toggled");
+        lb_bseq(&q);
+        check(q.st[1][4] == !was, "BRK SEQ: the step as toggled");
+        lb_bseq_edit(1, 1, 4);
+    }
     printf("%s\n", bad ? "FAILED" : "OK");
     return bad != 0;
 }

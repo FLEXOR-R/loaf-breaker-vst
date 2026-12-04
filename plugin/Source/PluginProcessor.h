@@ -35,7 +35,7 @@ public:
     void setStateInformation(const void*, int) override;
 
     // the editor's side: commands queued for the audio thread, the screen and LEDs read back
-    enum Cmd : uint8_t { CmdButton, CmdKey, CmdTurn, CmdTempo, CmdStep, CmdSet, CmdBreak, CmdTrack, CmdKeyKnob };
+    enum Cmd : uint8_t { CmdButton, CmdKey, CmdTurn, CmdTempo, CmdStep, CmdSet, CmdBreak, CmdTrack, CmdKeyKnob, CmdBseq };
     void send(Cmd c, int a, int b);
     void step(int op, int a, int b, int c, int d);   // a sequencer edit (lb_step)
     // the page as menus (lb_scan, lb_options, lb_set): every part of the tab shown, each setting's values
@@ -60,6 +60,9 @@ public:
     bool modelIfNew(uint32_t& serial, lb_model_t& out);
     bool waveIfNew(uint32_t& serial, WaveView& out);
     bool seqIfNew(uint32_t& serial, lb_seq_t& out);  // the pattern in RAM (lb_seq), 30 a second
+    bool bseqIfNew(uint32_t& serial, lb_bseq_t& out);   // (4 Dec 2026) HOME › BRK SEQ (lb_bseq), 30 a second while shown
+    void bseqEdit(int op, int a, int b);         // an edit through BRK SEQ's own code (lb_bseq_edit)
+    std::atomic<bool> bseqWanted { false };
     bool patternsIfNew(uint32_t& serial, uint8_t* out /* 64 x 40 */);   // the 64 patterns' pictures
     void meters(float& l, float& r);     // the output's peaks since the last call
     void scope(float* out, int n);       // the last n output samples (mono)
@@ -167,6 +170,8 @@ private:
     // (3 Dec 2026, FLEXOR: "met tout") the KICK, DRUMS and BREAK outputs (buses 1-3, the DAW's to turn on): the core's
     // stems (lbcore lb_audio_ex, 3 a frame, indexed as fifo), resampled as the main one (KICK + DRUMS, BREAK twice)
     std::vector<float> sfifo, schunk, stmp[3];
+    lb_bseq_t bseqBuf {};
+    uint32_t bseqSerial = 0;
     SincResampler rsS[2];
     std::vector<float> gainRamp;
     Loudness loud;                       // the master's LUFS and true peak, shown only

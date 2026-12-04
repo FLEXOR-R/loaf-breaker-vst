@@ -3157,54 +3157,251 @@ struct Pads : Part
 // gauge, the one just turned lit
 struct KnobBar : Part
 {
+    // (4 Dec 2026, FLEXOR: "la même logique de menu contextuel qui s'affiche et qui se surligne sur les 4 effets de knobs
+    // ... si je n'ai pas l'aperçu de la FM1 sur la VST, je puisse faire des choses quand même"): always there, the four
+    // knobs as the FM-1's foot draws them (lbcore's capture): the page's, or SEL's (amber), REC's (red), a key held's
+    // (white), framed as on the FM-1; on the left the context, SEL / REC locked, and the screen's last message.
+    // Dragged up / down: the knob turned (a detent every 8 px), as on the FM-1
     explicit KnobBar(LBE& e) : Part(e) {}
     juce::String last[4];
     double lit[4] {};
+    uint32_t sayN = 0;
+    double sayAt = 0.0;
+    int drag = -1;
+    float dragAcc = 0.0f;
+    static juce::Colour ctxCol(int c, const ui::Skin& sk)
+    {
+        return c == 2 ? juce::Colour(0xfff0a63a) : c == 3 ? juce::Colour(0xffe0473c) : c == 1 ? sk.ink : sk.line;
+    }
     void update()
     {
         const double now = juce::Time::getMillisecondCounterHiRes();
         bool any = false;
         for (int k = 0; k < 4; ++k) {
-            const juce::String v = juce::String(ed.m.kname[k]) + "|" + juce::String(ed.m.kval[k]);
+            const juce::String v = juce::String(ed.m.kname[k]) + "|" + juce::String(ed.m.kval[k]) + "|" + juce::String(ed.m.kctx[k]);
             if (v != last[k]) { if (last[k].isNotEmpty() && juce::String(ed.m.kname[k]) == last[k].upToFirstOccurrenceOf("|", false, false)) lit[k] = now; last[k] = v; any = true; }
             if (now - lit[k] < 900.0) any = true;
         }
+        if (ed.m.say_n != sayN) { sayN = ed.m.say_n; sayAt = now; any = true; }
+        if (now - sayAt < 4500.0) any = true;
         if (any) repaint();
+    }
+    juce::Rectangle<float> cardAt(int k) const
+    {
+        const float x0 = 236.0f, w = ((float) getWidth() - x0 - 8.0f) / 4.0f;
+        return { x0 + k * w, 4.0f, w - 8.0f, (float) getHeight() - 8.0f };
     }
     void paint(juce::Graphics& g) override
     {
         const auto& sk = s();
         const double now = juce::Time::getMillisecondCounterHiRes();
         auto r = getLocalBounds().toFloat();
-        g.setColour(sk.panel.withAlpha(0.96f));
+        g.setColour(sk.panel.withAlpha(0.97f));
         g.fillRoundedRectangle(r, 5.0f);
         g.setColour(sk.line);
         g.drawRoundedRectangle(r.reduced(0.5f), 5.0f, 1.0f);
-        g.setColour(ed.m.sel ? sk.hot : sk.dim);
-        g.setFont(ui::labelBold(9.0f).withExtraKerningFactor(0.12f));
-        g.drawText(ed.m.sel ? "FM-1  SEL +" : "FM-1  KNOBS", juce::Rectangle<float>(12.0f, 0.0f, 110.0f, r.getHeight()), juce::Justification::centredLeft);
-        const float x0 = 124.0f, w = (r.getWidth() - x0 - 8.0f) / 4.0f;
+        int ctx = 0;
+        for (int k = 0; k < 4; ++k) ctx = juce::jmax(ctx, ed.m.kctx[k]);
+        const juce::String cname = ctx == 2 ? "SEL +" : ctx == 3 ? "REC +" : ctx == 1 ? "TOUCHE TENUE" : "LA PAGE";
+        g.setColour(ctx ? ctxCol(ctx, sk) : sk.dim);
+        g.setFont(ui::labelBold(15.0f).withExtraKerningFactor(0.06f));
+        g.drawText("K1-K4  " + cname, juce::Rectangle<float>(12.0f, 6.0f, 216.0f, 18.0f), juce::Justification::centredLeft);
+        juce::String lk;                         // (SEL and REC locked, as their LEDs blink on the FM-1)
+        if (ed.m.locks & 1) lk << "SEL VERROUILLE  ";
+        if (ed.m.locks & 4) lk << "REC VERROUILLE";
+        else if (ed.m.locks & 2) lk << "REC TENU";
+        const float sayA = (float) juce::jlimit(0.0, 1.0, (4500.0 - (now - sayAt)) / 1500.0);
+        const juce::String say = (juce::String(ed.m.say[0]) + "  " + juce::String(ed.m.say[1])).trim();
+        if (say.isNotEmpty() && sayA > 0.0f) {
+            g.setColour(sk.ink.withAlpha(sayA));
+            ui::fitText(g, say, juce::Rectangle<float>(12.0f, 26.0f, 216.0f, r.getHeight() - 30.0f), ui::value(16.0f), juce::Justification::topLeft);
+        } else if (lk.isNotEmpty()) {
+            g.setColour(juce::Colour(0xfff0a63a));
+            ui::fitText(g, lk, juce::Rectangle<float>(12.0f, 26.0f, 216.0f, r.getHeight() - 30.0f), ui::label(13.0f), juce::Justification::topLeft);
+        }
         for (int k = 0; k < 4; ++k) {
-            juce::Rectangle<float> c(x0 + k * w, 4.0f, w - 6.0f, r.getHeight() - 8.0f);
+            const auto c = cardAt(k);
+            const int cx = ed.m.kctx[k];
+            const juce::Colour cc = ctxCol(cx, sk);
             const float glow = (float) juce::jlimit(0.0, 1.0, 1.0 - (now - lit[k]) / 900.0);
-            g.setColour(sk.bg.brighter(0.03f).interpolatedWith(sk.hot, glow * 0.25f));
+            g.setColour(sk.bg.brighter(0.03f).interpolatedWith(sk.hot, glow * 0.2f));
             g.fillRoundedRectangle(c, 3.0f);
-            g.setColour(glow > 0.0f ? sk.hot : sk.line);
-            g.drawRoundedRectangle(c, 3.0f, glow > 0.0f ? 1.5f : 1.0f);
+            auto band = c.withHeight(17.0f);         // the name in a band on top, the context's colour (the FM-1's cards)
+            g.setColour(cx ? cc : sk.panel2);
+            g.fillRect(band);
+            g.setColour(cx ? cc : (glow > 0.0f ? sk.hot : sk.line));
+            g.drawRoundedRectangle(c, 3.0f, cx ? 2.0f : 1.0f);
             const juce::String nm(ed.m.kname[k]);
-            g.setColour(sk.hot);
-            g.setFont(ui::value(18.0f));
-            g.drawText("K" + juce::String(k + 1), c.withWidth(34.0f), juce::Justification::centred);
-            g.setColour(nm.isEmpty() ? sk.dim.withAlpha(0.5f) : sk.dim);
-            ui::fitText(g, nm.isEmpty() ? juce::String("-") : nm, c.withTrimmedLeft(36.0f).withWidth((c.getWidth() - 36.0f) * 0.48f), ui::labelBold(10.0f), juce::Justification::centredLeft);
+            g.setColour(cx ? juce::Colours::black : sk.dim);
+            ui::fitText(g, "K" + juce::String(k + 1) + "  " + (nm.isEmpty() ? juce::String("-") : nm), band.reduced(6.0f, 0.0f), ui::labelBold(12.0f), juce::Justification::centred);
             g.setColour(sk.ink);
-            ui::fitText(g, juce::String(ed.m.kval[k]), c.withTrimmedLeft(36.0f + (c.getWidth() - 36.0f) * 0.48f).withTrimmedRight(6.0f), ui::value(17.0f), juce::Justification::centredRight);
-            if (ed.m.knorm[k] >= 0.0f) {         // its gauge, under
+            ui::fitText(g, juce::String(ed.m.kval[k]), c.withTrimmedTop(17.0f).withTrimmedBottom(8.0f).reduced(6.0f, 0.0f), ui::value(20.0f), juce::Justification::centred);
+            const float nv = ed.m.knorm[k];
+            if (nv >= 0.0f) {                        // its gauge (the DJ filters' from the middle)
+                const float gx = c.getX() + 10.0f, gw = c.getWidth() - 20.0f, gy = c.getBottom() - 6.0f;
                 g.setColour(sk.line);
-                g.fillRect(c.getX() + 36.0f, c.getBottom() - 4.0f, c.getWidth() - 42.0f, 2.0f);
-                g.setColour(glow > 0.0f ? sk.hot : sk.accent);
-                g.fillRect(c.getX() + 36.0f, c.getBottom() - 4.0f, (c.getWidth() - 42.0f) * juce::jlimit(0.0f, 1.0f, ed.m.knorm[k]), 2.0f);
+                g.fillRect(gx, gy, gw, 2.0f);
+                g.setColour(cx ? cc : (glow > 0.0f ? sk.hot : sk.accent));
+                const float v = juce::jlimit(0.0f, 1.0f, nv);
+                if (ed.m.kbip[k]) g.fillRect(gx + gw * juce::jmin(v, 0.5f), gy, gw * std::abs(v - 0.5f), 2.0f);
+                else g.fillRect(gx, gy, gw * v, 2.0f);
             }
+        }
+    }
+    int cardOf(juce::Point<float> p) const { for (int k = 0; k < 4; ++k) if (cardAt(k).contains(p)) return k; return -1; }
+    void mouseDown(const juce::MouseEvent& e) override { drag = cardOf(e.position); dragAcc = 0.0f; }
+    void mouseDrag(const juce::MouseEvent& e) override
+    {
+        if (drag < 0) return;
+        const float d = -(float) e.getDistanceFromDragStartY() - dragAcc;
+        const int n = (int) (d / 8.0f);
+        if (n != 0) { ed.turn(LB_K1 + drag, n); dragAcc += (float) n * 8.0f; }
+    }
+    void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
+    {
+        const int k = cardOf(e.position);
+        if (k >= 0 && w.deltaY != 0.0f) ed.turn(LB_K1 + k, w.deltaY > 0.0f ? 1 : -1);
+    }
+    void mouseUp(const juce::MouseEvent&) override { drag = -1; }
+};
+
+// (4 Dec 2026, FLEXOR's choice on the overhaul page: a page with no view of its own shows the FM-1's screen of that
+// page, big, beside its cards: whatever the firmware draws there is in the VST at once)
+struct FirmScreen : Part
+{
+    explicit FirmScreen(LBE& e) : Part(e) {}
+    juce::Image screen { juce::Image::RGB, 240, 240, true };
+    uint32_t serial = 0;
+    std::vector<uint16_t> px = std::vector<uint16_t>(240 * 240);
+    void update()
+    {
+        if (! ed.proc.screenIfNew(serial, px.data())) return;
+        juce::Image::BitmapData bd(screen, juce::Image::BitmapData::writeOnly);
+        for (int y = 0; y < 240; ++y)
+            for (int x = 0; x < 240; ++x) {
+                const uint16_t v = px[(size_t) (y * 240 + x)];
+                bd.setPixelColour(x, y, juce::Colour((uint8_t) ((v >> 11) << 3), (uint8_t) (((v >> 5) & 63) << 2), (uint8_t) ((v & 31) << 3)));
+            }
+        repaint();
+    }
+    void paint(juce::Graphics& g) override
+    {
+        const auto& sk = s();
+        auto r = getLocalBounds().toFloat();
+        g.setColour(sk.panel);
+        g.fillRoundedRectangle(r, 5.0f);
+        g.setColour(sk.line);
+        g.drawRoundedRectangle(r.reduced(0.5f), 5.0f, 1.0f);
+        g.setColour(sk.dim);
+        g.setFont(ui::labelBold(11.0f).withExtraKerningFactor(0.12f));
+        g.drawText("L'ECRAN DU FM-1 SUR CETTE PAGE", r.withHeight(22.0f).reduced(10.0f, 0.0f), juce::Justification::centredLeft);
+        auto img = r.withTrimmedTop(24.0f).reduced(8.0f);
+        const float side = juce::jmin(img.getWidth(), img.getHeight());
+        img = img.withSizeKeepingCentre(side, side);
+        g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+        g.drawImage(screen, img, juce::RectanglePlacement::centred);
+    }
+};
+
+// (4 Dec 2026, FLEXOR: "un séquenceur de break bien visuel qui fonctionne de la même façon que le séquenceur"): HOME ›
+// BRK SEQ as a grid, every step of every lane at once (the FM-1 shows a bar at a time): K S H L in the FM-1's drum
+// colours, the FX row's effects as its letters; a click a step on / off (the FX row: the effect picked), the wheel on a
+// lane's name its LENGTH, < > the pattern (its PRESETS: BP1-BP16 then the presets and schemes), the FX row's effects
+// below; MIX's settings are the cards under it
+struct BseqPanel : Part
+{
+    explicit BseqPanel(LBE& e) : Part(e) {}
+    lb_bseq_t q {};
+    uint32_t serial = 0;
+    static juce::Colour laneCol(int l)
+    {
+        static const juce::uint32 C[5] = { 0xffe0473c, 0xfff0a63a, 0xff5fc25a, 0xff3fbf9a, 0xffa36cf0 };
+        return juce::Colour(C[juce::jlimit(0, 4, l)]);
+    }
+    juce::Rectangle<float> gridArea() const { return getLocalBounds().toFloat().withTrimmedTop(40.0f).withTrimmedBottom(44.0f).reduced(10.0f, 4.0f); }
+    juce::Rectangle<float> cell(int l, int st) const
+    {
+        const auto g = gridArea().withTrimmedLeft(70.0f);
+        const float rh = g.getHeight() / 5.0f, n = (float) juce::jmax(1, q.n[l]);
+        const float w = g.getWidth() / n;
+        return { g.getX() + st * w + 1.0f, g.getY() + l * rh + 2.0f, w - 2.0f, rh - 4.0f };
+    }
+    void paint(juce::Graphics& g) override
+    {
+        const auto& sk = s();
+        auto r = getLocalBounds().toFloat();
+        g.setColour(sk.panel);
+        g.fillRoundedRectangle(r, 5.0f);
+        g.setColour(sk.line);
+        g.drawRoundedRectangle(r.reduced(0.5f), 5.0f, 1.0f);
+        // the head: the pattern, < >, on / off, the next one
+        g.setFont(ui::labelBold(22.0f));
+        g.setColour(q.off ? sk.dim : sk.ink);
+        g.drawText("BRK SEQ  " + juce::String(q.name), juce::Rectangle<float>(14.0f, 6.0f, 360.0f, 30.0f), juce::Justification::centredLeft);
+        ui::button(g, prevR(), "<", false);
+        ui::button(g, nextR(), ">", false);
+        ui::button(g, onR(), q.off ? "OFF" : "ON", ! q.off);
+        if (q.mix[3][1][0]) {
+            g.setColour(juce::Colour(0xfff0a63a));
+            g.setFont(ui::label(14.0f));
+            g.drawText("NEXT " + juce::String(q.mix[3][1]), juce::Rectangle<float>(onR().getRight() + 12.0f, 6.0f, 220.0f, 30.0f), juce::Justification::centredLeft);
+        }
+        static const char* LN[5] = { "KICK", "SNARE", "HAT", "LOOP", "FX" };
+        const auto ga = gridArea();
+        for (int l = 0; l < 5; ++l) {
+            const float rh = ga.getHeight() / 5.0f;
+            juce::Rectangle<float> lab(ga.getX(), ga.getY() + l * rh + 2.0f, 64.0f, rh - 4.0f);
+            g.setColour(laneCol(l));
+            g.fillRoundedRectangle(lab, 3.0f);
+            g.setColour(juce::Colours::black);
+            g.setFont(ui::labelBold(14.0f));
+            g.drawText(LN[l], lab.withTrimmedBottom(lab.getHeight() * 0.45f), juce::Justification::centred);
+            g.setFont(ui::value(13.0f));
+            g.drawText(juce::String(q.n[l]), lab.withTrimmedTop(lab.getHeight() * 0.5f), juce::Justification::centred);
+            for (int st = 0; st < q.n[l] && st < 64; ++st) {
+                const auto c = cell(l, st);
+                const bool on = q.st[l][st] != 0, head = q.head[l] == st;
+                g.setColour(on ? laneCol(l).withAlpha(q.off ? 0.45f : 1.0f) : sk.line.withAlpha(st / 4 % 2 ? 0.45f : 0.8f));
+                g.fillRect(c);
+                if (l == 4 && on) {
+                    g.setColour(juce::Colours::black);
+                    g.setFont(ui::labelBold(juce::jmin(16.0f, c.getWidth())));
+                    g.drawText(juce::String::fromUTF8(q.mark[st], 1), c, juce::Justification::centred);
+                }
+                if (st % 16 == 0 && st) { g.setColour(sk.ink.withAlpha(0.6f)); g.fillRect(c.getX() - 2.0f, c.getY(), 1.5f, c.getHeight()); }
+                if (head) { g.setColour(juce::Colours::white); g.drawRect(c.expanded(1.0f), 2.0f); }
+            }
+        }
+        // the FX row's effects (what a click on it puts)
+        const auto fr = r.withTop(r.getBottom() - 40.0f).reduced(10.0f, 6.0f);
+        const float w = fr.getWidth() / (float) juce::jmax(1, q.fxn);
+        for (int i = 0; i < q.fxn && i < 24; ++i) {
+            const juce::Rectangle<float> c(fr.getX() + i * w, fr.getY(), w - 3.0f, fr.getHeight());
+            ui::button(g, c, juce::String(q.fxname[i]).replace("ROLL ", "R "), i == q.fxsel, false, 11.0f);
+        }
+    }
+    juce::Rectangle<float> prevR() const { return { 380.0f, 8.0f, 30.0f, 26.0f }; }
+    juce::Rectangle<float> nextR() const { return { 414.0f, 8.0f, 30.0f, 26.0f }; }
+    juce::Rectangle<float> onR() const { return { 452.0f, 8.0f, 54.0f, 26.0f }; }
+    void mouseDown(const juce::MouseEvent& e) override
+    {
+        const auto p = e.position;
+        if (prevR().contains(p)) { ed.proc.bseqEdit(2, -1, 0); return; }
+        if (nextR().contains(p)) { ed.proc.bseqEdit(2, 1, 0); return; }
+        if (onR().contains(p)) { ed.proc.bseqEdit(5, 0, 0); return; }
+        const auto r = getLocalBounds().toFloat();
+        const auto fr = r.withTop(r.getBottom() - 40.0f).reduced(10.0f, 6.0f);
+        if (fr.contains(p) && q.fxn > 0) { ed.proc.bseqEdit(3, (int) ((p.x - fr.getX()) / (fr.getWidth() / q.fxn)), 0); q.fxsel = (int) ((p.x - fr.getX()) / (fr.getWidth() / q.fxn)); repaint(); return; }
+        for (int l = 0; l < 5; ++l)
+            for (int st = 0; st < q.n[l] && st < 64; ++st)
+                if (cell(l, st).expanded(1.0f).contains(p)) { ed.proc.bseqEdit(1, l, st); q.st[l][st] ^= 1; repaint(); return; }
+    }
+    void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
+    {
+        const auto ga = gridArea();
+        if (e.position.x < ga.getX() + 66.0f && ga.contains(e.position) && w.deltaY != 0.0f) {
+            const int l = juce::jlimit(0, 4, (int) ((e.position.y - ga.getY()) / (ga.getHeight() / 5.0f)));
+            ed.proc.bseqEdit(4, l, w.deltaY > 0.0f ? 1 : -1);
         }
     }
 };
@@ -3396,9 +3593,9 @@ struct MasterWindow : juce::DocumentWindow
 // ---------------------------------------------------------------------------------------------------- root ---
 struct LoafBreakerEditor::Root : Part
 {
-    explicit Root(LBE& e) : Part(e), header(e), cats(e), tabs(e), wave(e), hero(e), menus(e), seqp(e), song(e), machine(e), pads(e), keys(e), knobs(e), masterBig(e, 1)
+    explicit Root(LBE& e) : Part(e), header(e), cats(e), tabs(e), wave(e), hero(e), menus(e), seqp(e), song(e), machine(e), pads(e), keys(e), knobs(e), masterBig(e, 1), fscreen(e), bseq(e)
     {
-        for (juce::Component* c : std::initializer_list<juce::Component*> { &header, &cats, &tabs, &wave, &hero, &menus, &seqp, &song, &pads, &keys, &knobs, &masterBig, &machine })
+        for (juce::Component* c : std::initializer_list<juce::Component*> { &header, &cats, &tabs, &wave, &hero, &menus, &seqp, &song, &pads, &keys, &knobs, &masterBig, &fscreen, &bseq, &machine })
             addAndMakeVisible(c);
         setSize(W, H);
         auto box = juce::Rectangle<int>::fromString(ui::settings().getUserSettings()->getValue("machineBox"));
@@ -3418,6 +3615,9 @@ struct LoafBreakerEditor::Root : Part
     KeyPanel keys;
     KnobBar knobs;
     MasterView masterBig;
+    FirmScreen fscreen;
+    BseqPanel bseq;
+    bool screenShown = false, bseqShown = false;
     bool seqShown = false, songShown = false;
     int heroShown = -1;                  // (LBE::heroKind: -1 none, 0 the kick, 1..3 a drum, 9 the break)
     bool padsShown = false;
@@ -3436,27 +3636,54 @@ struct LoafBreakerEditor::Root : Part
         heroShown = ed.heroKind();
         padsShown = ed.padsOpen;
         ed.proc.tracksWanted = songShown;
-        const bool kb = ed.proc.controller();               // (the FM-1 playing the VST: its knobs named over the pads)
-        const int bottom = (padsShown ? h - 214 : h - 64) - (kb ? 48 : 0);     // (the menus' foot)
+        // (4 Dec 2026, FLEXOR's choices on the overhaul page): the K1-K4 bar always (its contexts as the FM-1's); the
+        // break's waveform big on LIVE, a strip elsewhere ("une waveform quand même assez visible ... longue"); BRK SEQ
+        // its grid; a page with no view of its own the FM-1's screen of it, big, beside its cards
+        const juce::String dom(ed.m.dom), tab = ed.m.tab_on >= 0 && ed.m.tab_on < ed.m.ntabs ? juce::String(ed.m.tabs[ed.m.tab_on]) : juce::String();
+        const bool live = dom == "LIVE";
+        bseqShown = live && tab == "BRK SEQ";
+        ed.proc.bseqWanted = bseqShown;
+        const bool waveBig = heroShown == 9 && live && ! bseqShown;
+        const bool waveStrip = heroShown == 9 && ! waveBig;
+        screenShown = heroShown == 9 && ! bseqShown && ! (live && (tab == "PERFORM" || tab.isEmpty())) && dom != "EFFECTS";
+        const int kbH = 64;
+        const int bottom = (padsShown ? h - 214 : h - 64) - kbH - 6;     // (the menus' foot)
         pads.setBounds(8, padsShown ? h - 210 : h - 56, w - 16, padsShown ? 202 : 48);
-        knobs.setBounds(8, pads.getY() - 48, w - 16, 42);
-        knobs.setVisible(kb);
-        keys.setBounds(8, pads.getY() - (kb ? 48 : 0) - 132, w - 16, 126);   // (a key's settings, over the menus' foot)
+        knobs.setBounds(8, pads.getY() - kbH - 6, w - 16, kbH);
+        knobs.setVisible(true);
+        keys.setBounds(8, knobs.getY() - 132, w - 16, 126);   // (a key's settings, over the menus' foot)
         keys.setVisible(ed.keySel >= 0);
         hero.what = heroShown >= 0 && heroShown <= 3 ? heroShown : 0;
         hero.setVisible(heroShown >= 0 && heroShown <= 3);
         wave.setVisible(heroShown == 9);
         hero.setBounds(8, 174, w - 16, 260);
-        wave.setBounds(8, 174, w - 16, 260);
+        const int waveH = waveBig ? 260 : 132;
+        wave.setBounds(8, 174, w - 16, waveH);
+        const int top = heroShown == 9 ? 174 + waveH + 8 : 444;
         seqp.setVisible(seqShown);
         song.setVisible(songShown);
         menus.setVisible(! seqShown);
         seqp.setBounds(8, 174, w - 16, bottom - 174);
         const int songH = juce::jmax(380, (bottom - 174) * 55 / 100);
         song.setBounds(8, 174, w - 16, songH);
-        if (songShown) menus.setBounds(8, 174 + songH + 8, w - 16, juce::jmax(100, bottom - 174 - songH - 8));
+        bseq.setVisible(bseqShown);
+        fscreen.setVisible(screenShown);
+        int mx = 8;
+        if (bseqShown) {
+            const int bh = juce::jmax(250, (bottom - top) * 62 / 100);
+            bseq.setBounds(8, top, w - 16, bh);
+            menus.setBounds(8, top + bh + 8, w - 16, juce::jmax(90, bottom - top - bh - 8));
+        } else if (songShown) menus.setBounds(8, 174 + songH + 8, w - 16, juce::jmax(100, bottom - 174 - songH - 8));
         else if (heroShown < 0) menus.setBounds(8, 174, w - 16, bottom - 174);
-        else menus.setBounds(8, 444, w - 16, bottom - 444);
+        else {
+            if (screenShown) {
+                const int side = juce::jlimit(220, 520, bottom - top);
+                fscreen.setBounds(8, top, side - 24, side);
+                mx = 8 + side - 24 + 8;
+            }
+            menus.setBounds(mx, top, w - 8 - mx, bottom - top);
+        }
+        (void) waveStrip;
         auto mb = machine.getBounds();           // (the FM-1's screen kept inside)
         if (! getLocalBounds().contains(mb)) machine.setTopLeftPosition(juce::jlimit(0, juce::jmax(0, w - mb.getWidth()), mb.getX()), juce::jlimit(0, juce::jmax(0, h - mb.getHeight()), mb.getY()));
         machine.setVisible(ed.showMachine && ! ed.machineSep);
@@ -3490,6 +3717,9 @@ LoafBreakerEditor::LoafBreakerEditor(LoafBreakerProcessor& p) : AudioProcessorEd
     setResizeLimits(960, 600, 7680, 4320);
     setSize(1200, 750);
     startTimerHz(30);
+    if (! ui::settings().getUserSettings()->getBoolValue("importAsked", false)
+        && juce::SystemStats::getEnvironmentVariable("LOAF_TEST_OPEN", {}).isEmpty())   // (the first opening: the FM-1 in?)
+        juce::Timer::callAfterDelay(1800, [self = juce::Component::SafePointer<LoafBreakerEditor>(this)] { if (self) self->importWizard(); });
     if (juce::SystemStats::getEnvironmentVariable("LOAF_TEST_OPEN", {}) == "gestion")   // (tests: the manager at once)
         juce::Timer::callAfterDelay(1500, [this] { openManager(); });
     if (juce::SystemStats::getEnvironmentVariable("LOAF_TEST_OPEN", {}) == "playlist")
@@ -3571,8 +3801,9 @@ void LoafBreakerEditor::timerCallback()
     root->header.master.repaint();               // (the Master's waveform: 30 a second, wherever it is)
     if (masterBig) root->masterBig.repaint();
     if (masterWin != nullptr) masterWin->view.repaint();
-    if (proc.controller() != root->knobs.isVisible()) root->resized();
-    if (root->knobs.isVisible()) root->knobs.update();
+    root->knobs.update();                        // (4 Dec 2026: always, the FM-1's foot as it is)
+    if (root->screenShown) root->fscreen.update();
+    if (root->bseqShown && proc.bseqIfNew(root->bseq.serial, root->bseq.q)) root->bseq.repaint();
     if (proc.modelIfNew(modelSerial, m)) {
         root->header.repaint();
         root->cats.repaint();
@@ -3582,7 +3813,10 @@ void LoafBreakerEditor::timerCallback()
         root->hero.repaint();
         if (ui::fm1SkinIs(m.skin)) root->repaint();   // (the VST follows the FM-1's skin: it changed)
         if (juce::String(m.dom) != lastDom) { lastDom = m.dom; opts.clear(); asked.clear(); }   // (another domain: its lists looked at again)
-        if (seqView() != root->seqShown || songView() != root->songShown || heroKind() != root->heroShown) root->resized();
+        {
+            const juce::String lk = juce::String(m.dom) + "|" + (m.tab_on >= 0 && m.tab_on < m.ntabs ? juce::String(m.tabs[m.tab_on]) : juce::String());
+            if (seqView() != root->seqShown || songView() != root->songShown || heroKind() != root->heroShown || lk != layoutKey) { layoutKey = lk; root->resized(); }
+        }
     }
     // a source asked for (SOUNDS: KICK, DRUMS, BREAK): SEL + EDIT (the next: KICK > DRUMS > BREAK > KICK) until it is the
     // one, a press every 250 ms (27 Nov 2026, FLEXOR: "sur drum je clique sur kick, ça va sur break": DRUMS to KICK takes
@@ -4084,6 +4318,7 @@ void LoafBreakerEditor::menu()
     fm1.addItem(203, "Exporter une sauvegarde FM-1 (.bak)...");
     fm1.addItem(204, "Importer une sauvegarde FM-1 (.bak)...");
     juce::PopupMenu mm;
+    mm.addItem(210, "IMPORTER MA FM-1 (USB ou .bak)...");
     mm.addItem(3, "GESTION: VST, bibliotheque de kicks, FM-1...");
     mm.addSeparator();
     mm.addSubMenu("Skin", skins);
@@ -4188,6 +4423,7 @@ void LoafBreakerEditor::menu()
         if (r == 153) { self->screenMode(3); return; }
         if (r == 53 || r == 54) { self->machineSeparate(r == 54); return; }
         if (r == 205) { self->openManager(); return; }
+        if (r == 210) { self->importWizard(); return; }
         if (r == 206) {
             const bool on = ! self->proc.controller();
             self->proc.setController(on);
@@ -4195,43 +4431,75 @@ void LoafBreakerEditor::menu()
             self->root->repaint();
             return;
         }
-        auto& p = self->proc;
-        auto progress = [self](int pct, const juce::String& t) { if (self) self->toast(pct >= 0 && pct < 100 ? t + " " + juce::String(pct) + "%" : t); };
-        if (r == 201 || r == 203) {
-            juce::MemoryBlock img;
-            juce::String rep;
-            if (! p.exportFm1(img, rep)) { self->toast("EXPORT IMPOSSIBLE"); return; }
-            if (r == 201) {
-                p.link.send(img, progress, [self, rep](bool ok, const juce::String& t, const juce::MemoryBlock&) { if (self) self->toast(ok ? t + " " + rep : t); });
-            } else {
-                self->chooser = std::make_unique<juce::FileChooser>("Exporter pour le FM-1",
-                    juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("LOAF BREAKER.bak"), "*.bak");
-                self->chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
-                    [self, img, rep](const juce::FileChooser& fc) {
-                        auto f = fc.getResult();
-                        if (self && f != juce::File()) self->toast(f.replaceWithData(img.getData(), img.getSize()) ? "EXPORTE: " + f.getFileName() : "ECRITURE IMPOSSIBLE");
-                    });
-            }
-        } else if (r == 202) {
-            p.link.fetch(progress, [self](bool ok, const juce::String& t, const juce::MemoryBlock& img) {
-                if (! self) return;
-                if (! ok) { self->toast(t); return; }
-                juce::String rep;
-                self->toast(self->proc.importFm1(img, rep) ? t : rep);
-            });
-        } else if (r == 204) {
-            self->chooser = std::make_unique<juce::FileChooser>("Importer une sauvegarde FM-1",
-                juce::File::getSpecialLocation(juce::File::userDocumentsDirectory), "*.bak");
-            self->chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                [self](const juce::FileChooser& fc) {
+        if (r >= 201 && r <= 204) self->fm1Action(r);
+    });
+}
+
+// the FM-1's backup both ways (MENU › Machine FM-1, and IMPORTER MA FM-1): 201 sent over USB, 202 fetched, 203 exported
+// as a .bak, 204 a .bak imported
+void LoafBreakerEditor::fm1Action(int r)
+{
+    juce::Component::SafePointer<LoafBreakerEditor> self(this);
+    auto& p = self->proc;
+    auto progress = [self](int pct, const juce::String& t) { if (self) self->toast(pct >= 0 && pct < 100 ? t + " " + juce::String(pct) + "%" : t); };
+    if (r == 201 || r == 203) {
+        juce::MemoryBlock img;
+        juce::String rep;
+        if (! p.exportFm1(img, rep)) { self->toast("EXPORT IMPOSSIBLE"); return; }
+        if (r == 201) {
+            p.link.send(img, progress, [self, rep](bool ok, const juce::String& t, const juce::MemoryBlock&) { if (self) self->toast(ok ? t + " " + rep : t); });
+        } else {
+            self->chooser = std::make_unique<juce::FileChooser>("Exporter pour le FM-1",
+                juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("LOAF BREAKER.bak"), "*.bak");
+            self->chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
+                [self, img, rep](const juce::FileChooser& fc) {
                     auto f = fc.getResult();
-                    juce::MemoryBlock img;
-                    if (! self || ! f.loadFileAsData(img)) return;
-                    juce::String rep;
-                    self->toast(self->proc.importFm1(img, rep) ? "IMPORTE" : rep);
+                    if (self && f != juce::File()) self->toast(f.replaceWithData(img.getData(), img.getSize()) ? "EXPORTE: " + f.getFileName() : "ECRITURE IMPOSSIBLE");
                 });
         }
-    });
+    } else if (r == 202) {
+        p.link.fetch(progress, [self](bool ok, const juce::String& t, const juce::MemoryBlock& img) {
+            if (! self) return;
+            if (! ok) { self->toast(t); return; }
+            juce::String rep;
+            self->toast(self->proc.importFm1(img, rep) ? t : rep);
+        });
+    } else if (r == 204) {
+        self->chooser = std::make_unique<juce::FileChooser>("Importer une sauvegarde FM-1",
+            juce::File::getSpecialLocation(juce::File::userDocumentsDirectory), "*.bak");
+        self->chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+            [self](const juce::FileChooser& fc) {
+                auto f = fc.getResult();
+                juce::MemoryBlock img;
+                if (! self || ! f.loadFileAsData(img)) return;
+                juce::String rep;
+                self->toast(self->proc.importFm1(img, rep) ? "IMPORTE" : rep);
+            });
+    }
+}
+
+// (4 Dec 2026, FLEXOR: "avoir un paramètre pour transférer le fonctionnement de ma FM1 à mon VST relativement
+// facilement"): one question, at the first opening and in MENU: the FM-1 over USB, or a .bak; the VST then is the FM-1
+// (every kick, pattern, track, black key and setting; its own breaks found by name since the firmware's 0.9.121)
+void LoafBreakerEditor::importWizard()
+{
+    juce::Component::SafePointer<LoafBreakerEditor> self(this);
+    juce::AlertWindow::showAsync(juce::MessageBoxOptions()
+        .withIconType(juce::MessageBoxIconType::QuestionIcon)
+        .withTitle("IMPORTER MA FM-1")
+        .withMessage("Tout ce que ta FM-1 a en memoire passe dans la VST : kicks, patterns, tracks, drops, BRK SEQ, "
+                     "touches noires et leurs couches SEL et REC, motions, effets, reglages. Ce que la VST avait est remplace.\n\n"
+                     "Par USB : la FM-1 branchee et a l'arret (pas en PLAY). Ou un fichier .bak de la page Backup du site.")
+        .withButton("PAR USB", 1)
+        .withButton("DEPUIS UN .BAK", 2)
+        .withButton("PLUS TARD", 0)
+        .withAssociatedComponent(this),
+        [self](int r) {
+            ui::settings().getUserSettings()->setValue("importAsked", true);
+            if (! self) return;
+            if (r == 1) self->fm1Action(202);
+            else if (r == 2) self->fm1Action(204);
+        });
 }
 
 // the computer's keyboard: KeyMap's actions (turns and buttons on a press; slices, pads and SEL held)

@@ -177,6 +177,24 @@ void LoafBreakerProcessor::send(Cmd c, int a, int b)
         cmdBuf[scope.startIndex2] = { (uint8_t) c, (int8_t) a, (int16_t) b };
 }
 
+void LoafBreakerProcessor::bseqEdit(int op, int a, int b)
+{
+    const auto scope = cmdFifo.write(1);
+    const CmdItem it { (uint8_t) CmdBseq, (int8_t) op, (int16_t) a, (int8_t) juce::jlimit(-127, 127, b) };
+    if (scope.blockSize1 > 0) cmdBuf[scope.startIndex1] = it;
+    else if (scope.blockSize2 > 0) cmdBuf[scope.startIndex2] = it;
+}
+
+bool LoafBreakerProcessor::bseqIfNew(uint32_t& serial, lb_bseq_t& out)
+{
+    const juce::SpinLock::ScopedLockType sl(screenLock);
+    if (serial == bseqSerial)
+        return false;
+    out = bseqBuf;
+    serial = bseqSerial;
+    return true;
+}
+
 void LoafBreakerProcessor::step(int op, int a, int b, int c, int d)
 {
     const auto scope = cmdFifo.write(1);
@@ -208,6 +226,7 @@ void LoafBreakerProcessor::drainCommands()
         else if (it.cmd == CmdBreak) core.breakGo(it.b);
         else if (it.cmd == CmdTrack) { core.trackPlay(it.a, it.b); tracksAge = 99; }
         else if (it.cmd == CmdKeyKnob) core.keyKnobTurn(it.a >> 5, it.a & 31, it.c, it.b);
+        else if (it.cmd == CmdBseq && core.bseqEdit != nullptr) core.bseqEdit(it.a, it.b, it.c);
     };
     for (int i = 0; i < scope.blockSize1; ++i) run(cmdBuf[scope.startIndex1 + i]);
     for (int i = 0; i < scope.blockSize2; ++i) run(cmdBuf[scope.startIndex2 + i]);
@@ -241,6 +260,10 @@ void LoafBreakerProcessor::coreMs()
                 }
                 core.seq(&seqBuf);
                 seqSerial++;
+                if (bseqWanted.load() && core.bseq != nullptr) {   // (HOME › BRK SEQ shown: its grid)
+                    core.bseq(&bseqBuf);
+                    bseqSerial++;
+                }
                 if (patsWanted || ++patsAge >= 30 || seqBuf.pat != lastPat) {   // (a second, an edit, another pattern)
                     core.patterns(patsBuf);
                     patsSerial++;
