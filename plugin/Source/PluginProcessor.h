@@ -263,6 +263,12 @@ private:
     std::atomic<int> blockSize { 512 };
     std::atomic<int> ctlState { 0 };
     std::atomic<uint32_t> ctlKeys { 0 }, ctlBtns { 0 };
+public:
+    // (4 Dec 2026, FLEXOR: "le mode contrôleur ... me déplacer dans le VST avec le FM1 soit visuellement dénoté"): the
+    // FM-1's last gesture, for the editor to show it: 1 a button (B_*), 2 a key (0..26), 3 an encoder (LB_SELECT..LB_K4)
+    std::atomic<uint32_t> fm1EvN { 0 };
+    std::atomic<int> fm1EvKind { 0 }, fm1EvIdx { 0 }, fm1EvD { 0 };
+private:
     double ctlAnswer = 0.0, ctlKeepT = 0.0, ctlLedT = 0.0, ctlFullT = 0.0;
     uint8_t ctlSent[43] {};
     int ctlMlo = 0;

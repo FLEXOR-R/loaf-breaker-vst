@@ -362,15 +362,18 @@ void LoafBreakerProcessor::ctlApply(uint32_t msg)
     if (st == 0x9F || st == 0x8F) {
         if (a < 14) {                    // a button (LB_* = B_*)
             core.button(a, down ? 1 : 0);
+            if (down) { fm1EvKind = 1; fm1EvIdx = a; fm1EvD = 0; fm1EvN++; }
             ctlBtns = down ? ctlBtns.load() | 1u << a : ctlBtns.load() & ~(1u << a);
         } else if (a >= 16 && a < 43) {  // a key, F3 .. G5
             core.key(a - 16, down, 127);
+            if (down) { fm1EvKind = 2; fm1EvIdx = a - 16; fm1EvD = 0; fm1EvN++; }
             ctlKeys = down ? ctlKeys.load() | 1u << (a - 16) : ctlKeys.load() & ~(1u << (a - 16));
         }
     } else if (st == 0xBF) {
         if (a >= 16 && a < 23 && v != 64) {
             const int r = a - 16, d = v - 64;
-            core.turnHw(r, d);           // (LB_SELECT .. LB_K4 = EN_*: as the FM-1 reads them, SELECT the tempo there)
+            core.turnHw(r, d);
+            fm1EvKind = 3; fm1EvIdx = r; fm1EvD = d; fm1EvN++;           // (LB_SELECT .. LB_K4 = EN_*: as the FM-1 reads them, SELECT the tempo there)
         }
         else if (a == 25)
             ctlMlo = v & 7;
