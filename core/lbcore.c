@@ -557,6 +557,7 @@ void lb_seq(lb_seq_t *q)
     brk_status(&st);
     memset(q, 0, sizeof *q);
     q->pat = (int)pat_cur();
+    q->lane = (int)lane;
     q->next = pat_next >= 0 ? pat_next : -1;
     q->playing = playing_now();
     q->bar64 = st.playing && st.bar64 >= 0 ? st.bar64 : -1;
@@ -1072,6 +1073,7 @@ void lb_view(int kind, lb_view_t *o)
         o->mo_pos = p < 0 ? -1 : p;
         o->mo_len = kd ? (int)mo_len(kd) : 0;
         o->mo_off = mo_off();
+        o->mo_lane = mo_lane;
         if (!m && kd)
             m = mo_base(kd) + 1u;
         for (k = 0; k < MO_LANES; k++) {

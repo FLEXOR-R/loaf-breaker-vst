@@ -1415,7 +1415,11 @@ struct MenuContent : Part
         for (int ci = 0; ci < (int) cards.size(); ++ci) {
             auto& c = cards[(size_t) ci];
             ui::card(g, c.r, c.title, c.sub, c.chip, c.live);
-            if (c.live) navFrame(g, c.r, ed.navGlow(2), 6.0f);   // (the part ALGORITHM just reached)
+            if (c.live && cards.size() > 1) {    // (the part ALGORITHM is on: always framed, a glow as it arrives)
+                g.setColour(sk.hot);
+                g.drawRoundedRectangle(c.r.expanded(1.5f), 6.0f, 2.5f);
+                navFrame(g, c.r, ed.navGlow(2), 6.0f);
+            }
             if (c.eq) drawEq(g, c);
             for (int pi = 0; pi < (int) c.ps.size(); ++pi) drawParam(g, c, c.ps[(size_t) pi], hoverCard == ci && hoverParam == pi);
         }
@@ -2030,6 +2034,20 @@ struct SeqPanel : Part
         for (int b = 1; b < 4; ++b) {
             g.setColour(sk.ink.withAlpha(0.35f));
             g.fillRect(ga.getX() + b * 16 * colW() - 1.0f, ga.getY(), 2.0f, ga.getHeight());
+        }
+        {                                // (4 Dec 2026, FLEXOR: where ALGORITHM is, always seen: the lane and its bar framed, as
+                                         // the FM-1's SEQ lights it; the break's two bars, or a drum's bar of 16)
+            const int ln = q.lane, r = ln < 2 ? 0 : 1 + (ln - 2) / 4, b = ln < 2 ? ln : (ln - 2) % 4;
+            if (r >= 0 && r < 5) {
+                const auto c0 = cell(r, b * 16), c1 = cell(r, b * 16 + 15);
+                const auto fr = c0.getUnion(c1).expanded(3.0f, 3.0f);
+                g.setColour(juce::Colours::white.withAlpha(0.08f));
+                g.fillRoundedRectangle(fr, 4.0f);
+                g.setColour(juce::Colours::white);
+                g.drawRoundedRectangle(fr, 4.0f, 2.5f);
+                juce::Rectangle<float> hd(10.0f, rowY(r), HEAD_W - 6.0f, rowH(r));
+                g.drawRoundedRectangle(hd.expanded(1.0f), 3.0f, 2.0f);
+            }
         }
         drawInspector(g);
     }
@@ -3570,8 +3588,8 @@ struct ViewPanel : Part
             const bool on = v.ar_on >> i & 1, lat = v.ar_lat >> i & 1, last = v.ar_last == i;
             g.setColour(on ? sk.hot : sk.bg.brighter(0.04f));
             g.fillRoundedRectangle(r, 6.0f);
-            g.setColour(lat ? sk.accent : last ? sk.ink : sk.line);
-            g.drawRoundedRectangle(r, 6.0f, last || lat ? 2.0f : 1.0f);
+            g.setColour(last ? juce::Colours::white : lat ? sk.accent : sk.line);
+            g.drawRoundedRectangle(last ? r.expanded(1.5f) : r, 6.0f, last ? 3.0f : lat ? 2.0f : 1.0f);
             g.setColour(on ? juce::Colours::black : last ? sk.hot : sk.ink);
             ui::fitText(g, juce::String(v.ar_name[i]), r.reduced(10.0f, 8.0f).withTrimmedBottom(r.getHeight() * 0.4f), ui::labelBold(24.0f));
             g.setColour(on ? juce::Colours::black : sk.dim);
@@ -3602,6 +3620,10 @@ struct ViewPanel : Part
             const juce::Rectangle<float> lane(14.0f, top + k * lh + 2.0f, (float) getWidth() - 28.0f, lh - 6.0f);
             g.setColour(sk.bg.brighter(0.03f));
             g.fillRoundedRectangle(lane, 4.0f);
+            if (v.mo_lane == k || v.mo_lane >= 4) {   // (K3 LANE: the lane REC and CLEAR touch, framed; ALL: every one)
+                g.setColour(juce::Colours::white);
+                g.drawRoundedRectangle(lane.expanded(1.5f), 5.0f, v.mo_lane >= 4 ? 1.0f : 2.5f);
+            }
             g.setColour(juce::Colour(C[k]));
             g.setFont(ui::labelBold(14.0f));
             g.drawText("K" + juce::String(k + 1) + "  " + (v.mo_fn[k][0] ? juce::String(v.mo_fn[k]) : juce::String("-")), lane.withWidth(150.0f).reduced(8.0f, 4.0f), juce::Justification::topLeft);
@@ -3759,6 +3781,10 @@ struct ViewPanel : Part
             const auto c = drCol(p);
             g.setColour(sk.bg.brighter(0.03f));
             g.fillRoundedRectangle(c, 5.0f);
+            {                            // (the tab the FM-1 is on, framed: its knobs are this column's)
+                const juce::String tb = ed.m.tab_on >= 0 && ed.m.tab_on < ed.m.ntabs ? juce::String(ed.m.tabs[ed.m.tab_on]) : juce::String();
+                if (tb == PN[p]) { g.setColour(juce::Colours::white); g.drawRoundedRectangle(c.expanded(1.5f), 6.0f, 2.5f); }
+            }
             g.setColour(juce::Colour(PC[p]));
             g.fillRect(c.withHeight(3.0f));
             g.setFont(ui::labelBold(17.0f));
@@ -4148,42 +4174,11 @@ struct MasterWindow : juce::DocumentWindow
 };
 
 // ---------------------------------------------------------------------------------------------------- root ---
-// (4 Dec 2026, FLEXOR: "le mode contrôleur ... me déplacer dans le VST avec le FM1 soit visuellement dénoté ... qu'on
-// comprenne rapidement ce qui se passe"): the FM-1's gesture named over the page, a moment: what was turned or pressed
-// (SELECT, ALGORITHM, PRESETS, K1-K4, a page's button, a black key) and where it went
-struct FmHud : Part
-{
-    explicit FmHud(LBE& e) : Part(e) { setInterceptsMouseClicks(false, false); }
-    void paint(juce::Graphics& g) override
-    {
-        const double age = juce::Time::getMillisecondCounterHiRes() - ed.hudAt;
-        if (ed.hudAt <= 0.0 || age > 1800.0) return;
-        const float a = (float) juce::jlimit(0.0, 1.0, (1800.0 - age) / 500.0);
-        const auto& sk = s();
-        auto r = getLocalBounds().toFloat().reduced(2.0f);
-        g.setColour(juce::Colours::black.withAlpha(0.82f * a));
-        g.fillRoundedRectangle(r, 10.0f);
-        g.setColour(sk.hot.withAlpha(a));
-        g.drawRoundedRectangle(r, 10.0f, 2.5f);
-        auto chip = r.removeFromLeft(86.0f).reduced(10.0f, 12.0f);
-        g.fillRoundedRectangle(chip, 6.0f);
-        g.setColour(juce::Colours::black.withAlpha(a));
-        g.setFont(ui::labelBold(18.0f));
-        g.drawText("FM-1", chip, juce::Justification::centred);
-        r.removeFromLeft(4.0f);
-        g.setColour(sk.dim.withAlpha(a));
-        g.setFont(ui::labelBold(14.0f).withExtraKerningFactor(0.08f));
-        g.drawText(ed.hudTitle, r.removeFromTop(r.getHeight() * 0.38f).withTrimmedTop(6.0f), juce::Justification::bottomLeft);
-        g.setColour(sk.ink.withAlpha(a));
-        ui::fitText(g, ed.hudText, r.withTrimmedRight(12.0f), ui::value(30.0f), juce::Justification::centredLeft);
-    }
-};
-
 struct LoafBreakerEditor::Root : Part
 {
-    explicit Root(LBE& e) : Part(e), header(e), cats(e), tabs(e), wave(e), hero(e), menus(e), seqp(e), song(e), machine(e), pads(e), keys(e), knobs(e), masterBig(e, 1), fscreen(e), bseq(e), view(e), hud(e)
+    explicit Root(LBE& e) : Part(e), header(e), cats(e), tabs(e), wave(e), hero(e), menus(e), seqp(e), song(e), machine(e), pads(e), keys(e), knobs(e), masterBig(e, 1), fscreen(e), bseq(e), view(e)
     {
-        for (juce::Component* c : std::initializer_list<juce::Component*> { &header, &cats, &tabs, &wave, &hero, &menus, &seqp, &song, &pads, &keys, &knobs, &masterBig, &fscreen, &bseq, &view, &hud, &machine })
+        for (juce::Component* c : std::initializer_list<juce::Component*> { &header, &cats, &tabs, &wave, &hero, &menus, &seqp, &song, &pads, &keys, &knobs, &masterBig, &fscreen, &bseq, &view, &machine })
             addAndMakeVisible(c);
         setSize(W, H);
         auto box = juce::Rectangle<int>::fromString(ui::settings().getUserSettings()->getValue("machineBox"));
@@ -4206,7 +4201,6 @@ struct LoafBreakerEditor::Root : Part
     FirmScreen fscreen;
     BseqPanel bseq;
     ViewPanel view;
-    FmHud hud;
     int viewKind = 0;
     bool screenShown = false, bseqShown = false;
     bool seqShown = false, songShown = false;
@@ -4294,8 +4288,6 @@ struct LoafBreakerEditor::Root : Part
         masterBig.setVisible(ed.masterBig);
         if (ed.masterBig) masterBig.toFront(false);
         keys.toFront(false);
-        hud.setBounds(w / 2 - 330, 176, 660, 70);   // (the FM-1's gesture named: over the page, under the tabs)
-        hud.toFront(false);
         machine.toFront(false);
     }
     void paint(juce::Graphics& g) override { g.fillAll(s().bg); }
@@ -4327,11 +4319,6 @@ LoafBreakerEditor::LoafBreakerEditor(LoafBreakerProcessor& p) : AudioProcessorEd
         juce::Timer::callAfterDelay(1800, [self = juce::Component::SafePointer<LoafBreakerEditor>(this)] { if (self) self->importWizard(); });
     if (juce::SystemStats::getEnvironmentVariable("LOAF_TEST_OPEN", {}) == "gestion")   // (tests: the manager at once)
         juce::Timer::callAfterDelay(1500, [this] { openManager(); });
-    if (juce::SystemStats::getEnvironmentVariable("LOAF_TEST_HUD", {}).isNotEmpty()) {   // (tests: an FM-1 gesture, ALGORITHM
-        hudForce = true;                                                                  // then SELECT, as the controller's)
-        juce::Timer::callAfterDelay(2500, [this] { proc.fm1EvKind = 1; proc.fm1EvIdx = LB_EDIT; proc.fm1EvN++; tap(LB_EDIT); });
-        juce::Timer::callAfterDelay(5000, [this] { proc.fm1EvKind = 3; proc.fm1EvIdx = LB_ALGO; proc.fm1EvN++; turn(LB_ALGO, 1); });
-    }
     if (const auto bak = juce::SystemStats::getEnvironmentVariable("LOAF_TEST_IMPORT", {}); bak.isNotEmpty())   // (tests: a .bak imported
         juce::Timer::callAfterDelay(2500, [this, bak] {                                                          // as fm1Action(204) does)
             juce::MemoryBlock img;
@@ -4429,55 +4416,17 @@ void LoafBreakerEditor::timerCallback()
         if (t - navAt[0] < 1300.0) root->cats.repaint();
         if (t - navAt[1] < 1300.0 || t - navAt[0] < 1300.0) root->tabs.repaint();
         if (t - navAt[2] < 1300.0) root->menus.repaint();
-        if (hudAt > 0.0 && t - hudAt < 1900.0) root->hud.repaint();
     }
     if (root->screenShown) root->fscreen.update();
     if (root->bseqShown && proc.bseqIfNew(root->bseq.serial, root->bseq.q)) root->bseq.repaint();
     if (root->viewKind != 0 && proc.viewIfNew(root->view.serial, root->view.v)) root->view.repaint();
     const double nowMs = juce::Time::getMillisecondCounterHiRes();
-    if (proc.fm1EvN.load() != fm1EvSeen) {       // (an FM-1 gesture: named once the model shows what it did)
-        fm1EvSeen = proc.fm1EvN.load();
-        const int kind = proc.fm1EvKind.load(), idx = proc.fm1EvIdx.load();
-        static const int B[11] = { 1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25 };
-        bool black = false;
-        for (int i = 0; i < 11; ++i) black |= kind == 2 && idx == B[i];
-        if (kind == 3 || kind == 1 || black) {
-            if (hudWait == 0) pm = m;
-            hudWait = kind * 64 + idx + 1;
-            hudWaitAt = nowMs;
-        }
-    }
     const lb_model_t before = m;
     if (proc.modelIfNew(modelSerial, m)) {
         {                                        // where a move landed: the domain, the tab, the part (any hand)
             if (juce::String(before.dom) != m.dom) navAt[0] = nowMs;
             if (before.tab_on != m.tab_on || juce::String(before.dom) != m.dom) navAt[1] = nowMs;
             if (juce::String(before.part) != m.part) navAt[2] = nowMs;
-        }
-        if (hudWait != 0) {
-            const int kind = (hudWait - 1) / 64, idx = (hudWait - 1) % 64;
-            static const char* EN[7] = { "SELECT", "ALGORITHM", "PRESETS", "K1", "K2", "K3", "K4" };
-            static const char* BN[14] = { "FX", "SEL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ", "PLAY", "REC", "OCT -", "OCT +" };
-            static const int B[11] = { 1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25 };
-            const juce::String tab = m.tab_on >= 0 && m.tab_on < m.ntabs ? juce::String(m.tabs[m.tab_on]) : juce::String();
-            const juce::String say = (juce::String(m.say[0]) + "  " + juce::String(m.say[1])).trim();
-            juce::String t, v;
-            if (kind == 3) t = EN[juce::jlimit(0, 6, idx)];
-            else if (kind == 1) t = "BOUTON " + juce::String(BN[juce::jlimit(0, 13, idx)]);
-            else for (int i = 0; i < 11; ++i) if (idx == B[i]) { t = "TOUCHE NOIRE " + juce::String(i + 1) + "  " + juce::String(m.pad[i]); v = m.padlong[i]; }
-            if (juce::String(pm.dom) != m.dom) v = "PAGE  " + juce::String(m.dom) + (tab.isNotEmpty() ? "  /  " + tab : juce::String());
-            else if (pm.tab_on != m.tab_on) v = "ONGLET  " + tab;
-            else if (juce::String(pm.part) != m.part && m.part[0]) v = "PARTIE  " + juce::String(m.part);
-            else if (kind == 3 && idx >= 3) { t << "  " << m.kname[idx - 3]; v = m.kval[idx - 3]; }
-            else if (std::abs(pm.bpm - m.bpm) > 0.01f) v = "TEMPO  " + juce::String(m.bpm, 1);
-            else if (pm.pattern != m.pattern) v = "PATTERN  P" + juce::String(m.pattern);
-            else if (juce::String(pm.brk) != m.brk) v = "BREAK  " + juce::String(m.brk);
-            else if (pm.kslot != m.kslot) v = "KICK " + juce::String(m.kslot) + "  " + juce::String(m.kpre);
-            else if (pm.say_n != m.say_n && say.isNotEmpty()) v = say;
-            if (v.isNotEmpty() || nowMs - hudWaitAt > 400.0) {
-                if (v.isNotEmpty() && (proc.controller() || hudForce)) { hudTitle = t; hudText = v; hudAt = nowMs; }
-                hudWait = 0;
-            }
         }
         root->header.repaint();
         root->cats.repaint();

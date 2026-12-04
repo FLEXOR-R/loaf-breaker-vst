@@ -24,17 +24,9 @@ public:
     LoafBreakerProcessor& proc;
     lb_model_t m {};
     // (4 Dec 2026, FLEXOR: the FM-1 as the controller "visuellement dénoté"): where a move landed glows a moment (0 the
-    // domain's button, 1 the tab, 2 the part's card, 3 the tempo / pattern / break in the header), and the FM-1's gesture
-    // is named in a banner over the page (what was turned or pressed, where it went)
+    // domain's button, 1 the tab, 2 the part's card); where the FM-1's knobs are, always framed (the lane, the card, the row)
     double navAt[4] {};
     float navGlow(int i) const;
-    juce::String hudTitle, hudText;
-    double hudAt = 0.0;
-    uint32_t fm1EvSeen = 0;
-    int hudWait = 0;                             // (a gesture waiting for the model to show what it did: its kind * 16 + index)
-    double hudWaitAt = 0.0;
-    lb_model_t pm {};                            // (the model before it)
-    bool hudForce = false;                       // (tests: the banner without an FM-1)
     LoafBreakerProcessor::WaveView wave;
     LoafBreakerProcessor::PicView pic;           // the kick's or a drum's picture (lb_pic)
     int picZoom = 0;                             // its view in ms (0: the tab's own)

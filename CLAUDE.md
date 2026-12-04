@@ -365,14 +365,14 @@ linked, not committed, so no build): keep it in step with the site's vst page). 
   the per-break keys and splits (sy_vf); the import's report names those the VST lacks. coretest: SEL's context, BRK SEQ.
   Next (FLEXOR's list): CHAOS / SHRED, SPLIT, the black keys' three layers, ARP, MOTION, DROP / BUILD, SEQ › STEP views;
   a mixer, help on hover, search, a LIVE layout, WAV breaks dropped in; the drum samples from the FM-1.
-- The FM-1's moves shown (4 Dec 2026, FLEXOR: "le mode contrôleur ... me déplacer dans le VST avec le FM1 soit
-  visuellement dénoté ... qu'on comprenne rapidement ce qui se passe"): the processor notes the FM-1's last gesture
-  (fm1EvN / Kind / Idx / D: a button, a key, an encoder, in ctlApply); the editor diffs the model before / after
-  (LBE::navAt: the domain, the tab, the part) and glows where the move landed (navFrame: the domain's button, the tab,
-  the live card, ~1.2 s), and names the FM-1's gesture in a banner over the page (FmHud: "SELECT / ONGLET BAR",
-  "BOUTON EDIT / PAGE SOUNDS", "K2 BRK FLT / 45 %", "TOUCHE NOIRE 3 R32 / ROLL 1/32", the tempo, pattern, break,
-  kick, or the FM-1's own message), the KnobBar's card turned brighter. LOAF_TEST_HUD=1 (tests: EDIT then ALGORITHM
-  as the FM-1's, the banner without one).
+- Where the FM-1 is, always seen (4 Dec 2026, FLEXOR: "le mode contrôleur ... visuellement dénoté"; then "j'aime pas
+  trop ... les petites fenêtres qui survolent ... plutôt ... la ligne en surbrillance ... soit un curseur, soit le même
+  principe de choses surlignées": the banner of the first try taken out): a frame always on what ALGORITHM / K3 is on:
+  BRK SEQ's lane (lb_bseq_t row), SEQ's lane and bar (lb_seq_t lane, ABI 25: the break's two bars or a drum's bar of
+  16, its head too), the menus' live card (several cards: framed hot), MOTION's K3 LANE (lb_view_t mo_lane), BUILD &
+  DROP's column of the tab on, ARP's effect touched last (white, thicker), the black keys' key, STEP's step; and where a
+  move lands glows a moment (LBE::navAt: the domain's button, the tab, the live card; navFrame). The processor's
+  fm1Ev* (the FM-1's last gesture) are kept, unread.
 - The import crash (4 Dec 2026, FLEXOR: "importer depuis la FM1 par USB ... ça a crash directement", "aussi avec un
   .bak"): lb_patterns read another group's patterns through the firmware's edx_bank into ed_ps, the Studio's SysEx buffer,
   never set in the VST: NULL, so a crash at once after importing an FM-1 with patterns past P16 (a VST alone never had
