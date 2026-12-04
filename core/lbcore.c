@@ -1073,6 +1073,57 @@ void lb_view(int kind, lb_view_t *o)
             for (j = 0; j < MO_STEPS; j++)
                 o->mo_v[k][j] = f ? mo.v[m - 1u][k][j] : MO_NONE;
         }
+    } else if (kind == 5) {              /* SPLIT */
+        o->sp_ok = set.brk < WK_NB;
+        o->sp_on = (int)split_on();
+        o->sp_bara = (int)(split_bars_of(set.brk) & 1u);
+        o->sp_barb = (int)(split_bars_of(set.brk) >> 1 & 1u);
+        lb_copy(o->sp_a, break_name(set.brk), sizeof o->sp_a);
+        lb_copy(o->sp_b, break_name(split_b_of(set.brk)), sizeof o->sp_b);
+    } else if (kind == 6) {              /* DROP / BUILD: SONG's pages' knobs, read through the page's own code */
+        static const uint8_t TP[3] = {2u, 4u, 6u};
+        uint8_t pg = ui.page, tp = ui.tpage;
+        uint32_t p;
+        for (p = 0; p < 3u; p++) {
+            ui.page = PG_TRACK;
+            ui.tpage = TP[p];
+            for (k = 0; k < 4u; k++) {
+                lb_copy(o->dr_k[p][k][0], knob_name((int)k), sizeof o->dr_k[p][k][0]);
+                knob_value((int)k, t);
+                lb_copy(o->dr_k[p][k][1], t, sizeof o->dr_k[p][k][1]);
+            }
+        }
+        ui.page = pg;
+        ui.tpage = tp;
+        t[0] = 0;
+        if (set.drop_crash) {
+            int_text(set.drop_crash, t);
+            text_cat(t, "%");
+        } else
+            text_cat(t, "OFF");
+        lb_copy(o->dr_crash, t, sizeof o->dr_crash);
+        t[0] = 0;
+        drop_kick_text(t);
+        lb_copy(o->dr_bkick, t, sizeof o->dr_bkick);
+        o->dr_state = build_p >= 0.0f ? 2 : build_wait ? 1 : 0;
+        o->dr_prog = build_p >= 0.0f ? build_p : 0.0f;
+        o->dr_playing = st.playing != 0;
+    } else if (kind == 7) {              /* SEQ › STEP */
+        const brk_break_t *b = brk_get_break();
+        uint32_t n = pat_len();
+        o->stp_n = (int)(n < 64u ? n : 64u);
+        o->stp_cur = (int)(rec_step % n);
+        o->stp_playing = st.playing != 0;
+        o->stp_head = st.playing ? (int)(st.step % n) : -1;
+        for (k = 0; k < (uint32_t)o->stp_n; k++) {
+            o->stp_v[k] = pat_now()->st[k][0];
+            o->stp_roll[k] = (uint8_t)sroll_of(set.pattern, k);
+        }
+        for (k = 0; k < BRK_SROLL_N && k < 10u; k++)
+            lb_copy(o->stp_rollname[k], SROLL_NAME[k], sizeof o->stp_rollname[k]);
+        o->nsl = b ? (int)(b->nslices < 64u ? b->nslices : 64u) : 0;
+        for (k = 0; b && k < (uint32_t)o->nsl; k++)
+            o->role[k] = b->roles[k];
     } else if (kind == 4) {              /* CHAOS: the slices' roles, this loop's chaos step by step */
         const brk_break_t *b = brk_get_break();
         o->ch_page = ui.page == PG_CHAOS ? ui.chpg : 0;
@@ -1152,6 +1203,50 @@ int lb_view_edit(int kind, int op, int a, int b, int c)
             ui.opage = 1u;
             bk_turn(0, a);
             ui.opage = op_was;
+            return 1;
+        }
+        return 0;
+    }
+    if (kind == 5 && op == 1 && a >= 0 && a < 4 && b) {
+        split_turn(a, b);
+        return 1;
+    }
+    if (kind == 6) {
+        static const uint8_t TP[3] = {2u, 4u, 6u};
+        if (op == 1 && a >= 0 && a < 3 && b >= 0 && b < 4 && c) {
+            uint8_t pg = ui.page, tp = ui.tpage;
+            ui.page = PG_TRACK;
+            ui.tpage = TP[a];
+            knob_turn(b, c);
+            ui.page = pg;
+            ui.tpage = tp;
+            return 1;
+        }
+        if (op == 2) {
+            build_click();
+            return 1;
+        }
+        return 0;
+    }
+    if (kind == 7) {
+        uint32_t n = pat_len();
+        if (op == 1 && a >= 0 && (uint32_t)a < n) {
+            rec_step = (uint8_t)a;
+            return 1;
+        }
+        if (op == 2) {
+            if (playing_now()) {
+                app_say("STEP", "STOP TO WRITE");
+                return 0;
+            }
+            if (a >= 0 && (uint32_t)a < n_slices())
+                step_write((uint32_t)a + 2u, -1);
+            else
+                step_write(a == -2 ? 1u : 0u, -1);
+            return 1;
+        }
+        if (op == 3 && a) {
+            step_turn(2, a);
             return 1;
         }
         return 0;

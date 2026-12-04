@@ -371,7 +371,11 @@ linked, not committed, so no build): keep it in step with the site's vst page). 
   motion playing's four lanes, < > its kind, REC; 4 CHAOS / CHAOS+ / SHRED: the slices' roles, the loop's 32 steps as
   written and as brk_chaos_peek plays them). PluginEditor.cpp `ViewPanel`, Root's `viewKind` (ARP's ARP / BLACK / SEL
   BLACK / REC / MOTION tabs, LIVE's CHAOS / CHAOS+ / SHRED), the processor's viewWanted / viewIfNew (30 a second) and
-  CmdView. coretest checks each. Still the FM-1's screen: SPLIT, DROP / BUILD, SEQ › STEP.
+  CmdView. Then (FLEXOR: "fais aussi les vues split, drop/build et step"): 5 SPLIT (A and B, each its bar, B < >, ON /
+  OFF, the loop as it plays: split_turn), 6 SONG's DROP / BUILD / BUILD BRK (their knobs side by side through
+  knob_name / knob_value / knob_turn with ui.tpage 2, 4, 6; the build's progress, DROP: build_click), 7 PATTERN › STEP
+  (the steps, the one written next framed, a slice / REST / LOOP clicked written there as the FM-1's step_write,
+  stopped only; the step's ROLL < >). coretest checks each.
 - GESTION redone (28 Nov 2026, FLEXOR: "cette page est horrible a utiliser, je veux une refonte plus facile"; his pick B
   of two mock-ups, https://claude.ai/artifact/Bu8yTj3qVDZzkBb9ot8o8Q, store refonte/choix): plugin/Source/Exchange.*
   two decks as a file manager, SOURCE left and DESTINATION right, each LA VST / LE FM-1 / MA BIBLIOTHEQUE (picking the

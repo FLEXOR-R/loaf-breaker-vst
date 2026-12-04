@@ -265,11 +265,26 @@ typedef struct {
     int8_t ch_plain[32], ch_heard[32];   /* each step's slice as written, as the chaos plays it (-1 none) */
     uint8_t ch_rev[32], ch_rat[32];      /* reversed, ratchet */
     char ch_k[4][2][16];                 /* the page's four knobs, name and value */
+    /* 5: SPLIT (the break playing's; the slices and roles above are the break's) */
+    int sp_ok, sp_on, sp_bara, sp_barb;  /* split possible on this break; on; the bar of A, of B (0 bar 1, 1 bar 2) */
+    char sp_a[16], sp_b[16];
+    /* 6: DROP / BUILD: SONG's DROP, BUILD and BUILD BRK pages' knobs, name and value */
+    char dr_k[3][4][2][16];
+    char dr_crash[16], dr_bkick[16];
+    int dr_state;                        /* 0 nothing, 1 asked (from the next bar), 2 building */
+    float dr_prog;                       /* the build's progress 0..1 */
+    int dr_playing;
+    /* 7: SEQ › STEP: the pattern's break steps (0 REST, 1 the loop, 2 + slice), each one's roll, the step written next */
+    int stp_n, stp_cur, stp_playing, stp_head;
+    uint8_t stp_v[64], stp_roll[64];
+    char stp_rollname[10][6];
 } lb_view_t;
 LB_API void lb_view(int kind, lb_view_t *o);
 /* an edit through the page's own code: kind 1: op 1 key a picked (layer b), op 2 key a's function on layer b set to f
  * (c: BKF_*, -1 none / its own), op 3 the PRESET a detents; kind 2: op 1 effect a pressed (b 1) or let go (b 0); kind 3:
- * op 1 REC on / off, op 2 the pattern's kind a detents; 1 done */
+ * op 1 REC on / off, op 2 the pattern's kind a detents; kind 5: op 1 knob a (0 ON, 1 B, 2 BAR OF A, 3 BAR OF B) b detents;
+ * kind 6: op 1 page a (0 DROP, 1 BUILD, 2 BUILD BRK) knob b c detents, op 2 the drop (SEL + ENV); kind 7: op 1 step a
+ * the next written, op 2 the step written: a slice a (0..), -1 a REST, -2 the loop, op 3 its ROLL a detents; 1 done */
 LB_API int lb_view_edit(int kind, int op, int a, int b, int c);
 #ifdef __cplusplus
 }

@@ -3647,6 +3647,168 @@ struct ViewPanel : Part
             }
         }
     }
+    // ---- SPLIT
+    juce::Rectangle<float> spHalf(int h) const { const float w = ((float) getWidth() - 42.0f) / 2.0f; return { 14.0f + h * (w + 14.0f), 46.0f, w, (float) getHeight() - 130.0f }; }
+    juce::Rectangle<float> spBar(int h, int b) const { auto r = spHalf(h); return { r.getX() + 14.0f + b * 110.0f, r.getBottom() - 46.0f, 100.0f, 34.0f }; }
+    juce::Rectangle<float> spArrow(int d) const { auto r = spHalf(1); return { r.getRight() - (d > 0 ? 50.0f : 96.0f), r.getY() + 12.0f, 40.0f, 32.0f }; }
+    void paintSplit(juce::Graphics& g)
+    {
+        const auto& sk = s();
+        g.setFont(ui::labelBold(22.0f));
+        g.setColour(v.sp_on ? sk.ink : sk.dim);
+        g.drawText("SPLIT", juce::Rectangle<float>(14.0f, 6.0f, 200.0f, 32.0f), juce::Justification::centredLeft);
+        ui::button(g, btn(2), v.sp_on ? "ON" : "OFF", v.sp_on != 0);
+        if (! v.sp_ok) {
+            g.setColour(sk.dim);
+            g.setFont(ui::label(18.0f));
+            g.drawText("PAS DE SPLIT SUR CE BREAK", getLocalBounds().toFloat(), juce::Justification::centred);
+            return;
+        }
+        static const juce::uint32 HC[2] = { 0xffff5848, 0xff50ccec };
+        for (int h = 0; h < 2; ++h) {
+            const auto r = spHalf(h);
+            const juce::Colour c(HC[h]);
+            g.setColour(sk.bg.brighter(0.04f));
+            g.fillRoundedRectangle(r, 6.0f);
+            g.setColour(v.sp_on ? c : c.withAlpha(0.35f));
+            g.drawRoundedRectangle(r, 6.0f, 2.0f);
+            g.setFont(ui::labelBold(42.0f));
+            g.drawText(h ? "B" : "A", r.reduced(16.0f, 8.0f), juce::Justification::topLeft);
+            g.setColour(sk.ink);
+            ui::fitText(g, juce::String(h ? v.sp_b : v.sp_a), r.reduced(70.0f, 10.0f).withHeight(48.0f), ui::value(34.0f), juce::Justification::centredLeft);
+            g.setColour(sk.dim);
+            g.setFont(ui::label(13.0f));
+            g.drawText(h ? "LA DEUXIEME MESURE DE LA BOUCLE : CETTE MESURE DE B, A SON TEMPO" : "LA PREMIERE MESURE DE LA BOUCLE : CETTE MESURE DU BREAK JOUE",
+                       juce::Rectangle<float>(r.getX() + 70.0f, r.getY() + 56.0f, r.getWidth() - 84.0f, 18.0f), juce::Justification::centredLeft);
+            const int bar = h ? v.sp_barb : v.sp_bara;
+            for (int b = 0; b < 2; ++b) ui::button(g, spBar(h, b), "MESURE " + juce::String(b + 1), bar == b);
+            if (h) { ui::button(g, spArrow(-1), "<", false); ui::button(g, spArrow(1), ">", false); }
+        }
+        // the loop as it plays: bar 1 A's, bar 2 B's
+        const juce::Rectangle<float> lp(14.0f, (float) getHeight() - 72.0f, (float) getWidth() - 28.0f, 56.0f);
+        for (int h = 0; h < 2; ++h) {
+            auto c = lp.withWidth(lp.getWidth() / 2.0f - 4.0f).translated(h * (lp.getWidth() / 2.0f + 4.0f), 0.0f);
+            g.setColour(juce::Colour(HC[h]).withAlpha(v.sp_on ? 0.85f : 0.25f));
+            g.fillRoundedRectangle(c, 4.0f);
+            g.setColour(juce::Colours::black);
+            g.setFont(ui::labelBold(16.0f));
+            g.drawText(juce::String(h ? "MESURE 2 : " : "MESURE 1 : ") + juce::String(h ? v.sp_b : v.sp_a) + "  (SA MESURE " + juce::String((h ? v.sp_barb : v.sp_bara) + 1) + ")",
+                       c, juce::Justification::centred);
+        }
+    }
+    // ---- DROP / BUILD
+    juce::Rectangle<float> drCol(int p) const { const float w = ((float) getWidth() - 56.0f) / 3.0f; return { 14.0f + p * (w + 14.0f), 112.0f, w, (float) getHeight() - 124.0f }; }
+    juce::Rectangle<float> drRow(int p, int k) const { auto c = drCol(p); const float h = (c.getHeight() - 40.0f) / 4.0f; return { c.getX() + 8.0f, c.getY() + 34.0f + k * h, c.getWidth() - 16.0f, h - 6.0f }; }
+    juce::Rectangle<float> drArrow(int p, int k, int d) const { auto r = drRow(p, k); return { r.getRight() - (d > 0 ? 40.0f : 82.0f), r.getCentreY() - 15.0f, 36.0f, 30.0f }; }
+    juce::Rectangle<float> dropBtn() const { return { (float) getWidth() - 174.0f, 52.0f, 160.0f, 48.0f }; }
+    void paintDrop(juce::Graphics& g)
+    {
+        const auto& sk = s();
+        g.setFont(ui::labelBold(22.0f));
+        g.setColour(sk.ink);
+        g.drawText("BUILD & DROP", juce::Rectangle<float>(14.0f, 6.0f, 300.0f, 32.0f), juce::Justification::centredLeft);
+        // the timeline: the build filling, then the drop
+        const juce::Rectangle<float> tl(14.0f, 52.0f, (float) getWidth() - 204.0f, 48.0f);
+        g.setColour(sk.bg.brighter(0.04f));
+        g.fillRoundedRectangle(tl, 5.0f);
+        g.setColour(sk.accent.withAlpha(0.8f));
+        g.fillRoundedRectangle(tl.withWidth(tl.getWidth() * juce::jlimit(0.0f, 1.0f, v.dr_prog)), 5.0f);
+        g.setColour(sk.ink);
+        g.setFont(ui::labelBold(16.0f));
+        const juce::String st = v.dr_state == 2 ? "BUILD " + juce::String((int) (v.dr_prog * 100.0f)) + " %" : v.dr_state == 1 ? juce::String("LE BUILD PART A LA MESURE SUIVANTE")
+                              : v.dr_playing ? juce::String("PRET : DROP LANCE LE BUILD") : juce::String("PLAY D'ABORD");
+        g.drawText(st, tl.reduced(12.0f, 0.0f), juce::Justification::centredLeft);
+        g.setColour(sk.dim);
+        g.setFont(ui::label(13.0f));
+        g.drawText("CRASH " + juce::String(v.dr_crash) + "   BUILD KICK " + juce::String(v.dr_bkick), tl.reduced(12.0f, 0.0f), juce::Justification::centredRight);
+        ui::button(g, dropBtn(), "DROP", v.dr_state != 0);
+        static const char* PN[3] = { "DROP", "BUILD", "BUILD BRK" };
+        static const juce::uint32 PC[3] = { 0xffff5848, 0xffffb438, 0xff50ccec };
+        for (int p = 0; p < 3; ++p) {
+            const auto c = drCol(p);
+            g.setColour(sk.bg.brighter(0.03f));
+            g.fillRoundedRectangle(c, 5.0f);
+            g.setColour(juce::Colour(PC[p]));
+            g.fillRect(c.withHeight(3.0f));
+            g.setFont(ui::labelBold(17.0f));
+            g.drawText(PN[p], c.reduced(10.0f, 6.0f).withHeight(24.0f), juce::Justification::centredLeft);
+            for (int k = 0; k < 4; ++k) {
+                if (! v.dr_k[p][k][0][0]) continue;
+                const auto r = drRow(p, k);
+                g.setColour(sk.dim);
+                g.setFont(ui::label(13.0f));
+                g.drawText("K" + juce::String(k + 1) + "  " + juce::String(v.dr_k[p][k][0]), r.withWidth(r.getWidth() * 0.42f), juce::Justification::centredLeft);
+                g.setColour(sk.ink);
+                ui::fitText(g, juce::String(v.dr_k[p][k][1]), r.withTrimmedLeft(r.getWidth() * 0.42f).withTrimmedRight(90.0f), ui::value(22.0f), juce::Justification::centredLeft);
+                ui::button(g, drArrow(p, k, -1), "<", false);
+                ui::button(g, drArrow(p, k, 1), ">", false);
+            }
+        }
+    }
+    // ---- SEQ › STEP
+    juce::Rectangle<float> stCell(int k) const
+    {
+        const int n = juce::jmax(1, v.stp_n), perRow = juce::jmin(32, n), rows = (n + perRow - 1) / perRow;
+        const float w = ((float) getWidth() - 28.0f) / perRow, h = juce::jmin(78.0f, ((float) getHeight() * 0.52f - 46.0f) / rows);
+        return { 14.0f + (k % perRow) * w + 1.0f, 46.0f + (k / perRow) * h, w - 3.0f, h - 6.0f };
+    }
+    float stPalTop() const { return (float) getHeight() * 0.52f + 10.0f; }
+    juce::Rectangle<float> stSlice(int i) const
+    {
+        const int n = juce::jmax(1, v.nsl) + 2;
+        const float w = ((float) getWidth() - 28.0f) / n;
+        return { 14.0f + i * w + 1.0f, stPalTop() + 22.0f, w - 4.0f, juce::jmin(70.0f, (float) getHeight() - stPalTop() - 80.0f) };
+    }
+    juce::Rectangle<float> stRoll(int d) const { return { 14.0f + (d > 0 ? 230.0f : 100.0f), (float) getHeight() - 46.0f, 40.0f, 34.0f }; }
+    void paintStep(juce::Graphics& g)
+    {
+        const auto& sk = s();
+        g.setFont(ui::labelBold(22.0f));
+        g.setColour(sk.ink);
+        g.drawText("STEP  " + juce::String(v.stp_cur + 1) + " / " + juce::String(v.stp_n), juce::Rectangle<float>(14.0f, 6.0f, 300.0f, 32.0f), juce::Justification::centredLeft);
+        g.setFont(ui::label(14.0f));
+        g.setColour(v.stp_playing ? sk.hot : sk.dim);
+        g.drawText(v.stp_playing ? "STOP POUR ECRIRE" : "UN SLICE CLIQUE S'ECRIT SUR LE PAS ENCADRE, PUIS LE SUIVANT", juce::Rectangle<float>(300.0f, 6.0f, (float) getWidth() - 314.0f, 32.0f), juce::Justification::centredRight);
+        for (int k = 0; k < v.stp_n; ++k) {
+            const auto c = stCell(k);
+            const int val = v.stp_v[k];
+            const int sl = val >= 2 ? val - 2 : -1;
+            g.setColour(sl >= 0 && sl < 64 ? roleCol(v.role[sl]) : val == 1 ? sk.line.brighter(0.15f) : sk.bg.brighter(0.02f));
+            g.fillRoundedRectangle(c, 3.0f);
+            if (k % 4 == 0) { g.setColour(sk.line.brighter(0.3f)); g.fillRect(c.getX() - 2.0f, c.getY(), 1.0f, c.getHeight()); }
+            g.setColour(sl >= 0 ? juce::Colours::black : sk.dim);
+            g.setFont(ui::labelBold(juce::jmin(18.0f, c.getWidth() * 0.6f)));
+            g.drawText(sl >= 0 ? juce::String(sl + 1) : val == 1 ? juce::String("L") : juce::String("-"), c.withTrimmedBottom(c.getHeight() * 0.35f), juce::Justification::centred);
+            if (v.stp_roll[k] && v.stp_roll[k] < 10) {
+                g.setColour(sl >= 0 ? juce::Colours::black : sk.ink);
+                g.setFont(ui::label(juce::jmin(12.0f, c.getWidth() * 0.42f)));
+                g.drawText(juce::String(v.stp_rollname[v.stp_roll[k]]), c.withTrimmedTop(c.getHeight() * 0.6f), juce::Justification::centred);
+            }
+            if (k == v.stp_cur) { g.setColour(juce::Colours::white); g.drawRoundedRectangle(c.expanded(1.5f), 3.0f, 2.5f); }
+            if (k == v.stp_head) { g.setColour(sk.hot); g.fillRect(c.withHeight(3.0f).translated(0.0f, -5.0f)); }
+        }
+        g.setColour(sk.dim);
+        g.setFont(ui::label(12.0f));
+        g.drawText("ECRIRE", juce::Rectangle<float>(14.0f, stPalTop(), 200.0f, 18.0f), juce::Justification::centredLeft);
+        for (int i = 0; i < v.nsl + 2; ++i) {
+            const auto r = stSlice(i);
+            const bool sl = i < v.nsl;
+            g.setColour(sl ? roleCol(v.role[i]) : sk.bg.brighter(0.08f));
+            g.fillRoundedRectangle(r, 4.0f);
+            g.setColour(sl ? juce::Colours::black : sk.ink);
+            g.setFont(ui::labelBold(juce::jmin(18.0f, r.getWidth() * 0.4f)));
+            g.drawText(sl ? juce::String(i + 1) : i == v.nsl ? juce::String("REST") : juce::String("LOOP"), r, juce::Justification::centred);
+        }
+        const int cr = v.stp_cur >= 0 && v.stp_cur < 64 ? v.stp_roll[v.stp_cur] : 0;
+        g.setColour(sk.dim);
+        g.setFont(ui::label(13.0f));
+        g.drawText("ROLL DU PAS", juce::Rectangle<float>(14.0f, (float) getHeight() - 46.0f, 86.0f, 34.0f), juce::Justification::centredLeft);
+        ui::button(g, stRoll(-1), "<", false);
+        g.setColour(sk.ink);
+        g.setFont(ui::value(20.0f));
+        g.drawText(cr < 10 ? juce::String(v.stp_rollname[cr]) : juce::String(), juce::Rectangle<float>(144.0f, (float) getHeight() - 46.0f, 86.0f, 34.0f), juce::Justification::centred);
+        ui::button(g, stRoll(1), ">", false);
+    }
     void paint(juce::Graphics& g) override
     {
         const auto& sk = s();
@@ -3656,6 +3818,9 @@ struct ViewPanel : Part
         g.setColour(sk.line);
         g.drawRoundedRectangle(r.reduced(0.5f), 5.0f, 1.0f);
         if (v.kind != kind) return;
+        if (kind == 5) paintSplit(g);
+        else if (kind == 6) paintDrop(g);
+        else if (kind == 7) paintStep(g);
         if (kind == 1) paintKeys(g);
         else if (kind == 2) paintArp(g);
         else if (kind == 3) paintMotion(g);
@@ -3697,6 +3862,26 @@ struct ViewPanel : Part
         } else if (kind == 2) {
             for (int i = 0; i < 16; ++i)
                 if (padR(i).contains(p)) { arpDown = i; ed.proc.viewEdit(2, 1, i, 1, 0); return; }
+        } else if (kind == 5) {
+            if (btn(2).contains(p)) { ed.proc.viewEdit(5, 1, 0, v.sp_on ? -1 : 1, 0); v.sp_on = ! v.sp_on; repaint(); return; }
+            for (int h = 0; h < 2; ++h)
+                for (int b = 0; b < 2; ++b)
+                    if (spBar(h, b).contains(p)) { ed.proc.viewEdit(5, 1, 2 + h, b ? 1 : -1, 0); (h ? v.sp_barb : v.sp_bara) = b; repaint(); return; }
+            if (spArrow(-1).contains(p)) ed.proc.viewEdit(5, 1, 1, -1, 0);
+            else if (spArrow(1).contains(p)) ed.proc.viewEdit(5, 1, 1, 1, 0);
+        } else if (kind == 6) {
+            if (dropBtn().contains(p)) { ed.proc.viewEdit(6, 2, 0, 0, 0); return; }
+            for (int pg = 0; pg < 3; ++pg)
+                for (int k = 0; k < 4; ++k)
+                    for (int d = -1; d <= 1; d += 2)
+                        if (v.dr_k[pg][k][0][0] && drArrow(pg, k, d).contains(p)) { ed.proc.viewEdit(6, 1, pg, k, d); return; }
+        } else if (kind == 7) {
+            for (int k = 0; k < v.stp_n; ++k)
+                if (stCell(k).contains(p)) { ed.proc.viewEdit(7, 1, k, 0, 0); v.stp_cur = k; repaint(); return; }
+            for (int i = 0; i < v.nsl + 2; ++i)
+                if (stSlice(i).contains(p)) { ed.proc.viewEdit(7, 2, i < v.nsl ? i : i == v.nsl ? -1 : -2, 0, 0); return; }
+            if (stRoll(-1).contains(p)) ed.proc.viewEdit(7, 3, -1, 0, 0);
+            else if (stRoll(1).contains(p)) ed.proc.viewEdit(7, 3, 1, 0, 0);
         } else if (kind == 3) {
             if (btn(0).contains(p)) ed.proc.viewEdit(3, 2, -1, 0, 0);
             else if (btn(1).contains(p)) ed.proc.viewEdit(3, 2, 1, 0, 0);
@@ -3950,7 +4135,8 @@ struct LoafBreakerEditor::Root : Part
         ed.proc.bseqWanted = bseqShown;
         // (4 Dec 2026) the pages with a view of their own: the black keys, ARP, MOTION, CHAOS / CHAOS+ / SHRED
         viewKind = dom == "ARP" ? (tab == "ARP" ? 2 : tab == "BLK" || tab == "BLACK" || tab == "SEL BLK" || tab == "SEL BLACK" || tab == "REC" || tab == "REC BLK" ? 1 : tab == "MOTION" ? 3 : 0)
-                 : live && (tab == "CHAOS" || tab == "CHAOS+" || tab == "SHRED") ? 4 : 0;
+                 : live && (tab == "CHAOS" || tab == "CHAOS+" || tab == "SHRED") ? 4 : live && tab == "SPLIT" ? 5
+                 : dom == "SONG" && (tab == "DROP" || tab == "BUILD" || tab == "BUILD BRK") ? 6 : dom == "PATTERN" && tab == "STEP" ? 7 : 0;
         if (view.kind != viewKind) { view.kind = viewKind; view.layer = -1; view.serial = 0; }
         ed.proc.viewWanted = viewKind;
         const bool waveBig = heroShown == 9 && live && ! bseqShown;
@@ -3986,7 +4172,7 @@ struct LoafBreakerEditor::Root : Part
             menus.setBounds(8, top + bh + 8, w - 16, juce::jmax(90, bottom - top - bh - 8));
         } else if (viewKind != 0 && ! seqShown) {
             const int vt = heroShown == 9 ? top : 174;
-            const int bh = viewKind == 1 ? bottom - vt - 70 : juce::jmax(250, (bottom - vt) * 62 / 100);
+            const int bh = viewKind == 1 || viewKind == 6 || viewKind == 7 ? bottom - vt - 70 : juce::jmax(250, (bottom - vt) * 62 / 100);
             view.setBounds(8, vt, w - 16, juce::jmin(bh, bottom - vt - 60));
             menus.setBounds(8, view.getBottom() + 8, w - 16, juce::jmax(60, bottom - view.getBottom() - 8));
         } else if (songShown) menus.setBounds(8, 174 + songH + 8, w - 16, juce::jmax(100, bottom - 174 - songH - 8));

@@ -301,6 +301,21 @@ int main(void)
         check(v.mo_kindname[0] != 0, "VIEW: MOTION");
         lb_view(4, &v);
         check(v.nsl > 0, "VIEW: CHAOS, the break's slices");
+        lb_view(5, &v);
+        check(v.sp_a[0] != 0, "VIEW: SPLIT, the break A");
+        lb_view(6, &v);
+        check(v.dr_k[0][0][0][0] != 0 && v.dr_k[1][0][0][0] != 0, "VIEW: DROP / BUILD, their knobs");
+        lb_view(7, &v);
+        check(v.stp_n >= 16 && v.nsl > 0, "VIEW: STEP, the steps");
+        {
+            if (lb_playing())                /* (playing: STEP writes nothing, as on the FM-1) */
+                check(lb_view_edit(7, 2, 2, 0, 0) == 0, "VIEW: STEP, nothing written while playing");
+            else {
+                check(lb_view_edit(7, 1, 0, 0, 0) == 1 && lb_view_edit(7, 2, 2, 0, 0) == 1, "VIEW: STEP, slice 3 written on step 1");
+                lb_view(7, &v);
+                check(v.stp_v[0] == 4 && v.stp_cur == 1, "VIEW: STEP, step 1 slice 3, the next step framed");
+            }
+        }
     }
     printf("%s\n", bad ? "FAILED" : "OK");
     return bad != 0;
