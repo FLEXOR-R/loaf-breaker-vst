@@ -657,6 +657,13 @@ void LoafBreakerProcessor::idlePump()
     const juce::ScopedTryLock sl(lock);
     if (! sl.isLocked() || ! ready || ! core.loaded())
         return;
+    if (chunk.size() < 2 * 256 || schunk.size() < 3 * 256 || fifo.size() < 2 * 256 || sfifo.size() < 3 * 256) {
+        chunk.assign(2 * 256, 0.0f);     // (4 Dec 2026: no audio device ever opened, so no prepareToPlay: the
+        schunk.assign(3 * 256, 0.0f);    // Standalone with no sound card crashed here, its buffers empty)
+        fifo.assign(2 * 256, 0.0f);
+        sfifo.assign(3 * 256, 0.0f);
+        fifoN = 0;
+    }
     drainCommands();
     ctlServe();
     const int frames = juce::jlimit(0, 44100 / 4, (int) ((now - idleFrom) * CORE_RATE / 1000.0));
