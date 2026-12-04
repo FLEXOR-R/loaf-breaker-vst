@@ -342,6 +342,12 @@ linked, not committed, so no build): keep it in step with the site's vst page). 
   (the KICK menu: the pattern), REC + ALGORITHM BREAK TIME, the black key BTM (BKF_N 38: the pads name it through
   lb_model), SYSTEM's ALGORITHM the part's element, SHRED's PRESETS the MOVE; RESET ALL's screen plain text. Nothing in
   lbcore changed.
+- Firmware 0.9.122 (4 Dec 2026): BRK SEQ's row framed and SELECT the bar (the FM-1's own SELECT in controller mode),
+  the black keys HRM SCR SCK D+ WRK MBD DEN PNC GRT CLK and their pages as a grid (0.9.121), a safety detent at OFF on
+  every setting with one (common.c off_turn: held OFF_GUARD_MS, the back-from-OFF recall gone; off_hold keeps lb_scan /
+  lb_options / lb_set exact), the Studio's MODEL / VIEW / INPUT (main.c edx_*: the device's; cap_tab / cap_part /
+  cap_card call lb_cap_* in LB_BIG as before). The VST 0.9.122 carries the import crash's fix (lb_patterns' own buffer)
+  and the FM-1's place framed in controller mode.
 - Firmware 0.9.116 (3 Dec 2026): the rolls on the next step every time (a step with no hit of its own no longer delays
   them; quantised again, 0.9.114's start at once gone), BRK SEQ's 14 new presets, REC + PRESETS on BRK SEQ (LOAD into
   the BP playing). The cards through lb_scan as any; nothing in lbcore changed.
