@@ -348,6 +348,11 @@ linked, not committed, so no build): keep it in step with the site's vst page). 
   lb_options / lb_set exact), the Studio's MODEL / VIEW / INPUT (main.c edx_*: the device's; cap_tab / cap_part /
   cap_card call lb_cap_* in LB_BIG as before). The VST 0.9.122 carries the import crash's fix (lb_patterns' own buffer)
   and the FM-1's place framed in controller mode.
+- Firmware 0.9.123 (5 Dec 2026): EFFECTS' BREAK MIX (the break's kick, snare and hat slices by the Slice Map's roles,
+  K4 ACTIVE WITH KICK / NO KICK / ALWAYS; FXT_BMIX 16 past BRK_NFXT: never a kick slot, so fm1sync's kfx clamp stays),
+  BREAK TIME's guard (HALF holds coming down from HALF FAST; off_hold skips it), SHRED's EVERY OFF; the cards through
+  lb_scan / lb_fx_list as any. core/optdump.c dumps every setting's values for the firmware's Studio
+  (tools/studio_opts.py). Nothing in lbcore changed.
 - Firmware 0.9.116 (3 Dec 2026): the rolls on the next step every time (a step with no hit of its own no longer delays
   them; quantised again, 0.9.114's start at once gone), BRK SEQ's 14 new presets, REC + PRESETS on BRK SEQ (LOAD into
   the BP playing). The cards through lb_scan as any; nothing in lbcore changed.
