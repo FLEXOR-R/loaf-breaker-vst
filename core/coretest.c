@@ -84,7 +84,8 @@ int main(void)
         {                                /* (0.9.82: a kick's PRE EQ and SUB SPLIT, the blob's last 16 bytes, carried into
                                           * an FM-1 image and read back; an older blob, without them: off) */
             static uint8_t b2[8192], img2[200000];
-            const uint32_t ks = lb_kick_size(), px = ks - 16u;
+            const uint32_t ks = lb_kick_size(), px = ks - 48u;   /* (then WRECK 4, the POST settings 23, the codes'
+                                          * bits 4, to a 4 bytes' end) */
             uint8_t to = 4;
             uint32_t m3;
             memcpy(b2, blob, ks);
@@ -97,6 +98,17 @@ int main(void)
             m3 = lb_fm1_put_kicks(out, m2, b2, &to, 1, img2, sizeof img2);
             check(m3 > 0 && lb_kick_read(img2, m3, 4, blob) && blob[px + 7] == 0 && blob[px] == 0,
                   "an older kick file read, its PRE EQ and SUB SPLIT off");
+            memcpy(b2, blob, ks);        /* (5 Dec 2026: set2's WRECK, HARMONICS, MB DRIVE, DRIVE ENV with the kick) */
+            b2[px + 16] = 3, b2[px + 17] = 60;   /* (WRECK SUB, AMOUNT 60) */
+            b2[px + 20 + 13] = 40;       /* (HARMONICS 2ND +40) */
+            b2[px + 20 + 9] = 70;        /* (MB DRIVE LOW 70) */
+            m3 = lb_fm1_put_kicks(out, m2, b2, &to, 1, img2, sizeof img2);
+            check(m3 > 0 && lb_kick_read(img2, m3, 4, blob) && blob[px + 16] == 3 && blob[px + 17] == 60 &&
+                  blob[px + 33] == 40 && blob[px + 29] == 70, "a kick's WRECK, HARMONICS, MB DRIVE into an FM-1 image and back");
+            b2[4] = (uint8_t)(px + 8u), b2[5] = (uint8_t)((px + 8u) >> 8), b2[6] = b2[7] = 0;   /* (a blob before them) */
+            m3 = lb_fm1_put_kicks(out, m2, b2, &to, 1, img2, sizeof img2);
+            check(m3 > 0 && lb_kick_read(img2, m3, 4, blob) && blob[px + 16] == 0 && blob[px + 33] == 0,
+                  "an older kick file read, its WRECK and the rest off");
         }
     }
     {                                    /* the song: a track read, an item added, read back */

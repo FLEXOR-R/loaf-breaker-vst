@@ -356,6 +356,13 @@ linked, not committed, so no build): keep it in step with the site's vst page). 
 - Firmware 0.9.124 (5 Dec 2026): BREAK MIX out of the FX chain into MIX › BRK MIX (its cards through lb_scan as any;
   K4 ACTIVE OFF / WITH KICK / NO KICK / ALWAYS) and the black key BMX (BKF_N 49: the pads name it through lb_model);
   SHRED's K3 LENGTH and K4 WHERE. Nothing in lbcore changed.
+- Firmware 0.9.125 (5 Dec 2026): BRK MIX's ACTIVE ON KICK, KIL's K3 LINK FX, OCT- / OCT+ picking themselves on SEL BLK /
+  REC BLK (the cards through lb_scan as any); the FM-1's own flash packed tighter (its splash, the vinyl's face, an IR
+  pass: none of it in the core). The kicks' blobs and picks (5 Dec 2026, a gap since 0.9.112): sy_kick_t carries set2's
+  per kick too, after px: `wr` (WRECK), `ps` (HARMONICS, MB DRIVE, DRIVE ENV, the KICK EQ's shelves' Q), `skx` (the
+  knob codes' bits 5-7: set2.skx for the kick playing, skxm for the others); sy_kobjs' `S2` (OBJ_KLAB past the KICK LAB,
+  S2_MAGIC; 0: left as it is), lb_kick_render's too; SY_KOLD2 an older blob (them off). coretest: into an FM-1 image and
+  back, an older blob.
 - Firmware 0.9.116 (3 Dec 2026): the rolls on the next step every time (a step with no hit of its own no longer delays
   them; quantised again, 0.9.114's start at once gone), BRK SEQ's 14 new presets, REC + PRESETS on BRK SEQ (LOAD into
   the BP playing). The cards through lb_scan as any; nothing in lbcore changed.
