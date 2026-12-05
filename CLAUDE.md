@@ -363,6 +363,10 @@ linked, not committed, so no build): keep it in step with the site's vst page). 
   knob codes' bits 5-7: set2.skx for the kick playing, skxm for the others); sy_kobjs' `S2` (OBJ_KLAB past the KICK LAB,
   S2_MAGIC; 0: left as it is), lb_kick_render's too; SY_KOLD2 an older blob (them off). coretest: into an FM-1 image and
   back, an older blob.
+- Firmware 0.9.126 (5 Dec 2026): MIX › CROSS (the kick's attack under a break snare: its cards through lb_scan as
+  any; set2.ptest's bytes, so fm1sync's whole OBJ_KLAB carries it), the DUCK sparing a role BRK MIX raises, BEGINNER
+  reworked and the TUTORIAL in 18 steps (the core answers EXPERT: unseen here), BRK SEQ's FM-1 grid in two bars of 16
+  (the VST's BseqPanel shows every step already), SEL / REC + OCT kept at power-on. Nothing in lbcore changed.
 - Firmware 0.9.116 (3 Dec 2026): the rolls on the next step every time (a step with no hit of its own no longer delays
   them; quantised again, 0.9.114's start at once gone), BRK SEQ's 14 new presets, REC + PRESETS on BRK SEQ (LOAD into
   the BP playing). The cards through lb_scan as any; nothing in lbcore changed.
