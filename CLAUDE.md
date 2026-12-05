@@ -353,6 +353,9 @@ linked, not committed, so no build): keep it in step with the site's vst page). 
   BREAK TIME's guard (HALF holds coming down from HALF FAST; off_hold skips it), SHRED's EVERY OFF; the cards through
   lb_scan / lb_fx_list as any. core/optdump.c dumps every setting's values for the firmware's Studio
   (tools/studio_opts.py). Nothing in lbcore changed.
+- Firmware 0.9.124 (5 Dec 2026): BREAK MIX out of the FX chain into MIX › BRK MIX (its cards through lb_scan as any;
+  K4 ACTIVE OFF / WITH KICK / NO KICK / ALWAYS) and the black key BMX (BKF_N 49: the pads name it through lb_model);
+  SHRED's K3 LENGTH and K4 WHERE. Nothing in lbcore changed.
 - Firmware 0.9.116 (3 Dec 2026): the rolls on the next step every time (a step with no hit of its own no longer delays
   them; quantised again, 0.9.114's start at once gone), BRK SEQ's 14 new presets, REC + PRESETS on BRK SEQ (LOAD into
   the BP playing). The cards through lb_scan as any; nothing in lbcore changed.
