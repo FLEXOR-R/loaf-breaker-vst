@@ -1,6 +1,8 @@
 <p align="center">
-<img src="plugin/Resources/loaflord_face.png" alt="LOAF LORD" width="150"><br>
-<img src="plugin/Resources/loaflord_title.png" alt="LOAF BREAKER" width="340">
+<picture>
+<source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/FLEXOR-R/loaf-breaker/loaf/docs/img/banner-light.png">
+<img src="https://raw.githubusercontent.com/FLEXOR-R/loaf-breaker/loaf/docs/img/banner.png" alt="LOAF BREAKER" width="340">
+</picture>
 </p>
 
 <h1 align="center">LOAF BREAKER VST</h1>
