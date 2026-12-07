@@ -3,7 +3,9 @@
 FLEXOR's private plugin (24 Nov 2026: "transformer LOAF BREAKER en VST ... propre, pas dépendre d'un écran de 240x240,
 un séquenceur plus grand, plus de possibilités"; private at first, public since: FLEXOR, 4 Dec 2026, "vst qui est publique";
 README.md its public page, in English with the site's VST pictures (https://flexor-r.github.io/loaf-breaker/vst/*:
-linked, not committed, so no build): keep it in step with the site's vst page). Reply in French.
+linked, not committed, so no build): keep it in step with the site's vst page; its banner the firmware README's own, linked from the firmware's loaf branch, docs/img/banner.png and
+banner-light.png: 7 Dec 2026, FLEXOR: "exactement pareil que sur le GitHub du firmware", not the face and LOAF LORD
+title in black boxes). Reply in French.
 
 - `firmware/`: FLEXOR-R/loaf-breaker (public, branch dev) as a submodule, with its `base` (fm1-base); never edit it
   here: firmware changes go to that repository (its own CLAUDE.md rules), then this submodule is moved on.
