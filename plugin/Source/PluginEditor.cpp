@@ -1,6 +1,7 @@
 #include "PluginEditor.h"
 #include "Ui.h"
 #include "Exchange.h"
+#include "XMode.h"
 #include <set>
 #include <optional>
 #include <tuple>
@@ -213,10 +214,12 @@ struct Header : Part
             p->setValueNotifyingHost(p->getValue() > 0.5f ? 0.0f : 1.0f);
         });
         addAndMakeVisible(*daw);
+        xmode = std::make_unique<PixButton>(e, "X", [&e](bool d) { if (d) juce::MessageManager::callAsync([&e] { e.setXMode(true); }); });
+        addAndMakeVisible(*xmode);
         addAndMakeVisible(master);
     }
     MasterView master { ed, 0 };
-    std::unique_ptr<PixButton> play, menu, sync, maxi, daw;
+    std::unique_ptr<PixButton> play, menu, sync, maxi, daw, xmode;
     float vl = 0, vr = 0, hl = 0, hr = 0, tdrag = 0.0f;
     bool tempoHover = false, tempoDrag = false;
     // the tempo: dragged up / down or the wheel, 1 BPM a step (SELECT never touches it in the VST)
@@ -265,6 +268,7 @@ struct Header : Part
         daw->setBounds(640, 22, 70, 20);
         menu->setBounds(getWidth() - 96, 22, 80, 40);
         maxi->setBounds(getWidth() - 146, 22, 42, 40);
+        xmode->setBounds(getWidth() - 196, 22, 46, 40);   // (mode X: VST-X's window)
         master.setBounds(1036, 10, 210 + juce::jmax(0, getWidth() - W), 64);   // (the Master's waveform: wider with the window)
     }
     void paint(juce::Graphics& g) override
@@ -614,7 +618,7 @@ struct SoundHero : Part
     juce::String tabName() const { return ed.m.tab_on >= 0 && ed.m.tab_on < ed.m.ntabs ? juce::String(ed.m.tabs[ed.m.tab_on]) : juce::String(); }
     juce::Rectangle<float> zoomChip(int i) const { return { SW - 4.0f - (4 - i) * 54.0f, 5.0f, 50.0f, 17.0f }; }
     juce::Rectangle<float> mem(int i) const { const float w = 34.0f; return { SW + 8.0f + 16.0f + (i % 10) * (w + 1.5f), 70.0f + (i / 10) * 23.0f, w, 20.0f }; }
-    juce::Rectangle<float> btn(int i) const { const float w = 112.0f; return { SW + 8.0f + 16.0f + i * (w + 5.0f), 124.0f, w, 32.0f }; }
+    juce::Rectangle<float> btn(int i) const { const float w = 82.75f; return { SW + 8.0f + 16.0f + i * (w + 5.0f), 124.0f, w, 32.0f }; }
     juce::Rectangle<float> drumRow(int i) const { return { SW + 8.0f + 12.0f, 12.0f + i * 80.0f, 360.0f, 74.0f }; }
     float endMs() const                   // TAIL's END, from the tab's parts (OFF: none)
     {
@@ -779,8 +783,8 @@ struct SoundHero : Part
             g.setFont(ui::labelBold(8.5f));
             g.drawText(juce::String(i + 1), r, juce::Justification::centred);
         }
-        static const char* B[3] = { "ECOUTER", "COPIER / COLLER", "SAVE" };
-        for (int i = 0; i < 3; ++i)
+        static const char* B[4] = { "LISTEN", "COPY", "PASTE", "SAVE" };   // (8 Dec 2026, FLEXOR: copy and paste two buttons)
+        for (int i = 0; i < 4; ++i)
             ui::button(g, btn(i), B[i], i == 0, hover == 100 + i, 10.5f);
         static const char* L[5] = { "SUB", "PUNCH", "GRIT", "CLICK", "TOK" };
         const float bw = (cd.getWidth() - 32.0f - 4 * 10.0f) / 5.0f;
@@ -815,7 +819,9 @@ struct SoundHero : Part
             g.setFont(ui::label(10.5f));
             g.drawText(juce::String(ed.m.dpre[i]) + "  /  " + juce::String((int) std::lround(ed.m.dlev[i] * 100.0f)) + "%",
                        (int) r.getX() + 60, (int) r.getY() + 6, 200, 30, juce::Justification::centredLeft);
-            ui::button(g, hearBtn(i), "ECOUTER", false, hover == 200 + i, 9.0f);
+            ui::button(g, hearBtn(i), "LISTEN", false, hover == 200 + i, 9.0f);
+            ui::button(g, clipBtn(i, 0), "COPY", false, hover == 220 + i, 9.0f);    // (8 Dec 2026: copy and paste two
+            ui::button(g, clipBtn(i, 1), "PASTE", false, hover == 230 + i, 9.0f);   // buttons, the firmware's SEL + ARP)
             // its steps in the pattern (its first bar)
             const float sw = (r.getWidth() - 20.0f) / 16.0f;
             for (int st = 0; st < 16; ++st) {
@@ -826,15 +832,17 @@ struct SoundHero : Part
         }
     }
     juce::Rectangle<float> hearBtn(int i) const { auto r = drumRow(i); return { r.getRight() - 84.0f, r.getY() + 8.0f, 74.0f, 24.0f }; }
+    juce::Rectangle<float> clipBtn(int i, int k) const { auto h = hearBtn(i); return { h.getX() - (2 - k) * 56.0f, h.getY(), 52.0f, 24.0f }; }
     int hit(juce::Point<float> p) const
     {
         for (int i = 0; i < 4; ++i) if (zoomChip(i).contains(p)) return 300 + i;
         if (const int c = styleChipAt(p, SW - 226.0f); c >= 0) return 500 + c;
         if (what == 0) {
             for (int i = 0; i < 20; ++i) if (mem(i).contains(p)) return i;
-            for (int i = 0; i < 3; ++i) if (btn(i).contains(p)) return 100 + i;
+            for (int i = 0; i < 4; ++i) if (btn(i).contains(p)) return 100 + i;
         } else {
             for (int i = 0; i < 3; ++i) if (hearBtn(i).contains(p)) return 200 + i;
+            for (int i = 0; i < 3; ++i) for (int k = 0; k < 2; ++k) if (clipBtn(i, k).contains(p)) return 220 + k * 10 + i;
             for (int i = 0; i < 3; ++i) if (drumRow(i).contains(p)) return 210 + i;
         }
         if (p.x < SW) return 400;               // (the picture: heard)
@@ -852,10 +860,11 @@ struct SoundHero : Part
         if (what == 0) {
             if (h >= 0 && h < 20 && h + 1 != ed.m.kslot) ed.turn(LB_PRESET, h + 1 - ed.m.kslot);   // (PRESETS: the kick, here)
             else if (h == 100) ed.proc.hear(0);
-            else if (h == 101) { ed.hold(LB_SEL, true); ed.tap(LB_ARP); juce::Timer::callAfterDelay(120, [this] { ed.hold(LB_SEL, false); }); }
-            else if (h == 102) ed.tap(LB_SAVE);
+            else if (h == 101 || h == 102) ed.proc.viewEdit(8, h - 100, 0, 0, 0);   // (COPY, PASTE: lbcore lb_view_edit 8)
+            else if (h == 103) ed.tap(LB_SAVE);
         } else {
             if (h >= 200 && h < 203) ed.proc.hear(h - 199);
+            else if (h >= 220 && h < 233 && h % 10 < 3) ed.proc.viewEdit(8, h < 230 ? 1 : 2, h % 10 + 1, 0, 0);
             else if (h >= 210 && h < 213 && h - 209 != what) ed.pickDrum(h - 209);   // (EDIT presses: KICK SN HH CP round)
         }
     }
@@ -4325,6 +4334,8 @@ LoafBreakerEditor::LoafBreakerEditor(LoafBreakerProcessor& p) : AudioProcessorEd
             juce::String rep;
             if (juce::File(bak).loadFileAsData(img)) toast(proc.importFm1(img, rep) ? "IMPORTE" : rep);
         });
+    if (ui::settings().getUserSettings()->getBoolValue("xMode", false) || juce::SystemStats::getEnvironmentVariable("LOAF_TEST_OPEN", {}) == "x")
+        setXMode(true);
     if (juce::SystemStats::getEnvironmentVariable("LOAF_TEST_OPEN", {}) == "playlist")
         juce::Timer::callAfterDelay(1500, [this] { playlistEditor(); });
 }
@@ -4345,6 +4356,24 @@ LoafBreakerEditor::~LoafBreakerEditor() { stopTimer(); machineWin.reset(); maste
 
 void LoafBreakerEditor::relayout() { root->resized(); root->repaint(); }
 
+void LoafBreakerEditor::setXMode(bool on)
+{
+    ui::settings().getUserSettings()->setValue("xMode", on);
+    if (on == (xview != nullptr)) return;
+    if (on) {
+        xview = makeXMain(*this, [self = juce::Component::SafePointer<LoafBreakerEditor>(this)] { if (self) self->setXMode(false); });
+        root->setVisible(false);
+        addAndMakeVisible(*xview);
+    } else {
+        xview.reset();
+        root->setVisible(true);
+        proc.bseqWanted.store(false);
+        modelSerial = 0;                 // (everything read again)
+    }
+    resized();
+    grabKeyboardFocus();
+}
+
 void LoafBreakerEditor::masterFloat(bool on)
 {
     if (on && masterWin == nullptr) masterWin = std::make_unique<MasterWindow>(*this);
@@ -4355,6 +4384,11 @@ void LoafBreakerEditor::masterFloat(bool on)
 
 void LoafBreakerEditor::resized()
 {
+    if (xview != nullptr) {              // mode X: drawn at XW x XH, scaled to fit, centred
+        const float sx = juce::jmin((float) getWidth() / XW, (float) getHeight() / XH);
+        xview->setTransform(juce::AffineTransform::scale(sx).translated(((float) getWidth() - XW * sx) * 0.5f, ((float) getHeight() - XH * sx) * 0.5f));
+        xview->setBounds(0, 0, XW, XH);
+    }
     // the drawing scaled to the window (FLEXOR: "adapté à tous les écrans"): 1440 x 900 or more, its shape the window's
     // (wider: more room across; taller: more for the menus), never bands around it
     const float sc = juce::jmin((float) getWidth() / W, (float) getHeight() / H);
@@ -4382,6 +4416,7 @@ void LoafBreakerEditor::timerCallback()
         if (fg != machineWin->isAlwaysOnTop())
             machineWin->setAlwaysOnTop(fg);
     }
+    if (xview != nullptr) { xTick(*xview); return; }   // (mode X: its own window, nothing of root's)
     {                                    // the FM-1 as the controller: its state said, its hands on the pads
         const int cs = proc.controllerState();
         if (cs != ctlShown) {
@@ -4943,6 +4978,7 @@ void LoafBreakerEditor::menu()
     juce::PopupMenu mm;
     mm.addItem(210, "IMPORTER MA FM-1 (USB ou .bak)...");
     mm.addItem(3, "GESTION: VST, bibliotheque de kicks, FM-1...");
+    mm.addItem(70, "MODE X (VST-X design)", true, xview != nullptr);
     mm.addSeparator();
     mm.addSubMenu("Skin", skins);
     mm.addItem(1, "Clavier (touches)...");
@@ -5042,6 +5078,7 @@ void LoafBreakerEditor::menu()
         if (r == 1) { self->keysEditor(); return; }
         if (r == 2) { self->toggleMachine(); return; }
         if (r == 3) { self->openManager(); return; }
+        if (r == 70) { self->setXMode(self->xview == nullptr); return; }
         if (r >= 50 && r <= 52) { self->screenMode(r - 50); return; }
         if (r == 153) { self->screenMode(3); return; }
         if (r == 53 || r == 54) { self->machineSeparate(r == 54); return; }

@@ -96,6 +96,9 @@ public:
 
     struct Root;
     std::unique_ptr<Root> root;
+    // mode X (8 Dec 2026, FLEXOR: VST-X's design over the firmware's core, XMode.cpp): the window instead of root
+    std::unique_ptr<juce::Component> xview;
+    void setXMode(bool on);
 
     void pickDrum(int d) { pendingDrum = d; drumTries = 0; drumNext = 0.0; }   // 1..3 SN HH CP: EDIT until it is the one
 private:

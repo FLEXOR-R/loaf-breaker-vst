@@ -79,6 +79,21 @@ public:
     int keyIndex(bool black, int i) const { return black ? blackKey[i % 11] : whiteKey[i % 16]; }
     void idlePump();                     // the editor's timer: the core run silently while no audio runs
 
+    // mode X (8 Dec 2026, FLEXOR: "un mode où je peux cliquer et avoir le design de la VSTX, mais toujours avec toutes
+    // les fonctions de la machine"): any setting by its address (lbcore lb_x_*), the page shown left as it is. The window
+    // says which addresses it shows (xWant); the audio thread reads their four knobs 30 times a second while mode X is
+    // on, and turns what the window asks (a value at a time, or detents)
+    std::atomic<bool> xOn { false };
+    static constexpr int XMAX = 160;
+    void xWant(const std::vector<lb_xaddr_t>& ads);
+    bool xIfNew(uint32_t& serial, std::vector<lb_xknob_t>& out);   // 4 an address, in xWant's order
+    void xStep(lb_xaddr_t a, int knob, int steps);  // `steps` values on (lb_x_step)
+    void xTurn(lb_xaddr_t a, int knob, int detents);   // detents (an effect's 4: the effect, 5: on / off)
+    int xAskOptions(lb_xaddr_t a, int knob);        // its values, later (xTakeOptions)
+    bool xTakeOptions(int id, lb_opts_t& out);
+    bool xParts(int what, std::vector<lb_xpart_t>& out);   // what 0 the kick's parts, 1..3 a drum's: false until read
+    bool xRolesIfNew(uint32_t& serial, lb_view_t& out);    // CHAOS's view (the slices' roles), read in mode X
+
     juce::AudioProcessorValueTreeState params;
 
     // the FM-1 (FLEXOR: "envoyer ce que j'ai fait sur le VST sur la machine"): the state as an FM-1 backup image
@@ -230,6 +245,25 @@ private:
     int nAsks = 0, nextAsk = 1;
     std::unique_ptr<OptAnswer[]> answers { new OptAnswer[16] };
     void serveMenus();
+    // mode X's service (the audio thread's, through try-locks)
+    void serveX();
+    juce::SpinLock xLock;
+    lb_xaddr_t xAds[XMAX] {};
+    int xN = 0;
+    lb_xknob_t xVals[XMAX * 4] {};
+    uint32_t xSerial = 0;
+    struct XOp { lb_xaddr_t a; int8_t knob; int16_t n; uint8_t detents; };
+    XOp xOps[64] {};
+    int xNops = 0;
+    struct XAsk { int id; lb_xaddr_t a; int knob; };
+    XAsk xAsks[8] {};
+    int xNasks = 0, xNextAsk = 1;
+    std::unique_ptr<OptAnswer[]> xAnswers { new OptAnswer[8] };
+    lb_xpart_t xPartBuf[4][64] {};
+    int xPartN[4] { -1, -1, -1, -1 };
+    std::atomic<int> xPartsAsk { 0 };
+    lb_view_t xRoleBuf {};
+    uint32_t xRoleSerial = 0;
     // a kick heard (kickHear): its 44.1 kHz frames, played over the output
     juce::SpinLock previewLock;
     std::vector<float> preview;

@@ -329,6 +329,35 @@ int main(void)
             }
         }
     }
+    {                                    /* (ABI 26) mode X: settings by address, the page shown untouched */
+        static lb_xpart_t xp[64];
+        static lb_opts_t xo;
+        lb_xknob_t k[4], a;
+        lb_model_t m0, m1;
+        lb_xaddr_t sub = {1, 1, 0, 0}, dp = {1, 16, 0, 0}, bm = {3, 5, 5, 0};
+        int i;
+        char was[20];
+        lb_model(&m0);
+        check(lb_x_parts(0, xp, 64) > 30, "X: the kick's parts");
+        check(lb_x_parts(1, xp, 64) >= 10, "X: the snare's pages");
+        check(lb_x_read(&sub, 1, k) == 1 && !strcmp(k[1].name, "PITCH"), "X: SUB's PITCH read");
+        snprintf(was, sizeof was, "%s", k[1].val);
+        check(lb_x_step(sub, 1, 2, &a) == 2 && strcmp(a.val, was), "X: SUB's PITCH two values on");
+        lb_x_step(sub, 1, -2, &a);
+        check(!strcmp(a.val, was), "X: and back");
+        check(lb_x_options(dp, 1, &xo) >= 5 && !strcmp(xo.v[0], "FOLD"), "X: D+ TYPE's values");
+        check(lb_x_read(&bm, 1, k) == 1 && !strcmp(k[1].name, "SNARE"), "X: MIX › BRK MIX");
+        {
+            lb_xaddr_t fx0 = {0x83u, 2u, 0u, 0u};   /* (the FX chain's first slot: its effect) */
+            check(lb_x_read(&fx0, 1, k) == 1 && !strcmp(k[0].name, "EFFECT") && k[0].val[0], "X: an FX slot's effect");
+        }
+        check(lb_view_edit(8, 1, 0, 0, 0) == 1 && lb_view_edit(8, 2, 0, 0, 0) == 0, "clips: the kick copied, not pasted on itself");
+        check(lb_view_edit(8, 1, 2, 0, 0) == 1 && lb_view_edit(8, 2, 2, 0, 0) == 0, "clips: the hat copied, not pasted on itself");
+        for (i = 0; i < 100; i++)
+            lb_ms(i % 15 == 0);
+        lb_model(&m1);
+        check(!strcmp(m0.dom, m1.dom) && m0.tab_on == m1.tab_on, "X: the page shown left as it was");
+    }
     printf("%s\n", bad ? "FAILED" : "OK");
     return bad != 0;
 }

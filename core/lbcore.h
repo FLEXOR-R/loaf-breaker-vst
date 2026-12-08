@@ -47,7 +47,7 @@ typedef struct {
 } lb_model_t;
 enum { LB_FX, LB_SEL, LB_ENV, LB_LFO, LB_EDIT, LB_GLO, LB_HOME, LB_SAVE, LB_ARP, LB_SEQ, LB_PLAY, LB_REC, LB_OCTDN, LB_OCTUP };
 enum { LB_SELECT, LB_ALGO, LB_PRESET, LB_K1, LB_K2, LB_K3, LB_K4 };
-#define LB_ABI 25
+#define LB_ABI 26
 LB_API int lb_abi(void);
 /* boot (with the saved flash image given before, or a new FM-1's), then run up to `ms` simulated milliseconds silently
  * (the start screen; the mode question answered EXPERT) */
@@ -287,8 +287,32 @@ LB_API void lb_view(int kind, lb_view_t *o);
  * (c: BKF_*, -1 none / its own), op 3 the PRESET a detents; kind 2: op 1 effect a pressed (b 1) or let go (b 0); kind 3:
  * op 1 REC on / off, op 2 the pattern's kind a detents; kind 5: op 1 knob a (0 ON, 1 B, 2 BAR OF A, 3 BAR OF B) b detents;
  * kind 6: op 1 page a (0 DROP, 1 BUILD, 2 BUILD BRK) knob b c detents, op 2 the drop (SEL + ENV); kind 7: op 1 step a
- * the next written, op 2 the step written: a slice a (0..), -1 a REST, -2 the loop, op 3 its ROLL a detents; 1 done */
+ * the next written, op 2 the step written: a slice a (0..), -1 a REST, -2 the loop, op 3 its ROLL a detents; kind 8
+ * (no view): op 1 copy, op 2 paste (onto another place only) the sound a: 0 the kick, 1..3 SN HH CP, 4 SONG's drop
+ * (the firmware's SEL + ARP as two buttons); 1 done */
 LB_API int lb_view_edit(int kind, int op, int a, int b, int c);
+/* (ABI 26, 8 Dec 2026, FLEXOR: "un mode où je peux cliquer et avoir le design de la VSTX, mais toujours avec toutes les
+ * fonctions de la machine ... éditer mes kicks comme sur la VSTX, mais sans avoir les menus de la FM1") mode X: any
+ * setting by its address, read and turned through the firmware's own code, the page shown left exactly as it was.
+ * kind 1 the KICK menu's part a (ed_kpart's numbers: KSECT's; c the page of FX1 / FX2's effect), 2 drum b (1..3 SN HH
+ * CP) page a (perc_pg, the labs too), 3 page a (PG_*) with b its tab (MIX's mpage, SONG's tpage, SYSTEM's gpage, ARP's
+ * opage, CHAOS's chpg, the FX chain's slot) and c (SONG's item, ARP's key, an FX slot's page, BRK SEQ's row: 20 MIX) */
+typedef struct { uint8_t kind, a, b, c; } lb_xaddr_t;
+typedef struct { char name[16]; char val[20]; float norm; } lb_xknob_t;   /* norm 0..1, or -1: no gauge */
+/* n addresses' four knobs each (out: 4 x n); the addresses not reachable read ""; kind | 0x80 an effect's slot (the FX
+ * chain's, a kick's FX1 / FX2): knob 0 EFFECT its name, 1 ON / OFF */
+LB_API int lb_x_read(const lb_xaddr_t *ad, int n, lb_xknob_t *out);
+/* knob k (0..3; on an effect's page 4 the effect, 5 on / off; 6 the sound's memory: KICK 1-20, a drum's) turned `detents`, a detent at a time; the value's text
+ * after */
+LB_API int lb_x_turn(lb_xaddr_t ad, int knob, int detents, lb_xknob_t *after);
+/* knob k moved `steps` values (each a change of its text, whatever detents it takes: as lb_set); the values moved */
+LB_API int lb_x_step(lb_xaddr_t ad, int knob, int steps, lb_xknob_t *after);
+/* every value knob k can take, as lb_options (the core put back) */
+LB_API int lb_x_options(lb_xaddr_t ad, int knob, lb_opts_t *o);
+/* the parts there are: what 0 the kick (every section's), 1..3 SN HH CP (every page); their section, name, address and
+ * knobs' names */
+typedef struct { char sect[12]; char part[16]; lb_xaddr_t ad; char kname[4][16]; } lb_xpart_t;
+LB_API int lb_x_parts(int what, lb_xpart_t *out, int max);
 #ifdef __cplusplus
 }
 #endif

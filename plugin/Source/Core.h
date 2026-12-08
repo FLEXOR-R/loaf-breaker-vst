@@ -80,6 +80,12 @@ public:
     int (*waveMM)(float* mm, int n) = nullptr;
     int (*fxList)(char (*names)[16], int max, int* cur) = nullptr;
     void (*drumHit)(int d) = nullptr;
+    // (ABI 26) mode X: settings by address
+    int (*xRead)(const lb_xaddr_t* ad, int n, lb_xknob_t* out) = nullptr;
+    int (*xTurn)(lb_xaddr_t ad, int knob, int detents, lb_xknob_t* after) = nullptr;
+    int (*xStep)(lb_xaddr_t ad, int knob, int steps, lb_xknob_t* after) = nullptr;
+    int (*xOptions)(lb_xaddr_t ad, int knob, lb_opts_t* o) = nullptr;
+    int (*xParts)(int what, lb_xpart_t* out, int max) = nullptr;
     int (*fm1Take)(const uint8_t* fm1, uint32_t n, const lb_pick_t* p, int np, char* rep, uint32_t rcap) = nullptr;
     // the break bank beside the library (breaks.bank: every break, 44.1 kHz 16-bit), read once, shared by every instance
     static const juce::MemoryBlock& bankFile();

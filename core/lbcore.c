@@ -1171,8 +1171,41 @@ void lb_view(int kind, lb_view_t *o)
         }
     }
 }
+/* (8 Dec 2026, FLEXOR: "quand il y a un bouton copier coller il faut un bouton copier et un bouton coller") the
+ * firmware's SEL + ARP copy / paste (main.c kick_clip, perc_clip, drop_clip: one button doing both) as two: copy always
+ * copies, paste pastes only what was copied onto another place. what 0 the kick, 1..3 SN HH CP, 4 SONG's drop */
+static int lb_clip(int op, int what)
+{
+    if (what == 0) {
+        const int cur = (int)(set.kslot % KICK_MEMS);
+        if (op == 1) { clip_kick = -1; kick_clip(); return 1; }
+        if (op == 2 && clip_kick >= 0 && clip_kick != cur) { kick_clip(); return 1; }
+        if (op == 2) app_say("PASTE", clip_kick < 0 ? "COPY A KICK FIRST" : "PICK ANOTHER KICK");
+        return 0;
+    }
+    if (what >= 1 && what <= 3) {
+        const uint8_t was = ui.pvoice;
+        const uint32_t v = (uint32_t)(what - 1), s = *perc_slot(v) % PERC_MEMS;
+        int r = 0;
+        ui.pvoice = (uint8_t)v;
+        if (op == 1) { clip_pv = -1; perc_clip(); r = 1; }
+        else if (op == 2 && clip_pv == (int8_t)v && (uint32_t)clip_ps != s) { perc_clip(); r = 1; }
+        else if (op == 2) app_say("PASTE", clip_pv != (int8_t)v ? "COPY THIS DRUM FIRST" : "PICK ANOTHER MEMORY");
+        ui.pvoice = was;
+        return r;
+    }
+    if (what == 4) {
+        const int cur = (int)drop_sel();
+        if (op == 1) { clip_drop = -1; drop_clip(); return 1; }
+        if (op == 2 && clip_drop >= 0 && clip_drop != cur) { drop_clip(); return 1; }
+        if (op == 2) app_say("PASTE", clip_drop < 0 ? "COPY A DROP FIRST" : "PICK ANOTHER DROP");
+    }
+    return 0;
+}
 int lb_view_edit(int kind, int op, int a, int b, int c)
 {
+    if (kind == 8)
+        return lb_clip(op, a);
     if (kind == 1) {
         uint8_t op_was = ui.opage;
         if (op == 1 && a >= 0 && a < 13) {
@@ -1276,4 +1309,261 @@ int lb_view_edit(int kind, int op, int a, int b, int c)
         }
     }
     return 0;
+}
+
+/* ---- (ABI 26, 8 Dec 2026) mode X: any setting by its address (lbcore.h lb_xaddr_t), the page shown left as it was:
+ * the whole `ui` kept and put back around the visit (the settings the turn wrote stay: they live in set, set2, kx2 ..);
+ * the firmware's own knob code (knob_name / knob_value / knob_turn, as the FM-1's foot), its back-from-OFF left out
+ * (off_hold) as the menus' look-ahead does ---- */
+static __typeof__(ui) lb_xui;
+static uint8_t x_kind_now;
+static uint8_t lb_xnov;
+static int lb_x_enter(lb_xaddr_t x)
+{
+    memcpy(&lb_xui, &ui, sizeof ui);
+    lb_xnov = set.novice;
+    set.novice = 0u;
+    off_hold = 1u;
+    x_kind_now = x.kind;
+    if (x.kind == 1u) {                  /* the KICK menu's part a (FX1 / FX2: the FX page's slot, its page c) */
+        ui.page = PG_KICK;
+        ed_fxpage = x.c;
+        return ed_kpart(x.a);
+    }
+    if (x.kind == 2u) {                  /* drum b, its page a */
+        if (x.b < 1u || x.b > 3u)
+            return 0;
+        ui.page = PG_PERC;
+        ui.pvoice = (uint8_t)((x.b - 1u) % 3u);
+        perc_pg_set(x.a % 11u);
+        return 1;
+    }
+    if (x.kind != 3u)
+        return 0;
+    ui.page = x.a;
+    switch (x.a) {
+    case PG_MIX: ui.mpage = (uint8_t)(x.b % 7u); return 1;
+    case PG_TRACK: ui.tpage = (uint8_t)(x.b % 8u); ui.trk_cur = (uint8_t)(x.c % TRK_ITEMS); return 1;
+    case PG_GLOBAL: if (x.b == 5u) return 0; ui.gpage = x.b; return 1;   /* (never RESET) */
+    case PG_OVL: ui.opage = x.b; ui.bk_sel = (uint8_t)(x.c % 13u); return 1;
+    case PG_CHAOS: ui.chpg = (uint8_t)(x.b % 4u); if (ui.chpg == 3u) ui.plane = x.c; return 1;   /* (BRK SEQ: c its row, PL_MIX its MIX) */
+    case PG_FX:
+        if (x.b >= BRK_FX_ALL)
+            return 0;
+        ui.fx_focus = x.b;
+        ui.fx_page = (uint8_t)(x.c < fx_npages(fx_sl(fx_foc())->type) ? x.c : 0u);
+        return 1;
+    case PG_HOME: case PG_GEN: case PG_HSET: case PG_SPLIT: case PG_KEQ: return 1;
+    default: return 0;
+    }
+}
+static void lb_x_leave(void)
+{
+    uint32_t rd = ui.redraw;
+    memcpy(&ui, &lb_xui, sizeof ui);
+    ui.redraw |= rd;
+    set.novice = lb_xnov;
+    off_hold = 0u;
+}
+static void lb_x_knob(int i, lb_xknob_t *o)   /* (inside a visit) */
+{
+    char t[24];
+    float f;
+    t[0] = 0;
+    lb_copy(o->name, knob_name(i), sizeof o->name);
+    knob_value(i, t);
+    lb_copy(o->val, t, sizeof o->val);
+    if (ui.page == PG_FX && mb_detail(fx_foc()))
+        f = ui.fx_page == MBP_GAIN && i == 3 ? (float)mbc_at(fx_foc())->solo / (float)MB_BANDS : *mb_knob_val(mbc_at(fx_foc()), i);
+    else if (ui.page == PG_FX && x_detail(fx_foc()))
+        f = fxx_of(fx_foc())->x[(uint32_t)i + (ui.fx_page == XP_MOD ? 4u : 0u)];
+    else if (ui.page == PG_KICK)
+        f = kick_knob_f(i);
+    else if (ui.page == PG_PERC)
+        f = perc_knob_f(i);
+    else
+        f = foot_norm(i);
+    o->norm = f;
+}
+int lb_x_read(const lb_xaddr_t *ad, int n, lb_xknob_t *out)
+{
+    int i, k, ok = 0;
+    for (i = 0; i < n; i++) {
+        lb_xaddr_t a = ad[i];
+        int fx = (a.kind & 0x80u) != 0u;   /* (kind | 0x80: an effect's slot, knob 0 the effect, 1 on / off) */
+        a.kind &= 0x7Fu;
+        memset(&out[i * 4], 0, 4 * sizeof *out);
+        if (lb_x_enter(a)) {
+            if (fx && ui.page == PG_FX) {
+                const brk_fxslot_t *sl = fx_sl(fx_foc());
+                lb_copy(out[i * 4].name, "EFFECT", sizeof out->name);
+                lb_copy(out[i * 4].val, sl->type == FXT_EMPTY ? "EMPTY" : fx_name(fx_foc()), sizeof out->val);
+                out[i * 4].norm = -1.0f;
+                lb_copy(out[i * 4 + 1].name, "ON", sizeof out->name);
+                lb_copy(out[i * 4 + 1].val, sl->type == FXT_EMPTY ? "-" : sl->on ? "ON" : "OFF", sizeof out->val);
+                out[i * 4 + 1].norm = sl->on ? 1.0f : 0.0f;
+            } else if (!fx)
+                for (k = 0; k < 4; k++)
+                    lb_x_knob(k, &out[i * 4 + k]);
+            ok++;
+        }
+        lb_x_leave();
+    }
+    return ok;
+}
+static void lb_x_turn1(int knob, int d)
+{
+    if (ui.page == PG_FX && knob == 4) {
+        fx_type_turn(d);
+        ui.fx_page = 0u;
+    } else if (ui.page == PG_FX && knob == 5) {
+        brk_fxslot_t *sl = fx_sl(fx_foc());
+        if (sl->type != FXT_EMPTY && sl->on != (d > 0)) {
+            sl->on = (uint8_t)(d > 0);
+            changed();
+        }
+    } else if (knob == 6 && x_kind_now == 1u)   /* (6: the sound's memory, PRESETS: KICK 1-20, a drum's 1-10) */
+        kick_mem_turn(d);
+    else if (knob == 6 && x_kind_now == 2u)
+        perc_mem_turn(ui.pvoice, d);
+    else if (knob >= 0 && knob < 4)
+        knob_turn(EN_K1 + knob, d);
+}
+int lb_x_turn(lb_xaddr_t ad, int knob, int detents, lb_xknob_t *after)
+{
+    int r = 0, i, d = detents > 0 ? 1 : -1, n = detents < 0 ? -detents : detents;
+    if (lb_x_enter(ad)) {
+        for (i = 0; i < n && i < 400; i++)
+            lb_x_turn1(knob, d);
+        if (after && knob >= 0 && knob < 4)
+            lb_x_knob(knob, after);
+        r = 1;
+    }
+    lb_x_leave();
+    return r;
+}
+static int lb_x_walk(lb_xaddr_t ad, int knob, int d, char (*v)[LB_OPT_LEN], int max, int *wrap, const char *start)
+{
+    char last[24];
+    int n = 0, still = 0;
+    lb_copy(last, start, sizeof last);
+    while (n < max) {
+        lb_xknob_t k;
+        lb_x_turn(ad, knob, d, &k);
+        if (!strcmp(k.val, last)) {
+            if (++still >= 3)
+                break;
+            continue;
+        }
+        still = 0;
+        if (!strcmp(k.val, start)) {
+            *wrap = 1;
+            break;
+        }
+        lb_copy(v[n++], k.val, LB_OPT_LEN);
+        lb_copy(last, k.val, sizeof last);
+    }
+    return n;
+}
+int lb_x_options(lb_xaddr_t ad, int knob, lb_opts_t *o)
+{
+    static char up[LB_OPT_MAX][LB_OPT_LEN], dn[LB_OPT_MAX][LB_OPT_LEN];
+    char keep[LB_OPT_MAX / 2][LB_OPT_LEN], keepd[LB_OPT_MAX / 2][LB_OPT_LEN];
+    lb_xknob_t k0[4];
+    int i, nu, nd = 0, wrap = 0, half = LB_OPT_MAX / 2 - 1;
+    memset(o, 0, sizeof *o);
+    if (knob < 0 || knob > 3 || !lb_snap_ready() || !lb_x_read(&ad, 1, k0))
+        return 0;
+    snap_take(lb_snapbuf);
+    nu = lb_x_walk(ad, knob, 1, up, half, &wrap, k0[knob].val);
+    memcpy(keep, up, (size_t)nu * LB_OPT_LEN);
+    snap_put(lb_snapbuf);
+    if (!wrap) {
+        nd = lb_x_walk(ad, knob, -1, dn, half, &wrap, k0[knob].val);
+        memcpy(keepd, dn, (size_t)nd * LB_OPT_LEN);
+        snap_put(lb_snapbuf);
+        for (i = 0; i < nd; i++)
+            memcpy(o->v[i], keepd[nd - 1 - i], LB_OPT_LEN);
+    }
+    o->cur = nd;
+    lb_copy(o->v[nd], k0[knob].val, LB_OPT_LEN);
+    for (i = 0; i < nu; i++)
+        memcpy(o->v[nd + 1 + i], keep[i], LB_OPT_LEN);
+    o->n = nd + 1 + nu;
+    o->wrap = wrap;
+    o->more = nu >= half || nd >= half;
+    return o->n;
+}
+int lb_x_parts(int what, lb_xpart_t *out, int max)
+{
+    int n = 0, k;
+    uint32_t s, j;
+    if (what == 0) {
+        for (s = 0; s < KSECTS; s++)
+            for (j = 0; j < KSECT_N[s] && n < max; j++) {
+                lb_xaddr_t a = {1u, KSECT[s][j], 0u, 0u};
+                lb_xknob_t kn[4];
+                char t[24];
+                memset(&out[n], 0, sizeof out[n]);
+                lb_copy(out[n].sect, KSECT_NAME[s], sizeof out[n].sect);
+                t[0] = 0;
+                kick_part_name(a.a, t);
+                lb_copy(out[n].part, t, sizeof out[n].part);
+                out[n].ad = a;
+                lb_x_read(&a, 1, kn);
+                for (k = 0; k < 4; k++)
+                    lb_copy(out[n].kname[k], kn[k].name, sizeof out[n].kname[k]);
+                n++;
+            }
+        return n;
+    }
+    if (what >= 1 && what <= 3) {
+        uint32_t v = (uint32_t)(what - 1), pg, np = 4u + lab_np(v);
+        for (pg = 0; pg < np && n < max; pg++) {
+            lb_xaddr_t a = {2u, (uint8_t)pg, (uint8_t)what, 0u};
+            lb_xknob_t kn[4];
+            memset(&out[n], 0, sizeof out[n]);
+            for (s = 0; s < PSECTS; s++)
+                if (pg >= PSECT_PG0S[v][s] && pg < PSECT_PG0S[v][s] + PSECT_NPS[v][s])
+                    lb_copy(out[n].sect, PSECT_NAMES[v][s], sizeof out[n].sect);
+            lb_copy(out[n].part, ppage_name(v, pg), sizeof out[n].part);
+            out[n].ad = a;
+            lb_x_read(&a, 1, kn);
+            for (k = 0; k < 4; k++)
+                lb_copy(out[n].kname[k], kn[k].name, sizeof out[n].kname[k]);
+            n++;
+        }
+        return n;
+    }
+    return 0;
+}
+int lb_x_step(lb_xaddr_t ad, int knob, int steps, lb_xknob_t *after)
+{
+    int done = 0, d = steps > 0 ? 1 : -1, n = steps < 0 ? -steps : steps;
+    lb_xknob_t k;
+    if (knob < 0 || knob > 3 || !lb_x_enter(ad)) {
+        lb_x_leave();
+        return 0;
+    }
+    lb_x_knob(knob, &k);
+    while (done < n && done < 400) {
+        char last[20];
+        int tries = 0, moved = 0;
+        lb_copy(last, k.val, sizeof last);
+        while (tries++ < 4) {
+            lb_x_turn1(knob, d);
+            lb_x_knob(knob, &k);
+            if (strcmp(k.val, last)) {
+                moved = 1;
+                break;
+            }
+        }
+        if (!moved)
+            break;
+        done++;
+    }
+    if (after)
+        *after = k;
+    lb_x_leave();
+    return done;
 }
