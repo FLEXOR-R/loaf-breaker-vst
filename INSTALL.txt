@@ -1,127 +1,129 @@
 LOAF BREAKER VST (Windows)
 
-INSTALLER LE VST3 (Ableton, FL Studio...)
-1. Copie le dossier "VST3\LOAF BREAKER.vst3" (tout le dossier) dans :
+INSTALLING THE VST3 (Ableton, FL Studio...)
+1. Copy the folder "VST3\LOAF BREAKER.vst3" (the whole folder) into:
    C:\Program Files\Common Files\VST3\
-2. Dans Ableton : Options > Preferences > Plug-ins, "Use VST3 Plug-in System Folders" sur On, puis "Rescan".
-3. LOAF BREAKER apparait dans Plug-ins > VST3 > FLEXOR. Glisse-le sur une piste MIDI.
+2. In Ableton: Options > Preferences > Plug-ins, "Use VST3 Plug-in System Folders" On, then "Rescan".
+3. LOAF BREAKER shows up in Plug-ins > VST3 > FLEXOR. Drag it onto a MIDI track.
 
-LA VERSION AUTONOME (sans Ableton)
-Ouvre "Standalone\LOAF BREAKER.exe" (garde lbcore.dll et breaks.bank a cote). Windows peut afficher un avertissement
-("Windows a protege votre ordinateur") : Informations complementaires > Executer quand meme. Le programme
-n'est pas signe, c'est normal pour une version de test.
+THE STANDALONE VERSION (without Ableton)
+Open "Standalone\LOAF BREAKER.exe" (keep lbcore.dll and breaks.bank beside it). Windows may show a warning
+("Windows protected your PC"): More info > Run anyway. The program is not signed, which is normal for a test
+version.
 
-CE QUE LA VERSION PC A EN PLUS DU FM-1
-- Les 98 breaks de la bibliotheque (le FM-1 en a 8), en qualite CD : 44,1 kHz, 16 bits, sans compression
-  (le FM-1 : 22 kHz compresses). ALGORITHM les parcourt du plus lent au plus rapide.
-- Les touches blanches et le split gardes pour chacun des 98 breaks.
-- Le delai DUB jusqu'a 2 secondes (toutes les valeurs a tous les tempos) ; une sortie 24 bits.
+WHAT THE PC VERSION HAS ON TOP OF THE FM-1
+- The library's 98 breaks (the FM-1 holds 8), in CD quality: 44.1 kHz, 16-bit, uncompressed
+  (the FM-1: 22 kHz, compressed). ALGORITHM goes through them from the slowest to the fastest.
+- The white keys and the split kept for each of the 98 breaks.
+- The DUB delay up to 2 seconds (every value at every tempo); a 24-bit output.
 
-LE CLAVIER (tout se change dans MENU > Clavier, ou CTRL+K)
-- F1 a F8 : LIVE, SOUNDS, PATTERN, SONG, MIX, EFFECTS, ARP, SYSTEM. TAB / SHIFT+TAB : l'onglet suivant, precedent.
-- ESPACE : PLAY. CTRL+S : sauver. CTRL+Z : annuler (pattern). CTRL+C / CTRL+V : copier, coller le pattern.
-- CTRL+B : la liste des breaks. C / V : break precedent, suivant (de la playlist). CTRL+P : la playlist.
-- CTRL+G : la gestion. F9 : l'apercu du FM-1, l'afficher ou le masquer (MENU › Apercu du FM-1 : dans la fenetre ou
-  dans une fenetre separee, qui reste devant la VST ; sa croix le masque, F9 ou MENU › Apercu du FM-1 › Afficher le
-  remet). N / M : tempo -1 / +1.
-- Dans le sequenceur (PATTERN) : fleches pour se deplacer (SHIFT : un temps, CTRL : une mesure, DEBUT / FIN),
-  ENTREE pose ou enleve le pas, SUPPR l'enleve, ALT+HAUT/BAS les HITS (le break : sa slice), SHIFT+HAUT/BAS la note du
-  kick (le break : son pitch ; les autres : la chance), CTRL+HAUT/BAS la chance (le break : ses repetitions),
-  ALT+GAUCHE/DROITE le nudge (le break : a l'envers), [ et ] decalent toute la ligne d'un pas.
-- Dans les menus : HAUT / BAS choisissent un reglage (un cadre le montre), GAUCHE / DROITE changent sa valeur
-  (SHIFT : un grand pas), ENTREE ouvre sa liste.
+THE KEYBOARD (everything can be changed in MENU > Keyboard (keys), or CTRL+K)
+- F1 to F8: LIVE, SOUNDS, PATTERN, SONG, MIX, EFFECTS, ARP, SYSTEM. TAB / SHIFT+TAB: the next, previous tab.
+- SPACE: PLAY. CTRL+S: save. CTRL+Z: undo (pattern). CTRL+C / CTRL+V: copy, paste the pattern.
+- CTRL+B: the break list. C / V: previous, next break (of the playlist). CTRL+P: the playlist.
+- CTRL+G: the manager. F9: the FM-1 preview, shown or hidden (MENU > FM-1 preview: in the window or in a separate
+  window that stays in front of the VST; its cross hides it, F9 or MENU > FM-1 preview > Show brings it back).
+  N / M: tempo -1 / +1.
+- In the sequencer (PATTERN): arrows to move (SHIFT: a beat, CTRL: a bar, HOME / END),
+  ENTER sets or removes the step, DEL removes it, ALT+UP/DOWN the HITS (the break: its slice), SHIFT+UP/DOWN the
+  kick's note (the break: its pitch; the others: the chance), CTRL+UP/DOWN the chance (the break: its repeats),
+  ALT+LEFT/RIGHT the nudge (the break: reversed), [ and ] shift the whole lane by a step.
+- In the menus: UP / DOWN pick a setting (a frame shows it), LEFT / RIGHT change its value
+  (SHIFT: a big step), ENTER opens its list.
 
-LE MORCEAU (SONG > TRACKS)
-- Les 8 tracks sur une ligne de temps : chaque element est un bloc aussi long qu'il joue. Glisser un bloc : le
-  deplacer. Molette : ses boucles. Double-clic : son pattern. + : ajouter un pattern, un DROP ou un trou. > : jouer la
-  track. LOOP / STOP / HOLD : ce qu'elle fait a la fin. Dessous : le pattern, les boucles, le break, le kick de
-  l'element choisi, le deplacer, le dupliquer, le supprimer.
-- Comme un piano roll : la palette au-dessus des tracks (< P1-16 > pour changer de groupe, DROP, GAP) se glisse
-  ou il faut, entre deux blocs ; un clic dessus l'ajoute apres le bloc choisi.
-- Le bord droit d'un bloc s'etire : ses boucles (x1 a x16). Un bloc se glisse entre deux autres, ou sur une autre
-  track ; avec CTRL (ou ALT) c'est une copie.
-- Clic droit sur un bloc : inserer avant / apres, remplacer, boucles, dupliquer, supprimer. Sur le vide d'une track :
-  ajouter a la fin.
+THE SONG (SONG > TRACKS)
+- The 8 tracks on a timeline: each item is a block as long as it plays. Drag a block: move it.
+  Wheel: its loops. Double click: its pattern. +: add a pattern, a DROP or a gap. >: play the track.
+  LOOP / STOP / HOLD: what it does at its end. Below: the pattern, the loops, the break, the kick of the item
+  picked, move it, duplicate it, delete it.
+- As in a piano roll: the palette above the tracks (< P1-16 > to change group, DROP, GAP) is dragged where you
+  want, between two blocks; a click on it adds it after the block picked.
+- A block's right edge stretches: its loops (x1 to x16). A block is dragged between two others, or onto another
+  track; with CTRL (or ALT) it is a copy.
+- Right click on a block: insert before / after, replace, loops, duplicate, delete. On a track's empty part:
+  add at the end.
 
-LES BREAKS
-- Clic sur le nom du break (en haut) : tous les breaks, par categorie comme sur le site (FLEXOR, CYBERWORM AMENS,
-  HUGE AMEN PACK, CLASSICS, et MES BREAKS) ; la playlist ; ajouter le break a la playlist.
-- < PLAYLIST > sous le nom : le break precedent, suivant de ta playlist (dans l'ordre que tu veux ; vide : tous les
-  breaks). Clic sur PLAYLIST : la ranger (glisser une ligne), en ajouter, en retirer. Elle est gardee avec le projet.
-- Les curseurs longs (filtres...) ont une zone OFF plus large, ombree ; double-clic : retour a OFF.
+THE BREAKS
+- Click the break's name (at the top): every break, by category as on the site (FLEXOR, CYBERWORM AMENS,
+  HUGE AMEN PACK, CLASSICS, and MY BREAKS); the playlist; add the break to the playlist.
+- < PLAYLIST > under the name: the previous, next break of your playlist (in the order you want; empty: every
+  break). Click PLAYLIST: sort it (drag a row), add to it, take out of it. It is kept with the project.
+- The long sliders (filters...) have a wider, shaded OFF zone; double click: back to OFF.
 
-LA GESTION : VST, BIBLIOTHEQUE DE KICKS, FM-1 (MENU > GESTION)
-- Trois colonnes : les 20 kicks, 64 patterns et 8 tracks de la VST ; ta bibliotheque de kicks sur le PC ; ceux du
-  FM-1 (LIRE LE FM-1 en USB, FM-1 a l'arret, ou OUVRIR UNE SAUVEGARDE .BAK).
-- ">" ecoute un kick (de la VST, de la bibliotheque ou du FM-1) avant de le remplacer. Un clic coche.
-- VST + BIBLIO >> FM-1 : ce qui est coche (et les kicks coches de la bibliotheque) va dans le FM-1 ; le reste de la
-  machine ne bouge pas (ses breaks, ses reglages, ses autres kicks et patterns). Puis ECRIRE SUR LE FM-1 (il demande
-  de confirmer : SEL oui) ou ENREGISTRER LE .BAK.
-- FM-1 + BIBLIO >> VST : l'inverse.
-- KICKS COCHES >> BIBLIOTHEQUE : chaque kick devient un fichier .lbkick dans Documents\LOAF BREAKER\Kicks, autant que
-  tu veux. Double-clic : renommer. Clic droit : ranger dans un dossier, supprimer. NOUVEAU DOSSIER pour trier.
-- OU ILS ARRIVENT : aux memes numeros, ou a partir d'un numero choisi (K, P, T).
+THE MANAGER: VST, KICK LIBRARY, FM-1 (MENU > MANAGER, or CTRL+G)
+- Two sides, SOURCE on the left and DESTINATION on the right, each THE VST, THE FM-1 or MY LIBRARY (your kicks
+  library on the computer); at the top KICKS, PATTERNS or TRACKS. The FM-1 side: READ THE FM-1 (USB), the FM-1
+  stopped, or OPEN A .BAK (a backup).
+- ">" plays a kick (of the VST, the library or the FM-1) before you replace it.
+- Drag an item from the left onto a box on the right, or click items on the left (each click selects) then COPY >,
+  or click a box on the right. < SWAP > swaps the two sides. Right click on a red box: undo that one.
+- Nothing is written before APPLY: then the FM-1 is written (it asks to confirm: SEL yes) and the rest of the
+  machine stays as it was (its breaks, its settings, its other kicks and patterns). UNDO ALL forgets the plan.
+- MY LIBRARY: each kick becomes a .lbkick file in Documents\LOAF BREAKER\Kicks, as many as you want.
+  Double click: rename. Right click: move to a folder, delete. NEW FOLDER to sort them, OPEN THE FOLDER.
 
-LE LIEN AVEC LE FM-1 (bouton FM-1, en haut)
-- "Envoyer tout au FM-1" : tes kicks, patterns, song et reglages du VST vont sur la machine. Le FM-1 doit etre
-  branche en USB, arrete (pas en lecture), avec LOAF BREAKER a jour (la version avec la sauvegarde USB). Il verifie
-  tout puis demande sur son ecran : SEL = oui, HOME = non. Il redemarre avec.
-- "Recuperer tout du FM-1" : l'inverse, ce qui est sur la machine arrive dans le VST.
-- Les breaks sont traduits par leur nom. Un break du VST que le FM-1 n'a pas (le FM-1 en a 8) est remplace par
-  celui du FM-1 au tempo le plus proche ; le message dit lesquels.
-- Si Ableton utilise deja le FM-1 comme clavier MIDI, Windows ne laisse pas le VST l'ouvrir : desactive le FM-1
-  dans Preferences > Link/Tempo/MIDI le temps du transfert, ou passe par la version autonome.
-- "Exporter / Importer une sauvegarde (.bak)" : la meme chose en fichier ; la page Backup du site LOAF BREAKER
-  les envoie aussi au FM-1 depuis Chrome.
+THE LINK WITH THE FM-1 (MENU > FM-1 machine)
+- "Send everything to the FM-1": your kicks, patterns, song and settings of the VST go onto the machine. The FM-1
+  must be plugged in over USB, stopped (not playing), with an up-to-date LOAF BREAKER (the version with the USB
+  backup). It checks everything, then asks on its screen: SEL = yes, HOME = no. It restarts with it.
+- "Get everything from the FM-1": the other way round, what is on the machine comes into the VST.
+- The breaks are translated by their name. A break of the VST the FM-1 doesn't have (the FM-1 holds 8) is
+  replaced by the FM-1's break with the nearest tempo; the message says which.
+- If Ableton already uses the FM-1 as a MIDI keyboard, Windows doesn't let the VST open it: turn the FM-1 off
+  in Preferences > Link/Tempo/MIDI for the transfer, or use the standalone version.
+- "Export / Import an FM-1 backup (.bak)": the same thing as a file; the Backup page of the LOAF BREAKER site
+  also sends them to the FM-1 from Chrome.
+- MENU > IMPORT MY FM-1: everything your FM-1 holds (kicks, patterns, tracks, drops, BRK SEQ, black keys,
+  motions, effects, settings) into the VST, over USB or from a .bak.
 
-JOUER LE VST AVEC LE FM-1 (MENU > Machine FM-1 > Jouer le VST avec le FM-1)
-- Le FM-1 branche en USB devient le clavier du VST : ses touches blanches et noires, ses boutons, ses 7 encodeurs
-  et son MASTER jouent le VST, et ses LEDs s'allument comme celles du VST (les touches appuyees s'allument aussi sur
-  les pads du VST). Le FM-1 se tait pendant ce temps, son ecran dit CONTROLLER.
-- Tout marche comme sur la machine : PLAY, SEL (tenu ou double appui), les combinaisons, les pages et leurs
-  onglets, et SELECT change le tempo comme sur le FM-1 (dans la VST elle-meme, SELECT ne le change jamais).
-- Les touches blanches du FM-1 jouent les tranches partout, sequenceur compris (comme sur HOME) : les pas se posent
-  a la souris dans la VST.
-- Il faut LOAF BREAKER 0.9.79 ou plus sur le FM-1.
-- La latence vient surtout du tampon audio du PC : MENU > Machine FM-1 l'affiche. Dans la version autonome :
-  Options > Audio, type "Windows Audio (Low Latency Mode)" ou "(Exclusive Mode)", tampon 128 (ou 64) ; dans
-  Ableton : Preferences > Audio, Buffer Size 128 avec un pilote ASIO. Pendant la lecture, une touche blanche part au
-  prochain point de la grille (SNAP), comme sur le FM-1. En haut a droite, "FM-1 ..." = en attente, "FM-1 *" = connecte.
-- Debranche le FM-1 ou decoche l'option : il redevient lui-meme en 3 secondes, ses reglages intacts.
-- L'option est gardee : le VST reprend la main sur le FM-1 a chaque ouverture tant qu'elle est cochee.
-- Dans Ableton (Windows) : le plus simple est de laisser le FM-1 desactive dans Preferences > Link/Tempo/MIDI
-  (Entree et Sortie) : le VST ouvre lui-meme le FM-1. Si Ableton garde l'entree du FM-1, route-le vers la piste du
-  VST (Entree MIDI : FM-1, canal 16, Monitor : In) : les touches passent par Ableton, les LEDs par le VST tant que
-  la sortie du FM-1 reste libre.
+PLAYING THE VST WITH THE FM-1 (MENU > FM-1 machine > Play the VST with the FM-1)
+- The FM-1 plugged in over USB becomes the VST's keyboard: its white and black keys, its buttons, its 7 encoders
+  and its MASTER play the VST, and its LEDs light up as the VST's do (the keys pressed light up on the VST's pads
+  too). The FM-1 stays silent meanwhile, its screen says CONTROLLER.
+- Everything works as on the machine: PLAY, SEL (held or pressed twice), the combinations, the pages and their
+  tabs, and SELECT changes the tempo as on the FM-1 (in the VST itself, SELECT never changes it).
+- The FM-1's white keys play the slices everywhere, the sequencer included (as on HOME): the steps are set with
+  the mouse in the VST.
+- It needs LOAF BREAKER 0.9.79 or later on the FM-1.
+- The latency comes mostly from the PC's audio buffer: MENU > FM-1 machine shows it. In the standalone version:
+  Options > Audio, type "Windows Audio (Low Latency Mode)" or "(Exclusive Mode)", buffer 128 (or 64); in
+  Ableton: Preferences > Audio, Buffer Size 128 with an ASIO driver. While playing, a white key starts at the
+  next point of the grid (SNAP), as on the FM-1. At the top right, "FM-1 ..." = waiting, "FM-1 *" = connected.
+- Unplug the FM-1 or untick the option: it is itself again within 3 seconds, its settings untouched.
+- The option is kept: the VST takes the FM-1 over each time it opens, as long as it is ticked.
+- In Ableton (Windows): the simplest is to leave the FM-1 turned off in Preferences > Link/Tempo/MIDI
+  (Input and Output): the VST opens the FM-1 itself. If Ableton keeps the FM-1's input, route it to the VST's
+  track (MIDI From: FM-1, channel 16, Monitor: In): the keys go through Ableton, the LEDs through the VST as long
+  as the FM-1's output stays free.
 
-L'INTERFACE
-- En haut : les categories (LIVE, SOUNDS, PATTERN, SONG, MIX, EFFECTS, ARP, SYSTEM), puis leurs onglets.
-- Dessous, le son en grand : sur SOUNDS > KICK, le kick tel que le moteur du FM-1 le joue (ATTACK : ses 60
-  premieres ms, BODY : 400 ms, TAIL : le kick entier et sa fin ; 60 MS / 400 MS / 1.5 S / AUTO pour changer), a cote
-  le kick (ses 20 memoires, ECOUTER, COPIER / COLLER, ses couches) ; sur DRUMS la snare, le hat ou le clap ; ailleurs
-  le break, detaille, ses slices (un clic joue la slice).
-- Puis toutes les parties de l'onglet, une carte chacune : les couches ont leur couleur partout (SUB rouge, PUNCH
-  orange, GRIT vert, CLICK bleu, TOK violet), les choix qui se dessinent sont des vignettes (MODE, CURVE, D+ TYPE...),
-  les niveaux des faders, les 4 potards du FM-1 des potards ronds. Sur FX1 / FX2 (et EFFECTS) : l'effet a choisir.
-- MASTER : en haut a droite, la forme d'onde de la sortie (les messages du FM-1 par-dessus). + l'agrandit sur la
-  page, ^ l'ouvre dans sa propre fenetre, toujours au-dessus des autres, a poser sur n'importe quel ecran.
-- L'EQ du kick : sur la courbe, un point ne monte et ne descend qu'en dB ; ses frequences se reglent dans leurs
-  propres reglages, la courbe les suit.
-- PADS (en bas) : PADS deplie les pads en grand, REPLIER les replie. Un clic gauche sur un pad ouvre ses reglages
-  (touche blanche : LENGTH, PITCH, MODE, DECAY ; touche noire : ceux de sa fonction, LATCH compris), un clic droit
-  le joue. En mode controleur, une touche appuyee sur le FM-1 montre les siens.
-- Les formes d'onde : en haut a droite du break et du kick, ACTUEL, RGB, SERATO, 3 BAND, BLUE ou FM-1 (le reglage
-  WAVE TYPE de la machine).
-- En mode controleur, la barre FM-1 KNOBS (au-dessus des pads) dit ce que font K1 a K4, et la carte qu'ils reglent
-  marque K1..K4. Le potard PRESETS parcourt les kicks KICK 1-20 (la grille de la carte du kick) ; la liste PRESET
-  charge un kick integre dans le kick en cours.
-- SHIFT (maintenu) : les reglages de SEL.
-- MENU : le skin (LOAF LORD par defaut), le clavier (chaque touche reglable), l'ecran du FM-1 (a afficher ou non),
-  Machine FM-1 (le jouer en controleur, la gestion, les sauvegardes).
+THE INTERFACE
+- At the top: the categories (LIVE, SOUNDS, PATTERN, SONG, MIX, EFFECTS, ARP, SYSTEM), then their tabs.
+- Below, the sound in large: on SOUNDS > KICK, the kick as the FM-1's engine plays it (ATTACK: its first 60 ms,
+  BODY: 400 ms, TAIL: the whole kick and its end; 60 MS / 400 MS / 1.5 S / AUTO to change), beside it the kick
+  (its 20 memories, LISTEN, COPY, PASTE, its layers); on DRUMS the snare, the hat or the clap; elsewhere the break,
+  in detail, its slices (a click plays the slice).
+- Then every part of the tab, a card each: the layers have their colour everywhere (SUB red, PUNCH orange,
+  GRIT green, CLICK blue, TOK purple), the choices that can be drawn are pictures (MODE, CURVE, D+ TYPE...),
+  the levels faders, the FM-1's 4 knobs round knobs. On FX1 / FX2 (and EFFECTS): the effect to pick.
+- MASTER: at the top right, the output's waveform (the FM-1's messages over it). + enlarges it on the page,
+  ^ opens it in its own window, always above the others, to put on any screen.
+- The kick's EQ: on the curve, a point only goes up and down in dB; its frequencies are set in their own
+  settings, the curve follows them.
+- PADS (at the bottom): PADS unfolds the pads in large, FOLD folds them. A left click on a pad opens its settings
+  (white key: LENGTH, PITCH, MODE, DECAY; black key: those of its function, LATCH included), a right click
+  plays it. In controller mode, a key pressed on the FM-1 shows its own.
+- The waveforms: at the top right of the break and of the kick, VST, RGB, SERATO, 3 BAND, BLUE or FM-1 (the
+  machine's WAVE TYPE setting).
+- In controller mode, the FM-1 KNOBS bar (above the pads) says what K1 to K4 do, and the card they set shows
+  K1..K4. The PRESETS knob goes through the kicks KICK 1-20 (the kick card's grid); the PRESET list loads a
+  built-in kick into the current kick.
+- SHIFT (held): SEL's settings.
+- MENU: the skin (LOAF LORD by default), the keyboard (every key can be set), the FM-1 preview (shown or not),
+  FM-1 machine (playing it as a controller, the manager, the backups), presets, macros, IMPORT MY FM-1.
 
-DANS ABLETON
-- LOAF BREAKER suit le tempo d'Ableton et demarre a la mesure suivante quand tu lances la lecture
-  (case "Host sync" en haut ; decoche-la pour utiliser son propre PLAY).
-- Les notes MIDI : 48 a 63 (C3 a D#4) jouent les slices, 36 le kick, 38 la snare, 39 le clap, 42 le hat.
-- La sauvegarde du projet Ableton garde tout (kicks, patterns, splits, chaos...).
-- Clavier de l'ordinateur : ESPACE = PLAY ; les lettres jouent les touches (affichees dessus).
+IN ABLETON
+- LOAF BREAKER follows Ableton's tempo and starts at the next bar when you start playback
+  ("SYNC" at the top; untick it to use its own PLAY).
+- The MIDI notes: 48 to 63 (C3 to D#4) play the slices, 36 the kick, 38 the snare, 39 the clap, 42 the hat.
+- The Ableton project's save keeps everything (kicks, patterns, splits, chaos...).
+- The computer's keyboard: SPACE = PLAY; the letters play the keys (shown on them).

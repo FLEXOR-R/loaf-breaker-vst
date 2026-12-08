@@ -99,7 +99,7 @@ Each section of the FM-1's KICK menu as one page: ATTACK, BODY, TAIL, DIST, EQ, 
    rescan your plugins. The Standalone `.exe` runs on its own (not signed: *More info › Run anyway*).
 3. **Mac**: unzip, run `xattr -cr` on the unzipped folder once (not notarized by Apple), then copy the `.vst3` into
    `~/Library/Audio/Plug-Ins/VST3/` and the `.component` (AU) into `~/Library/Audio/Plug-Ins/Components/`. Details in
-   the zip's LISEZ-MOI.txt.
+   the zip's README.txt.
 4. Load **LOAF BREAKER** (by FLEXOR) on a MIDI track and press play in your DAW.
 
 ## Credits

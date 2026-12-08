@@ -387,7 +387,7 @@ title in black boxes). Reply in French.
   lb_view_edit(8, op 1 copy / 2 paste, what 0 the kick, 1..3 SN HH CP, 4 the drop): the kick card, the drum rows, mode X's
   KICK, DRUMS and BUILD. Paste only onto another place (the firmware says why not).
 - English (8 Dec 2026, FLEXOR: "il faut que les VST soient en anglais"): every word a player sees in English (menus,
-  toasts, dialogs, the manager, the keys' editor, LISEZ-MOI's texts); the notes stay as they are.
+  toasts, dialogs, the manager, the keys' editor, the zip's README.txt); the notes stay as they are.
 - The firmware on dev (8 Dec 2026, FLEXOR: "vérifie que toutes les commandes qui ont été mises à jour sur le firmware
   soient aussi mises à jour sur la VST"): the submodule at dev (bdcbc7a, after 0.9.127: NTE, the steps' settings) for a
   TEST; a VST release follows the firmware's released commit as ever. NTE's knobs follow the key looked at (lbcore sets
@@ -493,13 +493,13 @@ title in black boxes). Reply in French.
   firmware's of the time (it may skip some: 0.9.87 then 0.9.91).
 - CI `.github/workflows/build.yml`: main -> TEST (pre-release `vst-test`, replaced each push,
   LOAF-BREAKER-VST-A.B.C-testN-Windows.zip); release -> `vst-vA.B.C`. Core on Linux, plugin on Windows; INSTALL.txt as
-  LISEZ-MOI.txt. The Mac version (27 Nov 2026, FLEXOR: "fais une version mac de la VST et publie la"): the job `mac`
+  README.txt. The Mac version (27 Nov 2026, FLEXOR: "fais une version mac de la VST et publie la"): the job `mac`
   (macos-latest), at each release and when run by hand (Run workflow; on main its zip goes into the TEST too), never
   at a plain main push (a private repository's Mac minutes count ten times): the core a universal liblbcore.dylib
   (build_core.sh `*.dylib`: arm64 + x86_64, macOS 11 on; its coretest run there: core/lbsnap.c keeps the state from
   the Mach-O image's writable segments, the *_CONST ones left out as ELF's RELRO), the plugin universal by JUCE (VST3,
   AU, Standalone .app), the dylib in each bundle's Contents/MacOS, the bank and its index in Contents/Resources (Core.cpp
   finds both there), everything signed ad hoc (no Apple account: not notarized, the player runs `xattr -cr` once,
-  INSTALL_MAC.txt as LISEZ-MOI.txt), lbtest and auval; LOAF-BREAKER-VST-A.B.C-Mac.zip beside the Windows one (a
+  INSTALL_MAC.txt as README.txt), lbtest and auval; LOAF-BREAKER-VST-A.B.C-Mac.zip beside the Windows one (a
   release made again: `gh release upload --clobber`). Untested on a real Mac by Claude: FLEXOR's friend reports. Private repo: Actions minutes are limited (Windows counts double): don't push trivial changes one by
   one.

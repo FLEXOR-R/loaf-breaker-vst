@@ -30,7 +30,7 @@ private:
     lb_list_t vst {}, fm1 {};
     bool haveFm1 = false, fm1FromFile = false;
     juce::MemoryBlock fm1Img;
-    juce::String status = "Glisse un element de gauche sur une case de droite, ou selectionne-en puis COPIER. Rien n'est ecrit avant APPLIQUER.";
+    juce::String status = "Drag an item from the left onto a box on the right, or select some then COPY. Nothing is written before APPLY.";
     int kind = 0;                        // 0 kicks, 1 patterns, 2 tracks
     int src = D_VST, dst = D_FM1;
     std::set<int> sel;                   // the source's items selected (the library: an index into lib)

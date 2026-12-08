@@ -41,12 +41,12 @@ uint32_t rd32(const uint8_t* p) { return (uint32_t) p[0] | (uint32_t) p[1] << 8 
 juce::String restoreError(uint32_t code)
 {
     switch (code) {
-        case 10: return "Le FM-1 joue : arrete-le (PLAY), puis recommence.";
-        case 11: return "Refuse sur le FM-1 (HOME) : rien n'a change.";
-        case 3:  return "Le FM-1 n'a pas la meme version de LOAF BREAKER (mets-le a jour).";
-        case 4: case 5: case 6: case 2: return "Transfert abime : rien n'a change, recommence.";
-        case 7: case 8: case 9: return "Le FM-1 n'a pas pu ecrire sa memoire : rien n'a change.";
-        default: return "Echec (code " + juce::String((int) code) + ") : rien n'a change.";
+        case 10: return "The FM-1 is playing: stop it (PLAY), then try again.";
+        case 11: return "Refused on the FM-1 (HOME): nothing changed.";
+        case 3:  return "The FM-1 doesn't have the same LOAF BREAKER version (update it).";
+        case 4: case 5: case 6: case 2: return "Transfer damaged: nothing changed, try again.";
+        case 7: case 8: case 9: return "The FM-1 could not write its memory: nothing changed.";
+        default: return "Failed (code " + juce::String((int) code) + "): nothing changed.";
     }
 }
 } // namespace
@@ -100,15 +100,15 @@ bool Fm1Link::open(juce::String& why)
     for (auto& d : juce::MidiInput::getAvailableDevices())
         if (d.name.containsIgnoreCase("FM-1") || d.name.containsIgnoreCase("LOAF BREAKER")) { ii = d; break; }
     if (oi.identifier.isEmpty() || ii.identifier.isEmpty()) {
-        why = "FM-1 introuvable : branche-le en USB (LOAF BREAKER allume).";
+        why = "FM-1 not found: plug it in over USB (LOAF BREAKER on).";
         return false;
     }
     out = juce::MidiOutput::openDevice(oi.identifier);
     in = juce::MidiInput::openDevice(ii.identifier, this);
     if (! out || ! in) {
         close();
-        why = "Le port du FM-1 est deja pris (Ableton ?) : desactive le FM-1 dans les preferences MIDI d'Ableton "
-              "le temps du transfert, ou utilise la version autonome.";
+        why = "The FM-1's port is already taken (Ableton?): turn the FM-1 off in Ableton's MIDI preferences "
+              "for the transfer, or use the standalone version.";
         return false;
     }
     in->start();
@@ -197,14 +197,14 @@ void Fm1Link::run()
 
 void Fm1Link::doFetch()
 {
-    progress(0, "Lecture du FM-1...");
+    progress(0, "Reading the FM-1...");
     sendFrame(BU_REQ, { MAGIC[0], MAGIC[1], MAGIC[2], MAGIC[3] });
     std::vector<uint8_t> img, s;
     bool first = true;
     for (;;) {
         if (! nextSysex(s, first ? 3000 : 10000)) {
-            finish(false, first ? "Le FM-1 ne repond pas : il faut LOAF BREAKER avec la sauvegarde USB (mets-le a jour)."
-                                : "Le FM-1 a arrete d'envoyer : recommence.");
+            finish(false, first ? "The FM-1 doesn't answer: it needs LOAF BREAKER with the USB backup (update it)."
+                                : "The FM-1 stopped sending: try again.");
             return;
         }
         auto u = unpack7(s.data(), s.size());
@@ -218,15 +218,15 @@ void Fm1Link::doFetch()
         const uint8_t* body = u.data() + 6;
         if (cmd == BU_REQ && n >= 4) {
             first = false;
-            if (rd32(body) != img.size()) { finish(false, "Un morceau s'est perdu en route : recommence."); return; }
+            if (rd32(body) != img.size()) { finish(false, "A chunk got lost on the way: try again."); return; }
             img.insert(img.end(), body + 4, body + n);
-            progress(juce::jmin(99, (int) (img.size() / 800)), "Lecture du FM-1... " + juce::String((int) img.size() / 1024) + " Ko");
+            progress(juce::jmin(99, (int) (img.size() / 800)), "Reading the FM-1... " + juce::String((int) img.size() / 1024) + " KB");
         } else if (cmd == BU_END && n >= 10) {
             const uint32_t len = rd32(body), crc = rd32(body + 4);
-            if (body[8] != 0) { finish(false, "Le FM-1 n'a pas pu lire sa memoire."); return; }
-            if (len != img.size() || crc != crc32(img.data(), img.size())) { finish(false, "Arrive abime : recommence."); return; }
-            finish(true, juce::String(body[9] & 1 ? "Lu (le FM-1 jouait : ses changements pas encore sauves n'y sont pas)."
-                                                  : "Lu."), juce::MemoryBlock(img.data(), img.size()));
+            if (body[8] != 0) { finish(false, "The FM-1 could not read its memory."); return; }
+            if (len != img.size() || crc != crc32(img.data(), img.size())) { finish(false, "Arrived damaged: try again."); return; }
+            finish(true, juce::String(body[9] & 1 ? "Read (the FM-1 was playing: its changes not saved yet are not in it)."
+                                                  : "Read."), juce::MemoryBlock(img.data(), img.size()));
             return;
         }
     }
@@ -236,7 +236,7 @@ void Fm1Link::doSend()
 {
     const auto* img = static_cast<const uint8_t*>(image.getData());
     const uint32_t n = (uint32_t) image.getSize(), crc = crc32(img, n);
-    progress(0, "Envoi au FM-1...");
+    progress(0, "Sending to the FM-1...");
     sendFrame(RS_REQ, { (uint8_t) n, (uint8_t) (n >> 8), (uint8_t) (n >> 16), (uint8_t) (n >> 24),
                         (uint8_t) crc, (uint8_t) (crc >> 8), (uint8_t) (crc >> 16), (uint8_t) (crc >> 24) });
     std::vector<uint8_t> s;
@@ -244,8 +244,8 @@ void Fm1Link::doSend()
     bool asked = false;
     for (;;) {
         if (! nextSysex(s, idle)) {
-            finish(false, asked ? "Le FM-1 a arrete de demander : rien n'a change."
-                                : "Le FM-1 ne repond pas : il faut LOAF BREAKER avec la sauvegarde USB (mets-le a jour).");
+            finish(false, asked ? "The FM-1 stopped asking: nothing changed."
+                                : "The FM-1 doesn't answer: it needs LOAF BREAKER with the USB backup (update it).");
             return;
         }
         auto u = unpack7(s.data(), s.size());
@@ -262,18 +262,18 @@ void Fm1Link::doSend()
             static const uint8_t ok[8] = { 's', 'u', 'c', 'c', 'e', 's', 's', 0 };
             sendResponse(addr, ok, 8, fl);
             if (top == ASK_ADDR) {
-                progress(100, "Verifie. Sur le FM-1 : RESTORE FROM USB ? SEL = oui, HOME = non.");
+                progress(100, "Checked. On the FM-1: RESTORE FROM USB? SEL = yes, HOME = no.");
                 idle = 75000;
                 continue;
             }
-            if (top == OK_ADDR) finish(true, "Envoye : le FM-1 redemarre avec.");
+            if (top == OK_ADDR) finish(true, "Sent: the FM-1 restarts with it.");
             else finish(false, restoreError((addr & 0xFFFF) ? (addr & 0xFFFF) : 99));
             return;
         }
-        if (len > 512 || addr >= n) { finish(false, "Le FM-1 a demande un morceau hors du fichier."); return; }
+        if (len > 512 || addr >= n) { finish(false, "The FM-1 asked for a chunk outside the file."); return; }
         std::vector<uint8_t> d(len, 0);
         std::memcpy(d.data(), img + addr, juce::jmin<size_t>(len, n - addr));
         sendResponse(addr, d.data(), len, fl);
-        progress((int) (juce::jmin<uint64_t>(addr + len, n) * 99 / n), "Envoi au FM-1...");
+        progress((int) (juce::jmin<uint64_t>(addr + len, n) * 99 / n), "Sending to the FM-1...");
     }
 }

@@ -10,38 +10,57 @@ KeyMap& KeyMap::get()
 
 KeyMap::KeyMap()
 {
-    for (int i = 0; i < 16; ++i) list.push_back({ KeyAction::White, i, 0, "SLICE " + juce::String(i + 1) });
-    for (int i = 0; i < 11; ++i) list.push_back({ KeyAction::Black, i, 0, "PAD " + juce::String(i + 1) });
+    // each action: its saved name (the settings' key, French as it was saved before 8 Dec 2026: never change it, or the
+    // players' keys are lost) and its label shown in the KEYBOARD window
+    auto add = [this](KeyAction::Kind k, int index, int dir, const juce::String& saved, const juce::String& shown) {
+        list.push_back({ k, index, dir, saved, shown });
+    };
+    for (int i = 0; i < 16; ++i) add(KeyAction::White, i, 0, "SLICE " + juce::String(i + 1), "SLICE " + juce::String(i + 1));
+    for (int i = 0; i < 11; ++i) add(KeyAction::Black, i, 0, "PAD " + juce::String(i + 1), "PAD " + juce::String(i + 1));
     static const char* BN[14] = { "FX", "SEL / SHIFT", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ",
                                   "PLAY", "REC", "OCT -", "OCT +" };
     for (int b : { LB_PLAY, LB_SEL, LB_SAVE, LB_REC, LB_OCTDN, LB_OCTUP, LB_HOME, LB_EDIT, LB_SEQ, LB_ENV, LB_LFO, LB_FX,
                    LB_ARP, LB_GLO })
-        list.push_back({ KeyAction::Button, b, 0, juce::String("BOUTON ") + BN[b] });
+        add(KeyAction::Button, b, 0, juce::String("BOUTON ") + BN[b], juce::String("BUTTON ") + BN[b]);
     static const char* EN[7] = { "ONGLET (SELECT)", "PARTIE (ALGORITHM)", "PRESET", "KNOB 1", "KNOB 2", "KNOB 3", "KNOB 4" };
+    static const char* ENL[7] = { "TAB (SELECT)", "PART (ALGORITHM)", "PRESET", "KNOB 1", "KNOB 2", "KNOB 3", "KNOB 4" };
     for (int e = 0; e < 7; ++e) {
-        list.push_back({ KeyAction::Turn, e, -1, juce::String(EN[e]) + " -" });
-        list.push_back({ KeyAction::Turn, e, +1, juce::String(EN[e]) + " +" });
+        add(KeyAction::Turn, e, -1, juce::String(EN[e]) + " -", juce::String(ENL[e]) + " -");
+        add(KeyAction::Turn, e, +1, juce::String(EN[e]) + " +", juce::String(ENL[e]) + " +");
     }
-    list.push_back({ KeyAction::Turn, KeyAction::Tempo, -1, "TEMPO -" });
-    list.push_back({ KeyAction::Turn, KeyAction::Tempo, +1, "TEMPO +" });
-    list.push_back({ KeyAction::Turn, KeyAction::BreakStep, -1, "BREAK PRECEDENT (PLAYLIST)" });
-    list.push_back({ KeyAction::Turn, KeyAction::BreakStep, +1, "BREAK SUIVANT (PLAYLIST)" });
+    add(KeyAction::Turn, KeyAction::Tempo, -1, "TEMPO -", "TEMPO -");
+    add(KeyAction::Turn, KeyAction::Tempo, +1, "TEMPO +", "TEMPO +");
+    add(KeyAction::Turn, KeyAction::BreakStep, -1, "BREAK PRECEDENT (PLAYLIST)", "PREVIOUS BREAK (PLAYLIST)");
+    add(KeyAction::Turn, KeyAction::BreakStep, +1, "BREAK SUIVANT (PLAYLIST)", "NEXT BREAK (PLAYLIST)");
     static const char* DOM[8] = { "LIVE", "SOUNDS", "PATTERN", "SONG", "MIX", "EFFECTS", "ARP", "SYSTEM" };
-    for (int d = 0; d < 8; ++d) list.push_back({ KeyAction::Nav, KeyAction::NavDomain0 + d, 0, juce::String("ALLER A ") + DOM[d] });
+    for (int d = 0; d < 8; ++d)
+        add(KeyAction::Nav, KeyAction::NavDomain0 + d, 0, juce::String("ALLER A ") + DOM[d], juce::String("GO TO ") + DOM[d]);
     static const char* NAV[] = { "ONGLET SUIVANT", "ONGLET PRECEDENT", "SAUVER (SAVE)", "ANNULER (PATTERN)", "COPIER LE PATTERN",
                                  "COLLER LE PATTERN", "LISTE DES BREAKS", "PLAYLIST", "GESTION (VST, BIBLIO, FM-1)",
                                  "APERCU DU FM-1", "CLAVIER (CETTE FENETRE)", "PLEIN ECRAN", "PLEIN ECRAN SANS BORDURE" };
-    for (int i = KeyAction::NavTabNext; i < KeyAction::NavN; ++i) list.push_back({ KeyAction::Nav, i, 0, NAV[i - KeyAction::NavTabNext] });
+    static const char* NAVL[] = { "NEXT TAB", "PREVIOUS TAB", "SAVE", "UNDO (PATTERN)", "COPY THE PATTERN",
+                                  "PASTE THE PATTERN", "BREAK LIST", "PLAYLIST", "MANAGER (VST, LIBRARY, FM-1)",
+                                  "FM-1 PREVIEW", "KEYBOARD (THIS WINDOW)", "FULL SCREEN", "BORDERLESS FULL SCREEN" };
+    for (int i = KeyAction::NavTabNext; i < KeyAction::NavN; ++i)
+        add(KeyAction::Nav, i, 0, NAV[i - KeyAction::NavTabNext], NAVL[i - KeyAction::NavTabNext]);
     static const char* SEQ[] = { "SEQ: PAS A GAUCHE", "SEQ: PAS A DROITE", "SEQ: LIGNE AU-DESSUS", "SEQ: LIGNE EN DESSOUS",
                                  "SEQ: UN TEMPS A GAUCHE", "SEQ: UN TEMPS A DROITE", "SEQ: UNE MESURE A GAUCHE",
                                  "SEQ: UNE MESURE A DROITE", "SEQ: PREMIER PAS", "SEQ: DERNIER PAS", "SEQ: POSER / ENLEVER LE PAS",
                                  "SEQ: ENLEVER LE PAS", "SEQ: HITS / SLICE +", "SEQ: HITS / SLICE -", "SEQ: NOTE / PITCH +",
                                  "SEQ: NOTE / PITCH -", "SEQ: CHANCE +", "SEQ: CHANCE -", "SEQ: NUDGE +", "SEQ: NUDGE -",
                                  "SEQ: LIGNE UN PAS PLUS TOT", "SEQ: LIGNE UN PAS PLUS TARD" };
-    for (int i = 0; i < KeyAction::SeqN; ++i) list.push_back({ KeyAction::Seq, i, 0, SEQ[i] });
+    static const char* SEQL[] = { "SEQ: STEP LEFT", "SEQ: STEP RIGHT", "SEQ: LANE ABOVE", "SEQ: LANE BELOW",
+                                  "SEQ: A BEAT LEFT", "SEQ: A BEAT RIGHT", "SEQ: A BAR LEFT",
+                                  "SEQ: A BAR RIGHT", "SEQ: FIRST STEP", "SEQ: LAST STEP", "SEQ: STEP ON / OFF",
+                                  "SEQ: STEP OFF", "SEQ: HITS / SLICE +", "SEQ: HITS / SLICE -", "SEQ: NOTE / PITCH +",
+                                  "SEQ: NOTE / PITCH -", "SEQ: CHANCE +", "SEQ: CHANCE -", "SEQ: NUDGE +", "SEQ: NUDGE -",
+                                  "SEQ: LANE A STEP EARLIER", "SEQ: LANE A STEP LATER" };
+    for (int i = 0; i < KeyAction::SeqN; ++i) add(KeyAction::Seq, i, 0, SEQ[i], SEQL[i]);
     static const char* MEN[] = { "MENUS: REGLAGE AU-DESSUS", "MENUS: REGLAGE EN DESSOUS", "MENUS: VALEUR -", "MENUS: VALEUR +",
                                  "MENUS: VALEUR - (GRAND PAS)", "MENUS: VALEUR + (GRAND PAS)", "MENUS: OUVRIR LA LISTE" };
-    for (int i = 0; i < KeyAction::MenuN; ++i) list.push_back({ KeyAction::Menu, i, 0, MEN[i] });
+    static const char* MENL[] = { "MENUS: SETTING ABOVE", "MENUS: SETTING BELOW", "MENUS: VALUE -", "MENUS: VALUE +",
+                                  "MENUS: VALUE - (BIG STEP)", "MENUS: VALUE + (BIG STEP)", "MENUS: OPEN THE LIST" };
+    for (int i = 0; i < KeyAction::MenuN; ++i) add(KeyAction::Menu, i, 0, MEN[i], MENL[i]);
     keys.assign(list.size(), {});
     defaults(false);                     // (the defaults, then the player's own over them: not saved over first)
     const auto saved = ui::settings().getUserSettings()->getValue("keys3");
@@ -174,19 +193,19 @@ juce::String KeyMap::keyName(const juce::KeyPress& k)
     if (! k.isValid()) return "-";
     const int c = k.getKeyCode();
     juce::String base;
-    if (c == K::spaceKey) base = "ESPACE";
-    else if (c == K::upKey) base = "HAUT";
-    else if (c == K::downKey) base = "BAS";
-    else if (c == K::leftKey) base = "GAUCHE";
-    else if (c == K::rightKey) base = "DROITE";
-    else if (c == K::pageUpKey) base = "PG HAUT";
-    else if (c == K::pageDownKey) base = "PG BAS";
-    else if (c == K::returnKey) base = "ENTREE";
+    if (c == K::spaceKey) base = "SPACE";
+    else if (c == K::upKey) base = "UP";
+    else if (c == K::downKey) base = "DOWN";
+    else if (c == K::leftKey) base = "LEFT";
+    else if (c == K::rightKey) base = "RIGHT";
+    else if (c == K::pageUpKey) base = "PG UP";
+    else if (c == K::pageDownKey) base = "PG DOWN";
+    else if (c == K::returnKey) base = "ENTER";
     else if (c == K::tabKey) base = "TAB";
-    else if (c == K::backspaceKey) base = "RETOUR";
-    else if (c == K::deleteKey) base = "SUPPR";
-    else if (c == K::homeKey) base = "DEBUT";
-    else if (c == K::endKey) base = "FIN";
+    else if (c == K::backspaceKey) base = "BACKSPACE";
+    else if (c == K::deleteKey) base = "DEL";
+    else if (c == K::homeKey) base = "HOME";
+    else if (c == K::endKey) base = "END";
     else if (c >= 32 && c < 127) base = juce::String::charToString((juce::juce_wchar) c).toUpperCase();
     else base = K(c).getTextDescription().toUpperCase();
     const auto m = k.getModifiers();
@@ -229,11 +248,11 @@ void KeyMapEditor::paint(juce::Graphics& g)
     g.fillAll(ui::cur().bg);
     g.setColour(ui::cur().ink);
     g.setFont(ui::labelBold(16.0f));
-    g.drawText("CLAVIER", 12, 8, 300, 22, juce::Justification::centredLeft);
+    g.drawText("KEYBOARD", 12, 8, 300, 22, juce::Justification::centredLeft);
     g.setColour(ui::cur().dim);
     g.setFont(ui::label(11.0f));
-    g.drawText(learning >= 0 ? "APPUIE SUR UNE TOUCHE, AVEC CTRL / SHIFT / ALT SI TU VEUX (ECHAP: ANNULER)"
-                             : "CLIC: CHANGER LA TOUCHE.  CLIC DROIT: L'ENLEVER.  SEQ: LA GRILLE, MENUS: LES CARTES.", 12, 30, 540,
+    g.drawText(learning >= 0 ? "PRESS A KEY, WITH CTRL / SHIFT / ALT IF YOU WANT (ESC: CANCEL)"
+                             : "CLICK: CHANGE THE KEY.  RIGHT CLICK: REMOVE IT.  SEQ: THE GRID, MENUS: THE CARDS.", 12, 30, 540,
                14, juce::Justification::centredLeft);
 }
 
@@ -256,7 +275,7 @@ void KeyMapEditor::paintListBoxItem(int row, juce::Graphics& g, int w, int h, bo
     g.fillRect(0, 0, w, h);
     g.setColour(row == learning ? s.bg : s.ink);
     g.setFont(ui::label(12.0f));
-    g.drawText(a.name, 10, 0, w * 2 / 3, h, juce::Justification::centredLeft);
+    g.drawText(a.label, 10, 0, w * 2 / 3, h, juce::Justification::centredLeft);
     g.setFont(ui::value(17.0f));
     g.drawText(row == learning ? "..." : KeyMap::keyName(KeyMap::get().keyOf(row)), w / 2, 0, w / 2 - 10, h,
                juce::Justification::centredRight);

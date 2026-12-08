@@ -163,7 +163,7 @@ struct MasterView : Part
             ui::fitText(g, ui::waveStyleName(i), c.reduced(2.0f, 0.0f), ui::labelBold(8.0f));
         }
         if (mode == 1) {
-            ui::button(g, popBtn(), "FLOTTER", false, false, 10.0f);
+            ui::button(g, popBtn(), "FLOAT", false, false, 10.0f);
             ui::button(g, closeBtn(), "X", false, false, 11.0f);
         }
     }
@@ -294,7 +294,7 @@ struct Header : Part
         const auto& m = ed.m;
         g.setColour(sk.dim);
         g.setFont(ui::label(11.0f));
-        g.drawText(tempoHover ? "TEMPO  (GLISSER)" : "TEMPO", 510, 14, 120, 12, juce::Justification::centredLeft);
+        g.drawText(tempoHover ? "TEMPO  (DRAG)" : "TEMPO", 510, 14, 120, 12, juce::Justification::centredLeft);
         if (tempoHover) { g.setColour(sk.line); g.drawRect(tempoArea(), 1.0f); }
         g.setColour(sk.hot);
         g.setFont(ui::value(46.0f));
@@ -311,7 +311,7 @@ struct Header : Part
         // the break and the pattern
         g.setColour(sk.dim);
         g.setFont(ui::label(11.0f));
-        g.drawText("BREAK  (CLIC: LA LISTE)", 730, 8, 200, 12, juce::Justification::centredLeft);
+        g.drawText("BREAK  (CLICK: THE LIST)", 730, 8, 200, 12, juce::Justification::centredLeft);
         g.drawText("PATTERN", 950, 14, 80, 12, juce::Justification::centredLeft);
         if (brkHover == 1) { g.setColour(sk.panel2); g.fillRect(breakName()); }
         g.setColour(brkHover == 1 ? sk.hot : sk.ink);
@@ -321,11 +321,16 @@ struct Header : Part
             const int at = pl.indexOf(juce::String(m.brk).trim());
             ui::button(g, breakPrev(), "<", false, brkHover == 2, 12.0f);
             ui::button(g, breakNext(), ">", false, brkHover == 4, 12.0f);
-            ui::button(g, breakList(), pl.isEmpty() ? juce::String("PLAYLIST (VIDE)") : "PLAYLIST " + (at >= 0 ? juce::String(at + 1) : juce::String("-")) + "/" + juce::String(pl.size()),
+            ui::button(g, breakList(), pl.isEmpty() ? juce::String("PLAYLIST (EMPTY)") : "PLAYLIST " + (at >= 0 ? juce::String(at + 1) : juce::String("-")) + "/" + juce::String(pl.size()),
                        false, brkHover == 3, 10.5f);
         }
         g.setFont(ui::value(38.0f));
         g.drawText("P" + juce::String(m.pattern).paddedLeft('0', 2), 948, 26, 80, 40, juce::Justification::centredLeft);
+        if (! m.novice && m.bp[0]) {      // (the firmware's 0.9.128: BRK SEQ's pattern next to P1, asked: amber, off: dim)
+            g.setColour(m.bp_state == 2 ? sk.hot : m.bp_state == 1 ? sk.ink : sk.dim);
+            g.setFont(ui::labelBold(11.0f));
+            g.drawText(juce::String(m.bp), 950, 64, 84, 14, juce::Justification::centredLeft, true);
+        }
         const float dxr = (float) getWidth() - (float) W;   // (the right side follows the window's width; the message: MasterView's)
         // the meters
         for (int c = 0; c < 2; ++c) {
@@ -728,7 +733,7 @@ struct SoundHero : Part
                 g.drawText("D+ TYPE  " + type, b.reduced(8.0f, 4.0f), juce::Justification::topLeft);
                 g.setColour(sk.dim);
                 g.setFont(ui::label(7.5f));
-                g.drawText("ENTREE  >  SORTIE", b.reduced(8.0f, 4.0f), juce::Justification::bottomRight);
+                g.drawText("INPUT  >  OUTPUT", b.reduced(8.0f, 4.0f), juce::Justification::bottomRight);
             }
         }
         if (what == 0 && tabName() == "TAIL") {  // the END, where it cuts
@@ -773,7 +778,7 @@ struct SoundHero : Part
                                                  // are what PRESETS goes through; the PRESET list, the built-ins in
                                                  // their own order, loads one into the memory)
         g.setFont(ui::labelBold(8.0f).withExtraKerningFactor(0.1f));
-        g.drawText("PRESETS (POTARD) : KICK 1-20   /   LISTE PRESET : UN KICK INTEGRE DANS CE KICK", (int) cd.getX() + 16, 54, (int) cd.getWidth() - 24, 12, juce::Justification::centredLeft);
+        g.drawText("PRESETS (KNOB): KICK 1-20   /   PRESET LIST: A BUILT-IN KICK INTO THIS KICK", (int) cd.getX() + 16, 54, (int) cd.getWidth() - 24, 12, juce::Justification::centredLeft);
         for (int i = 0; i < 20; ++i) {
             const auto r = mem(i);
             const bool on = i + 1 == ed.m.kslot;
@@ -1188,7 +1193,7 @@ struct MenuContent : Part
             const int i = (first + j) % n;
             const auto& p = ps[(size_t) i];
             Card c;
-            c.title = p.part[0] ? juce::String(p.part) : n == 1 ? tabName() : juce::String("PLUS");
+            c.title = p.part[0] ? juce::String(p.part) : n == 1 ? tabName() : juce::String("MORE");
             c.sub = ui::subtitle(tabName(), c.title);
             c.chip = ui::layer(c.title);
             c.live = i == 0 && n > 1;
@@ -1219,7 +1224,7 @@ struct MenuContent : Part
         // an effect's page (a kick's FX1 / FX2, a slot of the chain): the effect itself first, every one listed (PRESETS)
         if (! ed.parts.fx.isEmpty()) {
             Card c;
-            c.title = "EFFET";
+            c.title = "EFFECT";
             c.sub = "PRESETS";
             Param q;
             q.part = -1;
@@ -1227,7 +1232,7 @@ struct MenuContent : Part
             q.kind = menus::List;
             q.n = ed.parts.fx.size();
             q.cur = ed.parts.fxCur;
-            q.name = "EFFET";
+            q.name = "EFFECT";
             q.val = ed.parts.fx[juce::jmax(0, q.cur)];
             q.key = "fx|" + ed.pageKey();
             c.ps.push_back(q);
@@ -1439,7 +1444,7 @@ struct MenuContent : Part
         if (cards.empty()) {
             g.setColour(sk.dim);
             g.setFont(ui::label(14.0f));
-            g.drawText("RIEN A REGLER ICI", getLocalBounds(), juce::Justification::centred);
+            g.drawText("NOTHING TO SET HERE", getLocalBounds(), juce::Justification::centred);
         }
     }
     void drawEq(juce::Graphics& g, const Card& c)
@@ -2027,17 +2032,17 @@ struct SeqPanel : Part
             g.setFont(ui::value(11.0f));
             g.drawText(juce::String(n + 1), r, juce::Justification::centred);
         }
-        static const char* TOOLS[4] = { "COPIER", "COLLER", "ANNULER", "VIDER" };
-        for (int i = 0; i < 4; ++i) ui::button(g, tool(i), i == 1 && q.clip >= 0 ? "COLLER P" + juce::String(q.clip + 1) : juce::String(TOOLS[i]), false, false, 11.5f);
+        static const char* TOOLS[4] = { "COPY", "PASTE", "UNDO", "CLEAR" };
+        for (int i = 0; i < 4; ++i) ui::button(g, tool(i), i == 1 && q.clip >= 0 ? "PASTE P" + juce::String(q.clip + 1) : juce::String(TOOLS[i]), false, false, 11.5f);
         // ruler
         const auto ga = gridArea();
         for (int i = 0; i < 64; ++i) {
             if (i % 4) continue;
             g.setColour(i % 16 ? sk.dim : sk.ink);
             g.setFont(ui::label(i % 16 ? 10.0f : 11.0f));
-            g.drawText(i % 16 ? juce::String(i + 1) : "MESURE " + juce::String(i / 16 + 1), (int) (ga.getX() + i * colW()) + 2, (int) (BANK_H + 4), 80, (int) RULER_H, juce::Justification::centredLeft);
+            g.drawText(i % 16 ? juce::String(i + 1) : "BAR " + juce::String(i / 16 + 1), (int) (ga.getX() + i * colW()) + 2, (int) (BANK_H + 4), 80, (int) RULER_H, juce::Justification::centredLeft);
         }
-        ui::button(g, midiChip(), "MIDI  >  GLISSER DANS LE DAW", midiDrag, false, 10.0f);
+        ui::button(g, midiChip(), "MIDI  >  DRAG INTO THE DAW", midiDrag, false, 10.0f);
         for (int r = 0; r < 5; ++r) drawLane(g, r);
         // the bar lines
         for (int b = 1; b < 4; ++b) {
@@ -2124,7 +2129,10 @@ struct SeqPanel : Part
             g.setColour((o ? stepCol.darker(0.45f) : sk.panel2).withMultipliedAlpha(fade));
             g.fillRect(c.reduced(3.0f));
         }
-        if (o && ! echo) {
+        // (8 Dec 2026, the firmware's SEQ: a step off shows its settings dimmed, a setting turned on it puts it on)
+        const bool kept = ! o && (b != 0 || (r == 1 && ed.seq.note[i]) || (r == 3 && ed.seq.hopen[i & 31]));
+        if (kept && ! echo) g.beginTransparencyLayer(0.45f);
+        if ((o || kept) && ! echo) {
             const int hits = (b & 3) + 1;
             for (int k = 1; k < hits; ++k) {      // HITS: the step split
                 g.setColour(sk.bg);
@@ -2158,6 +2166,7 @@ struct SeqPanel : Part
                 g.drawText((ed.seq.note[i] > 0 ? "+" : "") + juce::String(ed.seq.note[i]), c.withTrimmedTop(4.0f).withHeight(14.0f), juce::Justification::centred);
             }
         }
+        if (kept && ! echo) g.endTransparencyLayer();
         if (sel) { g.setColour(sk.hot); g.drawRect(c.expanded(2.0f), 2.0f); }
     }
     // a break's step: its slice's number in the skin's vivid colour (LOOP "." and OFF "-" its labels'), reversed or
@@ -2217,7 +2226,7 @@ struct SeqPanel : Part
         const auto& sk = s();
         const auto& q = ed.seq;
         auto a = insp();
-        ui::panel(g, a, selRow == 0 ? "PAS " + juce::String(selCol % 32 + 1) + "  -  BREAK" : "PAS " + juce::String(selCol + 1) + "  -  " + laneName(selRow));
+        ui::panel(g, a, selRow == 0 ? "STEP " + juce::String(selCol % 32 + 1) + "  -  BREAK" : "STEP " + juce::String(selCol + 1) + "  -  " + laneName(selRow));
         ctls.clear();
         btns.clear();
         auto r = a.reduced(14.0f, 0.0f).withTrimmedTop(16.0f).withTrimmedBottom(10.0f);
@@ -2233,14 +2242,14 @@ struct SeqPanel : Part
             add("SLICE", sl[juce::jmin((int) b[0], sl.size() - 1)], 4, 0, sl.size(), b[0], {}, 230.0f);
             add("PITCH", ((int8_t) b[1] > 0 ? "+" : "") + juce::String((int) (int8_t) b[1]) + " ST", 4, 1, 25, (int8_t) b[1] + 12, {}, 190.0f);
             add("REPEAT", {}, 4, 2, 4, b[2] >> 1 & 3, { "X1", "X2", "X3", "X4" }, 160.0f);
-            add("SENS", {}, 4, 3, 2, b[2] & 1, { "AVANT", "ARRIERE" }, 150.0f);
+            add("DIRECTION", {}, 4, 3, 2, b[2] & 1, { "FORWARD", "REVERSE" }, 150.0f);
         } else {
             const uint8_t b = sb(selRow, selCol);
             if (selRow == 1) add("NOTE", (q.note[selCol] > 0 ? "+" : "") + juce::String(q.note[selCol]) + " ST", 2, 0, 16, q.note[selCol] + 8, {}, 150.0f);
             if (selRow == 3) add("HH / OH", {}, 2, 0, 2, q.hopen[selCol & 31] ? 1 : 0, { "HH", "OH" }, 150.0f);   // (the hat closed or open)
             add("HITS", {}, 2, 1, 4, b & 3, { "1", "2", "3", "4" }, 130.0f);
             add("CHANCE", {}, 2, 2, 6, juce::jmin(5, b >> 2 & 7), { "100%", "75%", "50%", "25%", "1:2", "2:2" }, 260.0f);
-            add("NUDGE", (b >> 5) ? "+" + juce::String(b >> 5) + "/16" : "PILE", 2, 3, 8, b >> 5, {}, 140.0f);
+            add("NUDGE", (b >> 5) ? "+" + juce::String(b >> 5) + "/16" : "ON GRID", 2, 3, 8, b >> 5, {}, 140.0f);
         }
         for (auto& k : ctls) {
             g.setColour(sk.dim);
@@ -2269,16 +2278,16 @@ struct SeqPanel : Part
         auto bt = [&](const juce::String& s2, int id, float w) { auto b = t.removeFromLeft(w); t.removeFromLeft(6.0f); ui::button(g, b, s2, false, false, 11.0f); btns.push_back({ b, id }); };
         g.setColour(sk.dim);
         g.setFont(ui::label(11.5f));
-        g.drawText(selRow ? "MESURE " + juce::String(selCol / 16 + 1) + "  (COPIER VERS > M..)  /  LIGNE" : "LIGNE", r.withHeight(16.0f), juce::Justification::centredLeft);
+        g.drawText(selRow ? "BAR " + juce::String(selCol / 16 + 1) + "  (COPY TO > M..)  /  LANE" : "LANE", r.withHeight(16.0f), juce::Justification::centredLeft);
         if (selRow) {
-            bt("FILL -", 1, 50.0f); bt("FILL +", 2, 50.0f); bt("VIDER", 3, 52.0f); bt("4X4", 4, 40.0f);
+            bt("FILL -", 1, 50.0f); bt("FILL +", 2, 50.0f); bt("CLEAR", 3, 52.0f); bt("4X4", 4, 40.0f);
             for (int k = 0; k < laneLen(selRow) / 16; ++k) if (k != selCol / 16) bt("> M" + juce::String(k + 1), 10 + k, 46.0f);
         } else {
-            bt((selCol & 31) < 16 ? "COPIER > 17-32" : "COPIER > 1-16", 11, 110.0f);
-            bt("VIDER BREAK", 6, 96.0f);
+            bt((selCol & 31) < 16 ? "COPY > 17-32" : "COPY > 1-16", 11, 110.0f);
+            bt("CLEAR BREAK", 6, 96.0f);
         }
-        bt("<< 1 PAS", 7, 66.0f);
-        bt("1 PAS >>", 8, 66.0f);
+        bt("<< 1 STEP", 7, 66.0f);
+        bt("1 STEP >>", 8, 66.0f);
     }
     // ---- the mouse
     int rowAt(float y) const { for (int r = 0; r < 5; ++r) if (y >= rowY(r) && y < rowY(r) + rowH(r)) return r; return -1; }
@@ -2304,9 +2313,9 @@ struct SeqPanel : Part
                 else if (i == 2) ed.proc.step(6, 0, 0, 0, 0);
                 else {
                     juce::PopupMenu m;
-                    m.addItem(1, "Vider les drums (le break garde ses pas)");
-                    m.addItem(2, "Vider les pas du break");
-                    m.addItem(3, "Vider tout le pattern");
+                    m.addItem(1, "Clear the drums (the break keeps its steps)");
+                    m.addItem(2, "Clear the break's steps");
+                    m.addItem(3, "Clear the whole pattern");
                     juce::Component::SafePointer<SeqPanel> self(this);
                     m.showMenuAsync(juce::PopupMenu::Options(), [self](int r) { if (self && r) self->ed.proc.step(r == 1 ? 11 : r == 2 ? 12 : 13, 0, 0, 0, 0); });
                 }
@@ -2601,7 +2610,7 @@ struct SongPanel : Part
         g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(0.5f), 6.0f, 1.0f);
         g.setColour(sk.dim);
         g.setFont(ui::label(8.5f).withExtraKerningFactor(0.14f));
-        g.drawText("TRACKS  /  GLISSER : DEPLACER (CTRL : COPIER, AUSSI VERS UNE AUTRE TRACK)   BORD DROIT : ETIRER   PALETTE : GLISSER OU IL FAUT (CLIC : APRES LE BLOC CHOISI)   CLIC DROIT : INSERER   > : JOUER",
+        g.drawText("TRACKS  /  DRAG: MOVE (CTRL: COPY, ALSO TO ANOTHER TRACK)   RIGHT EDGE: STRETCH   PALETTE: DRAG IT WHERE YOU WANT (CLICK: AFTER THE BLOCK PICKED)   RIGHT CLICK: INSERT   >: PLAY",
                    14, 4, 1400, 20, juce::Justification::centredLeft);
         {                                // the palette
             static const char* GRP[4] = { "SUB", "PUNCH", "GRIT", "CLICK" };
@@ -2717,7 +2726,7 @@ struct SongPanel : Part
         if (selI < 0 || selT >= (int) tr.size() || selI >= count(tr[(size_t) selT])) {
             g.setColour(sk.dim);
             g.setFont(ui::label(12.0f));
-            g.drawText("Clique un element d'une track pour le regler ici.", a, juce::Justification::centredLeft);
+            g.drawText("Click an item of a track to set it here.", a, juce::Justification::centredLeft);
             return;
         }
         const auto& k = tr[(size_t) selT];
@@ -2729,7 +2738,7 @@ struct SongPanel : Part
         if (pat) { bt("< P", 1, 34); bt("PATTERN...", 2, 92); bt("P >", 3, 34); bt("- LOOP", 4, 62); bt("LOOP +", 5, 62); bt("BREAK...", 6, 84); }
         bt("KICK...", 7, 76);
         bt("<< ", 8, 40); bt(" >>", 9, 40);
-        bt("DUPLIQUER", 10, 92); bt("SUPPRIMER", 11, 92);
+        bt("DUPLICATE", 10, 92); bt("DELETE", 11, 92);
     }
     void write(const lb_track_t& t) { ed.proc.trackWrite(t); repaint(); }
     static void patternMenu(juce::PopupMenu& m, int base)   // (the patterns by group, DROP, GAP: base + item)
@@ -2740,7 +2749,7 @@ struct SongPanel : Part
             m.addSubMenu("P" + juce::String(gq * 16 + 1) + " - P" + juce::String(gq * 16 + 16), sub);
         }
         m.addItem(base + 0xFE, "DROP");
-        m.addItem(base + 0xFD, "GAP (un trou a remplir)");
+        m.addItem(base + 0xFD, "GAP (a hole to fill)");
     }
     void blockMenu(int t, int i)        // (a right click: insert before / after it, its pattern, its loops, out)
     {
@@ -2751,13 +2760,13 @@ struct SongPanel : Part
         const auto& k = tr[(size_t) t];
         const bool full = count(k) >= 32, drop = k.it[i] == 0xFE;
         for (int r = 1; r <= 16; ++r) loops.addItem(4000 + r, "x" + juce::String(r), true, k.rep[i] == r);
-        m.addSubMenu("Inserer avant", before, ! full);
-        m.addSubMenu("Inserer apres", after, ! full);
-        m.addSubMenu("Remplacer par", repl);
-        m.addSubMenu("Boucles", loops, ! drop);
+        m.addSubMenu("Insert before", before, ! full);
+        m.addSubMenu("Insert after", after, ! full);
+        m.addSubMenu("Replace with", repl);
+        m.addSubMenu("Loops", loops, ! drop);
         m.addSeparator();
-        m.addItem(5001, "Dupliquer", ! full);
-        m.addItem(5002, "Supprimer");
+        m.addItem(5001, "Duplicate", ! full);
+        m.addItem(5002, "Delete");
         juce::Component::SafePointer<SongPanel> self(this);
         m.showMenuAsync(juce::PopupMenu::Options(), [self, t, i](int r) {
             if (! self || r == 0 || t >= (int) self->tr.size()) return;
@@ -2781,7 +2790,7 @@ struct SongPanel : Part
         if (count(tr[(size_t) t]) >= 32) return;
         juce::PopupMenu m, add;
         patternMenu(add, 1000);
-        m.addSubMenu("Ajouter a la fin", add);
+        m.addSubMenu("Add at the end", add);
         juce::Component::SafePointer<SongPanel> self(this);
         m.showMenuAsync(juce::PopupMenu::Options(), [self, t](int r) {
             if (! self || r < 1000 || t >= (int) self->tr.size()) return;
@@ -2803,7 +2812,7 @@ struct SongPanel : Part
         }
         m.addSeparator();
         m.addItem(0xFE + 1000, "DROP");
-        m.addItem(0xFD + 1000, "GAP (un trou a remplir)");
+        m.addItem(0xFD + 1000, "GAP (a hole to fill)");
         juce::Component::SafePointer<SongPanel> self(this);
         m.showMenuAsync(juce::PopupMenu::Options(), [self, t, i, insert](int r) {
             if (! self || r == 0 || t >= (int) self->tr.size()) return;
@@ -2840,13 +2849,13 @@ struct SongPanel : Part
         case 4: case 5: k.rep[i] = (uint8_t) juce::jlimit(1, 16, (int) k.rep[i] + (id == 5 ? 1 : -1)); apply(k); break;
         case 6: {
             const auto all = ed.proc.breaks();
-            juce::StringArray names { "LE BREAK EN JEU" };
+            juce::StringArray names { "THE BREAK PLAYING" };
             for (auto& b : all) names.add(b.name);
             listMenu(names, k.tb[i], [self, t, i, k](int c) mutable { if (! self) return; k.tb[i] = (uint8_t) c; self->tr[(size_t) t] = k; self->write(k); });
             break;
         }
         case 7: {
-            juce::StringArray names { "LE KICK EN JEU" };
+            juce::StringArray names { "THE KICK PLAYING" };
             for (int q = 1; q <= 20; ++q) names.add("KICK " + juce::String(q));
             listMenu(names, k.tk[i], [self, t, i, k](int c) mutable { if (! self) return; k.tk[i] = (uint8_t) c; self->tr[(size_t) t] = k; self->write(k); });
             break;
@@ -3042,7 +3051,7 @@ struct Machine : Part
         g.fillRect(1, 1, getWidth() - 2, 20);
         g.setColour(sk.dim);
         g.setFont(ui::label(11.0f));
-        g.drawText("APERCU FM-1", 6, 1, getWidth() - 30, 20, juce::Justification::centredLeft);
+        g.drawText("FM-1 PREVIEW", 6, 1, getWidth() - 30, 20, juce::Justification::centredLeft);
         g.drawText("x", getWidth() - 20, 1, 16, 20, juce::Justification::centred);
         g.drawRect(getWidth() - 39, 6, 11, 9, 1);   // (its own window)
         g.fillRect(getWidth() - 39, 6, 11, 3);
@@ -3124,10 +3133,10 @@ struct Pads : Part
             }
             return;
         }
-        ui::panel(g, getLocalBounds().toFloat().reduced(1.0f), "PADS  /  TOUCHES");
+        ui::panel(g, getLocalBounds().toFloat().reduced(1.0f), "PADS  /  KEYS");
         g.setColour(sk.dim);
         g.setFont(ui::labelBold(8.5f));
-        g.drawText(juce::CharPointer_UTF8("REPLIER  \xe2\x96\xbe"), fold(), juce::Justification::centredRight);
+        g.drawText(juce::CharPointer_UTF8("FOLD  \xe2\x96\xbe"), fold(), juce::Justification::centredRight);
         for (int i = 0; i < 12; ++i) {
             auto r = black(i);
             const bool on = ed.m.padon[i] || held == 100 + i || fm1Black(i);
@@ -3243,14 +3252,14 @@ struct KnobBar : Part
         g.drawRoundedRectangle(r.reduced(0.5f), 5.0f, 1.0f);
         int ctx = 0;
         for (int k = 0; k < 4; ++k) ctx = juce::jmax(ctx, ed.m.kctx[k]);
-        const juce::String cname = ctx == 2 ? "SEL +" : ctx == 3 ? "REC +" : ctx == 1 ? "TOUCHE TENUE" : "LA PAGE";
+        const juce::String cname = ctx == 2 ? "SEL +" : ctx == 3 ? "REC +" : ctx == 1 ? "KEY HELD" : "THE PAGE";
         g.setColour(ctx ? ctxCol(ctx, sk) : sk.dim);
         g.setFont(ui::labelBold(15.0f).withExtraKerningFactor(0.06f));
         g.drawText("K1-K4  " + cname, juce::Rectangle<float>(12.0f, 6.0f, 216.0f, 18.0f), juce::Justification::centredLeft);
         juce::String lk;                         // (SEL and REC locked, as their LEDs blink on the FM-1)
-        if (ed.m.locks & 1) lk << "SEL VERROUILLE  ";
-        if (ed.m.locks & 4) lk << "REC VERROUILLE";
-        else if (ed.m.locks & 2) lk << "REC TENU";
+        if (ed.m.locks & 1) lk << "SEL LOCKED  ";
+        if (ed.m.locks & 4) lk << "REC LOCKED";
+        else if (ed.m.locks & 2) lk << "REC HELD";
         const float sayA = (float) juce::jlimit(0.0, 1.0, (4500.0 - (now - sayAt)) / 1500.0);
         const juce::String say = (juce::String(ed.m.say[0]) + "  " + juce::String(ed.m.say[1])).trim();
         if (say.isNotEmpty() && sayA > 0.0f) {
@@ -3335,7 +3344,7 @@ struct FirmScreen : Part
         g.drawRoundedRectangle(r.reduced(0.5f), 5.0f, 1.0f);
         g.setColour(sk.dim);
         g.setFont(ui::labelBold(11.0f).withExtraKerningFactor(0.12f));
-        g.drawText("L'ECRAN DU FM-1 SUR CETTE PAGE", r.withHeight(22.0f).reduced(10.0f, 0.0f), juce::Justification::centredLeft);
+        g.drawText("THE FM-1'S SCREEN ON THIS PAGE", r.withHeight(22.0f).reduced(10.0f, 0.0f), juce::Justification::centredLeft);
         auto img = r.withTrimmedTop(24.0f).reduced(8.0f);
         const float side = juce::jmin(img.getWidth(), img.getHeight());
         img = img.withSizeKeepingCentre(side, side);
@@ -3506,11 +3515,11 @@ struct ViewPanel : Part
     void paintKeys(juce::Graphics& g)
     {
         const auto& sk = s();
-        static const char* LN[3] = { "SEULE", "AVEC SEL", "AVEC REC" };
+        static const char* LN[3] = { "ALONE", "WITH SEL", "WITH REC" };
         const int L = lay(), sel = v.bk_sel;
         g.setFont(ui::labelBold(22.0f));
         g.setColour(sk.ink);
-        g.drawText("TOUCHES NOIRES", juce::Rectangle<float>(14.0f, 6.0f, 300.0f, 32.0f), juce::Justification::centredLeft);
+        g.drawText("BLACK KEYS", juce::Rectangle<float>(14.0f, 6.0f, 300.0f, 32.0f), juce::Justification::centredLeft);
         g.setColour(v.bk_preset == 2 ? sk.hot : sk.dim);
         g.setFont(ui::label(15.0f));
         g.drawText(juce::String(v.bk_presetname), juce::Rectangle<float>(300.0f, 6.0f, 240.0f, 32.0f), juce::Justification::centredLeft);
@@ -3548,13 +3557,13 @@ struct ViewPanel : Part
         const float ty = 46.0f + 3 * 40.0f + 6.0f;
         g.setColour(sk.dim);
         g.setFont(ui::label(13.0f));
-        const juce::String who = (sel >= 11 ? juce::String(sel == 11 ? "OCT-" : "OCT+") : "TOUCHE " + juce::String(sel + 1)) + (L == 1 ? " + SEL" : L == 2 ? " + REC" : "");
+        const juce::String who = (sel >= 11 ? juce::String(sel == 11 ? "OCT-" : "OCT+") : "KEY " + juce::String(sel + 1)) + (L == 1 ? " + SEL" : L == 2 ? " + REC" : "");
         g.drawText(who, juce::Rectangle<float>(14.0f, ty, 200.0f, 30.0f), juce::Justification::centredLeft);
         g.setColour(sk.hot);
         g.setFont(ui::labelBold(26.0f));
         const int hf = hover >= 0 ? v.grid[hover] : -3;
-        const juce::String nm = hf >= 0 ? juce::String(v.flong[hf]) : hf == -2 ? juce::String("SA PROPRE FONCTION")
-                               : cur >= 0 && cur < v.nf ? juce::String(v.flong[cur]) : juce::String(L ? "SA PROPRE FONCTION" : "-");
+        const juce::String nm = hf >= 0 ? juce::String(v.flong[hf]) : hf == -2 ? juce::String("ITS OWN FUNCTION")
+                               : cur >= 0 && cur < v.nf ? juce::String(v.flong[cur]) : juce::String(L ? "ITS OWN FUNCTION" : "-");
         g.drawText(nm, juce::Rectangle<float>(200.0f, ty, 500.0f, 34.0f), juce::Justification::centredLeft);
         const int cc = cur >= 0 ? cellOf(cur, false) : (L ? cellOf(0, true) : -1);
         bool used[64] {};
@@ -3571,7 +3580,7 @@ struct ViewPanel : Part
             g.fillRect(r.withTop(r.getBottom() - 3.0f));
             g.setColour(on ? juce::Colours::black : u ? sk.ink : sk.dim);
             g.setFont(ui::labelBold(juce::jmin(20.0f, r.getHeight() * 0.55f)));
-            g.drawText(f == -2 ? juce::String("PROPRE") : juce::String(v.fname[f]), r.withTrimmedBottom(3.0f), juce::Justification::centred);
+            g.drawText(f == -2 ? juce::String("OWN") : juce::String(v.fname[f]), r.withTrimmedBottom(3.0f), juce::Justification::centred);
             if (c % 10 == 0) {               // (the row's family, at its left; the second row BREAK then LIVE)
                 g.setColour(fc);
                 g.setFont(ui::labelBold(14.0f));
@@ -3668,7 +3677,7 @@ struct ViewPanel : Part
         const float sy = 46.0f, sw = ((float) getWidth() - 28.0f) / (float) juce::jmax(1, v.nsl);
         g.setColour(sk.dim);
         g.setFont(ui::label(11.0f));
-        g.drawText("LES SLICES ET CE QU'ILS CONTIENNENT", juce::Rectangle<float>(14.0f, sy, 400.0f, 14.0f), juce::Justification::centredLeft);
+        g.drawText("THE SLICES AND WHAT THEY HOLD", juce::Rectangle<float>(14.0f, sy, 400.0f, 14.0f), juce::Justification::centredLeft);
         for (int i = 0; i < v.nsl; ++i) {
             const juce::Rectangle<float> r(14.0f + i * sw + 1.0f, sy + 16.0f, sw - 3.0f, 40.0f);
             g.setColour(roleCol(v.role[i]).withAlpha(v.role[i] ? 0.85f : 0.25f));
@@ -3684,7 +3693,7 @@ struct ViewPanel : Part
         }
         // the loop's 32 steps: as written, as the chaos plays them
         const float top = sy + 70.0f, rh = juce::jmax(40.0f, ((float) getHeight() - top - 16.0f) / 2.0f), w = ((float) getWidth() - 128.0f) / 32.0f;
-        static const char* RL[2] = { "ECRIT", "JOUE" };
+        static const char* RL[2] = { "WRITTEN", "PLAYED" };
         for (int row = 0; row < 2; ++row) {
             g.setColour(row ? sk.hot : sk.dim);
             g.setFont(ui::labelBold(14.0f));
@@ -3723,7 +3732,7 @@ struct ViewPanel : Part
         if (! v.sp_ok) {
             g.setColour(sk.dim);
             g.setFont(ui::label(18.0f));
-            g.drawText("PAS DE SPLIT SUR CE BREAK", getLocalBounds().toFloat(), juce::Justification::centred);
+            g.drawText("NO SPLIT ON THIS BREAK", getLocalBounds().toFloat(), juce::Justification::centred);
             return;
         }
         static const juce::uint32 HC[2] = { 0xffff5848, 0xff50ccec };
@@ -3740,10 +3749,10 @@ struct ViewPanel : Part
             ui::fitText(g, juce::String(h ? v.sp_b : v.sp_a), r.reduced(70.0f, 10.0f).withHeight(48.0f), ui::value(34.0f), juce::Justification::centredLeft);
             g.setColour(sk.dim);
             g.setFont(ui::label(13.0f));
-            g.drawText(h ? "LA DEUXIEME MESURE DE LA BOUCLE : CETTE MESURE DE B, A SON TEMPO" : "LA PREMIERE MESURE DE LA BOUCLE : CETTE MESURE DU BREAK JOUE",
+            g.drawText(h ? "THE LOOP'S SECOND BAR: THIS BAR OF B, AT ITS TEMPO" : "THE LOOP'S FIRST BAR: THIS BAR OF THE BREAK PLAYING",
                        juce::Rectangle<float>(r.getX() + 70.0f, r.getY() + 56.0f, r.getWidth() - 84.0f, 18.0f), juce::Justification::centredLeft);
             const int bar = h ? v.sp_barb : v.sp_bara;
-            for (int b = 0; b < 2; ++b) ui::button(g, spBar(h, b), "MESURE " + juce::String(b + 1), bar == b);
+            for (int b = 0; b < 2; ++b) ui::button(g, spBar(h, b), "BAR " + juce::String(b + 1), bar == b);
             if (h) { ui::button(g, spArrow(-1), "<", false); ui::button(g, spArrow(1), ">", false); }
         }
         // the loop as it plays: bar 1 A's, bar 2 B's
@@ -3754,7 +3763,7 @@ struct ViewPanel : Part
             g.fillRoundedRectangle(c, 4.0f);
             g.setColour(juce::Colours::black);
             g.setFont(ui::labelBold(16.0f));
-            g.drawText(juce::String(h ? "MESURE 2 : " : "MESURE 1 : ") + juce::String(h ? v.sp_b : v.sp_a) + "  (SA MESURE " + juce::String((h ? v.sp_barb : v.sp_bara) + 1) + ")",
+            g.drawText(juce::String(h ? "BAR 2: " : "BAR 1: ") + juce::String(h ? v.sp_b : v.sp_a) + "  (ITS BAR " + juce::String((h ? v.sp_barb : v.sp_bara) + 1) + ")",
                        c, juce::Justification::centred);
         }
     }
@@ -3777,8 +3786,8 @@ struct ViewPanel : Part
         g.fillRoundedRectangle(tl.withWidth(tl.getWidth() * juce::jlimit(0.0f, 1.0f, v.dr_prog)), 5.0f);
         g.setColour(sk.ink);
         g.setFont(ui::labelBold(16.0f));
-        const juce::String st = v.dr_state == 2 ? "BUILD " + juce::String((int) (v.dr_prog * 100.0f)) + " %" : v.dr_state == 1 ? juce::String("LE BUILD PART A LA MESURE SUIVANTE")
-                              : v.dr_playing ? juce::String("PRET : DROP LANCE LE BUILD") : juce::String("PLAY D'ABORD");
+        const juce::String st = v.dr_state == 2 ? "BUILD " + juce::String((int) (v.dr_prog * 100.0f)) + " %" : v.dr_state == 1 ? juce::String("THE BUILD STARTS AT THE NEXT BAR")
+                              : v.dr_playing ? juce::String("READY: DROP STARTS THE BUILD") : juce::String("PLAY FIRST");
         g.drawText(st, tl.reduced(12.0f, 0.0f), juce::Justification::centredLeft);
         g.setColour(sk.dim);
         g.setFont(ui::label(13.0f));
@@ -3834,7 +3843,7 @@ struct ViewPanel : Part
         g.drawText("STEP  " + juce::String(v.stp_cur + 1) + " / " + juce::String(v.stp_n), juce::Rectangle<float>(14.0f, 6.0f, 300.0f, 32.0f), juce::Justification::centredLeft);
         g.setFont(ui::label(14.0f));
         g.setColour(v.stp_playing ? sk.hot : sk.dim);
-        g.drawText(v.stp_playing ? "STOP POUR ECRIRE" : "GLISSE UN CARRE SUR UN PAS (OU UN PAS SUR UN AUTRE) ; UN CLIC : SUR LE PAS ENCADRE", juce::Rectangle<float>(300.0f, 6.0f, (float) getWidth() - 314.0f, 32.0f), juce::Justification::centredRight);
+        g.drawText(v.stp_playing ? "STOP TO WRITE" : "DRAG A SQUARE ONTO A STEP (OR A STEP ONTO ANOTHER); A CLICK: ONTO THE FRAMED STEP", juce::Rectangle<float>(300.0f, 6.0f, (float) getWidth() - 314.0f, 32.0f), juce::Justification::centredRight);
         for (int k = 0; k < v.stp_n; ++k) {
             const auto c = stCell(k);
             const int val = v.stp_v[k];
@@ -3855,7 +3864,7 @@ struct ViewPanel : Part
         }
         g.setColour(sk.dim);
         g.setFont(ui::label(12.0f));
-        g.drawText("ECRIRE", juce::Rectangle<float>(14.0f, stPalTop(), 200.0f, 18.0f), juce::Justification::centredLeft);
+        g.drawText("WRITE", juce::Rectangle<float>(14.0f, stPalTop(), 200.0f, 18.0f), juce::Justification::centredLeft);
         for (int i = 0; i < v.nsl + 2; ++i) {
             const auto r = stSlice(i);
             const bool sl = i < v.nsl;
@@ -3868,7 +3877,7 @@ struct ViewPanel : Part
         const int cr = v.stp_cur >= 0 && v.stp_cur < 64 ? v.stp_roll[v.stp_cur] : 0;
         g.setColour(sk.dim);
         g.setFont(ui::label(13.0f));
-        g.drawText("ROLL DU PAS", juce::Rectangle<float>(14.0f, (float) getHeight() - 46.0f, 86.0f, 34.0f), juce::Justification::centredLeft);
+        g.drawText("STEP ROLL", juce::Rectangle<float>(14.0f, (float) getHeight() - 46.0f, 86.0f, 34.0f), juce::Justification::centredLeft);
         ui::button(g, stRoll(-1), "<", false);
         g.setColour(sk.ink);
         g.setFont(ui::value(20.0f));
@@ -4023,13 +4032,13 @@ struct KeyPanel : Part
         const int black = ed.keySel >> 5, i = ed.keySel & 31;
         g.setColour(sk.dim);
         g.setFont(ui::label(9.0f).withExtraKerningFactor(0.14f));
-        g.drawText(black ? (i == 11 ? juce::String("TOUCHE REC") : "TOUCHE NOIRE " + juce::String(i + 1)) : "TOUCHE BLANCHE " + juce::String(i + 1),
+        g.drawText(black ? (i == 11 ? juce::String("REC KEY") : "BLACK KEY " + juce::String(i + 1)) : "WHITE KEY " + juce::String(i + 1),
                    juce::Rectangle<float>(16.0f, 12.0f, 200.0f, 16.0f), juce::Justification::centredLeft);
         g.setColour(sk.hot);
         ui::fitText(g, juce::String(ed.kk.fn), juce::Rectangle<float>(16.0f, 32.0f, 196.0f, 34.0f), ui::value(26.0f), juce::Justification::centredLeft);
         g.setColour(sk.dim);
         g.setFont(ui::label(8.5f));
-        g.drawText(ed.proc.controller() ? "UNE TOUCHE DU FM-1 : LA SIENNE" : "CLIC DROIT SUR UN PAD : LE JOUER",
+        g.drawText(ed.proc.controller() ? "AN FM-1 KEY: ITS OWN" : "RIGHT CLICK ON A PAD: PLAY IT",
                    juce::Rectangle<float>(16.0f, (float) getHeight() - 28.0f, 200.0f, 16.0f), juce::Justification::centredLeft);
         for (int k = 0; k < 4; ++k) {
             auto c = col(k);
@@ -4053,7 +4062,7 @@ struct KeyPanel : Part
             ui::button(g, less(k), "<", false, false, 13.0f);
             ui::button(g, more(k), ">", false, false, 13.0f);
         }
-        ui::button(g, playBtn(), "JOUER", playing != 0, false, 11.0f);
+        ui::button(g, playBtn(), "PLAY", playing != 0, false, 11.0f);
         ui::button(g, closeBtn(), "X", false, false, 12.0f);
     }
     void turn(int k, int d)
@@ -4332,7 +4341,7 @@ LoafBreakerEditor::LoafBreakerEditor(LoafBreakerProcessor& p) : AudioProcessorEd
         juce::Timer::callAfterDelay(2500, [this, bak] {                                                          // as fm1Action(204) does)
             juce::MemoryBlock img;
             juce::String rep;
-            if (juce::File(bak).loadFileAsData(img)) toast(proc.importFm1(img, rep) ? "IMPORTE" : rep);
+            if (juce::File(bak).loadFileAsData(img)) toast(proc.importFm1(img, rep) ? "IMPORTED" : rep);
         });
     if (ui::settings().getUserSettings()->getBoolValue("xMode", false) || juce::SystemStats::getEnvironmentVariable("LOAF_TEST_OPEN", {}) == "x")
         setXMode(true);
@@ -4344,7 +4353,7 @@ void LoafBreakerEditor::openManager()
 {
     juce::DialogWindow::LaunchOptions o;
     o.content.setOwned(new ExchangeView(proc));
-    o.dialogTitle = "LOAF BREAKER - GESTION (VST, BIBLIOTHEQUE, FM-1)";
+    o.dialogTitle = "LOAF BREAKER - MANAGER (VST, LIBRARY, FM-1)";
     o.dialogBackgroundColour = ui::cur().bg;
     o.escapeKeyTriggersCloseButton = true;
     o.useNativeTitleBar = true;
@@ -4421,10 +4430,10 @@ void LoafBreakerEditor::timerCallback()
         const int cs = proc.controllerState();
         if (cs != ctlShown) {
             if (cs == 2) toast(proc.bufferMs() > 6.0
-                                   ? "FM-1 CONNECTE - TAMPON AUDIO " + juce::String(proc.bufferSize()) + " (" + juce::String(proc.bufferMs(), 1) + " MS) : BAISSE-LE POUR MOINS DE LATENCE"
-                                   : juce::String(juce::CharPointer_UTF8("FM-1 CONTR\xc3\x94LEUR : CONNECT\xc3\x89")));
-            else if (cs == 1 && ctlShown == 2) toast(juce::CharPointer_UTF8("FM-1 CONTR\xc3\x94LEUR : PERDU (D\xc3\x89" "BRANCH\xc3\x89 ?)"));
-            else if (cs == 1) toast(juce::CharPointer_UTF8("FM-1 CONTR\xc3\x94LEUR : EN ATTENTE DU FM-1"));
+                                   ? "FM-1 CONNECTED - AUDIO BUFFER " + juce::String(proc.bufferSize()) + " (" + juce::String(proc.bufferMs(), 1) + " MS): LOWER IT FOR LESS LATENCY"
+                                   : juce::String(juce::CharPointer_UTF8("FM-1 CONTROLLER: CONNECTED")));
+            else if (cs == 1 && ctlShown == 2) toast(juce::CharPointer_UTF8("FM-1 CONTROLLER: LOST (UNPLUGGED?)"));
+            else if (cs == 1) toast(juce::CharPointer_UTF8("FM-1 CONTROLLER: WAITING FOR THE FM-1"));
             ctlShown = cs;
             root->header.repaint();
         }
@@ -4620,7 +4629,7 @@ struct PersoEditor : juce::Component, juce::ChangeListener
     juce::ColourSelector sel { juce::ColourSelector::showColourspace | juce::ColourSelector::showSliders | juce::ColourSelector::showColourAtTop };
     static constexpr int N = 9;
     juce::Colour* field(int i) { juce::Colour* f[N] = { &k.bg, &k.panel, &k.panel2, &k.line, &k.ink, &k.dim, &k.accent, &k.hot, &k.white }; return f[i]; }
-    static const char* label(int i) { static const char* L[N] = { "FOND", "PANNEAUX", "CASES (PAS VIDES)", "LIGNES", "TEXTE", "LABELS", "ACCENT (PAS ALLUMES)", "VIF (LIGNE CHOISIE)", "BLANC (TETE DE LECTURE)" }; return L[i]; }
+    static const char* label(int i) { static const char* L[N] = { "BACKGROUND", "PANELS", "CELLS (EMPTY STEPS)", "LINES", "TEXT", "LABELS", "ACCENT (STEPS ON)", "BRIGHT (LANE PICKED)", "WHITE (PLAYHEAD)" }; return L[i]; }
     juce::Rectangle<int> row(int i) const { return { 10, 10 + i * 40, 220, 34 }; }
     void resized() override { sel.setBounds(240, 10, 310, 360); }
     void paint(juce::Graphics& g) override
@@ -4657,7 +4666,7 @@ void LoafBreakerEditor::persoEditor()
     juce::Component::SafePointer<LoafBreakerEditor> self(this);
     juce::DialogWindow::LaunchOptions o;
     o.content.setOwned(new PersoEditor([self] { if (self) self->root->repaint(); }));
-    o.dialogTitle = "LOAF BREAKER - SKIN PERSO";
+    o.dialogTitle = "LOAF BREAKER - CUSTOM SKIN";
     o.dialogBackgroundColour = ui::cur().bg;
     o.escapeKeyTriggersCloseButton = true;
     o.useNativeTitleBar = true;
@@ -4671,7 +4680,7 @@ void LoafBreakerEditor::breakMenu()
 {
     const auto all = proc.breaks();
     const int now = proc.breakNow();
-    static const char* ORDER[5] = { "FLEXOR", "CYBERWORM AMENS", "HUGE AMEN PACK", "CLASSICS", "MES BREAKS" };
+    static const char* ORDER[5] = { "FLEXOR", "CYBERWORM AMENS", "HUGE AMEN PACK", "CLASSICS", "MY BREAKS" };
     juce::PopupMenu m;
     auto pl = proc.playlist();
     juce::PopupMenu plm;
@@ -4694,10 +4703,10 @@ void LoafBreakerEditor::breakMenu()
     m.addSubMenu("PLAYLIST (" + juce::String(pl.size()) + ")", plm, pl.size() > 0);
     if (now >= 0 && now < (int) all.size()) {
         const auto name = all[(size_t) now].name;
-        if (! pl.contains(name)) m.addItem(9001, "Ajouter " + name + " a la playlist");
-        else m.addItem(9002, "Retirer " + name + " de la playlist");
+        if (! pl.contains(name)) m.addItem(9001, "Add " + name + " to the playlist");
+        else m.addItem(9002, "Remove " + name + " from the playlist");
     }
-    m.addItem(9003, "Gerer la playlist (ordre, ajouts)...");
+    m.addItem(9003, "Manage the playlist (order, additions)...");
     juce::Component::SafePointer<LoafBreakerEditor> self(this);
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&root->header).withMaximumNumColumns(1), [self, all, now](int r) {
         if (! self || r == 0) return;
@@ -4726,11 +4735,11 @@ struct PlaylistEditor : juce::Component
     {
         const auto& sk = ui::cur();
         g.fillAll(sk.bg);
-        ui::button(g, addBtn().toFloat(), "+ AJOUTER DES BREAKS", false, false, 12.0f);
-        ui::button(g, clearBtn().toFloat(), "TOUT VIDER", false, false, 12.0f);
+        ui::button(g, addBtn().toFloat(), "+ ADD BREAKS", false, false, 12.0f);
+        ui::button(g, clearBtn().toFloat(), "CLEAR ALL", false, false, 12.0f);
         g.setColour(sk.dim);
         g.setFont(ui::label(11.0f));
-        g.drawText("Glisser une ligne: la deplacer.  x: la retirer.  < > en haut: le break d'avant, d'apres.", 12, getHeight() - 26, getWidth() - 24, 18, juce::Justification::centredLeft);
+        g.drawText("Drag a row: move it.  x: remove it.  < > at the top: the break before, after.", 12, getHeight() - 26, getWidth() - 24, 18, juce::Justification::centredLeft);
         for (int i = 0; i < ROWS && top + i < list.size(); ++i) {
             const int k = top + i;
             auto r = row(i);
@@ -4747,7 +4756,7 @@ struct PlaylistEditor : juce::Component
         if (list.isEmpty()) {
             g.setColour(sk.dim);
             g.setFont(ui::label(14.0f));
-            g.drawText("Vide: < > passent par tous les breaks.", getLocalBounds(), juce::Justification::centred);
+            g.drawText("Empty: < > go through every break.", getLocalBounds(), juce::Justification::centred);
         }
     }
     int at(juce::Point<int> p) const { for (int i = 0; i < ROWS; ++i) if (row(i).contains(p) && top + i < list.size()) return top + i; return -1; }
@@ -4777,12 +4786,12 @@ struct PlaylistEditor : juce::Component
     void addMenu()
     {
         const auto all = proc.breaks();
-        static const char* ORDER[5] = { "FLEXOR", "CYBERWORM AMENS", "HUGE AMEN PACK", "CLASSICS", "MES BREAKS" };
+        static const char* ORDER[5] = { "FLEXOR", "CYBERWORM AMENS", "HUGE AMEN PACK", "CLASSICS", "MY BREAKS" };
         juce::PopupMenu m;
         for (int c = 0; c < 5; ++c) {
             juce::PopupMenu sub;
             int n = 0;
-            sub.addItem(10000 + c, "TOUS (" + juce::String(ORDER[c]) + ")");
+            sub.addItem(10000 + c, "ALL (" + juce::String(ORDER[c]) + ")");
             sub.addSeparator();
             for (int i = 0; i < (int) all.size(); ++i)
                 if (all[(size_t) i].cat == ORDER[c]) { sub.addItem(1 + i, all[(size_t) i].name, ! list.contains(all[(size_t) i].name)); n++; }
@@ -4804,7 +4813,7 @@ void LoafBreakerEditor::playlistEditor()
 {
     juce::DialogWindow::LaunchOptions o;
     o.content.setOwned(new PlaylistEditor(proc));
-    o.dialogTitle = "LOAF BREAKER - PLAYLIST DE BREAKS";
+    o.dialogTitle = "LOAF BREAKER - BREAK PLAYLIST";
     o.dialogBackgroundColour = ui::cur().bg;
     o.escapeKeyTriggersCloseButton = true;
     o.useNativeTitleBar = true;
@@ -4832,7 +4841,7 @@ void LoafBreakerEditor::screenMode(int mode)
         } else if (! windowBounds.isEmpty())
             setSize(windowBounds.getWidth(), windowBounds.getHeight());
         screen = mode;
-        toast(mode ? "AGRANDI (ECHAP: REVENIR)" : "FENETRE");
+        toast(mode ? "ENLARGED (ESC: BACK)" : "WINDOW");
         return;
     }
     if (screen == 0) {                       // (leaving the window: its place kept)
@@ -4867,7 +4876,7 @@ void LoafBreakerEditor::screenMode(int mode)
         if (! windowBounds.isEmpty()) dw->setBounds(windowBounds);
     }
     screen = mode;
-    toast(mode == 1 ? "PLEIN ECRAN (ECHAP: REVENIR)" : mode == 2 ? "PLEIN ECRAN SANS BORDURE (ECHAP: REVENIR)" : mode == 3 ? "AGRANDI, AVEC SA BORDURE" : "FENETRE");
+    toast(mode == 1 ? "FULL SCREEN (ESC: BACK)" : mode == 2 ? "BORDERLESS FULL SCREEN (ESC: BACK)" : mode == 3 ? "ENLARGED, WITH ITS BORDER" : "WINDOW");
     grabKeyboardFocus();
 }
 
@@ -4958,49 +4967,49 @@ void LoafBreakerEditor::menu()
     juce::PopupMenu skins, fm1Skins;
     for (int i = 0; i < ui::fm1First(); ++i) skins.addItem(100 + i, ui::skin(i).name, true, i == ui::curIndex());
     skins.addSeparator();
-    skins.addItem(99, "COMME LE FM-1 (son SETUP)", true, ui::curIndex() == ui::FOLLOW_FM1);
+    skins.addItem(99, "AS THE FM-1 (its SETUP)", true, ui::curIndex() == ui::FOLLOW_FM1);
     for (int i = ui::fm1First(); i < ui::persoIndex(); ++i) fm1Skins.addItem(100 + i, ui::skin(i).name, true, i == ui::curIndex());
-    skins.addSubMenu("Les 24 du FM-1", fm1Skins);
+    skins.addSubMenu("The FM-1's 24", fm1Skins);
     skins.addSeparator();
-    skins.addItem(100 + ui::persoIndex(), "PERSO", true, ui::persoIndex() == ui::curIndex());
-    skins.addItem(98, "Regler PERSO (couleur par couleur)...");
+    skins.addItem(100 + ui::persoIndex(), "CUSTOM", true, ui::persoIndex() == ui::curIndex());
+    skins.addItem(98, "Set CUSTOM (color by color)...");
     juce::PopupMenu fm1;
-    fm1.addItem(206, juce::CharPointer_UTF8("Jouer le VST avec le FM-1 (contr\xc3\xb4leur, USB)"), true, proc.controller());
-    fm1.addItem(207, "   Tampon audio : " + juce::String(proc.bufferSize()) + " echantillons, " + juce::String(proc.bufferMs(), 1)
-                         + " ms" + (proc.wrapperType == juce::AudioProcessor::wrapperType_Standalone ? "  (Options > Audio : Windows Audio Low Latency ou Exclusive, 128)" : "  (reglages audio du DAW)"), false);
+    fm1.addItem(206, juce::CharPointer_UTF8("Play the VST with the FM-1 (controller, USB)"), true, proc.controller());
+    fm1.addItem(207, "   Audio buffer: " + juce::String(proc.bufferSize()) + " samples, " + juce::String(proc.bufferMs(), 1)
+                         + " ms" + (proc.wrapperType == juce::AudioProcessor::wrapperType_Standalone ? "  (Options > Audio: Windows Audio Low Latency or Exclusive, 128)" : "  (the DAW's audio settings)"), false);
     fm1.addSeparator();
-    fm1.addItem(205, "GESTION: kicks, patterns, tracks, bibliotheque...");
+    fm1.addItem(205, "MANAGER: kicks, patterns, tracks, library...");
     fm1.addSeparator();
-    fm1.addItem(201, "Envoyer tout au FM-1");
-    fm1.addItem(202, "Recuperer tout du FM-1");
-    fm1.addItem(203, "Exporter une sauvegarde FM-1 (.bak)...");
-    fm1.addItem(204, "Importer une sauvegarde FM-1 (.bak)...");
+    fm1.addItem(201, "Send everything to the FM-1");
+    fm1.addItem(202, "Get everything from the FM-1");
+    fm1.addItem(203, "Export an FM-1 backup (.bak)...");
+    fm1.addItem(204, "Import an FM-1 backup (.bak)...");
     juce::PopupMenu mm;
-    mm.addItem(210, "IMPORTER MA FM-1 (USB ou .bak)...");
-    mm.addItem(3, "GESTION: VST, bibliotheque de kicks, FM-1...");
+    mm.addItem(210, "IMPORT MY FM-1 (USB or .bak)...");
+    mm.addItem(3, "MANAGER: VST, kick library, FM-1...");
     mm.addItem(70, "MODE X (VST-X design)", true, xview != nullptr);
     mm.addSeparator();
     mm.addSubMenu("Skin", skins);
-    mm.addItem(1, "Clavier (touches)...");
+    mm.addItem(1, "Keyboard (keys)...");
     {
         juce::PopupMenu ap;
-        ap.addItem(2, "Afficher", true, showMachine);
+        ap.addItem(2, "Show", true, showMachine);
         ap.addSeparator();
-        ap.addItem(53, "Dans la fenetre (cadre flottant)", true, showMachine && ! machineSep);
-        ap.addItem(54, "Dans une fenetre separee", true, showMachine && machineSep);
-        mm.addSubMenu("Apercu du FM-1", ap);
+        ap.addItem(53, "In the window (floating frame)", true, showMachine && ! machineSep);
+        ap.addItem(54, "In a separate window", true, showMachine && machineSep);
+        mm.addSubMenu("FM-1 preview", ap);
     }
     {
         const bool standalone = proc.wrapperType == juce::AudioProcessor::wrapperType_Standalone;
         juce::PopupMenu sm;
         if (standalone) {
-            sm.addItem(53 + 100, "Agrandir, avec bordure  (le bouton en haut)", true, screen == 3);
-            sm.addItem(51, "Plein ecran  (F11)", true, screen == 1);
-            sm.addItem(52, "Plein ecran sans bordure  (SHIFT+F11)", true, screen == 2);
+            sm.addItem(53 + 100, "Enlarge, with border  (the button at the top)", true, screen == 3);
+            sm.addItem(51, "Full screen  (F11)", true, screen == 1);
+            sm.addItem(52, "Borderless full screen  (SHIFT+F11)", true, screen == 2);
         } else
-            sm.addItem(51, "Agrandir a tout l'ecran  (F11)", true, screen != 0);
-        sm.addItem(50, "Fenetre  (ECHAP)", screen != 0, screen == 0);
-        mm.addSubMenu("Affichage", sm);
+            sm.addItem(51, "Enlarge to the whole screen  (F11)", true, screen != 0);
+        sm.addItem(50, "Window  (ESC)", screen != 0, screen == 0);
+        mm.addSubMenu("Display", sm);
     }
     juce::Array<juce::File> presetFiles;   // (3 Dec 2026) the presets: the whole VST (its kicks, patterns, tracks, the
     {                                      // macros...) a file each in Documents/LOAF BREAKER/Presets and its folders
@@ -5008,8 +5017,8 @@ void LoafBreakerEditor::menu()
         presetFiles = dir.findChildFiles(juce::File::findFiles, true, "*.lbpreset");
         presetFiles.sort();
         juce::PopupMenu pr;
-        pr.addItem(60, "Enregistrer le preset...");
-        pr.addItem(61, "Ouvrir le dossier des presets");
+        pr.addItem(60, "Save the preset...");
+        pr.addItem(61, "Open the presets folder");
         pr.addSeparator();
         std::map<juce::String, juce::PopupMenu> folders;
         for (int i = 0; i < presetFiles.size() && i < 800; ++i) {
@@ -5018,7 +5027,7 @@ void LoafBreakerEditor::menu()
             m.addItem(2000 + i, presetFiles[i].getFileNameWithoutExtension());
         }
         for (auto& f : folders) pr.addSubMenu(f.first, f.second);
-        if (presetFiles.isEmpty()) pr.addItem(62, "(aucun preset pour l'instant)", false);
+        if (presetFiles.isEmpty()) pr.addItem(62, "(no preset yet)", false);
         mm.addSubMenu("Presets", pr);
     }
     {                                    // (3 Dec 2026, FLEXOR: "met tout") the macros the DAW automates
@@ -5026,18 +5035,18 @@ void LoafBreakerEditor::menu()
         for (int i = 0; i < LoafBreakerProcessor::NMACRO; ++i) {
             const int fn = proc.macroFn[i].load();
             juce::PopupMenu one;
-            one.addItem(1000 + i * 100, "Aucune", true, fn < 0);
+            one.addItem(1000 + i * 100, "None", true, fn < 0);
             one.addSeparator();
             for (int f = 0; f < proc.skNames.size(); ++f)
                 one.addItem(1000 + i * 100 + 1 + f, proc.skNames[f], true, fn == f);
             mac.addSubMenu("MACRO " + juce::String(i + 1) + " :  " + (fn >= 0 && fn < proc.skNames.size() ? proc.skNames[fn] : juce::String("-")), one);
         }
         mac.addSeparator();
-        mac.addItem(999, "Les 8 macros s'automatisent dans le DAW (MACRO 1-8)", false);
+        mac.addItem(999, "The 8 macros are automated in the DAW (MACRO 1-8)", false);
         mm.addSubMenu("Macros (automation)", mac);
     }
     mm.addSeparator();
-    mm.addSubMenu("Machine FM-1", fm1);
+    mm.addSubMenu("FM-1 machine", fm1);
     presetList = presetFiles;
     juce::Component::SafePointer<LoafBreakerEditor> self(this);
     mm.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&root->header), [self](int r) {
@@ -5053,7 +5062,7 @@ void LoafBreakerEditor::menu()
         if (r == 61) { presetDir().createDirectory(); presetDir().startAsProcess(); return; }
         if (r == 60) {
             presetDir().createDirectory();
-            self->chooser = std::make_unique<juce::FileChooser>("Enregistrer le preset", presetDir().getChildFile("MON PRESET.lbpreset"), "*.lbpreset");
+            self->chooser = std::make_unique<juce::FileChooser>("Save the preset", presetDir().getChildFile("MY PRESET.lbpreset"), "*.lbpreset");
             self->chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
                                            | juce::FileBrowserComponent::warnAboutOverwriting,
                 [self](const juce::FileChooser& fc) {
@@ -5062,14 +5071,14 @@ void LoafBreakerEditor::menu()
                     f = f.withFileExtension("lbpreset");
                     juce::MemoryBlock b;
                     self->proc.getStateInformation(b);
-                    self->toast(f.replaceWithData(b.getData(), b.getSize()) ? "PRESET ENREGISTRE : " + f.getFileNameWithoutExtension() : "ECRITURE IMPOSSIBLE");
+                    self->toast(f.replaceWithData(b.getData(), b.getSize()) ? "PRESET SAVED: " + f.getFileNameWithoutExtension() : "COULD NOT WRITE");
                 });
             return;
         }
         if (r >= 1000 && r < 1000 + LoafBreakerProcessor::NMACRO * 100) {   // a macro's function
             const int i = (r - 1000) / 100, f = (r - 1000) % 100 - 1;
             self->proc.setMacro(i, f);
-            self->toast("MACRO " + juce::String(i + 1) + " : " + (f >= 0 ? self->proc.skNames[f] : juce::String("AUCUNE")));
+            self->toast("MACRO " + juce::String(i + 1) + " : " + (f >= 0 ? self->proc.skNames[f] : juce::String("NONE")));
             return;
         }
         if (r >= 100 && r < 200) { ui::setSkin(r - 100); self->root->repaint(); return; }
@@ -5087,7 +5096,7 @@ void LoafBreakerEditor::menu()
         if (r == 206) {
             const bool on = ! self->proc.controller();
             self->proc.setController(on);
-            if (! on) { self->ctlShown = 0; self->toast(juce::CharPointer_UTF8("FM-1 CONTR\xc3\x94LEUR : ARR\xc3\x8aT\xc3\x89")); }
+            if (! on) { self->ctlShown = 0; self->toast(juce::CharPointer_UTF8("FM-1 CONTROLLER: STOPPED")); }
             self->root->repaint();
             return;
         }
@@ -5105,16 +5114,16 @@ void LoafBreakerEditor::fm1Action(int r)
     if (r == 201 || r == 203) {
         juce::MemoryBlock img;
         juce::String rep;
-        if (! p.exportFm1(img, rep)) { self->toast("EXPORT IMPOSSIBLE"); return; }
+        if (! p.exportFm1(img, rep)) { self->toast("EXPORT FAILED"); return; }
         if (r == 201) {
             p.link.send(img, progress, [self, rep](bool ok, const juce::String& t, const juce::MemoryBlock&) { if (self) self->toast(ok ? t + " " + rep : t); });
         } else {
-            self->chooser = std::make_unique<juce::FileChooser>("Exporter pour le FM-1",
+            self->chooser = std::make_unique<juce::FileChooser>("Export for the FM-1",
                 juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("LOAF BREAKER.bak"), "*.bak");
             self->chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
                 [self, img, rep](const juce::FileChooser& fc) {
                     auto f = fc.getResult();
-                    if (self && f != juce::File()) self->toast(f.replaceWithData(img.getData(), img.getSize()) ? "EXPORTE: " + f.getFileName() : "ECRITURE IMPOSSIBLE");
+                    if (self && f != juce::File()) self->toast(f.replaceWithData(img.getData(), img.getSize()) ? "EXPORTED: " + f.getFileName() : "COULD NOT WRITE");
                 });
         }
     } else if (r == 202) {
@@ -5125,7 +5134,7 @@ void LoafBreakerEditor::fm1Action(int r)
             self->toast(self->proc.importFm1(img, rep) ? t : rep);
         });
     } else if (r == 204) {
-        self->chooser = std::make_unique<juce::FileChooser>("Importer une sauvegarde FM-1",
+        self->chooser = std::make_unique<juce::FileChooser>("Import an FM-1 backup",
             juce::File::getSpecialLocation(juce::File::userDocumentsDirectory), "*.bak");
         self->chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
             [self](const juce::FileChooser& fc) {
@@ -5133,7 +5142,7 @@ void LoafBreakerEditor::fm1Action(int r)
                 juce::MemoryBlock img;
                 if (! self || ! f.loadFileAsData(img)) return;
                 juce::String rep;
-                self->toast(self->proc.importFm1(img, rep) ? "IMPORTE" : rep);
+                self->toast(self->proc.importFm1(img, rep) ? "IMPORTED" : rep);
             });
     }
 }
@@ -5146,13 +5155,13 @@ void LoafBreakerEditor::importWizard()
     juce::Component::SafePointer<LoafBreakerEditor> self(this);
     juce::AlertWindow::showAsync(juce::MessageBoxOptions()
         .withIconType(juce::MessageBoxIconType::QuestionIcon)
-        .withTitle("IMPORTER MA FM-1")
-        .withMessage("Tout ce que ta FM-1 a en memoire passe dans la VST : kicks, patterns, tracks, drops, BRK SEQ, "
-                     "touches noires et leurs couches SEL et REC, motions, effets, reglages. Ce que la VST avait est remplace.\n\n"
-                     "Par USB : la FM-1 branchee et a l'arret (pas en PLAY). Ou un fichier .bak de la page Backup du site.")
-        .withButton("PAR USB", 1)
-        .withButton("DEPUIS UN .BAK", 2)
-        .withButton("PLUS TARD", 0)
+        .withTitle("IMPORT MY FM-1")
+        .withMessage("Everything your FM-1 holds in memory goes into the VST: kicks, patterns, tracks, drops, BRK SEQ, "
+                     "black keys and their SEL and REC layers, motions, effects, settings. What the VST had is replaced.\n\n"
+                     "Over USB: the FM-1 plugged in and stopped (not in PLAY). Or a .bak file from the Backup page of the site.")
+        .withButton("OVER USB", 1)
+        .withButton("FROM A .BAK", 2)
+        .withButton("LATER", 0)
         .withAssociatedComponent(this),
         [self](int r) {
             ui::settings().getUserSettings()->setValue("importAsked", true);
@@ -5193,10 +5202,10 @@ void LoafBreakerEditor::nav(int i)
     switch (i) {
     case KeyAction::NavTabNext: turn(LB_SELECT, 1); break;
     case KeyAction::NavTabPrev: turn(LB_SELECT, -1); break;
-    case KeyAction::NavSave: tap(LB_SAVE); toast("SAUVE"); break;
-    case KeyAction::NavUndo: proc.step(6, 0, 0, 0, 0); toast("ANNULE"); break;
-    case KeyAction::NavCopy: proc.step(7, 0, 0, 0, 0); toast("PATTERN COPIE"); break;
-    case KeyAction::NavPaste: proc.step(8, 0, 0, 0, 0); toast("PATTERN COLLE"); break;
+    case KeyAction::NavSave: tap(LB_SAVE); toast("SAVED"); break;
+    case KeyAction::NavUndo: proc.step(6, 0, 0, 0, 0); toast("UNDONE"); break;
+    case KeyAction::NavCopy: proc.step(7, 0, 0, 0, 0); toast("PATTERN COPIED"); break;
+    case KeyAction::NavPaste: proc.step(8, 0, 0, 0, 0); toast("PATTERN PASTED"); break;
     case KeyAction::NavBreaks: breakMenu(); break;
     case KeyAction::NavPlaylist: playlistEditor(); break;
     case KeyAction::NavManager: openManager(); break;
@@ -5212,7 +5221,7 @@ void LoafBreakerEditor::keysEditor()
 {
     juce::DialogWindow::LaunchOptions o;
     o.content.setOwned(new KeyMapEditor());
-    o.dialogTitle = "LOAF BREAKER - CLAVIER";
+    o.dialogTitle = "LOAF BREAKER - KEYBOARD";
     o.dialogBackgroundColour = ui::cur().bg;
     o.escapeKeyTriggersCloseButton = true;
     o.useNativeTitleBar = true;

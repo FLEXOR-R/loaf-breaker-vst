@@ -110,7 +110,7 @@ bool fm1SkinIs(int s)                    // the FM-1's skin changed: true when t
 // PERSO: the player's own, each colour picked (kept in the settings as nine #rrggbb)
 Skin perso()
 {
-    Skin k = { "PERSO", juce::Colour(0xff090909), juce::Colour(0xff111111), juce::Colour(0xff191919), juce::Colour(0xff2c2b29),
+    Skin k = { "CUSTOM", juce::Colour(0xff090909), juce::Colour(0xff111111), juce::Colour(0xff191919), juce::Colour(0xff2c2b29),
                juce::Colour(0xffe8e3d8), juce::Colour(0xff8a857b), juce::Colour(0xfff4efe4), juce::Colour(0xffffffff), juce::Colour(0xffffffff), false };
     const auto v = juce::StringArray::fromTokens(settings().getUserSettings()->getValue("skinPerso"), ",", "");
     juce::Colour* f[9] = { &k.bg, &k.panel, &k.panel2, &k.line, &k.ink, &k.dim, &k.accent, &k.hot, &k.white };
@@ -310,7 +310,7 @@ juce::Colour rgb(float lo, float mi, float hi, float a)
 
 const char* waveStyleName(int st)
 {
-    static const char* N[WAVE_N] = { "ACTUEL", "RGB", "SERATO", "3 BAND", "BLUE", "FM-1" };
+    static const char* N[WAVE_N] = { "VST", "RGB", "SERATO", "3 BAND", "BLUE", "FM-1" };
     return N[juce::jlimit(0, WAVE_N - 1, st)];
 }
 
@@ -371,20 +371,20 @@ void hatch(juce::Graphics& g, juce::Rectangle<float> r)
 juce::String subtitle(const juce::String& tab, const juce::String& part)
 {
     static const std::map<juce::String, juce::String> M = {
-        { "PRESET", "LES KICKS INTEGRES" }, { "CLICK", "LE CLAQUEMENT" }, { "PUNCH", "LE COUP" }, { "STACK", "L'ATTAQUE D'UN AUTRE KICK" },
-        { "TOK", "UN DEUXIEME CLIC" }, { "MIX", "LES COUCHES" }, { "SUB", "LE GRAVE" }, { "GRIT", "LE GRAIN" },
-        { "SYNTH", "LA CHUTE DE HAUTEUR" }, { "SYNTH +", "GRONDEMENT, ASYMETRIE" }, { "MACRO", "TOUT D'UN COUP" },
-        { "OUT", "LA SORTIE DU KICK" }, { "TAIL", "SON CARACTERE, SA NOTE, SA FIN" }, { "TAIL +", "FILTRE ET DRIVE DE LA QUEUE" },
-        { "BASS", "GLISSE, BASSE INVERSEE" }, { "CLEAN MORPH", "VERS UN AUTRE KICK" }, { "TAIL GATE", "LA QUEUE HACHEE" },
-        { "DISTO", "LA TOUCHE DST" }, { "DISTO +", "DRIVE, FORME, SCREECH" }, { "SCREAM", "LE HURLEMENT" },
-        { "SUB FX", "L'EFFET DU GRAVE" }, { "PUNCH FX", "L'EFFET DU COUP" }, { "GRIT FX", "L'EFFET DU GRAIN" },
-        { "CLICK FX", "L'EFFET DU CLIC" }, { "KNOBS", "K1-K4 DU FM-1" }, { "ASSIGN", "CE QUE TOURNENT K1-K4" },
-        { "TOOLS", "MUTER, COMPARER, VOIR" }, { "EQ BANDS", "L'EQ DU KICK" }, { "EQ SHAPE", "SES FREQUENCES" },
-        { "LOW", "L'EQ DU KICK, APRES LA DISTO" }, { "MID", "L'EQ DU KICK, APRES LA DISTO" },
-        { "HIGH", "L'EQ DU KICK, APRES LA DISTO" }, { "PRE LOW", "AVANT LA DISTO" }, { "PRE MID", "AVANT LA DISTO" },
-        { "PRE HIGH", "AVANT LA DISTO" }, { "HARMONICS", "DES HARMONIQUES DANS LE DRIVE" },
-        { "DRIVE ENV", "LE DRIVE DANS LE TEMPS" }, { "WRECK", "UNE AUTRE DISTORSION" }, { "MB DRIVE", "CHAQUE BANDE SATUREE" },
-        { "SOUND", "LE CORPS" }, { "SHAPE", "L'ATTAQUE, LA SALETE" }, { "SPACE", "CHUTE, MONTEE, PIECE" },
+        { "PRESET", "THE BUILT-IN KICKS" }, { "CLICK", "THE SNAP" }, { "PUNCH", "THE HIT" }, { "STACK", "ANOTHER KICK'S ATTACK" },
+        { "TOK", "A SECOND CLICK" }, { "MIX", "THE LAYERS" }, { "SUB", "THE LOW END" }, { "GRIT", "THE GRAIN" },
+        { "SYNTH", "THE PITCH DROP" }, { "SYNTH +", "RUMBLE, ASYMMETRY" }, { "MACRO", "ALL AT ONCE" },
+        { "OUT", "THE KICK'S OUTPUT" }, { "TAIL", "ITS CHARACTER, ITS NOTE, ITS END" }, { "TAIL +", "THE TAIL'S FILTER AND DRIVE" },
+        { "BASS", "GLIDE, REVERSED BASS" }, { "CLEAN MORPH", "TOWARDS ANOTHER KICK" }, { "TAIL GATE", "THE CHOPPED TAIL" },
+        { "DISTO", "THE DST KEY" }, { "DISTO +", "DRIVE, SHAPE, SCREECH" }, { "SCREAM", "THE SCREAM" },
+        { "SUB FX", "THE LOW END'S EFFECT" }, { "PUNCH FX", "THE HIT'S EFFECT" }, { "GRIT FX", "THE GRAIN'S EFFECT" },
+        { "CLICK FX", "THE CLICK'S EFFECT" }, { "KNOBS", "THE FM-1'S K1-K4" }, { "ASSIGN", "WHAT K1-K4 TURN" },
+        { "TOOLS", "MUTE, COMPARE, VIEW" }, { "EQ BANDS", "THE KICK'S EQ" }, { "EQ SHAPE", "ITS FREQUENCIES" },
+        { "LOW", "THE KICK'S EQ, AFTER THE DISTO" }, { "MID", "THE KICK'S EQ, AFTER THE DISTO" },
+        { "HIGH", "THE KICK'S EQ, AFTER THE DISTO" }, { "PRE LOW", "BEFORE THE DISTO" }, { "PRE MID", "BEFORE THE DISTO" },
+        { "PRE HIGH", "BEFORE THE DISTO" }, { "HARMONICS", "HARMONICS INTO THE DRIVE" },
+        { "DRIVE ENV", "THE DRIVE OVER TIME" }, { "WRECK", "ANOTHER DISTORTION" }, { "MB DRIVE", "EACH BAND SATURATED" },
+        { "SOUND", "THE BODY" }, { "SHAPE", "THE ATTACK, THE DIRT" }, { "SPACE", "DROP, RISE, ROOM" },
     };
     juce::ignoreUnused(tab);
     auto it = M.find(part);

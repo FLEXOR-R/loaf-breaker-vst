@@ -22,7 +22,8 @@ struct KeyAction {
     Kind kind;
     int index;                           // the slice, the pad, the button (LB_*), the encoder (LB_*), the command
     int dir;                             // Turn: +1 / -1
-    juce::String name;
+    juce::String name;                   // the saved settings' key (kept as it was: the players' saved keys still load)
+    juce::String label;                  // what the CLAVIER / KEYBOARD window shows (8 Dec 2026: English)
     int context() const { return kind == Seq ? 1 : kind == Menu ? 2 : 0; }   // 0 everywhere, 1 the grid, 2 the menus
 };
 
@@ -62,6 +63,6 @@ private:
     void paintListBoxItem(int row, juce::Graphics&, int w, int h, bool selected) override;
     void listBoxItemClicked(int row, const juce::MouseEvent&) override;
     juce::ListBox box { "keys", this };
-    juce::TextButton reset { "PAR DEFAUT" };
+    juce::TextButton reset { "DEFAULTS" };
     int learning = -1;
 };

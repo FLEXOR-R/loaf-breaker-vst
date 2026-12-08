@@ -1019,8 +1019,8 @@ bool LoafBreakerProcessor::importFm1(const juce::MemoryBlock& image, juce::Strin
             return false;
         char rep[1024] = {};
         const int r = core.fm1Import(static_cast<const uint8_t*>(image.getData()), (uint32_t) image.getSize(), rep, sizeof rep);
-        report = r == 0 ? juce::String(rep) : r == 1 ? juce::String("Ce n'est pas une sauvegarde LOAF BREAKER.")
-                                                     : juce::String("Sauvegarde abimee.");
+        report = r == 0 ? juce::String(rep) : r == 1 ? juce::String("This is not a LOAF BREAKER backup.")
+                                                     : juce::String("Damaged backup.");
         if (r != 0)
             return false;
         juce::MemoryBlock flash(core.flashSize());
@@ -1062,7 +1062,7 @@ bool LoafBreakerProcessor::takeFm1(const juce::MemoryBlock& fm1, const std::vect
             return false;
         char rep[512] = {};
         const int r = core.fm1Take(static_cast<const uint8_t*>(fm1.getData()), (uint32_t) fm1.getSize(), picks.data(), (int) picks.size(), rep, sizeof rep);
-        report = r < 0 ? juce::String("Ce n'est pas une sauvegarde LOAF BREAKER.") : juce::String(rep);
+        report = r < 0 ? juce::String("This is not a LOAF BREAKER backup.") : juce::String(rep);
         if (r < 0)
             return false;
         juce::MemoryBlock flash(core.flashSize());
@@ -1084,7 +1084,7 @@ std::vector<LoafBreakerProcessor::BreakInfo> LoafBreakerProcessor::breaks()
     for (int i = 0; i < n; ++i) {
         char t[32] = {};
         core.breakName(i, t, sizeof t);
-        BreakInfo b { juce::String(t).trim(), "MES BREAKS", {} };   // (not in the index: the player's own)
+        BreakInfo b { juce::String(t).trim(), "MY BREAKS", {} };   // (not in the index: the player's own)
         auto it = idx.find(b.name);
         if (it != idx.end()) { b.cat = it->second.first; b.title = it->second.second; }
         v.push_back(b);
