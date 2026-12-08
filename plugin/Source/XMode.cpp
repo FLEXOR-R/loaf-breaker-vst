@@ -1302,7 +1302,9 @@ struct SeqGrid : Component, private Timer
                 if (! inLen) base = base.withAlpha(0.35f);
                 g.setColour(isOn ? (alive ? col : col.withAlpha(0.4f)) : base);
                 g.fillRoundedRectangle(rc, 2.5f);
-                if (isOn && r >= 6) {
+                const bool kept = inLen && ! isOn && r >= 6 && (m.seq.sb[r - 6][s] != 0 || (r == 6 && m.seq.note[s]) || (r == 8 && m.seq.hopen[s & 31]));
+                if (kept) g.beginTransparencyLayer(0.4f);   // (a step off keeps its settings: dimmed, as the FM-1's SEQ)
+                if ((isOn || kept) && r >= 6) {
                     const uint8_t sb = m.seq.sb[r - 6][s];
                     const int hits = (sb & 3) + 1;
                     g.setColour(bg().withAlpha(0.7f));
@@ -1312,6 +1314,7 @@ struct SeqGrid : Component, private Timer
                     if (r == 8 && s < 64 && m.seq.hopen[s & 31]) { g.setColour(bg()); g.setFont(font(10, 2)); g.drawText("OH", rc, Justification::centred, false); }
                     if (r == 6 && m.seq.note[s]) { g.setColour(Colours::white); g.fillRect(rc.getX() + 2, rc.getCentreY() - (float) m.seq.note[s] * 0.5f, rc.getWidth() - 4, 1.5f); }
                 }
+                if (kept) g.endTransparencyLayer();
                 if (isOn && r == 0) {
                     const int v = m.seq.brk[s & 31][0];
                     g.setColour(bg());
@@ -1685,7 +1688,6 @@ struct PartsEditor : Component, private Timer
 };
 
 // ---- a window of a picture and the parts it draws ----
-struct Rows { Ad a; String t; std::initializer_list<int> k = { 0, 1, 2, 3 }; };
 static std::unique_ptr<Component> curvePanel(Model& m, Component* top, int w, int topH, std::vector<std::pair<Ad, String>> rows, int cols, Colour col)
 {
     auto* b = new Box();

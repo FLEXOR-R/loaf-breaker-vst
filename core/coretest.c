@@ -306,6 +306,20 @@ int main(void)
         lb_view(1, &v);
         check(v.bk_fn[1][0] == 12, "VIEW: key 1 with SEL KIL");
         lb_view_edit(1, 2, 0, 1, -1);
+        {                                /* (the firmware's NTE, 8 Dec 2026: two keys, each its own NOTE) */
+            int nte = -1, j;
+            for (j = 0; j < v.nf; j++) if (!strcmp(v.fname[j], "NTE")) nte = j;
+            check(nte >= 0 && lb_view_edit(1, 2, 0, 0, nte) == 1 && lb_view_edit(1, 2, 1, 0, nte) == 1, "VIEW: keys 1 and 2 given NTE");
+            {
+                lb_keyknobs_t a, b;
+                lb_key_knob_turn(1, 1, 0, 5);
+                lb_key_knobs(1, 0, &a);
+                lb_key_knobs(1, 1, &b);
+                check(!strcmp(a.name[0], "NOTE") && strcmp(a.val[0], b.val[0]), "NTE: each key its own NOTE in the key panel");
+                lb_key_knob_turn(1, 1, 0, -5);
+            }
+            lb_view_edit(1, 2, 1, 0, v.bk_fn[0][1]);
+        }
         lb_view_edit(1, 2, 0, 0, f0);
         lb_view(2, &v);
         check(v.ar_name[0][0] && v.ar_amt[0] >= 0, "VIEW: ARP's effects");

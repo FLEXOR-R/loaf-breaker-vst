@@ -369,6 +369,30 @@ title in black boxes). Reply in French.
   leaving the first kick after KIL alone, the rolls' K2 START (NOW / NEXT GRID / NEXT 1/8 / NEXT BEAT: the KeyPanel
   through lb_key_knobs as any), BEGINNER's KICK DIST and TONE (unseen here), no micro-cuts after VARY's ghosts nor a
   reversed hit (the engine: heard here too). The cards through lb_scan as any; nothing in lbcore changed.
+- Mode X (8 Dec 2026, FLEXOR: "dans la VST de base ... un mode où je peux cliquer et avoir le design de la VSTX, mais
+  toujours avec toutes les fonctions de la machine ... éditer mes kicks comme sur la VSTX, mais sans avoir les menus de la
+  FM1"): plugin/Source/XMode.cpp, VST-X's one page over the firmware's core (the header's X button, MENU › MODE X, settings
+  xMode; its MODE FM-1 button back; LOAF_TEST_OPEN=x opens it, LOAF_TEST_XPANEL=KICK,DISTO its windows). Drawn at 1280 x 830
+  (XMode.h XW / XH), scaled. Every knob is a firmware setting reached by its address without moving the page the FM-1 shows:
+  lbcore ABI 26 `lb_x_read` / `lb_x_turn` / `lb_x_step` / `lb_x_options` / `lb_x_parts` (lb_xaddr_t: kind 1 a kick part, 2 a
+  drum's page, 3 a page and its tab; kind | 0x80 an effect slot's EFFECT and ON), the whole `ui` saved and put back around
+  each visit, off_hold set; the processor's xWant / xIfNew / xStep / xTurn / xAskOptions (serveX on the audio thread). The
+  page: the break and its slices' roles (lb_wave, lb_view 4), the pattern with the break's lane, BRK SEQ's five and the
+  four drums (lb_seq / lb_step, lb_bseq / lb_bseq_edit), the step's settings, the black keys, KICK (the firmware's picture,
+  LAYERS, DISTO), DRUMS, MIX, and VST-X's floating windows (PRE EQ, KICK EQ, DISTO, SUB, SCULPT, BRK MIX, CHAOS, SPLIT,
+  BUILD, ARP, DUCK, CROSS, FILTER, MASTER, FX, the KICK / SNARE / HAT / CLAP editors: every section and part of the
+  firmware's KICK menu and drum pages). The FM-1's menus never shown there.
+- COPY and PASTE (8 Dec 2026, FLEXOR: "quand il y a un bouton copier coller il faut un bouton copier et un bouton
+  coller"): never one button doing both. The firmware's SEL + ARP (main.c kick_clip, perc_clip, drop_clip) as lbcore
+  lb_view_edit(8, op 1 copy / 2 paste, what 0 the kick, 1..3 SN HH CP, 4 the drop): the kick card, the drum rows, mode X's
+  KICK, DRUMS and BUILD. Paste only onto another place (the firmware says why not).
+- English (8 Dec 2026, FLEXOR: "il faut que les VST soient en anglais"): every word a player sees in English (menus,
+  toasts, dialogs, the manager, the keys' editor, LISEZ-MOI's texts); the notes stay as they are.
+- The firmware on dev (8 Dec 2026, FLEXOR: "vérifie que toutes les commandes qui ont été mises à jour sur le firmware
+  soient aussi mises à jour sur la VST"): the submodule at dev (bdcbc7a, after 0.9.127: NTE, the steps' settings) for a
+  TEST; a VST release follows the firmware's released commit as ever. NTE's knobs follow the key looked at (lbcore sets
+  the firmware's nte_foc as arp_foc); lb_model ABI 27 `bp` / `bp_state` the header's BRK SEQ pattern; a step off with
+  settings drawn dimmed (SeqPanel, mode X's grid). coretest: NTE two keys, the clips, an FX slot's effect.
 - Firmware 0.9.126 (5 Dec 2026): MIX › CROSS (the kick's attack under a break snare: its cards through lb_scan as
   any; set2.ptest's bytes, so fm1sync's whole OBJ_KLAB carries it), the DUCK sparing a role BRK MIX raises, BEGINNER
   reworked and the TUTORIAL in 18 steps (the core answers EXPERT: unseen here), BRK SEQ's FM-1 grid in two bars of 16

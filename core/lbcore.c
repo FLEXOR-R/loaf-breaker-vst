@@ -316,6 +316,16 @@ void lb_model(lb_model_t *m)
     draw_foot(&st);
     lb_capc = 0;
     m->locks = (ui.sel_lock ? 1 : 0) | (rm_hold ? 2 : 0) | (rm_lock ? 4 : 0) | (rec_bk() ? 8 : 0);
+    {                                     /* BRK SEQ's pattern, as the FM-1's header (screen.c draw_head) */
+        char nm[24];
+        pl_name(pl_next < PL_WHEEL ? pl_next : set2.pl_cur, nm);
+        if (pl_next < PL_WHEEL)
+            text_cat(nm, ">");
+        for (i = 0; i < sizeof m->bp - 1u && nm[i]; i++)
+            m->bp[i] = nm[i];
+        m->bp[i] = 0;
+        m->bp_state = pl_next < PL_WHEEL ? 2 : poly_heard() ? 1 : 0;
+    }
     for (i = 0; i < 12u; i++) {
         uint32_t f = bk_fn_shown(i);
         if (i == 11u) {                 /* (REC: never a black key since firmware 0.9.93; rec_key_on gone in 0.9.103) */
@@ -509,6 +519,8 @@ int lb_key_knobs(int black, int i, lb_keyknobs_t *o)
         return 0;
     if (f == BKF_ARP && i < 11)
         arp_foc = (uint8_t)i;             /* (the ARP key's knobs are the one touched last's: this one) */
+    if (f == BKF_NTE && i < 11)
+        nte_foc = (uint8_t)i;             /* (8 Dec 2026, the firmware's NTE: each key its own NOTE, TARGET, LATCH) */
     lb_cp(o->fn, BKF_LONG[f], 24);
     for (k = 0; k < 4; k++) {
         const char *nm = pad_knob_name((int)f, k);
@@ -542,6 +554,8 @@ void lb_key_knob_turn(int black, int i, int k, int d)
             return;
         if (f == BKF_ARP && i < 11)
             arp_foc = (uint8_t)i;
+        if (f == BKF_NTE && i < 11)
+            nte_foc = (uint8_t)i;
         pad_knob_turn((int)f, k, d);
     }
 }
