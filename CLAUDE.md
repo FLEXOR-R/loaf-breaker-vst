@@ -479,6 +479,14 @@ title in black boxes). Reply in French.
   other filters, reverb, stretch or rate inside the core, no HQ mode, not even at export) or changes what a transfer
   carries. Welcome: what stays outside the engine's sound (a cleaner conversion of its 44.1 kHz output to the host's
   rate, host automation, multiple outputs, meters, latency reporting, the DAW's workflow).
+- Firmware 0.9.128 (9 Dec 2026, FLEXOR: "publie tout"): gapless break changes (the loop's end, split ones too, spread
+  over frames), SONG › CHAIN and BRK CHAIN (their tabs from the firmware's own: lb_x PG_TRACK `% NTPART`), HOME's SPLIT
+  and SPLIT+ (lb_x PG_SPLIT `ui.sppg`), the breaks browsed while playing, DETEST out of the bank, the MB COMP's simpler
+  page. ABI 28: lb_view 5 SPLIT's `sp_disp` / `sp_dname`, `sp_own`, `sp_lvl`, `sp_chg`, `sp_mask`; lb_view_edit(5, 1, a,
+  d) any of the firmware's split_turn numbers 0-7 (4 DISPO, 5 B PITCH, 6 B LEVEL, 7 CHANGE; the grid mode left out),
+  (5, 2, k) a 16th of the loop A / B (the GRID, from the DISPO shown). PluginEditor's SPLIT view: the four in a row
+  (spCtl: DISPO < >, B PITCH, B LEVEL < > 10 % a click, CHANGE), the loop's 32 16ths clicked (spCell). coretest: DISPO
+  turned, a 16th of the grid, B LEVEL.
 - **The FM-1 first, always** (FLEXOR, 24 Nov 2026: "synchroniser la VST et loaf breaker pour la fm1 ... toujours
   d'abord s'occuper de la fm1, me demander si il faut publier, et ensuite faire les modifs et possiblement la
   publication de la vst"): a change is made in the firmware (FLEXOR-R/loaf-breaker, dev, its TEST) first; then ask

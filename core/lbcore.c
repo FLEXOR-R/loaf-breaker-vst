@@ -1104,6 +1104,15 @@ void lb_view(int kind, lb_view_t *o)
         o->sp_barb = (int)(split_bars_of(set.brk) >> 1 & 1u);
         lb_copy(o->sp_a, break_name(set.brk), sizeof o->sp_a);
         lb_copy(o->sp_b, break_name(split_b_of(set.brk)), sizeof o->sp_b);
+        {                                /* (ABI 28: DISPO, B's pitch and level, CHANGE, the loop's 32 16ths) */
+            uint32_t a = set.brk < WK_NB ? set.brk : 0u;
+            o->sp_disp = (int)spd_of(a);
+            o->sp_own = kfxm.spd[a] >> 4 & 1u;
+            o->sp_lvl = kfxm.spl[a] ? kfxm.spl[a] - 1 : 100;
+            o->sp_chg = kfxm.spc;
+            o->sp_mask = sp_mask(a);
+            lb_copy(o->sp_dname, SPD_NAME[o->sp_disp % SPD_N], sizeof o->sp_dname);
+        }
     } else if (kind == 6) {              /* DROP / BUILD: SONG's pages' knobs, read through the page's own code */
         static const uint8_t TP[3] = {2u, 4u, 6u};
         uint8_t pg = ui.page, tp = ui.tpage;
@@ -1264,8 +1273,21 @@ int lb_view_edit(int kind, int op, int a, int b, int c)
         }
         return 0;
     }
-    if (kind == 5 && op == 1 && a >= 0 && a < 4 && b) {
+    if (kind == 5 && op == 1 && a >= 0 && a < 8 && b) {   /* (the firmware's split_turn by number: 0 ON, 1 B, 2 BAR OF A,
+                                          * 3 BAR OF B, 4 DISPO, 5 B PITCH, 6 B LEVEL, 7 CHANGE) */
+        uint8_t g = ui.spgrid;
+        ui.spgrid = 0u;
         split_turn(a, b);
+        ui.spgrid = g;
+        return 1;
+    }
+    if (kind == 5 && op == 2 && a >= 0 && a < 32 && set.brk < WK_NB) {   /* (a 16th of the loop A or B: the GRID) */
+        uint8_t bar = ui.spbar;
+        if (spd_of(set.brk) != SPD_GRID)   /* (the grid from the DISPO shown, as SPLIT's PRESETS starts it) */
+            kfxm.spg[set.brk] = sp_mask(set.brk);
+        ui.spbar = (uint8_t)(a / 16);
+        split_key((uint32_t)a % 16u);
+        ui.spbar = bar;
         return 1;
     }
     if (kind == 6) {
@@ -1357,7 +1379,7 @@ static int lb_x_enter(lb_xaddr_t x)
     ui.page = x.a;
     switch (x.a) {
     case PG_MIX: ui.mpage = (uint8_t)(x.b % 7u); return 1;
-    case PG_TRACK: ui.tpage = (uint8_t)(x.b % 8u); ui.trk_cur = (uint8_t)(x.c % TRK_ITEMS); return 1;
+    case PG_TRACK: ui.tpage = (uint8_t)(x.b % NTPART); ui.trk_cur = (uint8_t)(x.c % TRK_ITEMS); return 1;
     case PG_GLOBAL: if (x.b == 5u) return 0; ui.gpage = x.b; return 1;   /* (never RESET) */
     case PG_OVL: ui.opage = x.b; ui.bk_sel = (uint8_t)(x.c % 13u); return 1;
     case PG_CHAOS: ui.chpg = (uint8_t)(x.b % 4u); if (ui.chpg == 3u) ui.plane = x.c; return 1;   /* (BRK SEQ: c its row, PL_MIX its MIX) */
@@ -1367,7 +1389,8 @@ static int lb_x_enter(lb_xaddr_t x)
         ui.fx_focus = x.b;
         ui.fx_page = (uint8_t)(x.c < fx_npages(fx_sl(fx_foc())->type) ? x.c : 0u);
         return 1;
-    case PG_HOME: case PG_GEN: case PG_HSET: case PG_SPLIT: case PG_KEQ: return 1;
+    case PG_SPLIT: ui.sppg = (uint8_t)(x.b & 1u); return 1;   /* (SPLIT, SPLIT+) */
+    case PG_HOME: case PG_GEN: case PG_HSET: case PG_KEQ: return 1;
     default: return 0;
     }
 }

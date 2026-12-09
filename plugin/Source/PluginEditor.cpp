@@ -3719,7 +3719,15 @@ struct ViewPanel : Part
         }
     }
     // ---- SPLIT
-    juce::Rectangle<float> spHalf(int h) const { const float w = ((float) getWidth() - 42.0f) / 2.0f; return { 14.0f + h * (w + 14.0f), 46.0f, w, (float) getHeight() - 130.0f }; }
+    juce::Rectangle<float> spHalf(int h) const { const float w = ((float) getWidth() - 42.0f) / 2.0f; return { 14.0f + h * (w + 14.0f), 46.0f, w, (float) getHeight() - 250.0f }; }
+    // (ABI 28) DISPO, B PITCH, B LEVEL, CHANGE in a row; the loop's 32 16ths, each A or B, clicked: the GRID
+    juce::Rectangle<float> spCtl(int i) const { const float w = ((float) getWidth() - 58.0f) / 4.0f; return { 14.0f + i * (w + 10.0f), (float) getHeight() - 194.0f, w, 52.0f }; }
+    juce::Rectangle<float> spCtlArrow(int i, int d) const { auto r = spCtl(i); return { d > 0 ? r.getRight() - 40.0f : r.getX() + 4.0f, r.getY() + 16.0f, 36.0f, 32.0f }; }
+    juce::Rectangle<float> spCell(int k) const
+    {
+        const float x0 = 14.0f, w = ((float) getWidth() - 28.0f - 12.0f) / 32.0f;
+        return { x0 + k * w + (k >= 16 ? 12.0f : 0.0f), (float) getHeight() - 128.0f, w - 2.0f, 112.0f };
+    }
     juce::Rectangle<float> spBar(int h, int b) const { auto r = spHalf(h); return { r.getX() + 14.0f + b * 110.0f, r.getBottom() - 46.0f, 100.0f, 34.0f }; }
     juce::Rectangle<float> spArrow(int d) const { auto r = spHalf(1); return { r.getRight() - (d > 0 ? 50.0f : 96.0f), r.getY() + 12.0f, 40.0f, 32.0f }; }
     void paintSplit(juce::Graphics& g)
@@ -3755,16 +3763,31 @@ struct ViewPanel : Part
             for (int b = 0; b < 2; ++b) ui::button(g, spBar(h, b), "BAR " + juce::String(b + 1), bar == b);
             if (h) { ui::button(g, spArrow(-1), "<", false); ui::button(g, spArrow(1), ">", false); }
         }
-        // the loop as it plays: bar 1 A's, bar 2 B's
-        const juce::Rectangle<float> lp(14.0f, (float) getHeight() - 72.0f, (float) getWidth() - 28.0f, 56.0f);
-        for (int h = 0; h < 2; ++h) {
-            auto c = lp.withWidth(lp.getWidth() / 2.0f - 4.0f).translated(h * (lp.getWidth() / 2.0f + 4.0f), 0.0f);
+        // (ABI 28) the four settings, then the loop's 32 16ths as they play, A or B
+        {
+            static const char* const NM[4] = { "DISPO", "B PITCH", "B LEVEL", "CHANGE" };
+            const juce::String val[4] = { juce::String(v.sp_dname), v.sp_own ? "ITS OWN" : "LOCKED",
+                                          juce::String(v.sp_lvl) + "%", v.sp_chg ? "BY SPLIT" : "CUT" };
+            for (int i = 0; i < 4; ++i) {
+                const auto r = spCtl(i);
+                g.setColour(sk.bg.brighter(0.04f));
+                g.fillRoundedRectangle(r, 5.0f);
+                g.setColour(sk.dim);
+                g.setFont(ui::label(12.0f));
+                g.drawText(NM[i], r.withHeight(16.0f).translated(0.0f, 2.0f), juce::Justification::centred);
+                g.setColour(v.sp_on ? sk.ink : sk.dim);
+                ui::fitText(g, val[i], r.reduced(44.0f, 0.0f).withTrimmedTop(16.0f), ui::value(20.0f), juce::Justification::centred);
+                if (i == 0 || i == 2) { ui::button(g, spCtlArrow(i, -1), "<", false); ui::button(g, spCtlArrow(i, 1), ">", false); }
+            }
+        }
+        for (int k = 0; k < 32; ++k) {
+            const auto c = spCell(k);
+            const int h = (int) (v.sp_mask >> k & 1u);
             g.setColour(juce::Colour(HC[h]).withAlpha(v.sp_on ? 0.85f : 0.25f));
-            g.fillRoundedRectangle(c, 4.0f);
+            g.fillRoundedRectangle(c, 3.0f);
             g.setColour(juce::Colours::black);
-            g.setFont(ui::labelBold(16.0f));
-            g.drawText(juce::String(h ? "BAR 2: " : "BAR 1: ") + juce::String(h ? v.sp_b : v.sp_a) + "  (ITS BAR " + juce::String((h ? v.sp_barb : v.sp_bara) + 1) + ")",
-                       c, juce::Justification::centred);
+            g.setFont(ui::labelBold(13.0f));
+            g.drawText(h ? "B" : "A", c, juce::Justification::centred);
         }
     }
     // ---- DROP / BUILD
@@ -3944,6 +3967,14 @@ struct ViewPanel : Part
                     if (spBar(h, b).contains(p)) { ed.proc.viewEdit(5, 1, 2 + h, b ? 1 : -1, 0); (h ? v.sp_barb : v.sp_bara) = b; repaint(); return; }
             if (spArrow(-1).contains(p)) ed.proc.viewEdit(5, 1, 1, -1, 0);
             else if (spArrow(1).contains(p)) ed.proc.viewEdit(5, 1, 1, 1, 0);
+            for (int d = -1; d <= 1; d += 2) {
+                if (spCtlArrow(0, d).contains(p)) { ed.proc.viewEdit(5, 1, 4, d, 0); return; }   // DISPO
+                if (spCtlArrow(2, d).contains(p)) { ed.proc.viewEdit(5, 1, 6, 5 * d, 0); return; }   // B LEVEL, 10 % a click
+            }
+            if (spCtl(1).contains(p)) { ed.proc.viewEdit(5, 1, 5, v.sp_own ? -1 : 1, 0); v.sp_own = ! v.sp_own; repaint(); return; }
+            if (spCtl(3).contains(p)) { ed.proc.viewEdit(5, 1, 7, v.sp_chg ? -1 : 1, 0); v.sp_chg = ! v.sp_chg; repaint(); return; }
+            for (int k = 0; k < 32; ++k)
+                if (spCell(k).contains(p)) { ed.proc.viewEdit(5, 2, k, 0, 0); v.sp_mask ^= 1u << k; repaint(); return; }
         } else if (kind == 6) {
             if (dropBtn().contains(p)) { ed.proc.viewEdit(6, 2, 0, 0, 0); return; }
             for (int pg = 0; pg < 3; ++pg)

@@ -50,7 +50,7 @@ typedef struct {
 } lb_model_t;
 enum { LB_FX, LB_SEL, LB_ENV, LB_LFO, LB_EDIT, LB_GLO, LB_HOME, LB_SAVE, LB_ARP, LB_SEQ, LB_PLAY, LB_REC, LB_OCTDN, LB_OCTUP };
 enum { LB_SELECT, LB_ALGO, LB_PRESET, LB_K1, LB_K2, LB_K3, LB_K4 };
-#define LB_ABI 27
+#define LB_ABI 28
 LB_API int lb_abi(void);
 /* boot (with the saved flash image given before, or a new FM-1's), then run up to `ms` simulated milliseconds silently
  * (the start screen; the mode question answered EXPERT) */
@@ -273,6 +273,10 @@ typedef struct {
     /* 5: SPLIT (the break playing's; the slices and roles above are the break's) */
     int sp_ok, sp_on, sp_bara, sp_barb;  /* split possible on this break; on; the bar of A, of B (0 bar 1, 1 bar 2) */
     char sp_a[16], sp_b[16];
+    int sp_disp, sp_own, sp_lvl, sp_chg; /* (ABI 28, 9 Dec 2026: the firmware's split redone) DISPO 0 HALF .. 10 GRID, B at
+                                          * its own pitch, B LEVEL 0..100 %, CHANGE BY SPLIT (every break's) */
+    unsigned int sp_mask;                /* a bit a 16th of the loop, 1 B */
+    char sp_dname[16];                   /* the DISPO's name */
     /* 6: DROP / BUILD: SONG's DROP, BUILD and BUILD BRK pages' knobs, name and value */
     char dr_k[3][4][2][16];
     char dr_crash[16], dr_bkick[16];

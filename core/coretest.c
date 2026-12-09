@@ -329,6 +329,22 @@ int main(void)
         check(v.nsl > 0, "VIEW: CHAOS, the break's slices");
         lb_view(5, &v);
         check(v.sp_a[0] != 0, "VIEW: SPLIT, the break A");
+        {                                /* (ABI 28: DISPO, the grid, B's level) */
+            int d0 = v.sp_disp;
+            unsigned m0;
+            lb_view_edit(5, 1, 4, 1, 0);
+            lb_view(5, &v);
+            check(v.sp_disp == (d0 + 1) % 11 && v.sp_dname[0], "VIEW: SPLIT, DISPO turned");
+            m0 = v.sp_mask;
+            lb_view_edit(5, 2, 3, 0, 0);
+            lb_view(5, &v);
+            check(v.sp_disp == 10 && (v.sp_mask ^ m0) == 8u, "VIEW: SPLIT, a 16th of the grid");
+            lb_view_edit(5, 1, 6, -5, 0);
+            lb_view(5, &v);
+            check(v.sp_lvl == 90, "VIEW: SPLIT, B LEVEL");
+            lb_view_edit(5, 1, 6, 5, 0);
+            lb_view_edit(5, 1, 4, -1, 0);   /* (back to where it was but the grid: DISPO GRID's neighbour) */
+        }
         lb_view(6, &v);
         check(v.dr_k[0][0][0][0] != 0 && v.dr_k[1][0][0][0] != 0, "VIEW: DROP / BUILD, their knobs");
         lb_view(7, &v);
