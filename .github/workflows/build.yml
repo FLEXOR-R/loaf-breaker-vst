@@ -97,7 +97,7 @@ jobs:
           (cd build && ./coretest.exe)   # (the same on Windows: its own way of keeping the state)
           "build/cmake/lbtest_artefacts/Release/lbtest.exe" "$PWD/$A/VST3/LOAF BREAKER.vst3" windows.wav
           curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip
-          unzip -q pv.zip
+          (command -v unzip >/dev/null && unzip -q pv.zip) || 7z x -y pv.zip >/dev/null || tar -xf pv.zip   # (the runner image lost unzip on 9 Dec 2026)
           ./pluginval.exe --strictness-level 5 --skip-gui-tests --validate "$A/VST3/LOAF BREAKER.vst3"
       - name: The version (the firmware's)
         shell: bash
