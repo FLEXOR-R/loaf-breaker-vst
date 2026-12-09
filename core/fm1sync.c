@@ -272,6 +272,64 @@ static void sy_kx2_from_fm1(const kx2_fm1_t *o, uint32_t n)
     memcpy(kx2.wk[WK_SPLIT], o->wk[FM1_WK_NB], sizeof kx2.wk[WK_SPLIT]);
 }
 
+/* kfxm (each kick's FX section, then SONG's BRK CHAIN, each break's split GRID / DISPO / B LEVEL, CHANGE, each kick's
+ * WAVE): the same as the FM-1's up to the splits, then the FM-1's 24 breaks (FM1_WK_NB) against the VST's WK_NB, the
+ * VST's over OBJ_KFXM and OBJ_KFXMB (9 Dec 2026). Translated break by break as kx2's splits */
+#define FM1_KFXM_SPC (KFXM_SPL + 6u * FM1_WK_NB)
+#define FM1_KFXM_WV (FM1_KFXM_SPC + 1u)
+#define FM1_KFXM_LEN (FM1_KFXM_WV + (uint32_t)sizeof kfxm.kwv)
+#define FM1_KFXM_SIZE ((FM1_KFXM_LEN + 3u) & ~3u)        /* (0.9.129's sizeof kfxm_t on the FM-1) */
+#define FM1_KFXM_OLD ((FM1_KFXM_WV + 3u) & ~3u)          /* (0.9.128's: no WAVE) */
+static uint32_t sy_kfxm_to_fm1(uint8_t *o)   /* the VST's kfxm (as saved) as the FM-1's object: its length */
+{
+    uint32_t f, v, any = 0;
+    memset(o, 0, FM1_KFXM_SIZE);
+    memcpy(o, &kfxm, KFXM_SPL);
+    for (f = 0; f < FM1_WK_NB; f++) {
+        for (v = 0; v < sy_nv && !(f < sy_nf && sy_same(sy_vslot(v), sy_fslot(f))); v++)
+            ;
+        if (v < sy_nv && v < WK_NB) {
+            sy_w32(o + KFXM_SPL + 4u * f, kfxm.spg[v]);
+            o[KFXM_SPL + 4u * FM1_WK_NB + f] = kfxm.spd[v];
+            o[KFXM_SPL + 5u * FM1_WK_NB + f] = kfxm.spl[v];
+        }
+    }
+    o[FM1_KFXM_SPC] = kfxm.spc;
+    memcpy(o + FM1_KFXM_WV, kfxm.kwv, sizeof kfxm.kwv);
+    for (v = 0; v < KICK_MEMS; v++)
+        any |= KICK_WV_ON(&kfxm.kwv[v]);
+    return any ? FM1_KFXM_SIZE : FM1_KFXM_OLD;   /* (no kick on a wavetable: the length an FM-1 on 0.9.128 knows) */
+}
+static void sy_kfxm_from_fm1(const uint8_t *b, uint32_t n)   /* the FM-1's object into the VST's store */
+{
+    uint32_t v;
+    if (n < FM1_KFXM_WV) {               /* (before the splits: the same layout, stored as it is) */
+        if (n)
+            plat_store_save(OBJ_KFXM, b, n);
+        return;
+    }
+    memset(&kfxm, 0, sizeof kfxm);
+    memcpy(&kfxm, b, KFXM_SPL);
+    for (v = 0; v < WK_NB; v++) {
+        int32_t ff = sy_vf(v);
+        if (ff >= 0 && ff < (int32_t)FM1_WK_NB) {
+            kfxm.spg[v] = sy_r32(b + KFXM_SPL + 4u * (uint32_t)ff);
+            kfxm.spd[v] = b[KFXM_SPL + 4u * FM1_WK_NB + (uint32_t)ff];
+            kfxm.spl[v] = b[KFXM_SPL + 5u * FM1_WK_NB + (uint32_t)ff];
+        }
+    }
+    kfxm.spc = b[FM1_KFXM_SPC];
+    if (n >= FM1_KFXM_LEN)
+        memcpy(kfxm.kwv, b + FM1_KFXM_WV, sizeof kfxm.kwv);
+    kfxm_save();
+}
+static void sy_kfxm_vsave(const uint8_t *b, int32_t n)   /* the VST's OBJ_KFXM as edited (sy_vbuf), its rest kept */
+{
+    if (n <= 0)
+        return;
+    memcpy(&kfxm, b, (uint32_t)n);
+    kfxm_save();
+}
 static const uint16_t SY_OBJS[] = APP_BACKUP_OBJS;
 #define SY_N (sizeof SY_OBJS / sizeof SY_OBJS[0])
 static uint8_t sy_buf[SY_N][PLAT_STORE_MAX];
@@ -307,6 +365,9 @@ uint32_t lb_fm1_export(uint8_t *out, uint32_t cap, char *report, uint32_t rcap)
     i = (uint32_t)sy_at(OBJ_KX2);
     sy_kx2_to_fm1((kx2_fm1_t *)sy_buf[i]);
     sy_len[i] = (int32_t)(sy_px_any(kx2.px, KICK_MEMS) ? sizeof(kx2_fm1_t) : FM1_KX2_OLD);
+    i = (uint32_t)sy_at(OBJ_KFXM);
+    if (sy_len[i] > 0)
+        sy_len[i] = (int32_t)sy_kfxm_to_fm1(sy_buf[i]);
     if (cap < 20u)
         return 0;
     memcpy(out, "LBRK", 4);
@@ -374,7 +435,9 @@ int lb_fm1_import(const uint8_t *img, uint32_t n, char *report, uint32_t rcap)
         if (SY_OBJS[i] == OBJ_KX2) {
             sy_kx2_from_fm1((const kx2_fm1_t *)sy_buf[i], (uint32_t)sy_len[i]);
             kx2_save();
-        } else if (sy_len[i] > 0)
+        } else if (SY_OBJS[i] == OBJ_KFXM)
+            sy_kfxm_from_fm1(sy_buf[i], (uint32_t)(sy_len[i] > 0 ? sy_len[i] : 0));
+        else if (sy_len[i] > 0)
             plat_store_save(SY_OBJS[i], sy_buf[i], (uint32_t)sy_len[i]);
     }
     sy_say("FROM THE FM-1: EVERYTHING IN.");
@@ -484,9 +547,12 @@ typedef struct {
     kick_wr_t wr;                        /* (5 Dec 2026, firmware 0.9.112+: set2's, each kick's WRECK, its HARMONICS, MB */
     kick_ps_t ps;                        /* DRIVE, DRIVE ENV, the KICK EQ's shelves' Q, its knob codes' bits 5-7; an older */
     uint8_t skx[4];                      /* blob, SY_KOLD2 long, without: off) */
+    kick_wv_t wv;                        /* (9 Dec 2026, firmware 0.9.129: kfxm's, DISTO's wavetable; an older blob,
+                                          * SY_KOLD3 long, without: untagged, D+ TYPE as it was) */
 } sy_kick_t;
 #define SY_KOLD ((offsetof(sy_kick_t, px) + 3u) & ~(size_t)3u)
 #define SY_KOLD2 ((offsetof(sy_kick_t, wr) + 3u) & ~(size_t)3u)
+#define SY_KOLD3 ((offsetof(sy_kick_t, wv) + 3u) & ~(size_t)3u)
 typedef struct {
     settings_t *S;
     steps_t *ST;
@@ -496,6 +562,7 @@ typedef struct {
     kick_x2_t *X;
     kick_px_t *P;                        /* (0.9.82; 0: an older FM-1's object, none yet: made longer if one is put) */
     set2_t *S2;                          /* (set2, after the KICK LAB in OBJ_KLAB; 0: an FM-1 before 0.9.112, left as it is) */
+    kick_wv_t *W;                        /* (0.9.129: kfxm's WAVE, the VST's in place; 0: an older FM-1's, made longer if put) */
     int fm1;
 } sy_kobjs_t;
 static int sy_kobjs(int fm1, sy_kobjs_t *o)
@@ -505,7 +572,9 @@ static int sy_kobjs(int fm1, sy_kobjs_t *o)
     o->ST = (steps_t *)sy_ob(fm1, OBJ_STEP, offsetof(steps_t, kpre));
     o->K2 = (km2_t *)sy_ob(fm1, OBJ_KMEM2, sizeof(km2_t));
     o->KL = (klab_obj_t *)sy_ob(fm1, OBJ_KLAB, sizeof(klab_obj_t));
-    o->KF = (kfxm_t *)sy_ob(fm1, OBJ_KFXM, sizeof(kfxm_t));
+    o->KF = (kfxm_t *)sy_ob(fm1, OBJ_KFXM, KFXM_OLD);   /* (an FM-1 before the chains and the wavetable: its kicks still) */
+    o->W = !fm1 ? kfxm.kwv :             /* (the VST's: sy_vload has stored all, kfxm is what was saved) */
+           sy_len[sy_at(OBJ_KFXM)] >= (int32_t)FM1_KFXM_LEN ? (kick_wv_t *)(sy_buf[sy_at(OBJ_KFXM)] + FM1_KFXM_WV) : 0;
     o->X = x ? (kick_x2_t *)(x + offsetof(kx2_t, m)) : 0;
     o->fm1 = fm1;
     o->S2 = (set2_t *)sy_ob(fm1, OBJ_KLAB, sizeof(klab_obj_t) + offsetof(set2_t, kps) + sizeof set2.kps);
@@ -560,6 +629,9 @@ static void sy_kick_get(const sy_kobjs_t *o, uint32_t n, sy_kick_t *c)
     memset(&c->wr, 0, sizeof c->wr);
     memset(&c->ps, 0, sizeof c->ps);
     memset(c->skx, 0, sizeof c->skx);
+    memset(&c->wv, 0, sizeof c->wv);
+    if (o->W)
+        c->wv = o->W[n];
     if (o->S2) {
         c->wr = o->S2->kwr[n];
         c->ps = o->S2->kps[n];
@@ -596,6 +668,14 @@ static void sy_kick_put(sy_kobjs_t *o, uint32_t n, const sy_kick_t *c)
     }
     if (o->P)
         o->P[n] = c->px;
+    if (!o->W && o->fm1 && KICK_WV_ON(&c->wv)) {   /* (an FM-1 image before 0.9.129: its kfxm made longer, the rest 0) */
+        int k = sy_at(OBJ_KFXM);
+        memset(sy_buf[k] + sy_len[k], 0, FM1_KFXM_SIZE - (uint32_t)sy_len[k]);
+        sy_len[k] = (int32_t)FM1_KFXM_SIZE;
+        o->W = (kick_wv_t *)(sy_buf[k] + FM1_KFXM_WV);
+    }
+    if (o->W)
+        o->W[n] = c->wv;
     if (o->S2) {
         o->S2->kwr[n] = c->wr;
         o->S2->kps[n] = c->ps;
@@ -876,7 +956,9 @@ int lb_fm1_take(const uint8_t *fm1, uint32_t n, const lb_pick_t *p, int np, char
             if (sy_vlen[k] >= (int32_t)(offsetof(kx2_t, m) + sizeof kx2.m))
                 memcpy(kx2.m, sy_vbuf[k] + offsetof(kx2_t, m), sizeof kx2.m);
             kx2_save();
-        } else if (sy_vlen[k] > 0)
+        } else if (SY_OBJS[k] == OBJ_KFXM)
+            sy_kfxm_vsave(sy_vbuf[k], sy_vlen[k]);
+        else if (sy_vlen[k] > 0)
             plat_store_save(SY_OBJS[k], sy_vbuf[k], (uint32_t)sy_vlen[k]);
     }
     snprintf(t, sizeof t, "%d TAKEN FROM THE FM-1.", done);
@@ -891,14 +973,16 @@ uint32_t lb_kick_size(void) { return 8u + (uint32_t)sizeof(sy_kick_t); }
 static int sy_kblob_ok(const uint8_t *b)
 {
     return sy_r32(b) == SY_KBLOB_MAGIC &&
-           (sy_r32(b + 4) == sizeof(sy_kick_t) || sy_r32(b + 4) == SY_KOLD2 || sy_r32(b + 4) == SY_KOLD);
+           (sy_r32(b + 4) == sizeof(sy_kick_t) || sy_r32(b + 4) == SY_KOLD3 || sy_r32(b + 4) == SY_KOLD2 ||
+            sy_r32(b + 4) == SY_KOLD);
 }
 static void sy_kblob_get(const uint8_t *b, sy_kick_t *c)   /* (an older blob: its PRE EQ and SUB SPLIT off before
                                           * 0.9.82's, its WRECK, HARMONICS, MB DRIVE, DRIVE ENV before 5 Dec 2026's) */
 {
     uint32_t n = sy_r32(b + 4);
     memset(c, 0, sizeof *c);
-    memcpy(c, b + 8, n == sizeof *c ? n : n == SY_KOLD2 ? offsetof(sy_kick_t, wr) : offsetof(sy_kick_t, px));
+    memcpy(c, b + 8, n == sizeof *c ? n : n == SY_KOLD3 ? offsetof(sy_kick_t, wv) :
+                     n == SY_KOLD2 ? offsetof(sy_kick_t, wr) : offsetof(sy_kick_t, px));
 }
 /* kick memory k (0..19) of an FM-1 backup (img) or the VST (img 0) as a blob: 1 done */
 int lb_kick_read(const uint8_t *img, uint32_t n, int k, uint8_t *blob)
@@ -958,7 +1042,9 @@ int lb_vst_put_kicks(const uint8_t *blobs, const uint8_t *to, int nk)
         if (SY_OBJS[k] == OBJ_KX2) {
             memcpy(kx2.m, sy_vbuf[k] + offsetof(kx2_t, m), sizeof kx2.m);
             kx2_save();
-        } else if (sy_vlen[k] > 0)
+        } else if (SY_OBJS[k] == OBJ_KFXM)
+            sy_kfxm_vsave(sy_vbuf[k], sy_vlen[k]);
+        else if (sy_vlen[k] > 0)
             plat_store_save(SY_OBJS[k], sy_vbuf[k], (uint32_t)sy_vlen[k]);
     }
     return done;

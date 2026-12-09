@@ -700,41 +700,38 @@ struct SoundHero : Part
             g.setFont(ui::label(10.0f));
             g.drawText("...", juce::Rectangle<float>(X0, CY - 20, WW, 40), juce::Justification::centred);
         }
-        if (what == 0 && (tabName() == "DIST" || tabName() == "DIRT")) {  // D+ TYPE, big: the curve the kick goes through (its DRIVE bending it)
-            juce::String type;
-            float drive = 0.0f;
-            for (auto& pp : ed.parts.parts)
-                for (int k = 0; k < 4; ++k) {
-                    if (juce::String(pp.part) == "DISTO +" && juce::String(pp.kname[k]) == "TYPE") type = pp.kval[k];
-                    if (juce::String(pp.part) == "DISTO +" && juce::String(pp.kname[k]) == "DRIVE") drive = juce::String(pp.kval[k]).getFloatValue();
-                }
-            if (type.isNotEmpty() && iconAt(type, 0.5f)) {
-                juce::Rectangle<float> b(SW - 182.0f, 30.0f, 168.0f, 168.0f);
-                g.setColour(sk.bg.withAlpha(0.88f));
-                g.fillRoundedRectangle(b, 4.0f);
-                g.setColour(sk.line);
-                g.drawRoundedRectangle(b, 4.0f, 1.0f);
-                g.setColour(sk.line.withAlpha(0.6f));
-                g.drawLine(b.getCentreX(), b.getY() + 6, b.getCentreX(), b.getBottom() - 6, 1.0f);
-                g.drawLine(b.getX() + 6, b.getCentreY(), b.getRight() - 6, b.getCentreY(), 1.0f);
-                g.drawLine(b.getX() + 10, b.getBottom() - 10, b.getRight() - 10, b.getY() + 10, 1.0f);
-                const float k = 1.0f + drive / 50.0f * 0.6f;   // (DRIVE -50 .. +50: the curve less or more pushed)
+        if (what == 0 && (tabName() == "DIST" || tabName() == "DIRT") && p.wy.size() > 1) {
+            // DISTO's wavetable (the firmware's 0.9.129): the curve the kick goes through at DISTO's drive, as the FM-1's WT
+            // page draws it (lb_wt); SCAN set: the curve at the hit dimmed under it
+            juce::Rectangle<float> b(SW - 182.0f, 30.0f, 168.0f, 168.0f);
+            g.setColour(sk.bg.withAlpha(0.88f));
+            g.fillRoundedRectangle(b, 4.0f);
+            g.setColour(sk.line);
+            g.drawRoundedRectangle(b, 4.0f, 1.0f);
+            g.setColour(sk.line.withAlpha(0.6f));
+            g.drawLine(b.getCentreX(), b.getY() + 6, b.getCentreX(), b.getBottom() - 6, 1.0f);
+            g.drawLine(b.getX() + 6, b.getCentreY(), b.getRight() - 6, b.getCentreY(), 1.0f);
+            auto curve = [&](const std::vector<float>& v) {
                 juce::Path c;
-                for (int i = 0; i <= 80; ++i) {
-                    const float x = -1.0f + 2.0f * (float) i / 80.0f;
-                    const float u = juce::jlimit(0.0f, 1.0f, (x * k + 1.0f) * 0.5f);
-                    const float y = juce::jlimit(-1.0f, 1.0f, iconAt(type, u).value_or(0.0f));
-                    const float px = b.getX() + 10.0f + (float) i / 80.0f * (b.getWidth() - 20.0f), py = b.getCentreY() - y * (b.getHeight() * 0.5f - 10.0f);
+                const int nn = (int) v.size();
+                for (int i = 0; i < nn; ++i) {
+                    const float px = b.getX() + 10.0f + (float) i / (float) (nn - 1) * (b.getWidth() - 20.0f);
+                    const float py = b.getCentreY() - juce::jlimit(-1.0f, 1.0f, v[(size_t) i]) * (b.getHeight() * 0.5f - 16.0f);
                     if (i == 0) c.startNewSubPath(px, py); else c.lineTo(px, py);
                 }
-                g.setColour(sk.hot);
-                g.strokePath(c, juce::PathStrokeType(2.0f));
-                g.setFont(ui::labelBold(9.0f));
-                g.drawText("D+ TYPE  " + type, b.reduced(8.0f, 4.0f), juce::Justification::topLeft);
-                g.setColour(sk.dim);
-                g.setFont(ui::label(7.5f));
-                g.drawText("INPUT  >  OUTPUT", b.reduced(8.0f, 4.0f), juce::Justification::bottomRight);
+                return c;
+            };
+            if (p.wya != p.wy) {
+                g.setColour(sk.dim.withAlpha(0.7f));
+                g.strokePath(curve(p.wya), juce::PathStrokeType(1.2f));
             }
+            g.setColour(p.won ? sk.hot : sk.dim);
+            g.strokePath(curve(p.wy), juce::PathStrokeType(2.0f));
+            g.setFont(ui::labelBold(9.0f));
+            g.drawText(p.wtable + "  " + p.wplace, b.reduced(8.0f, 4.0f), juce::Justification::topLeft);
+            g.setColour(sk.dim);
+            g.setFont(ui::label(7.5f));
+            g.drawText(p.won ? "WAVETABLE" : "DISTO OFF", b.reduced(8.0f, 4.0f), juce::Justification::bottomRight);
         }
         if (what == 0 && tabName() == "TAIL") {  // the END, where it cuts
             const float e = endMs();

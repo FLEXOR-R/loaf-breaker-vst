@@ -53,7 +53,9 @@ public:
     struct WaveView { std::vector<float> cols; std::vector<float> slices; std::vector<float> mm; uint32_t serial = 0; };
     // the sound's picture (FLEXOR: "dans le menu kick un vrai visuel sur le kick, une vraie waveform"): the kick (0) or a
     // drum (1..3) as the FM-1 draws it (lb_pic), n columns over ms, worked out on its own thread when the sound changes
-    struct PicView { std::vector<float> cols; int what = -1, ms = 0, n = 0; uint32_t serial = 0; };
+    struct PicView { std::vector<float> cols; int what = -1, ms = 0, n = 0; uint32_t serial = 0;
+                     // the kick's DISTO wavetable as the FM-1 draws it (lb_wt): the curve, the curve at the hit (SCAN), its table and place
+                     std::vector<float> wy, wya; juce::String wtable, wplace; bool won = false; };
     void picWant(int what, int ms, int n) { picWhat = what; picMs = ms; picN = n; }   // (what -1: none wanted)
     bool picIfNew(uint32_t& serial, PicView& out);
     void hear(int d) { send(CmdKey, -1 - d, 0); }   // a sound heard alone: 0 the kick, 1..3 SN HH CP

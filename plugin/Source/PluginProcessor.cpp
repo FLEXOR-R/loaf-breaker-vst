@@ -63,21 +63,39 @@ void LoafBreakerProcessor::PicThread::run()
 {
     uint32_t lastSig = 0;
     int lastWhat = -2, lastMs = 0, lastN = 0;
-    std::vector<float> tmp;
+    std::vector<float> tmp, wy, wya, lastWy, lastWya;
+    juce::String lastTb, lastPl;
+    bool lastOn = false;
     while (! threadShouldExit()) {
         wait(40);
         const int what = proc.picWhat, ms = proc.picMs, n = juce::jlimit(16, 2048, (int) proc.picN);
         if (what < 0) continue;
         const juce::ScopedTryLock life(proc.picLife);
         if (! life.isLocked() || ! proc.ready || ! proc.core.loaded() || ! proc.core.pic) continue;
+        bool wtNew = false;
+        if (proc.core.wt) {   // DISTO's wavetable (the kick playing's): 81 points, looked at each time (its place is no part of picSig)
+            char tb[32] = {}, pl[32] = {};
+            wy.assign(81, 0.0f), wya.assign(81, 0.0f);
+            const bool on = proc.core.wt(wy.data(), wya.data(), 81, tb, pl, (int) sizeof tb) != 0;
+            const juce::String t(tb), p(pl);
+            wtNew = wy != lastWy || wya != lastWya || t != lastTb || p != lastPl || on != lastOn;
+            if (wtNew) lastWy = wy, lastWya = wya, lastTb = t, lastPl = p, lastOn = on;
+        }
         const uint32_t sig = proc.core.picSig(what);
-        if (sig == lastSig && what == lastWhat && ms == lastMs && n == lastN) continue;
-        tmp.assign((size_t) n * 5, 0.0f);
-        proc.core.pic(what, n, ms, tmp.data());
-        lastSig = sig, lastWhat = what, lastMs = ms, lastN = n;
+        const bool picNew = ! (sig == lastSig && what == lastWhat && ms == lastMs && n == lastN);
+        if (! picNew && ! wtNew) continue;
+        if (picNew) {
+            tmp.assign((size_t) n * 5, 0.0f);
+            proc.core.pic(what, n, ms, tmp.data());
+            lastSig = sig, lastWhat = what, lastMs = ms, lastN = n;
+        }
         const juce::SpinLock::ScopedLockType sl(proc.picLock);
-        proc.picBuf.cols.swap(tmp);
-        proc.picBuf.what = what, proc.picBuf.ms = ms, proc.picBuf.n = n;
+        if (picNew) {
+            proc.picBuf.cols.swap(tmp);
+            proc.picBuf.what = what, proc.picBuf.ms = ms, proc.picBuf.n = n;
+        }
+        proc.picBuf.wy = lastWy, proc.picBuf.wya = lastWya, proc.picBuf.wtable = lastTb, proc.picBuf.wplace = lastPl;
+        proc.picBuf.won = lastOn;
         proc.picBuf.serial++;
     }
 }

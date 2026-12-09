@@ -525,6 +525,34 @@ uint32_t lb_wave(float *cols, int n, float *slices, int *nslices)
  * sound as the FM-1 draws it (its own kick_rgb / kick_wave, perc_rgb), as many columns as the window wants; called from
  * the plugin's picture thread (they read the sound's settings, write nothing of the core's) */
 #define LB_PIC_MAX 2048
+/* (ABI 30, 9 Dec 2026) DISTO's wavetable, the kick playing's, as the FM-1 draws it (ui/kick.c wv_picture): n points of
+ * its curve at DISTO's drive, x from -1 to 1 (y), the attack's with SCAN (ya, when not 0; else ya as y), the table and
+ * the place ("FAT", "WARM 40"); 1 DISTO on, 0 off */
+int lb_wt(float *y, float *ya, int n, char *table, char *place, int cap)
+{
+    const kick_wv_t *w = kwv_at(set.kslot);
+    const kick_t *k = &set.kick;
+    uint32_t tb = dt_table(), p = dt_pos();
+    float t = (float)(KICK_TERROR(k) > 100u ? 100u : KICK_TERROR(k)) * 0.01f;
+    float g = brk_clampf((2.0f + 60.0f * t * t) * brk_exp2f_c((float)(int8_t)KICK_T_DRIVE(k) * 0.04f), 1.0f, 40.0f);
+    float pos = (float)p * 0.1f, pa = pos;
+    int i, sc = KICK_WV_ON(w) ? w->scan : 0;
+    char tx[24];
+    if (sc)
+        pa = brk_clampf(pos + (float)sc * 0.1f, 0.0f, 8.0f);
+    for (i = 0; i < n; i++) {
+        float u = ((float)i * 2.0f / (float)(n > 1 ? n - 1 : 1) - 1.0f) * g;
+        y[i] = brk_clampf(kick_wt_at(tb, pos, u), -1.0f, 1.0f);
+        ya[i] = brk_clampf(kick_wt_at(tb, pa, u), -1.0f, 1.0f);
+    }
+    if (cap > 0) {
+        snprintf(table, (size_t)cap, "%s", WT_TNAME[tb % KICK_WT_TABLES]);
+        tx[0] = 0;
+        wv_pos_text(tb, (int32_t)p, tx);
+        snprintf(place, (size_t)cap, "%s", tx);
+    }
+    return KICK_TERROR(k) != 0u;
+}
 uint32_t lb_pic_sig(int what)
 {
     if (what <= 0) {
@@ -955,7 +983,7 @@ uint32_t lb_kick_render(const uint8_t *blob, float *lr, uint32_t frames)
     sy_kblob_get(blob, &c);
     snap_take(lb_snapbuf);
     brk_play(0);
-    o.S = &set, o.ST = &steps, o.K2 = &km2, o.KL = &klab, o.KF = &kfxm, o.X = kx2.m, o.P = kx2.px, o.S2 = &set2, o.fm1 = 0;
+    o.S = &set, o.ST = &steps, o.K2 = &km2, o.KL = &klab, o.KF = &kfxm, o.X = kx2.m, o.P = kx2.px, o.S2 = &set2, o.W = kfxm.kwv, o.fm1 = 0;
     sy_kick_put(&o, set.kslot % KICK_MEMS, &c);
     keq_flat = 0u;
     changed_kick();

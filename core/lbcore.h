@@ -50,7 +50,7 @@ typedef struct {
 } lb_model_t;
 enum { LB_FX, LB_SEL, LB_ENV, LB_LFO, LB_EDIT, LB_GLO, LB_HOME, LB_SAVE, LB_ARP, LB_SEQ, LB_PLAY, LB_REC, LB_OCTDN, LB_OCTUP };
 enum { LB_SELECT, LB_ALGO, LB_PRESET, LB_K1, LB_K2, LB_K3, LB_K4 };
-#define LB_ABI 29
+#define LB_ABI 30
 LB_API int lb_abi(void);
 /* boot (with the saved flash image given before, or a new FM-1's), then run up to `ms` simulated milliseconds silently
  * (the start screen; the mode question answered EXPERT) */
@@ -122,6 +122,9 @@ LB_API uint32_t lb_wave(float *cols, int n, float *slices, int *nslices);
  * n columns (up to 2048) over ms (20..3000): 5 floats a column, the wave (-1..1, the kick's), lows, mids, highs, peak
  * (0..1, the FM-1's RGB view); lb_pic_sig moves when the sound changes. The break: lb_wave_mm, its min / max a column */
 LB_API uint32_t lb_pic_sig(int what);
+/* (ABI 30) DISTO's wavetable, the kick playing's: n points of its curve at DISTO's drive (y), the attack's with SCAN (ya),
+ * its table and place (each cap bytes); 1 DISTO on */
+LB_API int lb_wt(float *y, float *ya, int n, char *table, char *place, int cap);
 LB_API int lb_pic(int what, int n, int ms, float *out);
 LB_API int lb_wave_mm(float *mm, int n);
 LB_API void lb_drum_hit(int d);

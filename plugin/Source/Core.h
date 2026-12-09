@@ -78,6 +78,7 @@ public:
     void (*trackPlay)(int op, int t) = nullptr;
     uint32_t (*picSig)(int what) = nullptr;
     int (*pic)(int what, int n, int ms, float* out) = nullptr;
+    int (*wt)(float* y, float* ya, int n, char* table, char* place, int cap) = nullptr;   // (ABI 30: DISTO's wavetable curve)
     int (*waveMM)(float* mm, int n) = nullptr;
     int (*fxList)(char (*names)[16], int max, int* cur) = nullptr;
     void (*drumHit)(int d) = nullptr;

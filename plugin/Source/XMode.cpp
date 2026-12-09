@@ -37,7 +37,7 @@ enum { PG_HOME, PG_GEN, PG_FX, PG_GLOBAL, PG_KICK, PG_MIX, PG_SEQ, PG_PERC, PG_T
 enum { KP_MIX = 0, KP_SUB = 1, KP_SUBFX = 2, KP_PUNCH = 3, KP_CLICK = 7, KP_MACRO = 9, KP_OUT = 10, KP_FX1 = 13, KP_FX2 = 14,
        KP_DISTO = 15, KP_DPLUS = 16, KP_SCREAM = 17, KP_SYNTH = 18, KP_TAIL = 28, KP_PRESET = 32, KP_PRELOW = 35, KP_PREMID = 36,
        KP_XSUB = 37, KP_PREHIGH = 38, KP_WRECK = 39, KP_EQLOW = 40, KP_EQMID = 41, KP_EQHIGH = 42, KP_MBD = 43, KP_HARM = 44,
-       KP_DENV = 45 };
+       KP_DENV = 45, KP_WAVE = 46 };
 static Ad kick(int part) { return AD(1, part); }
 static Ad drum(int d, int pg) { return AD(2, pg, d); }   // (d 1..3 SN HH CP; pg 0 SOUND 1 SHAPE 2 SPACE 3 PRESET ...)
 static Ad page(int pg, int b = 0, int c = 0) { return AD(3, pg, b, c); }
@@ -755,53 +755,50 @@ struct SoundPic : Curve
     void mouseDown(const MouseEvent&) override { m.proc.hear(what); m.picWhat = what; }
 };
 
-// the distortion's curve (D+ TYPE: the VST's pictures of the firmware's types, bent by D+ DRIVE), a sine through it
-static float dshape(const String& v, float x)
+// the distortion's curve: DISTO's wavetable as the FM-1's WT page draws it (lb_wt, at DISTO's drive, the firmware's 0.9.129;
+// D+ TYPE is a place in it), a sine through it; SCAN set: the curve at the hit dimmed behind
+static float wtAt(const std::vector<float>& v, float x)
 {
-    const float pi = MathConstants<float>::pi;
-    auto clampf = [](float a) { return jlimit(-1.0f, 1.0f, a); };
-    if (v == "FOLD") return std::sin(x * 2.6f);
-    if (v == "CLIP") return clampf(x * 1.8f);
-    if (v == "CRUSH") return std::round(x * 3.0f) / 3.0f;
-    if (v == "RECT") return std::abs(x) * 2.0f - 1.0f;
-    if (v == "TUBE") return x > 0 ? std::tanh(x * 2.4f) : std::tanh(x * 1.1f) * 0.85f;
-    if (v == "HALF") return jmax(0.0f, x) * 2.0f - 0.3f;
-    if (v == "SINE") return std::sin(x * pi * 0.5f);
-    if (v == "WRAP") { float y = x * 1.8f; while (y > 1.0f) y -= 2.0f; while (y < -1.0f) y += 2.0f; return y; }
-    if (v == "FUZZ") return (x < 0 ? -1.0f : 1.0f) * (1.0f - std::exp(-std::abs(x) * 5.0f));
-    return std::tanh(x * 2.0f);
+    if (v.size() < 2) return x;
+    const float f = jlimit(0.0f, 1.0f, (x + 1.0f) * 0.5f) * (float) (v.size() - 1);
+    const int i = jmin((int) f, (int) v.size() - 2);
+    return v[(size_t) i] + (v[(size_t) i + 1] - v[(size_t) i]) * (f - (float) i);
 }
 struct ShaperCurve : Curve
 {
     using Curve::Curve;
-    int64 signature() override { return sig({ { kick(KP_DPLUS), 0 }, { kick(KP_DPLUS), 1 }, { kick(KP_DISTO), 0 } }); }
+    int64 signature() override { return sig({ { kick(KP_WAVE), 0 }, { kick(KP_WAVE), 1 }, { kick(KP_WAVE), 2 }, { kick(KP_WAVE), 3 }, { kick(KP_DISTO), 0 } }) ^ (int64) m.picSerial; }
     void paint(Graphics& g) override
     {
         auto r = getLocalBounds().toFloat();
         g.setColour(bg());
         g.fillRoundedRectangle(r, 5);
-        const String type = m.val(kick(KP_DPLUS), 1).trim();
-        const double dr = m.numv(kick(KP_DPLUS), 0);
-        const float drive = std::isnan(dr) ? 1.0f : (float) jlimit(0.3, 3.0, 1.0 + dr / 70.0);
+        const auto& wy = m.pic.wy;
+        const auto& wa = m.pic.wya;
+        const bool scan = wa.size() == wy.size() && wa != wy;
+        const Colour col = m.pic.won ? KICK : dim();
         auto a = r.reduced(10);
         const float half = jmin(a.getWidth() * 0.24f, a.getHeight() * 0.5f) - 2;
         auto c = Rectangle<float>(a.getX(), a.getY(), half * 2, half * 2).withCentre({ a.getX() + half + 2, a.getCentreY() });
         g.setColour(line());
         g.fillRect(c.getCentreX(), c.getY(), 1.0f, c.getHeight());
         g.fillRect(c.getX(), c.getCentreY(), c.getWidth(), 1.0f);
-        g.drawLine(c.getX(), c.getBottom(), c.getRight(), c.getY(), 1.0f);
-        Path p;
-        for (int i = 0; i <= 200; ++i) {
-            const float x = -1.0f + 2.0f * (float) i / 200.0f, y = jlimit(-1.1f, 1.1f, dshape(type, jlimit(-1.0f, 1.0f, x * drive)));
-            const float px = c.getX() + c.getWidth() * (float) i / 200.0f, py = c.getCentreY() - y * c.getHeight() * 0.5f;
-            if (i == 0) p.startNewSubPath(px, py); else p.lineTo(px, py);
-        }
-        g.setColour(KICK);
-        g.strokePath(p, PathStrokeType(2.2f));
+        auto curve = [&](const std::vector<float>& v) {
+            Path p;
+            for (int i = 0; i <= 200; ++i) {
+                const float x = -1.0f + 2.0f * (float) i / 200.0f, y = jlimit(-1.1f, 1.1f, wtAt(v, x));
+                const float px = c.getX() + c.getWidth() * (float) i / 200.0f, py = c.getCentreY() - y * c.getHeight() * 0.5f;
+                if (i == 0) p.startNewSubPath(px, py); else p.lineTo(px, py);
+            }
+            return p;
+        };
+        if (scan) { g.setColour(dim().withAlpha(0.6f)); g.strokePath(curve(wa), PathStrokeType(1.2f)); }
+        g.setColour(col);
+        g.strokePath(curve(wy), PathStrokeType(2.2f));
         g.setColour(dim());
         g.setFont(font(11, 1));
-        g.drawText("IN", c.withTrimmedTop(c.getHeight() - 14), Justification::bottomRight, false);
-        g.drawText("OUT  " + type, c.withHeight(14), Justification::topLeft, false);
+        g.drawText(m.pic.won ? "IN" : "DISTO OFF", c.withTrimmedTop(c.getHeight() - 14), Justification::bottomRight, false);
+        g.drawText(m.pic.wtable + "  " + m.pic.wplace, c.withHeight(14), Justification::topLeft, false);
         auto w = Rectangle<float>(c.getRight() + 14, a.getY(), a.getRight() - c.getRight() - 14, a.getHeight());
         if (w.getWidth() < 30) return;
         g.setColour(line());
@@ -810,12 +807,12 @@ struct ShaperCurve : Curve
         for (int i = 0; i <= 160; ++i) {
             const float ph = (float) i / 160.0f, x = 0.9f * std::sin(2.0f * MathConstants<float>::pi * ph);
             const float px = w.getX() + w.getWidth() * ph;
-            const float yi = w.getCentreY() - x * w.getHeight() * 0.45f, yo = w.getCentreY() - jlimit(-1.1f, 1.1f, dshape(type, jlimit(-1.0f, 1.0f, x * drive))) * w.getHeight() * 0.45f;
+            const float yi = w.getCentreY() - x * w.getHeight() * 0.45f, yo = w.getCentreY() - jlimit(-1.1f, 1.1f, wtAt(wy, x)) * w.getHeight() * 0.45f;
             if (i == 0) { in.startNewSubPath(px, yi); out.startNewSubPath(px, yo); } else { in.lineTo(px, yi); out.lineTo(px, yo); }
         }
         g.setColour(dim());
         g.strokePath(in, PathStrokeType(1.2f));
-        g.setColour(KICK);
+        g.setColour(col);
         g.strokePath(out, PathStrokeType(2.0f));
         g.setColour(dim());
         g.drawText("A SINE THROUGH IT", w.withHeight(14), Justification::topLeft, false);
@@ -2062,7 +2059,7 @@ struct Main : Component
         if (n == "CLAP") return std::make_unique<PartsEditor>(m, 3);
         if (n == "PRE EQ") return curvePanel(m, new EqView(m, false), 720, 240, { { kick(KP_PRELOW), "PRE LOW" }, { kick(KP_PREMID), "PRE MID" }, { kick(KP_PREHIGH), "PRE HIGH" } }, 3, KICK);
         if (n == "KICK EQ") return curvePanel(m, new EqView(m, true), 780, 240, { { kick(KP_EQLOW), "LOW" }, { kick(KP_EQMID), "MID" }, { kick(KP_EQHIGH), "HIGH" } }, 3, KICK);
-        if (n == "DISTO") return curvePanel(m, new ShaperCurve(m), 760, 210, { { kick(KP_DISTO), "DISTO" }, { kick(KP_DPLUS), "DISTO +" }, { kick(KP_SCREAM), "SCREAM" }, { kick(KP_WRECK), "WRECK" }, { kick(KP_MBD), "MB DRIVE" }, { kick(KP_TAIL), "TAIL" } }, 2, KICK);
+        if (n == "DISTO") return curvePanel(m, new ShaperCurve(m), 760, 210, { { kick(KP_DISTO), "DISTO" }, { kick(KP_WAVE), "WAVETABLE" }, { kick(KP_DPLUS), "DISTO +" }, { kick(KP_SCREAM), "SCREAM" }, { kick(KP_WRECK), "WRECK" }, { kick(KP_TAIL), "TAIL" } }, 2, KICK);
         if (n == "SUB") return curvePanel(m, new SubCurve(m), 720, 200, { { kick(KP_XSUB), "SUB SPLIT" }, { kick(KP_SUB), "SUB" }, { kick(KP_SUBFX), "SUB FX" } }, 3, KICK);
         if (n == "SCULPT") return curvePanel(m, new HarmBars(m), 640, 200, { { kick(KP_HARM), "HARMONICS" }, { kick(KP_DENV), "DRIVE ENV" } }, 2, KICK);
         if (n == "BRK MIX") return curvePanel(m, new BreakMixView(m), 700, 190, { { page(PG_MIX, 5), "BREAK MIX" } }, 1, SNARE);

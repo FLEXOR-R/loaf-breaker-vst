@@ -506,6 +506,17 @@ title in black boxes). Reply in French.
   (5, 2, k) a 16th of the loop A / B (the GRID, from the DISPO shown). PluginEditor's SPLIT view: the four in a row
   (spCtl: DISPO < >, B PITCH, B LEVEL < > 10 % a click, CHANGE), the loop's 32 16ths clicked (spCell). coretest: DISPO
   turned, a 16th of the grid, B LEVEL.
+- Firmware 0.9.129 (9 Dec 2026, FLEXOR: "si la wavetable remplace les types de disto ... et que je peux toujours avoir
+  les exacts mêmes résultats publie tout"): DISTO's wavetable (KICK › DIST's WT, part 46: POSITION DRIVE SCAN TABLE; D+
+  TYPE a place in it, CLASSIC bit for bit as the old types), MB DRIVE out, XSB held K1 down to OFF. The firmware's LB_BIG
+  kfxm (128 breaks' splits, kwv) over OBJ_KFXM + OBJ_KFXMB; fm1sync translates kfxm to the FM-1's 24 breaks and back by
+  name (FM1_KFXM_*: an image without a wavetable keeps 0.9.128's length), the kick blobs carry `wv` (SY_KOLD3 an older
+  one, untagged). lbcore ABI 30 `lb_wt` (the kick playing's curve at DISTO's drive, the curve at the hit with SCAN, the
+  table and place, as the FM-1's WT page): PicThread reads it each pass into PicView wy / wya / wtable / wplace / won;
+  the DIST tab's picture and mode X's DISTO window (ShaperCurve, its WAVETABLE section in MB DRIVE's place) draw it.
+  coretest: the wavetable through an FM-1 image, an older blob, into the VST, the backup, the WT part, lb_wt. The
+  submodule on dev's 36af4d1 (0.9.129 + the LB_BIG kfxm split, the FM-1 image the same): `FW_VERSIONS` (FULL_SHA
+  VERSION a line) gives build.yml the version of a firmware commit past its loaf-v tag in VST-only code alone.
 - **The FM-1 first, always** (FLEXOR, 24 Nov 2026: "synchroniser la VST et loaf breaker pour la fm1 ... toujours
   d'abord s'occuper de la fm1, me demander si il faut publier, et ensuite faire les modifs et possiblement la
   publication de la vst"): a change is made in the firmware (FLEXOR-R/loaf-breaker, dev, its TEST) first; then ask

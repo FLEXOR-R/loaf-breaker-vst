@@ -383,7 +383,7 @@ juce::String subtitle(const juce::String& tab, const juce::String& part)
         { "LOW", "THE KICK'S EQ, AFTER THE DISTO" }, { "MID", "THE KICK'S EQ, AFTER THE DISTO" },
         { "HIGH", "THE KICK'S EQ, AFTER THE DISTO" }, { "PRE LOW", "BEFORE THE DISTO" }, { "PRE MID", "BEFORE THE DISTO" },
         { "PRE HIGH", "BEFORE THE DISTO" }, { "HARMONICS", "HARMONICS INTO THE DRIVE" },
-        { "DRIVE ENV", "THE DRIVE OVER TIME" }, { "WRECK", "ANOTHER DISTORTION" }, { "MB DRIVE", "EACH BAND SATURATED" },
+        { "DRIVE ENV", "THE DRIVE OVER TIME" }, { "WRECK", "ANOTHER DISTORTION" }, { "WAVETABLE", "DISTO'S CURVES, SCANNED" },
         { "SOUND", "THE BODY" }, { "SHAPE", "THE ATTACK, THE DIRT" }, { "SPACE", "DROP, RISE, ROOM" },
     };
     juce::ignoreUnused(tab);

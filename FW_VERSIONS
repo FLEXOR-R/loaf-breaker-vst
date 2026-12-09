@@ -1,0 +1,3 @@
+# A firmware commit past its loaf-v tag in the VST-only code alone (LB_BIG; the FM-1 image the same): the version it carries.
+# (read by build.yml when the submodule is on no loaf-v tag; one line a commit, FULL_SHA VERSION)
+36af4d1b7de0f9b78898cbf6bd27bcfc66fc5dd2 0.9.129

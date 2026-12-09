@@ -84,8 +84,8 @@ int main(void)
         {                                /* (0.9.82: a kick's PRE EQ and SUB SPLIT, the blob's last 16 bytes, carried into
                                           * an FM-1 image and read back; an older blob, without them: off) */
             static uint8_t b2[8192], img2[200000];
-            const uint32_t ks = lb_kick_size(), px = ks - 48u;   /* (then WRECK 4, the POST settings 23, the codes'
-                                          * bits 4, to a 4 bytes' end) */
+            const uint32_t ks = lb_kick_size(), px = ks - 54u;   /* (then WRECK 4, the POST settings 23, the codes'
+                                          * bits 4, the wavetable 4, to a 4 bytes' end) */
             uint8_t to = 4;
             uint32_t m3;
             memcpy(b2, blob, ks);
@@ -94,7 +94,7 @@ int main(void)
             m3 = lb_fm1_put_kicks(out, m2, b2, &to, 1, img2, sizeof img2);
             check(m3 > 0 && lb_kick_read(img2, m3, 4, blob) && blob[px + 7] == 17 && blob[px] == 6,
                   "a kick's PRE EQ and SUB SPLIT into an FM-1 image and back");
-            b2[4] = (uint8_t)px, b2[5] = (uint8_t)(px >> 8), b2[6] = b2[7] = 0;   /* (as an older blob: shorter) */
+            b2[4] = (uint8_t)(px - 6u), b2[5] = (uint8_t)((px - 6u) >> 8), b2[6] = b2[7] = 0;   /* (as an older blob: shorter) */
             m3 = lb_fm1_put_kicks(out, m2, b2, &to, 1, img2, sizeof img2);
             check(m3 > 0 && lb_kick_read(img2, m3, 4, blob) && blob[px + 7] == 0 && blob[px] == 0,
                   "an older kick file read, its PRE EQ and SUB SPLIT off");
@@ -109,6 +109,29 @@ int main(void)
             m3 = lb_fm1_put_kicks(out, m2, b2, &to, 1, img2, sizeof img2);
             check(m3 > 0 && lb_kick_read(img2, m3, 4, blob) && blob[px + 16] == 0 && blob[px + 33] == 0,
                   "an older kick file read, its WRECK and the rest off");
+            memcpy(b2, blob, ks);        /* (9 Dec 2026, 0.9.129: DISTO's wavetable with the kick) */
+            b2[px + 47] = 35, b2[px + 48] = 0xD2, b2[px + 49] = (uint8_t)(int8_t)-20;   /* (its pos, tag, scan after the codes'
+                                          * bits: FOLD 3.5, SCAN -20) */
+            b2[px + 16] = 3;             /* (WRECK SUB) */
+            m3 = lb_fm1_put_kicks(out, m2, b2, &to, 1, img2, sizeof img2);
+            check(m3 > 0 && lb_kick_read(img2, m3, 4, blob) && blob[px + 47] == 35 && blob[px + 48] == 0xD2 &&
+                  (int8_t)blob[px + 49] == -20, "a kick's wavetable into an FM-1 image and back");
+            b2[4] = (uint8_t)(ks - 12u), b2[5] = (uint8_t)((ks - 12u) >> 8), b2[6] = b2[7] = 0;   /* (a blob before it) */
+            m3 = lb_fm1_put_kicks(out, m2, b2, &to, 1, img2, sizeof img2);
+            check(m3 > 0 && lb_kick_read(img2, m3, 4, blob) && blob[px + 48] == 0 && blob[px + 16] == 3,
+                  "an older kick file read, its wavetable untagged, the rest kept");
+            {                            /* (the VST's own kick 20 on a wavetable, exported as an FM-1 image: there) */
+                static uint8_t img3[200000];
+                char rp[256];
+                uint8_t t19 = 19;
+                uint32_t m4;
+                memcpy(b2, blob, ks);
+                b2[px + 47] = 52, b2[px + 48] = 0xD1, b2[px + 49] = 10;   /* (FAT 5.2, SCAN 10) */
+                check(lb_vst_put_kicks(b2, &t19, 1) == 1, "a kick on a wavetable into the VST");
+                m4 = lb_fm1_export(img3, sizeof img3, rp, sizeof rp);
+                check(m4 > 0 && lb_kick_read(img3, m4, 19, blob) && blob[px + 47] == 52 && blob[px + 48] == 0xD1 &&
+                      blob[px + 49] == 10, "the VST's wavetable in its FM-1 backup");
+            }
         }
     }
     {                                    /* the song: a track read, an item added, read back */
@@ -377,6 +400,18 @@ int main(void)
         check(!strcmp(a.val, was), "X: and back");
         check(lb_x_options(dp, 1, &xo) >= 5 && !strcmp(xo.v[0], "FOLD"), "X: D+ TYPE's values");
         check(lb_x_read(&bm, 1, k) == 1 && !strcmp(k[1].name, "SNARE"), "X: MIX › BRK MIX");
+        {   /* (0.9.129) DISTO's wavetable: the part WT read by its address, its curve through lb_wt */
+            lb_xaddr_t wv = {1, 46, 0, 0};
+            float y[33], ya[33];
+            char tb[24], pl[24];
+            check(lb_x_read(&wv, 1, k) == 1 && !strcmp(k[0].name, "POSITION") && !strcmp(k[3].name, "TABLE"), "X: the WAVETABLE part");
+            float big = 0.0f;
+            int j;
+            lb_wt(y, ya, 33, tb, pl, (int)sizeof tb);
+            for (j = 0; j < 33; j++)
+                big = y[j] > big ? y[j] : -y[j] > big ? -y[j] : big;
+            check(!strcmp(tb, "CLASSIC") && !strcmp(pl, "FOLD") && big > 0.5f, "lb_wt: the curve, its table and place");
+        }
         {
             lb_xaddr_t fx0 = {0x83u, 2u, 0u, 0u};   /* (the FX chain's first slot: its effect) */
             check(lb_x_read(&fx0, 1, k) == 1 && !strcmp(k[0].name, "EFFECT") && k[0].val[0], "X: an FX slot's effect");
