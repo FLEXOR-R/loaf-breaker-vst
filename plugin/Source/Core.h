@@ -22,6 +22,7 @@ public:
     void (*audioEx)(float* lr, float* st, uint32_t frames) = nullptr;   // (ABI 21) and KICK DRUMS BREAK
     int (*midiIn)(uint32_t pkt) = nullptr;
     int (*midiOut)(uint32_t* pkt) = nullptr;
+    int (*perfOut)(uint32_t* msg, uint32_t* ago) = nullptr;   // (ABI 29) what the player played, as notes
     void (*button)(int b, int down) = nullptr;
     void (*key)(int k, int down, int vel) = nullptr;
     void (*turn)(int role, int detents) = nullptr;

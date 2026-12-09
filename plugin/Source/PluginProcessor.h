@@ -24,7 +24,7 @@ public:
     bool hasEditor() const override { return true; }
     const juce::String getName() const override { return "LOAF BREAKER"; }
     bool acceptsMidi() const override { return true; }
-    bool producesMidi() const override { return false; }
+    bool producesMidi() const override { return true; }
     double getTailLengthSeconds() const override { return 0.0; }
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -180,6 +180,16 @@ private:
 
     // the core's clock
     uint64_t coreFrames = 0, coreMsDone = 0;
+    // (9 Dec 2026, FLEXOR: "quand je rec dans Ableton ... rien n'est dessiné dedans") what the player plays, out to the
+    // DAW as notes (lbcore lb_perf_out): perfOut drains it into the block's MIDI; the host's own notes, fed to the core,
+    // are not sent back (echo: their count a note, and when, in host samples)
+    juce::MidiBuffer perfMidi;
+    uint16_t echoN[2][128] {};
+    int64_t echoT[2][128] {};
+    bool echoDrop[128] {};
+    int64_t hostSamples = 0;
+    void perfDrain(int from, int until, double ratio);
+    void echoNote(int st, int note, int vel);
     // resampling: the core's output FIFO (interleaved) and one interpolator a channel
     std::vector<float> fifo;
     int fifoN = 0;

@@ -388,6 +388,24 @@ int main(void)
         lb_model(&m1);
         check(!strcmp(m0.dom, m1.dom) && m0.tab_on == m1.tab_on, "X: the page shown left as it was");
     }
+    {                                    /* (ABI 29, 9 Dec 2026) what the player plays out as notes for the DAW; the
+                                          * sequencer's own hits not */
+        uint32_t msg, ago, got[16], ng = 0, seqn = 0;
+        while (lb_perf_out(&msg, &ago)) {}
+        tap(LB_HOME);
+        run(300);
+        while (lb_perf_out(&msg, &ago)) seqn++;   /* (playing, the pattern's kick step on: none of its hits) */
+        check(seqn == 0, "perf: the sequencer's hits not sent as notes");
+        lb_key(lb_key_index(0, 2), 1, 90);
+        run(60);
+        lb_key(lb_key_index(0, 2), 0, 0);
+        run(60);
+        lb_midi_in(0x09u | 0x99u << 8 | 38u << 16 | 100u << 24);   /* (the DAW's snare: reported too, the plugin drops it) */
+        run(60);
+        while (ng < 16 && lb_perf_out(&msg, &ago)) got[ng++] = msg;
+        check(ng >= 2 && got[0] == (0x90u | 50u << 8 | 90u << 16) && got[1] == (0x80u | 50u << 8), "perf: white key 3, note 50 on (velocity 90) then off");
+        check(ng == 4 && (got[2] & 0xFFFFu) == (0x99u | 38u << 8) && (got[3] & 0xFFFFu) == (0x89u | 38u << 8), "perf: a snare, note 38 on channel 10");
+    }
     printf("%s\n", bad ? "FAILED" : "OK");
     return bad != 0;
 }

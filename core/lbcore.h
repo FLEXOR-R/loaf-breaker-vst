@@ -50,7 +50,7 @@ typedef struct {
 } lb_model_t;
 enum { LB_FX, LB_SEL, LB_ENV, LB_LFO, LB_EDIT, LB_GLO, LB_HOME, LB_SAVE, LB_ARP, LB_SEQ, LB_PLAY, LB_REC, LB_OCTDN, LB_OCTUP };
 enum { LB_SELECT, LB_ALGO, LB_PRESET, LB_K1, LB_K2, LB_K3, LB_K4 };
-#define LB_ABI 28
+#define LB_ABI 29
 LB_API int lb_abi(void);
 /* boot (with the saved flash image given before, or a new FM-1's), then run up to `ms` simulated milliseconds silently
  * (the start screen; the mode question answered EXPERT) */
@@ -64,6 +64,10 @@ LB_API void lb_audio(float *lr, uint32_t frames);
 LB_API void lb_audio_ex(float *lr, float *st, uint32_t frames);
 LB_API int lb_midi_in(uint32_t pkt);      /* a USB-MIDI packet (cable 0) */
 LB_API int lb_midi_out(uint32_t *pkt);
+/* (ABI 29) what the player played since, as short MIDI messages (status | note << 8 | velocity << 16): slices 48..63
+ * channel 1 held as the keys, drums 36 38 42 46 39 channel 10; `ago` the core frames since it came. The sequencer's
+ * own hits are not in it. 0: none left */
+LB_API int lb_perf_out(uint32_t *msg, uint32_t *ago);
 LB_API void lb_button(int b, int down);   /* LB_FX .. LB_OCTUP */
 LB_API void lb_key(int k, int down, int vel);   /* 0..26: the FM-1's keys, F3 .. G5 */
 LB_API void lb_turn(int role, int detents);     /* LB_SELECT .. LB_K4 */

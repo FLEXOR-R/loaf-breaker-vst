@@ -4,7 +4,23 @@
 #include <stdint.h>
 const uint8_t *lb_bank_ptr;              /* (LB_BIG: the break bank the plugin loads, breaks.bank; app.c reads it) */
 uint32_t lb_bank_len;
+/* (9 Dec 2026, FLEXOR: "quand je rec dans Ableton, le pattern MIDI s'ajoute, mais rien n'est dessiné dedans") what the
+ * player plays, as notes for the DAW (ABI 29, lb_perf_out): the firmware's own calls that sound a slice or a drum by
+ * hand (a white key, MIDI in, KCK SNR HAT CLP, REC's drum lane, a drum heard on its page) pass through these taps; the
+ * sequencer's hits do not (the render's own) */
+#define brk_key lb_tap_brk_key
+#define kick_hit lb_tap_kick_hit
+#define perc_hit lb_tap_perc_hit
+void lb_tap_brk_key(int slice, int down);
+void lb_tap_kick_hit(void);
+void lb_tap_perc_hit(uint32_t voice);
 #include "rfm1.c"
+#undef brk_key
+#undef kick_hit
+#undef perc_hit
+void brk_key(int slice, int down);
+void kick_hit(void);
+void perc_hit(uint32_t voice);
 #include "lbcore.h"
 #include "fm1sync.c"
 #include "lbsnap.c"
@@ -106,6 +122,56 @@ void lb_sk_set(int f, float v)
         mo_put((uint32_t)f, v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v);
 }
 int lb_midi_out(uint32_t *pkt) { return rf_midi_out_take(pkt); }
+/* the taps' notes: slices 48..63 on channel 1 (held as long as the key), drums 36 38 42 46 39 on channel 10 (the
+ * MIDI in's own notes, so a clip recorded from them plays the VST the same way); each with the frame it came at */
+static struct { uint64_t f; uint32_t m; } lb_pf[256];
+static uint32_t lb_pf_w, lb_pf_r, lb_sl_on;
+static void lb_pf_put(uint32_t st, uint32_t note, uint32_t vel)
+{
+    if (lb_pf_w - lb_pf_r >= 256u)       /* (nobody reading: the oldest dropped) */
+        lb_pf_r++;
+    lb_pf[lb_pf_w % 256u].f = lb_frames;
+    lb_pf[lb_pf_w % 256u].m = st | note << 8 | vel << 16;
+    lb_pf_w++;
+}
+void lb_tap_brk_key(int slice, int down)
+{
+    if (slice >= 0 && slice < 16) {
+        uint32_t b = 1u << slice, v = rf_panel.key_vel[WK[slice]];
+        if (down) {
+            if (lb_sl_on & b)            /* (pressed again while on: the last one let go first) */
+                lb_pf_put(0x80u, 48u + (uint32_t)slice, 0u);
+            lb_pf_put(0x90u, 48u + (uint32_t)slice, v ? (v > 127u ? 127u : v) : 100u);
+            lb_sl_on |= b;
+        } else if (lb_sl_on & b) {       /* (the let-go of every key, on a stop or a page: only those on) */
+            lb_pf_put(0x80u, 48u + (uint32_t)slice, 0u);
+            lb_sl_on &= ~b;
+        }
+    }
+    brk_key(slice, down);
+}
+void lb_tap_kick_hit(void)
+{
+    lb_pf_put(0x99u, 36u, 110u);
+    lb_pf_put(0x89u, 36u, 0u);
+    kick_hit();
+}
+void lb_tap_perc_hit(uint32_t voice)
+{
+    static const uint8_t N[4] = { 38u, 42u, 39u, 46u };   /* PV_SNARE PV_HAT PV_CLAP, PV_STAB the hat open */
+    lb_pf_put(0x99u, N[voice & 3u], 110u);
+    lb_pf_put(0x89u, N[voice & 3u], 0u);
+    perc_hit(voice);
+}
+int lb_perf_out(uint32_t *msg, uint32_t *ago)
+{
+    if (lb_pf_r == lb_pf_w)
+        return 0;
+    *msg = lb_pf[lb_pf_r % 256u].m;
+    *ago = (uint32_t)(lb_frames - lb_pf[lb_pf_r % 256u].f);
+    lb_pf_r++;
+    return 1;
+}
 void lb_button(int b, int down)
 {
     uint32_t bit;

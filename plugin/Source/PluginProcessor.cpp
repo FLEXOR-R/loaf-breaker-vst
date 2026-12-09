@@ -342,6 +342,47 @@ void LoafBreakerProcessor::produceCore(int n)
 
 void LoafBreakerProcessor::sendMidi(uint32_t pkt) { core.midiIn(pkt); }
 
+// (9 Dec 2026) the host's slice and drum notes going into the core: marked, so the core's own report of them (lb_perf_out)
+// is not sent back to the DAW (a clip recorded from the VST's output and played into it would come out twice)
+void LoafBreakerProcessor::echoNote(int st, int note, int vel)
+{
+    const bool on = (st & 0xF0) == 0x90 && vel > 0;
+    int n = note == 44 ? 42 : note;      // (44: the core plays the hat, reported as 42)
+    if (! ((n >= 48 && n < 64) || n == 36 || n == 38 || n == 39 || n == 42 || n == 46)) return;
+    if (! on && n < 48) return;          // (a drum's own off comes with its on)
+    echoN[on ? 0 : 1][n]++;
+    echoT[on ? 0 : 1][n] = hostSamples;
+}
+
+// the player's notes since, into the block's MIDI out: each at its place in [from, until) (the core's frames back from the
+// last one made, at the host's rate)
+void LoafBreakerProcessor::perfDrain(int from, int until, double ratio)
+{
+    if (core.perfOut == nullptr) return;
+    uint32_t msg, ago;
+    const int64_t keep = (int64_t) (0.25 * hostRate);   // (an echo not seen within a quarter second: forgotten)
+    while (core.perfOut(&msg, &ago)) {
+        const int st = (int) (msg & 0xFF), note = (int) (msg >> 8 & 0x7F), vel = (int) (msg >> 16 & 0x7F);
+        const bool on = (st & 0xF0) == 0x90;
+        if (! on && note < 48) {         // a drum's off, right after its on: dropped with it
+            if (echoDrop[note]) { echoDrop[note] = false; continue; }
+        } else {
+            const int w = on ? 0 : 1;
+            if (echoN[w][note] > 0 && hostSamples - echoT[w][note] > keep)
+                echoN[w][note] = 0;
+            if (echoN[w][note] > 0) {    // the host's own note, back from the core: not sent again
+                echoN[w][note]--;
+                if (on && note < 48) echoDrop[note] = true;
+                continue;
+            }
+        }
+        const int at = juce::jlimit(from, juce::jmax(from, until - 1), until - 1 - (int) ((double) ago / ratio));
+        const int ch = (st & 0x0F) + 1;
+        perfMidi.addEvent(on ? juce::MidiMessage::noteOn(ch, note, (juce::uint8) juce::jmax(1, vel))
+                             : juce::MidiMessage::noteOff(ch, note), at);
+    }
+}
+
 // ---- the FM-1 as the controller (Fm1Ctl.h says the messages) ----
 void LoafBreakerProcessor::setController(bool on)
 {
@@ -495,8 +536,10 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     const int n = buffer.getNumSamples();
     buffer.clear();
     const juce::ScopedTryLock sl(lock);
-    if (! sl.isLocked() || ! ready || ! core.loaded())
+    if (! sl.isLocked() || ! ready || ! core.loaded()) {
+        midi.clear();                    // (9 Dec 2026: the VST gives MIDI out now: the host's own never handed back)
         return;
+    }
     lastAudioMs = juce::Time::getMillisecondCounterHiRes();
     drainCommands();
     juce::MidiBuffer events;
@@ -594,9 +637,11 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             const int len = msg.getRawDataSize();
             if (len >= 1 && d[0] >= 0xF8)
                 sendMidi(pktRT(d[0]));
-            else if (len >= 2 && d[0] >= 0x80 && d[0] < 0xF0)
+            else if (len >= 2 && d[0] >= 0x80 && d[0] < 0xF0) {
+                if (len > 2 && (d[0] & 0xE0) == 0x80) echoNote(d[0], d[1], d[2]);
                 sendMidi((uint32_t) (d[0] >> 4) | (uint32_t) d[0] << 8 | (uint32_t) d[1] << 16
                          | (uint32_t) (len > 2 ? d[2] : 0) << 24);
+            }
             ++it;
         }
         if (it != events.cend())
@@ -607,6 +652,7 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         const int m = until - done;
         if (hostRate == CORE_RATE) {
             produceCore(m);
+            perfDrain(done, until, 1.0);
             for (int i = 0; i < m; ++i) {
                 outL[done + i] = fifo[2 * i] * gain;
                 if (outR) outR[done + i] = fifo[2 * i + 1] * gain;
@@ -620,6 +666,7 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             const int need = rs.needed(ratio, m);
             if (need > 0) {
                 produceCore(need);
+                perfDrain(done, until, ratio);
                 rs.push(fifo.data(), fifoN);
                 rsS[0].pushPair(sfifo.data(), fifoN, 3, 0, 1);   // (always fed: the stems in step with the main)
                 rsS[1].pushPair(sfifo.data(), fifoN, 3, 2, 2);
@@ -695,6 +742,10 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     uint32_t pkt;
     while (core.midiOut(&pkt))           // (the core's MIDI out: not passed on yet)
         ;
+    // (9 Dec 2026) what the player played, out to the DAW: Ableton records it on a MIDI track whose MIDI From is this one
+    midi.addEvents(perfMidi, 0, n, 0);
+    perfMidi.clear();
+    hostSamples += n;
 }
 
 void LoafBreakerProcessor::idlePump()
@@ -732,6 +783,9 @@ void LoafBreakerProcessor::idlePump()
         fifoN = 0;
         left -= m;
     }
+    uint32_t msg, ago;                   // (no host to hear them: the player's notes dropped)
+    if (core.perfOut != nullptr)
+        while (core.perfOut(&msg, &ago)) {}
 }
 
 bool LoafBreakerProcessor::modelIfNew(uint32_t& serial, lb_model_t& out)

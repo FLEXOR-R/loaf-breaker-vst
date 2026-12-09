@@ -314,6 +314,21 @@ title in black boxes). Reply in French.
   from the host (not channel 16 while the FM-1 is the controller), shut at the bar line once a whole bar has passed
   without one (`dawLastPpq`; no position: two seconds); the core runs on meanwhile, so it comes back in time. Host stopped:
   heard, to edit. lbtest checks it (no note silent, a note heard, five seconds without silent).
+- MIDI out (9 Dec 2026, FLEXOR: "quand je lance un rec dans Ableton, le pattern MIDI s'ajoute, mais rien n'est dessiné
+  dedans et rien n'est enregistré ... il me faut un fix absolument"): the plugin gave no MIDI (producesMidi false), so
+  nothing played on it reached a DAW's recording. Now NEEDS_MIDI_OUTPUT / producesMidi: lbcore taps the firmware's own
+  calls that sound a slice or a drum by hand (lbcore.c `#define brk_key lb_tap_brk_key`, kick_hit, perc_hit around the
+  rfm1.c include: a white key, MIDI in, KCK SNR HAT CLP, REC's drum lane, a drum heard on its page, the Studio's ED_ACT;
+  not the sequencer's hits, the render's own; not lb_drum_hit, the window's audition), ABI 29 `lb_perf_out` (slices
+  48..63 channel 1 held as the keys, `lb_sl_on` so a let-go of every key sends only those on; drums 36 38 42 46 39
+  channel 10, on and off at once; each with the core frames since). The processor's `perfDrain` after each produceCore
+  places them in the block (the frames back from the last made, at the host's rate) and hands them out after the audio;
+  the host's own slice / drum notes fed to the core are marked (`echoNote`, 44 as 42) and their report dropped within a
+  quarter second (`echoN` / `echoT` / `echoDrop`), so a clip recorded from the output and played back in is not doubled;
+  not ready: the host's MIDI cleared, never handed back. Black keys' moves (rolls, ARP ...) have no note: not out.
+  Ableton: a MIDI track, MIDI From the LOAF BREAKER track's "LOAF BREAKER", Monitor Off, armed; MIDI To that track to
+  play it back (README). coretest (a white key 50 on / off with its velocity, a snare 38 channel 10), lbtest (the FM-1's
+  key through the DAW out as 48 on and off, nothing else; the DAW's notes never sent back).
 - Outside the engine's sound (3 Dec 2026, FLEXOR: "met tout", within his rule above): plugin/Source/Dsp.h
   `SincResampler` (48 taps Kaiser beta 8.6, 512 phases linearly mixed, cutoff 0.95 of the lower Nyquist; the core's
   44.1 kHz to the host's rate in processBlock: rs.needed / push / process; measured against JUCE's Lagrange 4 points at

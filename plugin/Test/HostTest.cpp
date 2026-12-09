@@ -124,6 +124,8 @@ int main(int argc, char** argv)
     std::printf("stopped: rms %.5f\n", after);
     // the FM-1 as the controller, through the DAW (its port the DAW's): channel 16, the FM-1's first white key held a
     // second, stopped: heard (the same note on another channel is not a slice: silence)
+    // (9 Dec 2026) and what the player plays comes out as notes for the DAW to record: the key, slice 1, note 48 on and off
+    int perfOn = 0, perfOff = 0, perfOther = 0;
     auto ctlRun = [&](int status) {
         double lv = 0;
         juce::MidiBuffer km;
@@ -133,6 +135,12 @@ int main(int argc, char** argv)
             if (i == (int) (rate * 1.0 / block)) km.addEvent(juce::MidiMessage((int) (status - 0x10), 16, 0), 0);
             stop.clear();
             p->processBlock(stop, km);
+            for (const auto m : km) {
+                const auto& e = m.getMessage();
+                if (e.isNoteOn() && e.getNoteNumber() == 48 && e.getChannel() == 1) perfOn++;
+                else if (e.isNoteOff() && e.getNoteNumber() == 48 && e.getChannel() == 1) perfOff++;
+                else if (e.isNoteOnOrOff()) perfOther++;
+            }
             if (i > 4 && i < (int) (rate * 1.0 / block)) lv = std::max(lv, rms(stop));
         }
         return lv;
@@ -142,10 +150,12 @@ int main(int argc, char** argv)
         ctlOff = ctlRun(0x90);
         ctlOn = ctlRun(0x9F);
         std::printf("controller: channel 16 rms %.4f, channel 1 rms %.5f\n", ctlOn, ctlOff);
+        std::printf("played out to the DAW: note 48 on %d, off %d, others %d\n", perfOn, perfOff, perfOther);
     }
     // (3 Dec 2026) DAW mode: the host playing, the VST silent until a clip sends a note, then heard, then silent again
     // a bar after the last note
     double dawQuiet = 1, dawOpen = 0, dawShut = 1;
+    int dawEcho = 0;
     {
         juce::AudioProcessorParameter* dp = nullptr;
         for (auto* prm : p->getParameters())
@@ -163,6 +173,8 @@ int main(int argc, char** argv)
                     if (i == noteAt + 4) nm.addEvent(juce::MidiMessage::noteOff(1, 48), 0);
                     stop.clear();
                     p->processBlock(stop, nm);
+                    for (const auto m : nm)          // (the DAW's own notes never sent back to it)
+                        if (m.getMessage().isNoteOnOrOff()) dawEcho++;
                     ph.sample += block;
                     if (i > blocks / 2) lv = std::max(lv, rms(stop));
                 }
@@ -212,7 +224,9 @@ int main(int argc, char** argv)
         if (w) { os.release(); w->writeFromAudioSampleBuffer(all, 0, all.getNumSamples()); }
     }
     if (ctlP != nullptr) { ctlP->setValue("fm1ctl", false); ctlP->saveIfNeeded(); }
-    const bool ok = level > 0.01 && bigLevel > 0.01 && after < 0.01 && ctlOn > 0.005 && ctlOff < 0.005 &&
+    std::printf("the DAW's notes sent back: %d\n", dawEcho);
+    const bool perfOk = ctlP == nullptr || (perfOn == 1 && perfOff == 1 && perfOther == 0);
+    const bool ok = level > 0.01 && bigLevel > 0.01 && after < 0.01 && ctlOn > 0.005 && ctlOff < 0.005 && perfOk && dawEcho == 0 &&
                     dawQuiet < 0.001 && dawOpen > 0.01 && dawShut < 0.001 && stMain > 0.01 && stBrk > 0.005;
     std::puts(ok ? "OK" : "FAIL: no sound while the host plays, sound after it stopped, or the controller's key not heard");
     return ok ? 0 : 1;
