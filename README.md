@@ -71,7 +71,8 @@ Each section of the FM-1's KICK menu as one page: ATTACK, BODY, TAIL, DIST, EQ, 
 - LUFS and true peak meters on the master, its waveform in the header or in a window of its own
 - MIDI in: notes 48-63 the slices, 36 / 38 / 42 / 39 the kick, snare, hat and clap
 - **MIDI out: what you play, recorded by your DAW**: the slices you play (white keys, from the window, the computer
-  keyboard or your FM-1) come out as notes 48-63, the drums you hit by hand (KCK SNR HAT CLP, a REC drum lane) as 36 /
+  keyboard or your FM-1) come out as notes 48-63, the black keys as notes 64-74 (held as long as the key; played
+  back in, they press the key again: a roll, an ARP, KIL ...), the drums you hit by hand (KCK SNR HAT CLP, a REC drum lane) as 36 /
   38 / 42 / 46 / 39 on channel 10; the sequencer's own hits stay inside. In Ableton: a new MIDI track, MIDI From the
   LOAF BREAKER track (then "LOAF BREAKER"), Monitor Off, arm it and record; to play the clip back, set that track's
   MIDI To the LOAF BREAKER track

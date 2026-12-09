@@ -405,6 +405,22 @@ int main(void)
         while (ng < 16 && lb_perf_out(&msg, &ago)) got[ng++] = msg;
         check(ng >= 2 && got[0] == (0x90u | 50u << 8 | 90u << 16) && got[1] == (0x80u | 50u << 8), "perf: white key 3, note 50 on (velocity 90) then off");
         check(ng == 4 && (got[2] & 0xFFFFu) == (0x99u | 38u << 8) && (got[3] & 0xFFFFu) == (0x89u | 38u << 8), "perf: a snare, note 38 on channel 10");
+        lb_key(lb_key_index(1, 4), 1, 100);   /* (the black keys: 64..74 out, held as the key) */
+        run(40);
+        lb_key(lb_key_index(1, 4), 1, 100);   /* (held still: no second note) */
+        run(40);
+        lb_key(lb_key_index(1, 4), 0, 0);
+        run(40);
+        ng = 0;
+        while (ng < 16 && lb_perf_out(&msg, &ago)) got[ng++] = msg;
+        check(ng == 2 && got[0] == (0x90u | 68u << 8 | 100u << 16) && got[1] == (0x80u | 68u << 8), "perf: black key 5, note 68 on then off");
+        {   /* (a clip's black key 3: taken by the core, pressed, not reported back) */
+            int a = lb_midi_in(0x09u | 0x90u << 8 | 66u << 16 | 100u << 24);
+            run(5);
+            int b = lb_midi_in(0x08u | 0x80u << 8 | 66u << 16);
+            run(40);
+            check(a == 1 && b == 1 && !lb_perf_out(&msg, &ago), "MIDI in 66 on / off: black key 3, nothing reported");
+        }
     }
     printf("%s\n", bad ? "FAILED" : "OK");
     return bad != 0;

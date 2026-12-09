@@ -97,8 +97,16 @@ void lb_audio_ex(float *lr, float *st, uint32_t frames)
     }
 }
 void lb_audio(float *lr, uint32_t frames) { lb_audio_ex(lr, 0, frames); }
+static void lb_key_raw(int k, int down, int vel);
 int lb_midi_in(uint32_t pkt)
 {
+    uint32_t st = pkt >> 8 & 0xFFu, note = pkt >> 16 & 0x7Fu;
+    if ((st & 0xE0u) == 0x80u && (st & 0x0Fu) != 0x0Fu && note >= 64u && note < 75u) {
+        /* (9 Dec 2026) notes 64..74 the black keys, as lb_perf_out gives them: pressed as long as the note (a clip
+         * recorded from the VST's MIDI out plays its black keys again); not the firmware's, nor reported back */
+        lb_key_raw((int)BK[note - 64u], (st & 0xF0u) == 0x90u && (pkt >> 24 & 0x7Fu), (int)(pkt >> 24 & 0x7Fu));
+        return 1;
+    }
     if ((pkt >> 8 & 0xFFu) == 0xF8u && (pkt & 0x0Fu) == 0x0Fu)   /* (a clock tick: the frame it comes in at, ABI 19) */
         lb_tk_ring[lb_tk_w++ % 64u] = lb_frames;
     return rf_midi_in(pkt);
@@ -184,7 +192,25 @@ void lb_button(int b, int down)
     } else
         rf_panel.buttons &= ~bit;
 }
+static uint32_t lb_bk_on;               /* (the black keys' notes on: one note a press, its off once) */
+static void lb_pf_put(uint32_t st, uint32_t note, uint32_t vel);
 void lb_key(int k, int down, int vel)
+{
+    for (int j = 0; j < 11; j++)         /* (9 Dec 2026, FLEXOR: "rajoute aussi les touches noires dans le MIDI") a black
+                                          * key pressed by the player: notes 64..74 out, held as the key */
+        if (k == (int)BK[j]) {
+            uint32_t b = 1u << j;
+            if (down && !(lb_bk_on & b)) {
+                lb_pf_put(0x90u, 64u + (uint32_t)j, vel > 127 ? 127u : vel < 1 ? 100u : (uint32_t)vel);
+                lb_bk_on |= b;
+            } else if (!down && lb_bk_on & b) {
+                lb_pf_put(0x80u, 64u + (uint32_t)j, 0u);
+                lb_bk_on &= ~b;
+            }
+        }
+    lb_key_raw(k, down, vel);
+}
+static void lb_key_raw(int k, int down, int vel)
 {
     uint32_t bit;
     if (k < 0 || k >= RF_NKEY)

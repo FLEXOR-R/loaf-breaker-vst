@@ -325,7 +325,11 @@ title in black boxes). Reply in French.
   places them in the block (the frames back from the last made, at the host's rate) and hands them out after the audio;
   the host's own slice / drum notes fed to the core are marked (`echoNote`, 44 as 42) and their report dropped within a
   quarter second (`echoN` / `echoT` / `echoDrop`), so a clip recorded from the output and played back in is not doubled;
-  not ready: the host's MIDI cleared, never handed back. Black keys' moves (rolls, ARP ...) have no note: not out.
+  not ready: the host's MIDI cleared, never handed back. The black keys (same day, FLEXOR: "rajoute aussi les touches
+  noires dans le MIDI"): lb_key reports a black key pressed by the player (window, computer keys, the FM-1) as notes
+  64..74 channel 1, on once and off once (`lb_bk_on`), then `lb_key_raw` (the old lb_key); lb_midi_in takes notes 64..74
+  (any channel but 16) and presses that key through lb_key_raw (not reported, so no echo), whatever the key does
+  (a roll, ARP, KIL, NTE ...). Coretest: black key 5 out as 68, 66 in taken and not reported.
   Ableton: a MIDI track, MIDI From the LOAF BREAKER track's "LOAF BREAKER", Monitor Off, armed; MIDI To that track to
   play it back (README). coretest (a white key 50 on / off with its velocity, a snare 38 channel 10), lbtest (the FM-1's
   key through the DAW out as 48 on and off, nothing else; the DAW's notes never sent back).
