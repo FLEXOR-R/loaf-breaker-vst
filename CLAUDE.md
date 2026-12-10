@@ -517,6 +517,11 @@ title in black boxes). Reply in French.
   coretest: the wavetable through an FM-1 image, an older blob, into the VST, the backup, the WT part, lb_wt. The
   submodule on dev's 36af4d1 (0.9.129 + the LB_BIG kfxm split, the FM-1 image the same): `FW_VERSIONS` (FULL_SHA
   VERSION a line) gives build.yml the version of a firmware commit past its loaf-v tag in VST-only code alone.
+- Firmware 0.9.130 (10 Dec 2026, issue #9 of the firmware, FLEXOR: "si je lance un play en MIDI alors que je suis sur le
+  menu Home, ça ne déclenche pas la track. Mais si je suis sur le menu track et sur le menu play, oui"): a MIDI Start
+  (the host's transport here, SYNC on) on SONG › TRACKS or PLAY plays the track picked there from its first item
+  (track.c track_ext_start); elsewhere the pattern as before. The notes' MIDI channel (SYSTEM › MIDI's ALGORITHM) is the
+  FM-1's alone (!LB_BIG: the core never filters a channel). Nothing in lbcore changed.
 - **The FM-1 first, always** (FLEXOR, 24 Nov 2026: "synchroniser la VST et loaf breaker pour la fm1 ... toujours
   d'abord s'occuper de la fm1, me demander si il faut publier, et ensuite faire les modifs et possiblement la
   publication de la vst"): a change is made in the firmware (FLEXOR-R/loaf-breaker, dev, its TEST) first; then ask
