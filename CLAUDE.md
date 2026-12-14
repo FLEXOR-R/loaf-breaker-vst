@@ -522,6 +522,11 @@ title in black boxes). Reply in French.
   (the host's transport here, SYNC on) on SONG › TRACKS or PLAY plays the track picked there from its first item
   (track.c track_ext_start); elsewhere the pattern as before. The notes' MIDI channel (SYSTEM › MIDI's ALGORITHM) is the
   FM-1's alone (!LB_BIG: the core never filters a channel). Nothing in lbcore changed.
+- Firmware 0.9.131 (14 Dec 2026, FLEXOR: "rajoute une 4eme option pour le break time : DOUBLE"; "publie tout"): BREAK
+  TIME's fourth, DOUBLE (bk[BK_BHALF] 2: the break at twice the tempo, the drums at it), its values through lb_options /
+  lb_scan as ever (X mode's TIME selector bound to PG_HSET K4 the same way); the big text read from the packed fonts
+  (common.c cv_textn), the kick's voice from hit to hit (bit for bit), KICK › MORE › CPU, the split's decode halved.
+  Nothing in lbcore changed.
 - **The FM-1 first, always** (FLEXOR, 24 Nov 2026: "synchroniser la VST et loaf breaker pour la fm1 ... toujours
   d'abord s'occuper de la fm1, me demander si il faut publier, et ensuite faire les modifs et possiblement la
   publication de la vst"): a change is made in the firmware (FLEXOR-R/loaf-breaker, dev, its TEST) first; then ask
