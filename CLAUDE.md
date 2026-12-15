@@ -527,6 +527,8 @@ title in black boxes). Reply in French.
   lb_scan as ever (X mode's TIME selector bound to PG_HSET K4 the same way); the big text read from the packed fonts
   (common.c cv_textn), the kick's voice from hit to hit (bit for bit), KICK › MORE › CPU, the split's decode halved.
   Nothing in lbcore changed.
+- Firmware 0.9.135 (15 Dec 2026, FLEXOR: "oui" to the VST at it): the FM-1's HOME slice boxes in the strip's colours
+  (its screen only); nothing else of the VST's changes.
 - Firmware 0.9.134 (15 Dec 2026, FLEXOR: "publie tout"): the pattern chains of 4 or 8, a drop in a chain landing every
   four places, BRK CHAIN free, HOME's chain bands, BRK MIX's ACTIVE KICK PLAYS / KICK KILLED, every text framed. The
   library 134 breaks (FLEXOR's 29 more): the bank 192 (core/build_bank.sh --slots 192; the firmware's LB_BIG WK_NB and
