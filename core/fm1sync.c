@@ -6,7 +6,7 @@
  *     break by its name; one the FM-1 does not have goes to the FM-1's of the nearest tempo (reported), the FM-1's
  *     own breaks (after its bank) to the VST's first. Every field holding a break number is translated: set.brk,
  *     set.drop_brk, each DROP's (steps.dm[d][2]), each track item's (steps.tb, pattern items), each split's B
- *   - kx2 (the per-break white keys and splits, OBJ_KX2): 24 breaks on the FM-1, 128 on the VST, saved over four objects
+ *   - kx2 (the per-break white keys and splits, OBJ_KX2): 24 breaks on the FM-1, 192 on the VST (128 until 15 Dec 2026), saved over four objects
  * Everything else is the same bytes on both. */
 #define FM1_WK_NB 24u
 typedef struct {                         /* app.c's kx2_t as the FM-1 has it (no LB_BIG) */

@@ -16,7 +16,7 @@ title in black boxes). Reply in French.
 - LB_BIG (24 Nov 2026, FLEXOR: "casser tout ce qui limite techniquement la version fm1 ... tout ce qui est une limite
   sur fm1 et pas sur pc doit être optimisé"): the core is built with -DLB_BIG=1, the firmware's switch for the PC
   (app.c, app.h; the FM-1 never has it, its image unchanged): the break bank a file (`core/build_bank.sh`:
-  breaks.bank, every break of breaks.txt at 44.1 kHz 16-bit PCM, up to 128 of 23 s; lb_bank before lb_init; the
+  breaks.bank, every break of breaks.txt at 44.1 kHz 16-bit PCM, up to 192 of 23 s (128 until 15 Dec 2026); lb_bank before lb_init; the
   plugin's Core::bankFile, VST3 Contents/Resources), WK_NB 128 (each break's white keys and split; kx2 over four store
   objects), the dub line 2 s, the output 24-bit (lb_audio from sim_render). Next limits to lift (the plan): patterns
   all in RAM (no SAVE OR STOP), more kicks, a bigger drum kit, longer breaks and more bars, the player's breaks by
@@ -527,6 +527,12 @@ title in black boxes). Reply in French.
   lb_scan as ever (X mode's TIME selector bound to PG_HSET K4 the same way); the big text read from the packed fonts
   (common.c cv_textn), the kick's voice from hit to hit (bit for bit), KICK › MORE › CPU, the split's decode halved.
   Nothing in lbcore changed.
+- Firmware 0.9.134 (15 Dec 2026, FLEXOR: "publie tout"): the pattern chains of 4 or 8, a drop in a chain landing every
+  four places, BRK CHAIN free, HOME's chain bands, BRK MIX's ACTIVE KICK PLAYS / KICK KILLED, every text framed. The
+  library 134 breaks (FLEXOR's 29 more): the bank 192 (core/build_bank.sh --slots 192; the firmware's LB_BIG WK_NB and
+  BANK_NSLOTS 192), a VST save of 128 breaks read through the old layout (app.c kx2_load / kfxm_load, lb_old: splits,
+  white keys, PRE EQ, wavetable kept; checked against a save of 0.9.131's core). The submodule on dev's 3a8f372
+  (FW_VERSIONS 0.9.134). Nothing in lbcore changed.
 - **The FM-1 first, always** (FLEXOR, 24 Nov 2026: "synchroniser la VST et loaf breaker pour la fm1 ... toujours
   d'abord s'occuper de la fm1, me demander si il faut publier, et ensuite faire les modifs et possiblement la
   publication de la vst"): a change is made in the firmware (FLEXOR-R/loaf-breaker, dev, its TEST) first; then ask

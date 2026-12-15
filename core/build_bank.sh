@@ -4,7 +4,7 @@
 # The firmware reads it with LB_BIG (app.c lb_bank_ptr); the plugin puts it beside the core (VST3: Contents/Resources).
 set -e
 cd "$(dirname "$0")/.."
-python3 firmware/tools/prep_breaks.py --list firmware/breaks/breaks.txt --all --pcm16 --rate 44100 --slots 128 \
+python3 firmware/tools/prep_breaks.py --list firmware/breaks/breaks.txt --all --pcm16 --rate 44100 --slots 192 \
     --capacity 200000000 --max-len 1048576 --break-slices 16 --transients -o "$1" | tail -2
 # the breaks' categories, as the site's BREAKS page groups them (tools/break_lib.py FOLDER), and their full titles: one
 # line a break, NAME<TAB>CATEGORY<TAB>TITLE (OUT's folder, breaks.index; the plugin's break browser reads it)
