@@ -526,6 +526,17 @@ struct WavePanel : Part
         auto a = area();
         const float mid = a.getCentreY(), half = a.getHeight() * 0.5f - 2.0f;
         const float play = ed.m.playing && ed.m.step >= 0 ? (float) (ed.m.step % 32) / 32.0f : -1.0f;
+        if (juce::String(ed.m.dom) == "LIVE" && ed.m.ch_n > 0) {   // (ABI 31, the firmware's 15 Dec 2026 HOME bands: the
+            const int cn = juce::jmin(8, ed.m.ch_n);              // chain's places, the one playing lit, where a drop lands
+            const float cw = a.getWidth() / (float) cn;           // brighter, the one a drop goes to blinking)
+            const bool blink = (juce::Time::getMillisecondCounter() >> 8 & 1u) != 0;
+            for (int i = 0; i < cn; ++i) {
+                const juce::Colour c = i == ed.m.ch_drop ? (blink ? sk.white : sk.dim) : i == ed.m.ch_at ? sk.hot
+                                     : (ed.m.ch_land >> i & 1u) ? sk.ink.withAlpha(0.7f) : sk.line.brighter(0.2f);
+                g.setColour(c);
+                g.fillRect(a.getX() + (float) i * cw + 1.0f, a.getY() - 4.0f, cw - 4.0f, 3.0f);
+            }
+        }
         // the slices: the one playing (or held) lit, every fourth a darker line
         for (int i = 0; i < ns; ++i) {
             const float x0 = a.getX() + w.slices[(size_t) i] * a.getWidth();

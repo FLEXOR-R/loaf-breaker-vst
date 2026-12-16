@@ -493,6 +493,22 @@ int main(void)
         lb_model(&m);
         snprintf(want, sizeof want, "P%d%s", m.pattern, lb_playing() ? ">" : "");   /* (playing: P1 asked, "P1>" as the FM-1) */
         check(m.pattern == 1 && !strcmp(m.pat, want) && m.pat_state == (lb_playing() ? 2 : 0), "P1 again, no chain");
+        {                                /* (ABI 31) a chain of four (SONG › CHAIN through lb_x: P1-P4), picked: HOME's
+                                          * bands as the FM-1's, four places, the first playing, a drop landing there */
+            lb_xaddr_t ad = { 3, 8 /* PG_TRACK */, 8 /* CHAIN */, 0 };
+            int s;
+            for (s = 0; s < 4; s++) {
+                lb_x_turn(ad, 2, s + 1, 0);   /* (K3 PATTERN: P s + 1 on this step, then K2 the next step) */
+                lb_x_turn(ad, 1, 1, 0);
+            }
+            for (s = 0; s < 8; s++) {    /* (P1, then left: C8 .. C1) */
+                lb_turn(LB_PRESET, -1);
+                run(150);
+            }
+            lb_model(&m);
+            check(!strncmp(m.pat, "C1 P", 4) && m.ch_n == 4 && m.ch_at == 0 && m.ch_land == 1u && m.ch_drop == -1,
+                  "a chain of four playing: the header C1 P n, four bands, the first lit, a drop lands on it");
+        }
     }
     printf("%s\n", bad ? "FAILED" : "OK");
     return bad != 0;

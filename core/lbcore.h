@@ -50,6 +50,10 @@ typedef struct {
     char pat[12];                        /* (ABI 31, the firmware's 8 Dec 2026 header) the pattern as the FM-1 names it:
                                           * "P3", "P3>" another asked, "C1 P3" a chain playing, "C2>" one picked */
     int pat_state;                       /* 0 as it plays, 2 one asked (the FM-1's amber) */
+    int ch_n, ch_at, ch_drop;            /* (ABI 31, the firmware's 15 Dec 2026 HOME bands) the chain playing's places with
+                                          * something (0 none, a track playing), the one playing, the one a drop goes to
+                                          * (-1 none): the pattern chain's, else BRK CHAIN's */
+    uint32_t ch_land;                    /* a bit a place: a drop lands there (every four: 1 and 5 of eight) */
 } lb_model_t;
 enum { LB_FX, LB_SEL, LB_ENV, LB_LFO, LB_EDIT, LB_GLO, LB_HOME, LB_SAVE, LB_ARP, LB_SEQ, LB_PLAY, LB_REC, LB_OCTDN, LB_OCTUP };
 enum { LB_SELECT, LB_ALGO, LB_PRESET, LB_K1, LB_K2, LB_K3, LB_K4 };

@@ -440,6 +440,21 @@ void lb_model(lb_model_t *m)
         lb_copy(m->pat, t, sizeof m->pat);
         m->pat_state = pat_next >= 0 || ch_pend >= 0 ? 2 : 0;
     }
+    {                                     /* (ABI 31) HOME's chain bands, as screen.c draw_wave's */
+        uint8_t rows[8];
+        int32_t at = -1;
+        uint32_t n = ui.trk_on ? 0u : chain_rows(rows, &at);
+        m->ch_n = (int)n;
+        m->ch_at = (int)at;
+        m->ch_drop = -1;
+        m->ch_land = 0u;
+        for (i = 0; i < n; i++) {
+            if (chain_landing(i, n))
+                m->ch_land |= 1u << i;
+            if (ch_drow == (int8_t)(rows[i] + (chain_brk() ? 8u : 0u)) && (int32_t)i != at)
+                m->ch_drop = (int)i;
+        }
+    }
     for (i = 0; i < 12u; i++) {
         uint32_t f = bk_fn_shown(i);
         if (i == 11u) {                 /* (REC: never a black key since firmware 0.9.93; rec_key_on gone in 0.9.103) */
