@@ -49,11 +49,11 @@ Each section of the FM-1's KICK menu as one page: ATTACK, BODY, TAIL, DIST, EQ, 
 |---|---|
 | <img src="https://flexor-r.github.io/loaf-breaker/vst/eq.jpg" width="440"> | <img src="https://flexor-r.github.io/loaf-breaker/vst/drums.jpg" width="440"> |
 
-## Breaks: 98 breakbeats in CD quality
+## Breaks: 134 breakbeats in CD quality
 
 <img src="https://flexor-r.github.io/loaf-breaker/vst/breaks.jpg" alt="Breaks" width="900">
 
-- The whole library at 44.1 kHz, 16-bit, on an even grid (the FM-1 holds six, compressed)
+- The whole library at 44.1 kHz, 16-bit, on an even grid (the FM-1 holds five, compressed)
 - Click the break's name: every break by category, FLEXOR's own, the Amen packs, the classics, yours
 - A playlist in your order, saved with the project: `<` and `>` under the break's name
 - The break always drawn with its slices; a click plays one. Waveforms RGB, SERATO, 3 BAND, BLUE or the FM-1's
