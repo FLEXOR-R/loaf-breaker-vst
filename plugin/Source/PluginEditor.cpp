@@ -4627,7 +4627,8 @@ int LoafBreakerEditor::heroKind() const
     const juce::String d(m.dom), l(m.label);
     if (seqView()) return -1;
     if (songView()) return -1;
-    if (d == "SOUNDS" && l == "KICK") return 0;
+    if (d == "SOUNDS" && l == "KICK")    // (the firmware's 0.9.131 KICK › MORE › CPU draws its stages' table in the kick's
+        return juce::String(m.part) == "CPU" ? 9 : 0;   // place: the FM-1's screen of it, as a page with no view of its own)
     if (d == "SOUNDS" && l == "DRUMS") return juce::jlimit(1, 3, m.drum);   // (the firmware's 0.9.102: its tabs its sections)
     return 9;
 }
