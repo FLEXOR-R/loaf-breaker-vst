@@ -2064,7 +2064,7 @@ struct Main : Component
         if (n == "SCULPT") return curvePanel(m, new HarmBars(m), 640, 200, { { kick(KP_HARM), "HARMONICS" }, { kick(KP_DENV), "DRIVE ENV" } }, 2, KICK);
         if (n == "BRK MIX") return curvePanel(m, new BreakMixView(m), 700, 190, { { page(PG_MIX, 5), "BREAK MIX" } }, 1, SNARE);
         if (n == "CHAOS") return curvePanel(m, new ChaosView(m), 900, 170, { { page(PG_CHAOS, 0), "CHAOS" }, { page(PG_CHAOS, 1), "CHAOS +" }, { page(PG_CHAOS, 2), "SHRED" } }, 3, HAT);
-        if (n == "SPLIT") return curvePanel(m, nullptr, 420, 0, { { page(PG_SPLIT), "SPLIT: A + B" } }, 1, accent());
+        if (n == "SPLIT") return curvePanel(m, nullptr, 420, 0, { { page(PG_SPLIT, 0), "SPLIT: A + B" }, { page(PG_SPLIT, 1), "SPLIT +" } }, 1, accent());   // (SPLIT+: the firmware's 8 Dec 2026 second part, BAR OF A / B, B LEVEL, CHANGE; lb_x's b its sppg)
         if (n == "BREAK SET") return curvePanel(m, nullptr, 640, 0, { { page(PG_GLOBAL, 1), "BREAK" }, { page(PG_HSET), "DISPLAY" }, { page(PG_HOME), "HOME" }, { page(PG_GEN), "GENERATOR" } }, 2, accent());
         if (n == "BUILD") {
             auto* top = new Box();
