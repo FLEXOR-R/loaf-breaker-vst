@@ -315,6 +315,20 @@ int main(void)
         lb_bseq(&q);
         check(q.st[1][4] == !was, "BRK SEQ: the step as toggled");
         lb_bseq_edit(1, 1, 4);
+        {                                /* (the firmware's 8 Dec 2026 header: a BRK CHAIN picked, "B8 BP1") */
+            lb_model_t m;
+            char bp0[16];
+            lb_model(&m);
+            memcpy(bp0, m.bp, sizeof bp0);
+            lb_bseq_edit(2, -1, 0);      /* (BRK SEQ's wheel left of BP1: the chains, B8 last) */
+            run(60);
+            lb_model(&m);
+            check(!strncmp(m.bp, "B8 ", 3), "the header's BRK SEQ pattern: B8 picked, as the FM-1's");
+            lb_bseq_edit(2, 1, 0);
+            run(60);
+            lb_model(&m);
+            check(!strcmp(m.bp, bp0), "back on the pattern, no chain named");
+        }
     }
     {                                    /* (ABI 23) the pages' views: the black keys, ARP, MOTION, CHAOS */
         static lb_view_t v;

@@ -410,7 +410,12 @@ void lb_model(lb_model_t *m)
     m->locks = (ui.sel_lock ? 1 : 0) | (rm_hold ? 2 : 0) | (rm_lock ? 4 : 0) | (rec_bk() ? 8 : 0);
     {                                     /* BRK SEQ's pattern, as the FM-1's header (screen.c draw_head) */
         char nm[24];
-        pl_name(pl_next < PL_WHEEL ? pl_next : set2.pl_cur, nm);
+        nm[0] = 0;
+        if (bch_run >= 0 || bch_pend >= 0) {   /* (the firmware's 8 Dec 2026: a BRK CHAIN playing or picked, "B1 BP3") */
+            chain_name(nm, 1, (uint32_t)(bch_pend >= 0 ? bch_pend : bch_run));
+            text_cat(nm, " ");
+        }
+        pl_name(pl_next < PL_WHEEL ? pl_next : set2.pl_cur, nm + text_n(nm));
         if (pl_next < PL_WHEEL)
             text_cat(nm, ">");
         for (i = 0; i < sizeof m->bp - 1u && nm[i]; i++)
