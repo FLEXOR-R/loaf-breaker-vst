@@ -4274,9 +4274,11 @@ struct LoafBreakerEditor::Root : Part
         const bool live = dom == "LIVE";
         bseqShown = live && tab == "BRK SEQ";
         ed.proc.bseqWanted = bseqShown;
-        // (4 Dec 2026) the pages with a view of their own: the black keys, ARP, MOTION, CHAOS / CHAOS+ / SHRED
+        // (4 Dec 2026) the pages with a view of their own: the black keys, ARP, MOTION, CHAOS / CHAOS+ / SHRED; HOME's
+        // tabs short since SPLIT+ came (8 Dec 2026, main.c's HS: SPL+, CHS+ when the eight don't fit in full), both read
         viewKind = dom == "ARP" ? (tab == "ARP" ? 2 : tab == "BLK" || tab == "BLACK" || tab == "SEL BLK" || tab == "SEL BLACK" || tab == "REC" || tab == "REC BLK" ? 1 : tab == "MOTION" ? 3 : 0)
-                 : live && (tab == "CHAOS" || tab == "CHAOS+" || tab == "SHRED") ? 4 : live && tab == "SPLIT" ? 5
+                 : live && (tab == "CHAOS" || tab == "CHAOS+" || tab == "CHS+" || tab == "SHRED") ? 4
+                 : live && (tab == "SPLIT" || tab == "SPLIT+" || tab == "SPL+") ? 5
                  : dom == "SONG" && (tab == "DROP" || tab == "BUILD" || tab == "BUILD BRK") ? 6 : dom == "PATTERN" && tab == "STEP" ? 7 : 0;
         if (view.kind != viewKind) { view.kind = viewKind; view.layer = -1; view.serial = 0; }
         ed.proc.viewWanted = viewKind;
