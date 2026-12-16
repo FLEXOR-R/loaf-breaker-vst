@@ -47,10 +47,13 @@ typedef struct {
     char bp[16];                         /* (ABI 27, the firmware's 0.9.128 header) BRK SEQ's pattern: BPn or a preset's
                                           * name, ">" behind it while one is asked */
     int bp_state;                        /* 0 off or empty, 1 heard, 2 asked (the next) */
+    char pat[12];                        /* (ABI 31, the firmware's 8 Dec 2026 header) the pattern as the FM-1 names it:
+                                          * "P3", "P3>" another asked, "C1 P3" a chain playing, "C2>" one picked */
+    int pat_state;                       /* 0 as it plays, 2 one asked (the FM-1's amber) */
 } lb_model_t;
 enum { LB_FX, LB_SEL, LB_ENV, LB_LFO, LB_EDIT, LB_GLO, LB_HOME, LB_SAVE, LB_ARP, LB_SEQ, LB_PLAY, LB_REC, LB_OCTDN, LB_OCTUP };
 enum { LB_SELECT, LB_ALGO, LB_PRESET, LB_K1, LB_K2, LB_K3, LB_K4 };
-#define LB_ABI 30
+#define LB_ABI 31
 LB_API int lb_abi(void);
 /* boot (with the saved flash image given before, or a new FM-1's), then run up to `ms` simulated milliseconds silently
  * (the start screen; the mode question answered EXPERT) */

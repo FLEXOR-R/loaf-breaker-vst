@@ -471,6 +471,29 @@ int main(void)
             check(a == 1 && b == 1 && !lb_perf_out(&msg, &ago), "MIDI in 66 on / off: black key 3, nothing reported");
         }
     }
+    {                                    /* (ABI 31) the pattern as the FM-1's header names it: P, then a chain picked */
+        lb_model_t m;
+        char want[16];
+        tap(LB_SEQ);
+        run(200);
+        lb_model(&m);
+        if (strcmp(m.dom, "PATTERN")) {
+            tap(LB_SEQ);
+            run(200);
+            lb_model(&m);
+        }
+        snprintf(want, sizeof want, "P%d", m.pattern);
+        check(!strcmp(m.dom, "PATTERN") && !strcmp(m.pat, want) && m.pat_state == 0, "the header's pattern: P n");
+        lb_turn(LB_PRESET, -1);          /* (left of P1: the chains, C8 last; empty, kept as the wheel's place) */
+        run(150);
+        lb_model(&m);
+        check(!strcmp(m.pat, "C8>") && m.pat_state == 2, "C8 picked: the header says C8>, asked");
+        lb_turn(LB_PRESET, 1);
+        run(150);
+        lb_model(&m);
+        snprintf(want, sizeof want, "P%d%s", m.pattern, lb_playing() ? ">" : "");   /* (playing: P1 asked, "P1>" as the FM-1) */
+        check(m.pattern == 1 && !strcmp(m.pat, want) && m.pat_state == (lb_playing() ? 2 : 0), "P1 again, no chain");
+    }
     printf("%s\n", bad ? "FAILED" : "OK");
     return bad != 0;
 }

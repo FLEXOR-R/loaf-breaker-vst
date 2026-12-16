@@ -529,6 +529,11 @@ title in black boxes). Reply in French.
   Nothing in lbcore changed.
 - Firmware 0.9.135 (15 Dec 2026, FLEXOR: "oui" to the VST at it): the FM-1's HOME slice boxes in the strip's colours
   (its screen only); nothing else of the VST's changes.
+- Firmware dev 3152b64 (16 Dec 2026, a parity sweep, local, not pushed): the rolls without micro cuts (the engine, by
+  the bump). HOME's short tabs read too (the firmware draws SPL+ and CHS+ since SPLIT+: the split and chaos views were
+  lost there). GESTION's pattern pick carries the pattern's BRK SEQ pattern (set2.pbp, as SEL + SEQ copies it). lb_model
+  bp names a BRK CHAIN ("B1 BP3"); lbcore ABI 31 `pat` / `pat_state`: the pattern as the FM-1's header names it ("P3>",
+  "C1 P3", "C2>"), the header's label CHAIN C1 and its P amber while one is asked. coretest: each.
 - Firmware 0.9.134 (15 Dec 2026, FLEXOR: "publie tout"): the pattern chains of 4 or 8, a drop in a chain landing every
   four places, BRK CHAIN free, HOME's chain bands, BRK MIX's ACTIVE KICK PLAYS / KICK KILLED, every text framed. The
   library 134 breaks (FLEXOR's 29 more): the bank 192 (core/build_bank.sh --slots 192; the firmware's LB_BIG WK_NB and

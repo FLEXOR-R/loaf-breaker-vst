@@ -312,7 +312,13 @@ struct Header : Part
         g.setColour(sk.dim);
         g.setFont(ui::label(11.0f));
         g.drawText("BREAK  (CLICK: THE LIST)", 730, 8, 200, 12, juce::Justification::centredLeft);
-        g.drawText("PATTERN", 950, 14, 80, 12, juce::Justification::centredLeft);
+        if (m.pat[0] == 'C') {           // (ABI 31, the firmware's header: a chain playing "C1 P3", picked "C2>")
+            const bool asked = m.pat[2] == '>';
+            g.setColour(asked ? sk.hot : sk.ink);
+            g.drawText(juce::String("CHAIN ") + juce::String(m.pat).substring(0, 2) + (asked ? " >" : ""), 950, 14, 80, 12, juce::Justification::centredLeft);
+            g.setColour(sk.dim);
+        } else
+            g.drawText("PATTERN", 950, 14, 80, 12, juce::Justification::centredLeft);
         if (brkHover == 1) { g.setColour(sk.panel2); g.fillRect(breakName()); }
         g.setColour(brkHover == 1 ? sk.hot : sk.ink);
         ui::fitText(g, juce::String(m.brk) + juce::String(juce::CharPointer_UTF8(" \xe2\x96\xbe")), breakName().reduced(4.0f, 0.0f), ui::value(32.0f), juce::Justification::centredLeft);
@@ -325,6 +331,8 @@ struct Header : Part
                        false, brkHover == 3, 10.5f);
         }
         g.setFont(ui::value(38.0f));
+        if (m.pat_state == 2)            // (ABI 31: another pattern or a chain asked, the FM-1's amber)
+            g.setColour(sk.hot);
         g.drawText("P" + juce::String(m.pattern).paddedLeft('0', 2), 948, 26, 80, 40, juce::Justification::centredLeft);
         if (! m.novice && m.bp[0]) {      // (the firmware's 0.9.128: BRK SEQ's pattern next to P1, asked: amber, off: dim)
             g.setColour(m.bp_state == 2 ? sk.hot : m.bp_state == 1 ? sk.ink : sk.dim);

@@ -423,6 +423,23 @@ void lb_model(lb_model_t *m)
         m->bp[i] = 0;
         m->bp_state = pl_next < PL_WHEEL ? 2 : poly_heard() ? 1 : 0;
     }
+    {                                     /* (ABI 31) the pattern, as the FM-1's header: the chain, then P (screen.c) */
+        char t[16];
+        t[0] = 0;
+        if (ch_run >= 0 || ch_pend >= 0) {
+            chain_name(t, 0, (uint32_t)(ch_pend >= 0 ? ch_pend : ch_run));
+            text_cat(t, ch_pend >= 0 ? ">" : " ");
+        }
+        if (ch_pend < 0) {
+            uint32_t n = text_n(t);
+            t[n] = 'P';
+            int_text((int32_t)pat_cur() + 1, t + n + 1);
+            if (pat_next >= 0)
+                text_cat(t, ">");
+        }
+        lb_copy(m->pat, t, sizeof m->pat);
+        m->pat_state = pat_next >= 0 || ch_pend >= 0 ? 2 : 0;
+    }
     for (i = 0; i < 12u; i++) {
         uint32_t f = bk_fn_shown(i);
         if (i == 11u) {                 /* (REC: never a black key since firmware 0.9.93; rec_key_on gone in 0.9.103) */
