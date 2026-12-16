@@ -719,7 +719,16 @@ typedef struct {
     uint8_t kn[13], hits[NDRUMS_SAVED], b[STEPB_N];
     uint16_t dx[6];
     uint8_t has_dx;
+    uint8_t pbp, has_pbp;                /* (3 Dec 2026's set2.pbp: the pattern's BRK SEQ pattern, 1 + its code, 0 none; as
+                                          * SEL + SEQ copies it with the pattern, seq.c clip_pbp. A code as both sides read it:
+                                          * BP1-BP16 the side's own, as a track's items name its patterns) */
 } sy_pat_t;
+static set2_t *sy_s2pbp(int fm1)         /* that side's set2 when it holds pbp (an FM-1 before 3 Dec 2026's: 0) */
+{
+    uint8_t *b = sy_ob(fm1, OBJ_KLAB, sizeof(klab_obj_t) + offsetof(set2_t, pbp) + sizeof set2.pbp);
+    set2_t *s2 = b ? (set2_t *)(b + sizeof(klab_obj_t)) : 0;
+    return s2 && s2->magic == S2_MAGIC ? s2 : 0;
+}
 static void sy_pat_blank(sy_pat_t *c)    /* (grp_blank's) */
 {
     uint32_t k;
@@ -754,6 +763,11 @@ static int sy_pat_get(int fm1, uint32_t P, sy_pat_t *c)   /* 1: found (0: never 
     if (dxo && ((const dx_t *)dxo)->magic == DX_MAGIC) {
         memcpy(c->dx, ((const dx_t *)dxo)->b[g][i], sizeof c->dx);
         c->has_dx = 1;
+    }
+    {
+        const set2_t *s2 = sy_s2pbp(fm1);
+        if (s2)
+            c->pbp = s2->pbp[P % 64u], c->has_pbp = 1;
     }
     return found;
 }
@@ -804,6 +818,11 @@ static void sy_pat_put(int fm1, uint32_t P, const sy_pat_t *c)
     dxo = sy_ob(fm1, OBJ_DX, sizeof(dx_t));
     if (dxo && ((dx_t *)dxo)->magic == DX_MAGIC && c->has_dx)
         memcpy(((dx_t *)dxo)->b[g][i], c->dx, sizeof c->dx);
+    {
+        set2_t *s2 = sy_s2pbp(fm1);
+        if (s2 && c->has_pbp)
+            s2->pbp[P % 64u] = c->pbp;
+    }
 }
 static int sy_pat_used(const sy_pat_t *c)   /* (notes on it: the drums' bars 1-2, the break's steps not LOOP) */
 {
