@@ -296,7 +296,7 @@ juce::Colour layer(const juce::String& n)
     if (t.startsWith("SUB")) return juce::Colour(0xffe5484d);
     if (t.startsWith("PUNCH")) return juce::Colour(0xfff5a524);
     if (t.startsWith("GRIT")) return juce::Colour(0xff8fd14f);
-    if (t.startsWith("CLICK")) return juce::Colour(0xff6cc4ff);
+    if (t.startsWith("HIT")) return juce::Colour(0xff6cc4ff);   // (CLICK before MOTEUR 2)
     if (t.startsWith("TOK")) return juce::Colour(0xffc99cff);
     return juce::Colours::transparentBlack;
 }
@@ -366,29 +366,6 @@ void hatch(juce::Graphics& g, juce::Rectangle<float> r)
     juce::ColourGradient gr(juce::Colours::black.withAlpha(0.0f), r.getRight() - 8.0f, 0.0f, juce::Colours::black.withAlpha(0.7f), r.getRight(), 0.0f, false);
     g.setGradientFill(gr);
     g.fillRect(r.withLeft(r.getRight() - 8.0f));
-}
-
-juce::String subtitle(const juce::String& tab, const juce::String& part)
-{
-    static const std::map<juce::String, juce::String> M = {
-        { "PRESET", "THE BUILT-IN KICKS" }, { "CLICK", "THE SNAP" }, { "PUNCH", "THE HIT" }, { "STACK", "ANOTHER KICK'S ATTACK" },
-        { "TOK", "A SECOND CLICK" }, { "MIX", "THE LAYERS" }, { "SUB", "THE LOW END" }, { "GRIT", "THE GRAIN" },
-        { "SYNTH", "THE PITCH DROP" }, { "SYNTH +", "RUMBLE, ASYMMETRY" }, { "MACRO", "ALL AT ONCE" },
-        { "OUT", "THE KICK'S OUTPUT" }, { "TAIL", "ITS CHARACTER, ITS NOTE, ITS END" }, { "TAIL +", "THE TAIL'S FILTER AND DRIVE" },
-        { "BASS", "GLIDE, REVERSED BASS" }, { "CLEAN MORPH", "TOWARDS ANOTHER KICK" }, { "TAIL GATE", "THE CHOPPED TAIL" },
-        { "DISTO", "THE DST KEY" }, { "DISTO +", "DRIVE, SHAPE, SCREECH" }, { "SCREAM", "THE SCREAM" },
-        { "SUB FX", "THE LOW END'S EFFECT" }, { "PUNCH FX", "THE HIT'S EFFECT" }, { "GRIT FX", "THE GRAIN'S EFFECT" },
-        { "CLICK FX", "THE CLICK'S EFFECT" }, { "KNOBS", "THE FM-1'S K1-K4" }, { "ASSIGN", "WHAT K1-K4 TURN" },
-        { "TOOLS", "MUTE, COMPARE, VIEW" }, { "EQ BANDS", "THE KICK'S EQ" }, { "EQ SHAPE", "ITS FREQUENCIES" },
-        { "LOW", "THE KICK'S EQ, AFTER THE DISTO" }, { "MID", "THE KICK'S EQ, AFTER THE DISTO" },
-        { "HIGH", "THE KICK'S EQ, AFTER THE DISTO" }, { "PRE LOW", "BEFORE THE DISTO" }, { "PRE MID", "BEFORE THE DISTO" },
-        { "PRE HIGH", "BEFORE THE DISTO" }, { "HARMONICS", "HARMONICS INTO THE DRIVE" },
-        { "DRIVE ENV", "THE DRIVE OVER TIME" }, { "WRECK", "ANOTHER DISTORTION" }, { "WAVETABLE", "DISTO'S CURVES, SCANNED" },
-        { "SOUND", "THE BODY" }, { "SHAPE", "THE ATTACK, THE DIRT" }, { "SPACE", "DROP, RISE, ROOM" },
-    };
-    juce::ignoreUnused(tab);
-    auto it = M.find(part);
-    return it != M.end() ? it->second : juce::String();
 }
 
 } // namespace ui

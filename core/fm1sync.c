@@ -25,9 +25,13 @@ typedef struct {                         /* app.c's kx2_t as the FM-1 has it (no
     uint16_t wks[FM1_WK_NB][BRK_KEYS];
     uint8_t px_tag, px_rsv[3];           /* (0.9.82: each kick's PRE EQ and SUB SPLIT, PX_TAG; an older FM-1's without) */
     kick_px_t px[KICK_MEMS];
+    uint8_t kkb_tag, kkb_sel, kkb_rsv[2];   /* (18 Dec 2026: KICK KEYS' four banks, KKB_TAG; an older FM-1's without) */
+    kk_bank_t kkb[KKB_N];
 } kx2_fm1_t;
+#define FM1_KX2_PX ((offsetof(kx2_fm1_t, kkb_tag) + 3u) & ~(size_t)3u)   /* (0.9.82's object: no banks of KICK KEYS) */
 #define FM1_KX2_OLD offsetof(kx2_fm1_t, px_tag)   /* (0.9.71-0.9.81's object: an FM-1 still on one refuses a longer) */
 _Static_assert(offsetof(kx2_fm1_t, sp) == offsetof(kx2_t, sp), "kx2's head as the FM-1's");
+_Static_assert(sizeof(kx2_fm1_t) == 2312u, "kx2 as long as the FM-1's");
 _Static_assert(sizeof(kx2_fm1_t) <= PLAT_STORE_MAX, "the FM-1's kx2 is one object");
 
 static uint32_t sy_crc(const uint8_t *p, uint32_t n, uint32_t c)
@@ -46,8 +50,30 @@ static void sy_w32(uint8_t *p, uint32_t v) { sy_w16(p, v); sy_w16(p + 2, v >> 16
 static uint32_t sy_r16(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8; }
 static uint32_t sy_r32(const uint8_t *p) { return sy_r16(p) | sy_r16(p + 2) << 16; }
 
+/* an FM-1 backup's objects, in its order */
+static const uint16_t SY_OBJS[] = APP_BACKUP_OBJS;
+#define SY_N (sizeof SY_OBJS / sizeof SY_OBJS[0])
+static uint8_t sy_buf[SY_N][PLAT_STORE_MAX];
+static int32_t sy_len[SY_N];
+static int sy_at(uint32_t obj)
+{
+    uint32_t i;
+    for (i = 0; i < SY_N; i++)
+        if (SY_OBJS[i] == obj)
+            return (int)i;
+    return -1;
+}
+
 /* the two banks: the FM-1's (built in, CH_BANK) and the VST's (the file), and each break's place in the other */
+/* (24 Dec 2026, firmware 0.9.138) an FM-1's numbers: its bank's first FM1_FIRST, the player's own breaks, then what the bank has got
+ * since, the sixth (app.c BK_FIRST): which is which is read in its save (sy_who) */
+#define FM1_FIRST 5u
 static uint32_t sy_nf, sy_nv;
+static uint8_t sy_six;                   /* (its bank goes on after the player's own: set2's UN_SIX) */
+static uint32_t sy_unb, sy_unn;          /* (4 Dec 2026) the FM-1's own breaks named in its save (set2.un_*): the first's
+                                          * number, how many, each one's VST break (0xFF: not in the VST's bank) */
+static uint8_t sy_unv[8];
+static char sy_unm[8][13];
 static uint8_t sy_v2f[BANK_NSLOTS], sy_f2v[BANK_NSLOTS];
 static uint8_t sy_used[BANK_NSLOTS];     /* (the VST's breaks a translation used: their approximations reported) */
 static char *sy_rep;
@@ -65,7 +91,7 @@ static int sy_same(const bank_slot_t *a, const bank_slot_t *b) { return !strncmp
 static void sy_maps(void)
 {
     uint32_t i, j, best;
-    for (sy_nf = 0; sy_nf < BANK_SLOTS && sy_fslot(sy_nf); sy_nf++)
+    for (sy_nf = 0; sy_nf < (sy_six ? BANK_SLOTS : FM1_FIRST) && sy_fslot(sy_nf); sy_nf++)
         ;
     for (sy_nv = 0; sy_nv < BANK_NSLOTS && sy_vslot(sy_nv); sy_nv++)
         ;
@@ -101,21 +127,23 @@ static void sy_maps(void)
     }
     memset(sy_used, 0, sizeof sy_used);
 }
+static uint32_t sy_fno(uint32_t j) { return j < FM1_FIRST ? j : j + sy_unn; }   /* (its bank's break j: its number) */
 static uint32_t sy_to_fm1(uint32_t v)    /* a break's number, the VST's to the FM-1's */
 {
+    uint32_t i;
     if (v >= sy_nv)
         return 0;
+    for (i = 0; i < sy_unn && !sy_same(sy_vslot(v), sy_fslot(sy_v2f[v])); i++)
+        if (sy_unv[i] == v)              /* (not its bank's: one of the player's own, by its name) */
+            return sy_unb + i;
     sy_used[v] = 1;
-    return sy_v2f[v];
+    return sy_fno(sy_v2f[v]);
 }
-static uint32_t sy_unb, sy_unn;          /* (4 Dec 2026) the FM-1's own breaks named in its save (set2.un_*): the first's
-                                          * number, how many, each one's VST break (0xFF: not in the VST's bank) */
-static uint8_t sy_unv[8];
-static char sy_unm[8][13];
 static uint32_t sy_to_vst(uint32_t f)    /* (the FM-1's own breaks: by their name; unknown: the first) */
 {
-    if (f < sy_nf)
-        return sy_f2v[f];
+    uint32_t j = f < FM1_FIRST ? f : sy_six && f >= sy_unb + sy_unn ? f - sy_unn : sy_nf;   /* (its bank's; sy_nf: not one) */
+    if (j < sy_nf)
+        return sy_f2v[j];
     if (f >= sy_unb && f - sy_unb < sy_unn && sy_unv[f - sy_unb] != 0xFFu)
         return sy_unv[f - sy_unb];
     return 0u;
@@ -125,21 +153,28 @@ static int32_t sy_vf(uint32_t v)         /* the VST's break v on the FM-1 (its b
     uint32_t f;
     for (f = 0; f < sy_nf; f++)
         if (v < sy_nv && sy_same(sy_vslot(v), sy_fslot(f)))
-            return (int32_t)f;
+            return (int32_t)sy_fno(f);
     for (f = 0; f < sy_unn; f++)
         if (sy_unv[f] == v)
             return (int32_t)(sy_unb + f);
     return -1;
 }
-static void sy_names(const uint8_t *klabo, int32_t n)   /* the FM-1's own breaks' names (an older save: none) */
+static void sy_who(int image)            /* whose numbers they are: 1 the FM-1's image in sy_buf (its own breaks by their names, an
+                                          * older save: none known), 0 an FM-1 on this firmware, none of its own; then the maps */
 {
-    const set2_t *s2 = (const set2_t *)(klabo + sizeof(klab_obj_t));
+    int k = sy_at(OBJ_KLAB);
+    const set2_t *s2 = image && sy_len[k] >= (int32_t)(sizeof(klab_obj_t) + offsetof(set2_t, uname) + sizeof set2.uname) ?
+                           (const set2_t *)(sy_buf[k] + sizeof(klab_obj_t)) : 0;
     uint32_t i, v;
-    sy_unb = sy_unn = 0;
-    if (!klabo || n < (int32_t)(sizeof(klab_obj_t) + offsetof(set2_t, uname) + sizeof s2->uname) ||
-        s2->magic != S2_MAGIC || s2->un_tag != UN_TAG)
+    if (s2 && (s2->magic != S2_MAGIC || s2->un_tag != UN_TAG))
+        s2 = 0;
+    sy_six = (uint8_t)(!image || (s2 && sy_len[k] >= (int32_t)(sizeof(klab_obj_t) + sizeof set2) && s2->chp & UN_SIX));
+    sy_unb = FM1_FIRST, sy_unn = 0;
+    if (s2)
+        sy_unb = s2->un_base, sy_unn = s2->un_n > 8u ? 8u : s2->un_n;
+    sy_maps();
+    if (!s2)
         return;
-    sy_unb = s2->un_base, sy_unn = s2->un_n > 8u ? 8u : s2->un_n;
     for (i = 0; i < sy_unn; i++) {
         memcpy(sy_unm[i], s2->uname[i], 12);
         sy_unm[i][12] = 0;
@@ -228,7 +263,25 @@ static void sy_kx2_to_fm1(kx2_fm1_t *o)
     memcpy(o->wk[FM1_WK_NB], kx2.wk[WK_SPLIT], sizeof o->wk[FM1_WK_NB]);
     o->sp_tag = SP_TAG2;
     o->px_tag = PX_TAG;
+    memcpy(o->px_rsv, kx2.px_rsv, sizeof o->px_rsv);
     memcpy(o->px, kx2.px, sizeof o->px);
+    o->kkb_tag = kx2.kkb_tag;
+    o->kkb_sel = kx2.kkb_sel;
+    memcpy(o->kkb_rsv, kx2.kkb_rsv, sizeof o->kkb_rsv);
+    memcpy(o->kkb, kx2.kkb, sizeof o->kkb);
+}
+static int sy_kkb_any(void)              /* (a bank of KICK KEYS played, or not as BASE: only then the object with them) */
+{
+    kk_bank_t b;
+    uint32_t i;
+    if (kx2.kkb_tag != KKB_TAG)
+        return 0;
+    memset(&b, 0, sizeof b);
+    kkb_base(&b);
+    for (i = 0; i < KKB_N; i++)
+        if (memcmp(&kx2.kkb[i], &b, sizeof b))
+            return 1;
+    return kx2.kkb_sel != 0u;
 }
 static int sy_px_any(const kick_px_t *p, uint32_t nk)   /* (some kick has a PRE EQ or a SUB SPLIT: only then the
                                           * longer object) */
@@ -247,8 +300,16 @@ static void sy_kx2_from_fm1(const kx2_fm1_t *o, uint32_t n)
     memcpy(&kx2, o, n < offsetof(kx2_t, sp) ? n : offsetof(kx2_t, sp));
     if (n < FM1_KX2_OLD)                 /* (an older FM-1's: as app_init reads one) */
         return;
-    if (n >= sizeof *o && o->px_tag == PX_TAG)   /* (0.9.82: the kicks' PRE EQ and SUB SPLIT; before: off) */
+    if (n >= FM1_KX2_PX && o->px_tag == PX_TAG) {   /* (0.9.82: the kicks' PRE EQ and SUB SPLIT; before: off) */
         memcpy(kx2.px, o->px, sizeof kx2.px);
+        memcpy(kx2.px_rsv, o->px_rsv, sizeof kx2.px_rsv);
+    }
+    if (n >= sizeof *o && o->kkb_tag == KKB_TAG) {   /* (KICK KEYS' banks; before: made from BASE, kkb_fix) */
+        kx2.kkb_tag = o->kkb_tag;
+        kx2.kkb_sel = o->kkb_sel;
+        memcpy(kx2.kkb_rsv, o->kkb_rsv, sizeof kx2.kkb_rsv);
+        memcpy(kx2.kkb, o->kkb, sizeof kx2.kkb);
+    }
     kx2.ch_tag = o->ch_tag;
     memcpy(kx2.chaos, o->chaos, sizeof o->chaos);
     kx2.ch_sw = o->ch_sw;
@@ -278,11 +339,16 @@ static void sy_kx2_from_fm1(const kx2_fm1_t *o, uint32_t n)
 #define FM1_KFXM_SPC (KFXM_SPL + 6u * FM1_WK_NB)
 #define FM1_KFXM_WV (FM1_KFXM_SPC + 1u)
 #define FM1_KFXM_LEN (FM1_KFXM_WV + (uint32_t)sizeof kfxm.kwv)
-#define FM1_KFXM_SIZE ((FM1_KFXM_LEN + 3u) & ~3u)        /* (0.9.129's sizeof kfxm_t on the FM-1) */
+#define FM1_KFXM_WVSIZE ((FM1_KFXM_LEN + 3u) & ~3u)      /* (0.9.129's sizeof kfxm_t on the FM-1) */
+#define FM1_KFXM_ME FM1_KFXM_LEN                         /* (19 Dec 2026: each kick's MID EQ and GLUE, bytes, right after) */
+#define FM1_KFXM_MESIZE ((FM1_KFXM_ME + (uint32_t)sizeof kfxm.kme + 3u) & ~3u)
+#define FM1_KFXM_SC (FM1_KFXM_ME + (uint32_t)sizeof kfxm.kme)   /* (24 Dec 2026: each pattern's own KICK, then its own BREAK,
+                                          * 1 + each, 0 SAME; then each chain's AT THE END) */
+#define FM1_KFXM_SIZE ((FM1_KFXM_SC + 2u * NPAT_ALL + (uint32_t)sizeof kfxm.cth + 3u) & ~3u)
 #define FM1_KFXM_OLD ((FM1_KFXM_WV + 3u) & ~3u)          /* (0.9.128's: no WAVE) */
 static uint32_t sy_kfxm_to_fm1(uint8_t *o)   /* the VST's kfxm (as saved) as the FM-1's object: its length */
 {
-    uint32_t f, v, any = 0;
+    uint32_t f, v, any = 0, me = 0, sc = 0;
     memset(o, 0, FM1_KFXM_SIZE);
     memcpy(o, &kfxm, KFXM_SPL);
     for (f = 0; f < FM1_WK_NB; f++) {
@@ -296,9 +362,25 @@ static uint32_t sy_kfxm_to_fm1(uint8_t *o)   /* the VST's kfxm (as saved) as the
     }
     o[FM1_KFXM_SPC] = kfxm.spc;
     memcpy(o + FM1_KFXM_WV, kfxm.kwv, sizeof kfxm.kwv);
+    memcpy(o + FM1_KFXM_ME, kfxm.kme, sizeof kfxm.kme);
     for (v = 0; v < KICK_MEMS; v++)
         any |= KICK_WV_ON(&kfxm.kwv[v]);
-    return any ? FM1_KFXM_SIZE : FM1_KFXM_OLD;   /* (no kick on a wavetable: the length an FM-1 on 0.9.128 knows) */
+    for (v = 0; v < sizeof kfxm.kme; v++)
+        me |= ((const uint8_t *)kfxm.kme)[v];
+    for (v = 0; v < NPAT_ALL; v++) {
+        uint32_t b = kfxm.scb[v];
+        o[FM1_KFXM_SC + v] = kfxm.sck[v];
+        o[FM1_KFXM_SC + NPAT_ALL + v] = (uint8_t)(b && b <= sy_nv ? sy_to_fm1(b - 1u) + 1u : 0u);
+        sc |= b | kfxm.sck[v];
+    }
+    memcpy(o + FM1_KFXM_SC + 2u * NPAT_ALL, kfxm.cth, sizeof kfxm.cth);
+    for (v = 0; v < sizeof kfxm.cth; v++)
+        sc |= kfxm.cth[v];
+    if (sc)
+        return FM1_KFXM_SIZE;
+    if (me)
+        return FM1_KFXM_MESIZE;
+    return any ? FM1_KFXM_WVSIZE : FM1_KFXM_OLD;   /* (no kick on a wavetable: the length an FM-1 on 0.9.128 knows) */
 }
 static void sy_kfxm_from_fm1(const uint8_t *b, uint32_t n)   /* the FM-1's object into the VST's store */
 {
@@ -321,6 +403,16 @@ static void sy_kfxm_from_fm1(const uint8_t *b, uint32_t n)   /* the FM-1's objec
     kfxm.spc = b[FM1_KFXM_SPC];
     if (n >= FM1_KFXM_LEN)
         memcpy(kfxm.kwv, b + FM1_KFXM_WV, sizeof kfxm.kwv);
+    if (n >= FM1_KFXM_ME + sizeof kfxm.kme)
+        memcpy(kfxm.kme, b + FM1_KFXM_ME, sizeof kfxm.kme);
+    if (n >= FM1_KFXM_SIZE) {
+        for (v = 0; v < NPAT_ALL; v++) {
+            uint32_t f = b[FM1_KFXM_SC + NPAT_ALL + v];
+            kfxm.sck[v] = b[FM1_KFXM_SC + v];
+            kfxm.scb[v] = (uint8_t)(f ? sy_to_vst(f - 1u) + 1u : 0u);
+        }
+        memcpy(kfxm.cth, b + FM1_KFXM_SC + 2u * NPAT_ALL, sizeof kfxm.cth);
+    }
     kfxm_save();
 }
 static void sy_kfxm_vsave(const uint8_t *b, int32_t n)   /* the VST's OBJ_KFXM as edited (sy_vbuf), its rest kept */
@@ -329,18 +421,6 @@ static void sy_kfxm_vsave(const uint8_t *b, int32_t n)   /* the VST's OBJ_KFXM a
         return;
     memcpy(&kfxm, b, (uint32_t)n);
     kfxm_save();
-}
-static const uint16_t SY_OBJS[] = APP_BACKUP_OBJS;
-#define SY_N (sizeof SY_OBJS / sizeof SY_OBJS[0])
-static uint8_t sy_buf[SY_N][PLAT_STORE_MAX];
-static int32_t sy_len[SY_N];
-static int sy_at(uint32_t obj)
-{
-    uint32_t i;
-    for (i = 0; i < SY_N; i++)
-        if (SY_OBJS[i] == obj)
-            return (int)i;
-    return -1;
 }
 
 /* the VST's state as an FM-1 backup image (out: room for it, 16 + 20 x (8 + 3840) + 4 bytes); its length, 0 failed.
@@ -351,7 +431,7 @@ uint32_t lb_fm1_export(uint8_t *out, uint32_t cap, char *report, uint32_t rcap)
     int ps = sy_at(OBJ_PAT), ss = sy_at(OBJ_SETTINGS), st = sy_at(OBJ_STEP);
     sy_rep = report, sy_repn = rcap, report[0] = 0;
     store_all();                         /* (everything as it is now) */
-    sy_maps();
+    sy_who(0);
     for (i = 0; i < SY_N; i++) {
         int z = plat_store_size(SY_OBJS[i]);
         sy_len[i] = z > 0 && plat_store_load(SY_OBJS[i], sy_buf[i], (uint32_t)z) == z ? z : 0;
@@ -364,10 +444,18 @@ uint32_t lb_fm1_export(uint8_t *out, uint32_t cap, char *report, uint32_t rcap)
         sy_steps(sy_buf[st], (uint32_t)sy_len[st], sy_buf[ps], (uint32_t)sy_len[ps], 0);
     i = (uint32_t)sy_at(OBJ_KX2);
     sy_kx2_to_fm1((kx2_fm1_t *)sy_buf[i]);
-    sy_len[i] = (int32_t)(sy_px_any(kx2.px, KICK_MEMS) ? sizeof(kx2_fm1_t) : FM1_KX2_OLD);
+    sy_len[i] = (int32_t)(sy_kkb_any() ? sizeof(kx2_fm1_t) :
+                          sy_px_any(kx2.px, KICK_MEMS) || kx2.px_rsv[0] ? FM1_KX2_PX : FM1_KX2_OLD);
     i = (uint32_t)sy_at(OBJ_KFXM);
     if (sy_len[i] > 0)
         sy_len[i] = (int32_t)sy_kfxm_to_fm1(sy_buf[i]);
+    i = (uint32_t)sy_at(OBJ_KLAB);
+    if (sy_len[i] >= (int32_t)(sizeof(klab_obj_t) + sizeof set2)) {   /* (the numbers are an FM-1's with none of its own: the sixth
+                                          * right after the first five; one that has some moves it, app.c un_fix) */
+        set2_t *s2 = (set2_t *)(sy_buf[i] + sizeof(klab_obj_t));
+        s2->un_tag = UN_TAG, s2->un_base = FM1_FIRST, s2->un_n = 0u, s2->chp |= UN_SIX;
+        memset(s2->uname, 0, sizeof s2->uname);
+    }
     if (cap < 20u)
         return 0;
     memcpy(out, "LBRK", 4);
@@ -419,11 +507,10 @@ int lb_fm1_import(const uint8_t *img, uint32_t n, char *report, uint32_t rcap)
         }
         at += 8u + len;
     }
-    sy_maps();
-    {
-        int kl = sy_at(OBJ_KLAB);
-        sy_names(kl >= 0 ? sy_buf[kl] : 0, kl >= 0 ? sy_len[kl] : 0);
-    }
+    sy_who(1);
+    i = (uint32_t)sy_at(OBJ_KLAB);
+    if (sy_len[i] >= (int32_t)(sizeof(klab_obj_t) + offsetof(set2_t, uname)))   /* (its numbers are the VST's from here) */
+        ((set2_t *)(sy_buf[i] + sizeof(klab_obj_t)))->un_tag = 0u;
     ps = sy_at(OBJ_PAT), ss = sy_at(OBJ_SETTINGS), st = sy_at(OBJ_STEP);
     if (ss >= 0 && sy_len[ss] > (int32_t)offsetof(settings_t, keys) + (int32_t)sizeof set.keys)
         sy_keys_now((const settings_t *)sy_buf[ss]);
@@ -549,10 +636,16 @@ typedef struct {
     uint8_t skx[4];                      /* blob, SY_KOLD2 long, without: off) */
     kick_wv_t wv;                        /* (9 Dec 2026, firmware 0.9.129: kfxm's, DISTO's wavetable; an older blob,
                                           * SY_KOLD3 long, without: untagged, D+ TYPE as it was) */
+    kick_me_t me;                        /* (19 Dec 2026: kfxm's MID EQ and GLUE) */
+#if LB_KM2
+    kick_src_t src;                      /* (22 Dec 2026, MOTEUR 2: dx's, how its SUB, PUNCH, HIT are made, LAST, AIR ..; an
+                                          * older blob, SY_KOLD4 long, without either: off) */
+#endif
 } sy_kick_t;
 #define SY_KOLD ((offsetof(sy_kick_t, px) + 3u) & ~(size_t)3u)
 #define SY_KOLD2 ((offsetof(sy_kick_t, wr) + 3u) & ~(size_t)3u)
 #define SY_KOLD3 ((offsetof(sy_kick_t, wv) + 3u) & ~(size_t)3u)
+#define SY_KOLD4 ((offsetof(sy_kick_t, me) + 3u) & ~(size_t)3u)
 typedef struct {
     settings_t *S;
     steps_t *ST;
@@ -563,8 +656,19 @@ typedef struct {
     kick_px_t *P;                        /* (0.9.82; 0: an older FM-1's object, none yet: made longer if one is put) */
     set2_t *S2;                          /* (set2, after the KICK LAB in OBJ_KLAB; 0: an FM-1 before 0.9.112, left as it is) */
     kick_wv_t *W;                        /* (0.9.129: kfxm's WAVE, the VST's in place; 0: an older FM-1's, made longer if put) */
+    kick_me_t *ME;                       /* (19 Dec 2026: kfxm's MID EQ and GLUE, as W) */
+#if LB_KM2
+    kick_src_t *SR;                      /* (22 Dec 2026: dx's MOTEUR 2 settings; 0: an older FM-1's, made longer if put) */
+#endif
     int fm1;
 } sy_kobjs_t;
+#if LB_KM2
+static kick_src_t *sy_src(uint8_t *d, int32_t n)   /* (a side's OBJ_DX: its kicks' MOTEUR 2 settings, 0 without) */
+{
+    dx_t *x = (dx_t *)d;
+    return d && n >= (int32_t)(offsetof(dx_t, k) + sizeof x->k) && x->magic == DX_MAGIC && x->tag == K2_TAG ? x->k : 0;
+}
+#endif
 static int sy_kobjs(int fm1, sy_kobjs_t *o)
 {
     uint8_t *x = sy_ob(fm1, OBJ_KX2, offsetof(kx2_t, m) + sizeof kx2.m);
@@ -575,6 +679,11 @@ static int sy_kobjs(int fm1, sy_kobjs_t *o)
     o->KF = (kfxm_t *)sy_ob(fm1, OBJ_KFXM, KFXM_OLD);   /* (an FM-1 before the chains and the wavetable: its kicks still) */
     o->W = !fm1 ? kfxm.kwv :             /* (the VST's: sy_vload has stored all, kfxm is what was saved) */
            sy_len[sy_at(OBJ_KFXM)] >= (int32_t)FM1_KFXM_LEN ? (kick_wv_t *)(sy_buf[sy_at(OBJ_KFXM)] + FM1_KFXM_WV) : 0;
+    o->ME = !fm1 ? kfxm.kme : sy_len[sy_at(OBJ_KFXM)] >= (int32_t)(FM1_KFXM_ME + sizeof kfxm.kme) ?
+            (kick_me_t *)(sy_buf[sy_at(OBJ_KFXM)] + FM1_KFXM_ME) : 0;
+#if LB_KM2
+    o->SR = fm1 ? sy_src(sy_buf[sy_at(OBJ_DX)], sy_len[sy_at(OBJ_DX)]) : sy_src(sy_vbuf[sy_at(OBJ_DX)], sy_vlen[sy_at(OBJ_DX)]);
+#endif
     o->X = x ? (kick_x2_t *)(x + offsetof(kx2_t, m)) : 0;
     o->fm1 = fm1;
     o->S2 = (set2_t *)sy_ob(fm1, OBJ_KLAB, sizeof(klab_obj_t) + offsetof(set2_t, kps) + sizeof set2.kps);
@@ -586,7 +695,7 @@ static int sy_kobjs(int fm1, sy_kobjs_t *o)
     o->P = 0;
     if (!fm1)
         o->P = kx2.px;                   /* (the VST's: sy_vload has stored all, kx2 is what was saved) */
-    else if (x && sy_len[sy_at(OBJ_KX2)] >= (int32_t)sizeof(kx2_fm1_t) && ((kx2_fm1_t *)x)->px_tag == PX_TAG)
+    else if (x && sy_len[sy_at(OBJ_KX2)] >= (int32_t)FM1_KX2_PX && ((kx2_fm1_t *)x)->px_tag == PX_TAG)
         o->P = ((kx2_fm1_t *)x)->px;
     return o->S && o->ST && o->K2 && o->KL && o->KF && o->X;
 }
@@ -632,11 +741,27 @@ static void sy_kick_get(const sy_kobjs_t *o, uint32_t n, sy_kick_t *c)
     memset(&c->wv, 0, sizeof c->wv);
     if (o->W)
         c->wv = o->W[n];
+    memset(&c->me, 0, sizeof c->me);
+    if (o->ME)
+        c->me = o->ME[n];
+#if LB_KM2
+    memset(&c->src, 0, sizeof c->src);
+    if (o->SR)
+        c->src = o->SR[n];
+#endif
     if (o->S2) {
         c->wr = o->S2->kwr[n];
         c->ps = o->S2->kps[n];
         memcpy(c->skx, live ? o->S2->skx : o->S2->skxm[n], 4);
     }
+}
+static int sy_any(const void *p, uint32_t n)
+{
+    const uint8_t *b = (const uint8_t *)p;
+    while (n--)
+        if (*b++)
+            return 1;
+    return 0;
 }
 static void sy_kick_put(sy_kobjs_t *o, uint32_t n, const sy_kick_t *c)
 {
@@ -661,21 +786,46 @@ static void sy_kick_put(sy_kobjs_t *o, uint32_t n, const sy_kick_t *c)
     if (!o->P && o->fm1 && sy_px_any(&c->px, 1u)) {   /* (an FM-1 image before 0.9.82: its kx2 made longer, the others' off) */
         int k = sy_at(OBJ_KX2);
         kx2_fm1_t *x = (kx2_fm1_t *)sy_buf[k];
-        memset((uint8_t *)x + sy_len[k], 0, sizeof *x - (uint32_t)sy_len[k]);
+        memset((uint8_t *)x + sy_len[k], 0, FM1_KX2_PX - (uint32_t)sy_len[k]);
         x->px_tag = PX_TAG;
-        sy_len[k] = (int32_t)sizeof *x;
+        sy_len[k] = (int32_t)FM1_KX2_PX;
         o->P = x->px;
     }
     if (o->P)
         o->P[n] = c->px;
     if (!o->W && o->fm1 && KICK_WV_ON(&c->wv)) {   /* (an FM-1 image before 0.9.129: its kfxm made longer, the rest 0) */
         int k = sy_at(OBJ_KFXM);
-        memset(sy_buf[k] + sy_len[k], 0, FM1_KFXM_SIZE - (uint32_t)sy_len[k]);
-        sy_len[k] = (int32_t)FM1_KFXM_SIZE;
+        memset(sy_buf[k] + sy_len[k], 0, FM1_KFXM_WVSIZE - (uint32_t)sy_len[k]);
+        sy_len[k] = (int32_t)FM1_KFXM_WVSIZE;
         o->W = (kick_wv_t *)(sy_buf[k] + FM1_KFXM_WV);
     }
     if (o->W)
         o->W[n] = c->wv;
+    if (!o->ME && o->fm1 && sy_any(&c->me, sizeof c->me)) {   /* (an FM-1 image before 19 Dec 2026's: longer, the rest 0) */
+        int k = sy_at(OBJ_KFXM);
+        uint32_t was = (uint32_t)sy_len[k] < FM1_KFXM_ME ? (uint32_t)sy_len[k] : FM1_KFXM_ME;
+        memset(sy_buf[k] + was, 0, FM1_KFXM_MESIZE - was);
+        sy_len[k] = (int32_t)FM1_KFXM_MESIZE;
+        o->ME = (kick_me_t *)(sy_buf[k] + FM1_KFXM_ME);
+        o->W = (kick_wv_t *)(sy_buf[k] + FM1_KFXM_WV);
+    }
+    if (o->ME)
+        o->ME[n] = c->me;
+#if LB_KM2
+    if (!o->SR && o->fm1 && sy_any(&c->src, sizeof c->src)) {   /* (an FM-1 before MOTEUR 2: its object longer; that
+                                          * firmware reads the drums' bars and lets the rest be) */
+        int k = sy_at(OBJ_DX);
+        dx_t *x = (dx_t *)sy_buf[k];
+        if (sy_len[k] >= (int32_t)DX_OLD && x->magic == DX_MAGIC) {
+            memset((uint8_t *)x + DX_OLD, 0, sizeof *x - DX_OLD);
+            x->tag = K2_TAG;
+            sy_len[k] = (int32_t)sizeof *x;
+            o->SR = x->k;
+        }
+    }
+    if (o->SR)
+        o->SR[n] = c->src;
+#endif
     if (o->S2) {
         o->S2->kwr[n] = c->wr;
         o->S2->kps[n] = c->ps;
@@ -711,6 +861,58 @@ static const char *sy_kick_name(const sy_kick_t *c, uint32_t n)
     return p < KICK_PRESETS ? KICK_PRESET_NAME[p] : "";
 }
 
+/* (25 Dec 2026, the new LOAF BREAKER) a kick in words: one that MAKE made, its BASE and its DIRT, each read back from the settings MAKE's lists
+ * write (make2.c; one turned by hand since: OWN), else the built-in it came from, as before. st: where each of its stores is, in make2.c's
+ * order (MS_KICK ..). A new FM-1's KICK 12-20 are made ones: their save names the built-in under them */
+static uint32_t sy_half(const uint8_t *const *st, uint32_t h)   /* h 0 the BASE, 1 the DIRT: 1 + its place in the list, 0 none of them */
+{
+    const uint8_t *t = h ? MK_DIRT : MK_BASE;
+    const uint16_t *at = h ? MK_DIRT_AT : MK_BASE_AT;
+    uint32_t n, f, lo = h ? MKB_N : 0u, hi = h ? MK_N : MKB_N;
+    for (n = 0; n < MK_NB(h); n++) {
+        int16_t want[MK_N];
+        for (f = lo; f < hi; f++)
+            want[f] = MK[f].st & MK_MID ? 50 : 0;
+        for (f = at[n]; f < at[n + 1u]; f += 2u)
+            want[t[f]] = (int8_t)t[f + 1u];
+        for (f = lo; f < hi; f++) {
+            const uint8_t *p = st[MK[f].st & 15u] + MK[f].off;
+            if ((f == MKB_RBST || f == MKB_RBCV) && !st[MS_BASS][1])
+                continue;                /* (REV BASS OFF: its START and its CURVE where they rest) */
+            if (MK[f].st & MK_F) {
+                float v, w = (float)want[f] * 0.01f;
+                memcpy(&v, p, 4);
+                if (v - w > 0.003f || w - v > 0.003f)
+                    break;
+            } else if (*p != (uint8_t)want[f])
+                break;
+        }
+        if (f == hi)
+            return n + 1u;
+    }
+    return 0;
+}
+static void sy_kick_words(const uint8_t *const *st, const char *built, char *o, uint32_t cap)
+{
+    uint32_t b = sy_half(st, 0u), d = sy_half(st, 1u);
+    const kick_src_t *q = (const kick_src_t *)(const void *)st[MS_SRC];
+    if (b || d > 1u)                     /* (a DIRT at CLEAN by itself: any kick with none) */
+        snprintf(o, cap, "%s + %s", b ? MK_BASE_NAME[b - 1u] : "OWN", d ? MK_DIRT_NAME[d - 1u] : "OWN");
+    else
+        snprintf(o, cap, "%s", q->sub || q->punch || q->hit ? "OWN" : built);
+}
+static void sy_kick_said(const sy_kick_t *c, uint32_t n, char *o, uint32_t cap)   /* (memory n of a save) */
+{
+    float eq[8];
+    const uint8_t *const st[MS_N] = {(const uint8_t *)&c->k, (const uint8_t *)c->ks, (const uint8_t *)&c->lab, (const uint8_t *)&c->x2,
+                                     (const uint8_t *)&c->px, (const uint8_t *)&c->wr, (const uint8_t *)&c->ps, (const uint8_t *)&c->wv,
+                                     (const uint8_t *)&c->me, (const uint8_t *)&c->src, (const uint8_t *)eq, c->kx + 2, c->kx + 3, c->kx + 7};
+    uint32_t i;
+    for (i = 0; i < 8u; i++)
+        eq[i] = (float)c->eq[i] * (1.0f / 65535.0f);
+    sy_kick_words(st, sy_kick_name(c, n), o, cap);
+}
+
 /* a pattern whole: its steps, the kick's notes past its 38th step, the drums' HITS, each drum step's own, the drums'
  * bars 3-4. Where: the group in RAM's in the patterns' and steps' objects (and its own, when saved), another group's
  * in its own three (none saved: its 16 empty), the bars 3-4 in OBJ_DX */
@@ -719,6 +921,8 @@ typedef struct {
     uint8_t kn[13], hits[NDRUMS_SAVED], b[STEPB_N];
     uint16_t dx[6];
     uint8_t has_dx;
+    uint8_t sck, scb, has_sc;            /* (24 Dec 2026's kfxm.sck, scb: its own KICK, a memory's number as pbp's below, and its own
+                                          * BREAK, that side's number, translated) */
     uint8_t pbp, has_pbp;                /* (3 Dec 2026's set2.pbp: the pattern's BRK SEQ pattern, 1 + its code, 0 none; as
                                           * SEL + SEQ copies it with the pattern, seq.c clip_pbp. A code as both sides read it:
                                           * BP1-BP16 the side's own, as a track's items name its patterns) */
@@ -728,6 +932,12 @@ static set2_t *sy_s2pbp(int fm1)         /* that side's set2 when it holds pbp (
     uint8_t *b = sy_ob(fm1, OBJ_KLAB, sizeof(klab_obj_t) + offsetof(set2_t, pbp) + sizeof set2.pbp);
     set2_t *s2 = b ? (set2_t *)(b + sizeof(klab_obj_t)) : 0;
     return s2 && s2->magic == S2_MAGIC ? s2 : 0;
+}
+static uint8_t *sy_sc(int fm1)           /* that side's patterns' own KICK [0..63] and BREAK [64..127] (an FM-1 before 24 Dec
+                                          * 2026's: 0; the VST's in place, as its WAVE) */
+{
+    int k = sy_at(OBJ_KFXM);
+    return !fm1 ? kfxm.sck : sy_len[k] >= (int32_t)FM1_KFXM_SIZE ? sy_buf[k] + FM1_KFXM_SC : 0;
 }
 static void sy_pat_blank(sy_pat_t *c)    /* (grp_blank's) */
 {
@@ -743,7 +953,7 @@ static int sy_pat_get(int fm1, uint32_t P, sy_pat_t *c)   /* 1: found (0: never 
     uint32_t g = P / NPAT % NGRP, i = P % NPAT;
     uint8_t *pa = sy_ob(fm1, OBJ_PAT, sizeof(pats_t)), *st = sy_ob(fm1, OBJ_STEP, offsetof(steps_t, tb));
     uint8_t *pg = sy_ob(fm1, OBJ_PG0 + g, sizeof pats.p), *kg = sy_ob(fm1, OBJ_KG0 + g, KH_SIZE);
-    uint8_t *sg = sy_ob(fm1, OBJ_SG0 + g, sizeof steps.b), *dxo = sy_ob(fm1, OBJ_DX, sizeof(dx_t));
+    uint8_t *sg = sy_ob(fm1, OBJ_SG0 + g, sizeof steps.b), *dxo = sy_ob(fm1, OBJ_DX, DX_OLD);
     int found = 0;
     sy_pat_blank(c);
     if (S && S->pgrp % NGRP == g && pa && st) {   /* (the group in RAM: the patterns' and steps' objects) */
@@ -766,8 +976,11 @@ static int sy_pat_get(int fm1, uint32_t P, sy_pat_t *c)   /* 1: found (0: never 
     }
     {
         const set2_t *s2 = sy_s2pbp(fm1);
+        const uint8_t *q = sy_sc(fm1);
         if (s2)
             c->pbp = s2->pbp[P % 64u], c->has_pbp = 1;
+        if (q)
+            c->sck = q[P % NPAT_ALL], c->scb = q[NPAT_ALL + P % NPAT_ALL], c->has_sc = 1;
     }
     return found;
 }
@@ -815,13 +1028,18 @@ static void sy_pat_put(int fm1, uint32_t P, const sy_pat_t *c)
         memcpy(kg + sizeof pats.kn + i * NDRUMS_SAVED, c->hits, NDRUMS_SAVED);
         memcpy(sg + i * STEPB_N, c->b, STEPB_N);
     }
-    dxo = sy_ob(fm1, OBJ_DX, sizeof(dx_t));
+    dxo = sy_ob(fm1, OBJ_DX, DX_OLD);
     if (dxo && ((dx_t *)dxo)->magic == DX_MAGIC && c->has_dx)
         memcpy(((dx_t *)dxo)->b[g][i], c->dx, sizeof c->dx);
     {
         set2_t *s2 = sy_s2pbp(fm1);
+        uint8_t *q = sy_sc(fm1);
         if (s2 && c->has_pbp)
             s2->pbp[P % 64u] = c->pbp;
+        if (q && c->has_sc) {
+            q[P % NPAT_ALL] = c->sck;
+            q[NPAT_ALL + P % NPAT_ALL] = (uint8_t)(c->scb ? sy_map(c->scb - 1u, fm1 ? 0 : 1) + 1u : 0u);
+        }
     }
 }
 static int sy_pat_used(const sy_pat_t *c)   /* (notes on it: the drums' bars 1-2, the break's steps not LOOP) */
@@ -921,7 +1139,7 @@ int lb_fm1_list(const uint8_t *img, uint32_t n, lb_list_t *o)
         for (i = 0; i < KICK_MEMS; i++) {
             sy_kick_t c;
             sy_kick_get(&k, i, &c);
-            snprintf(o->kick[i], sizeof o->kick[i], "%s", sy_kick_name(&c, i));
+            sy_kick_said(&c, i, o->kick[i], sizeof o->kick[i]);
             o->kick_live = (int)(k.S->kslot % KICK_MEMS);
         }
     for (i = 0; i < NPAT_ALL; i++) {
@@ -948,7 +1166,7 @@ uint32_t lb_fm1_put(const uint8_t *fm1, uint32_t n, const lb_pick_t *p, int np, 
         return 0;
     }
     sy_vload();
-    sy_maps();
+    sy_who(1);
     for (i = 0; i < np; i++)
         done += sy_pick(&p[i], 1);
     snprintf(t, sizeof t, "%d SENT, THE REST OF THE FM-1 AS IT WAS.", done);
@@ -967,7 +1185,7 @@ int lb_fm1_take(const uint8_t *fm1, uint32_t n, const lb_pick_t *p, int np, char
     if (sy_parse(fm1, n))
         return -1;
     sy_vload();
-    sy_maps();
+    sy_who(1);
     for (i = 0; i < np; i++)
         done += sy_pick(&p[i], 0);
     for (k = 0; k < SY_N; k++) {
@@ -992,7 +1210,7 @@ uint32_t lb_kick_size(void) { return 8u + (uint32_t)sizeof(sy_kick_t); }
 static int sy_kblob_ok(const uint8_t *b)
 {
     return sy_r32(b) == SY_KBLOB_MAGIC &&
-           (sy_r32(b + 4) == sizeof(sy_kick_t) || sy_r32(b + 4) == SY_KOLD3 || sy_r32(b + 4) == SY_KOLD2 ||
+           (sy_r32(b + 4) == sizeof(sy_kick_t) || sy_r32(b + 4) == SY_KOLD4 || sy_r32(b + 4) == SY_KOLD3 || sy_r32(b + 4) == SY_KOLD2 ||
             sy_r32(b + 4) == SY_KOLD);
 }
 static void sy_kblob_get(const uint8_t *b, sy_kick_t *c)   /* (an older blob: its PRE EQ and SUB SPLIT off before
@@ -1000,7 +1218,7 @@ static void sy_kblob_get(const uint8_t *b, sy_kick_t *c)   /* (an older blob: it
 {
     uint32_t n = sy_r32(b + 4);
     memset(c, 0, sizeof *c);
-    memcpy(c, b + 8, n == sizeof *c ? n : n == SY_KOLD3 ? offsetof(sy_kick_t, wv) :
+    memcpy(c, b + 8, n == sizeof *c ? n : n == SY_KOLD4 ? offsetof(sy_kick_t, me) : n == SY_KOLD3 ? offsetof(sy_kick_t, wv) :
                      n == SY_KOLD2 ? offsetof(sy_kick_t, wr) : offsetof(sy_kick_t, px));
 }
 /* kick memory k (0..19) of an FM-1 backup (img) or the VST (img 0) as a blob: 1 done */

@@ -542,6 +542,25 @@ title in black boxes). Reply in French.
   BANK_NSLOTS 192), a VST save of 128 breaks read through the old layout (app.c kx2_load / kfxm_load, lb_old: splits,
   white keys, PRE EQ, wavetable kept; checked against a save of 0.9.131's core). The submodule on dev's 3a8f372
   (FW_VERSIONS 0.9.134). Nothing in lbcore changed.
+- **The new LOAF BREAKER in the VST** (25 Dec 2026, FLEXOR, of the firmware's release: "Prépare tout, y'aura des petites modifs quand j'aurais testé"): ready on the branch `next`, nothing pushed to main, no TEST, no
+  release: it follows the firmware's own release. The submodule on dev's d141767c (VERSION 11: MOTEUR 2, 75 pages, ROLLS); LB_ABI 32. The firmware's notes on each function: its docs/notes/*.md.
+  - *Mode X's addresses* (lbcore.h `lb_xaddr_t`): the firmware's own numbers of today (its ui/studio.c, `EDX_DOOR[]`): the KICK's pages 64 + KD_* (64 SOUND .. 93 FX2), MORE's settings 96 + MR_*; the old parts 0..51 still
+    answer, those gone read "". GLOBAL 0 SYNC 1 BREAK 2 SETUP 3 SCREEN; MIX 0 LEVELS 2 MASTER 3 DUCK 5 BRK MIX 6 CROSS; TRACK 4 BUILD 2 AFTER 6 SOUND 8 CHAIN; CHAOS 1 HOW MUCH 2 WHERE 3 FILL; FX 6 SPACE (`x_fx`: not the
+    first slot's effect). Kind 4: the seven settings no page of the FM-1 turns any more (RATIO ATTACK RELEASE DUCK ATT, DRUMS SWING, KICK SWITCH). XMode.cpp's panels are rows of them (`RowOf`: address, title, which knobs).
+  - *Mode FM-1*: the page row is the firmware's own tabs; the views by the new ones (ARP: EFFECTS 2, KEYS 1, MOTION 3; LIVE: ROLLS 9, SPLIT 5, CHAOS 4; SONG: DROP 6). `lb_view` 9 is HOME › ROLLS (sixteen rolls, each its time
+    and what it rolls; clicked, heard while held). SOUNDS' KICK / DRUMS / BREAK press EDIT alone until the label is the one asked (SEL + EDIT is the BREAK at once now), a drum by its tab. The small line of each card is the
+    firmware's own sentence (`lb_part_t.say`, page.c `pg_sent`): no list of them to keep here. The layer CLICK is called HIT.
+  - *Names* (`sy_kick_words`): a kick that MAKE made is called by its BASE and its DIRT ("TERROR + SOLID"), read back from its settings, OWN for a half turned by hand since; a new FM-1's KICK 12-20 are such ones (their save
+    names the built-in under them: the manager called them 909, 909 DRIVE ..). The header, the kick's card, the manager. *A key's settings* (`lb_white_f`) are the page's: its roll on ROLLS, TIMING and REPEAT on KICKS'
+    sixteenth, its slice elsewhere.
+  - *FM-1 to VST to FM-1 loses nothing now*, byte for byte (coretest core/fm1_full.bak, core/fm1_own.bak: two backups made in the firmware's simulator, every kind of setting in them, the second with two breaks of the
+    player's own; no kick of FLEXOR's in either; in CI): MOTEUR 2's settings, MID EQ, GLUE, KICK KEYS' banks, each pattern's own KICK and BREAK, the chains' ends, SPACE, ROLLS. **The released 0.9.136 loses them**: the
+    VST must go out soon after the firmware. An FM-1 still on 0.9.137 takes a new kick sent to it (checked in its simulator): its lengths cut to its own, the kick in its place, everything else as it was.
+  - *Projects of 0.9.134 to 0.9.136* open with everything they had (taken at first for ones of 128 breaks: their breaks' white keys, their splits and their kicks' LAB were lost; told apart by the length since, under LB_BIG in
+    the firmware, 63933fdf). The VST keeps its own tracks (SONG › CHAIN), which the FM-1 no longer has.
+  - *Checked*: coretest 93, both trips, lbtest, every page of both modes in pictures on Linux. Not yet: Windows, Mac, pluginval (the workflow's, on main), a real FM-1 on the cable, FLEXOR's hands.
+  - *When the firmware is out*: the submodule on its tag's commit, main (a TEST), FLEXOR's word, then release; the site's VST pictures and page (the firmware's site_shots.sh does the FM-1's only), README's.
+  - *Trap*: a library written over in place while another copy of the plugin starts is a bus error (a picture tool of mine did it: not the plugin's): write it beside, then mv.
 - **The FM-1 first, always** (FLEXOR, 24 Nov 2026: "synchroniser la VST et loaf breaker pour la fm1 ... toujours
   d'abord s'occuper de la fm1, me demander si il faut publier, et ensuite faire les modifs et possiblement la
   publication de la vst"): a change is made in the firmware (FLEXOR-R/loaf-breaker, dev, its TEST) first; then ask

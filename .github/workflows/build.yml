@@ -39,6 +39,7 @@ jobs:
           core/build_core.sh build/lbcore.dll x86_64-w64-mingw32-gcc
           gcc -O1 -Icore -o build/coretest core/coretest.c build/liblbcore.so -Wl,-rpath,"$PWD/build"
           build/coretest   # (the menus' look-ahead and the sequencer, the state put back: Linux)
+          build/coretest core/fm1_full.bak && build/coretest core/fm1_own.bak   # (an FM-1's whole backup in and out: nothing lost)
           x86_64-w64-mingw32-gcc -O1 -Icore -o build/coretest.exe core/coretest.c build/lbcore.dll
       - name: The break bank (every break, 44.1 kHz 16-bit)
         run: core/build_bank.sh build/breaks.bank
@@ -95,6 +96,8 @@ jobs:
           cp build/breaks.bank build/breaks.index "$A/VST3/LOAF BREAKER.vst3/Contents/Resources/"
           cp build/lbcore.dll build/breaks.bank build/breaks.index "$A/Standalone/"
           (cd build && ./coretest.exe)   # (the same on Windows: its own way of keeping the state)
+          PATH="$PWD/build:$PATH" build/coretest.exe core/fm1_full.bak   # (an FM-1's whole backup in and out: nothing lost)
+          PATH="$PWD/build:$PATH" build/coretest.exe core/fm1_own.bak
           "build/cmake/lbtest_artefacts/Release/lbtest.exe" "$PWD/$A/VST3/LOAF BREAKER.vst3" windows.wav
           curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip
           (command -v unzip >/dev/null && unzip -q pv.zip) || 7z x -y pv.zip >/dev/null || tar -xf pv.zip   # (the runner image lost unzip on 9 Dec 2026)
@@ -173,6 +176,7 @@ jobs:
           lipo -info build/liblbcore.dylib
           clang -O1 -Icore -arch arm64 -mmacosx-version-min=11.0 -o build/coretest core/coretest.c build/liblbcore.dylib -Wl,-rpath,"$PWD/build"
           build/coretest   # (the menus' look-ahead and the sequencer, the state put back: Mach-O)
+          build/coretest core/fm1_full.bak && build/coretest core/fm1_own.bak   # (an FM-1's whole backup in and out: nothing lost)
       - name: The plugin (JUCE, VST3 AU Standalone, universal)
         run: |
           command -v ninja > /dev/null || brew install ninja

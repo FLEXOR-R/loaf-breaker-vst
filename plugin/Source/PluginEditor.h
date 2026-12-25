@@ -100,7 +100,7 @@ public:
     std::unique_ptr<juce::Component> xview;
     void setXMode(bool on);
 
-    void pickDrum(int d) { pendingDrum = d; drumTries = 0; drumNext = 0.0; }   // 1..3 SN HH CP: EDIT until it is the one
+    void pickDrum(int d) { pendingDrum = d; drumTries = 0; drumNext = 0.0; }   // 1..3 SN HH CP: their tabs
 private:
     int pendingDrum = 0, drumTries = 0;
     double drumNext = 0.0;

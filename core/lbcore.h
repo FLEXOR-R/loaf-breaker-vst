@@ -32,7 +32,7 @@ typedef struct {
     uint32_t say_n;                      /* moves with each new message */
     int skin;                            /* the FM-1's skin (SETUP K1), 0..23 */
     int kslot;                           /* the kick playing, 1..20, and the built-in it came from */
-    char kpre[16];
+    char kpre[20];
     float klev[5];                       /* its layers' levels 0..1: SUB PUNCH GRIT CLICK, then TOK */
     char dpre[3][16];                    /* SN HH CP: their presets, their levels */
     float dlev[3];
@@ -57,7 +57,7 @@ typedef struct {
 } lb_model_t;
 enum { LB_FX, LB_SEL, LB_ENV, LB_LFO, LB_EDIT, LB_GLO, LB_HOME, LB_SAVE, LB_ARP, LB_SEQ, LB_PLAY, LB_REC, LB_OCTDN, LB_OCTUP };
 enum { LB_SELECT, LB_ALGO, LB_PRESET, LB_K1, LB_K2, LB_K3, LB_K4 };
-#define LB_ABI 31
+#define LB_ABI 32
 LB_API int lb_abi(void);
 /* boot (with the saved flash image given before, or a new FM-1's), then run up to `ms` simulated milliseconds silently
  * (the start screen; the mode question answered EXPERT) */
@@ -181,6 +181,7 @@ typedef struct {
     char part[24];
     char kname[4][16], kval[4][20];
     float knorm[4];
+    char say[48];                        /* (ABI 32) its sentence, the FM-1's header as it comes ("THE WHOLE KICK PUSHED HARD") */
 } lb_part_t;
 LB_API int lb_scan(lb_part_t *out, int max);
 /* every value knob k (0..3) of part p (lb_scan's order) can take, in order, the one it has now at cur; wrap: a list
@@ -249,12 +250,12 @@ LB_API void lb_bseq(lb_bseq_t *o);
  * switch); 1 done */
 LB_API int lb_bseq_edit(int op, int a, int b);
 /* (ABI 23, 4 Dec 2026, FLEXOR: "les vues de chaos, shred, etc.") the pages' own views, read from the firmware's state:
- * kind 1 the black keys (ARP › BLACK, SEL BLK, REC BLK), 2 ARP's sixteen effects, 3 MOTION (the pattern's motion),
- * 4 CHAOS / CHAOS+ / SHRED (the break's slices and their roles, this loop's chaos step by step) */
+ * kind 1 the black keys (ARP › KEYS), 2 ARP's sixteen effects, 3 MOTION (the pattern's motion),
+ * 4 CHAOS (the break's slices and their roles, this loop's chaos step by step) */
 typedef struct {
     int kind;
     /* 1: black keys */
-    int bk_layer;                        /* the page: 0 BLACK, 1 SEL BLK, 2 REC BLK */
+    int bk_layer;                        /* the layer shown: 0 the key, 1 SEL +, 2 REC + */
     int bk_sel, bk_preset, bk_recmode;   /* the key edited (0..10, 11 / 12 OCT- OCT+), the layout, REC MODE BLACK KEYS */
     char bk_presetname[16];
     int bk_fn[3][13];                    /* each layer's function per key: BLACK BKF_* (-1 none), SEL / REC -1 its own */
@@ -276,7 +277,7 @@ typedef struct {
     char mo_fn[4][16];                   /* each lane's function, "" none */
     uint8_t mo_v[4][64];                 /* the motion playing's values, 255 nothing */
     /* 4: CHAOS */
-    int ch_page;                         /* 0 CHAOS, 1 CHAOS+, 2 SHRED */
+    int ch_page;                         /* (ABI 32) the part: 0 GENERATOR, 1 HOW MUCH, 2 WHERE, 3 FILL */
     int ch_on;                           /* heard */
     int nsl;                             /* the break's slices and each one's roles (1 << K S H P) */
     uint8_t role[64];
@@ -291,7 +292,7 @@ typedef struct {
                                           * its own pitch, B LEVEL 0..100 %, CHANGE BY SPLIT (every break's) */
     unsigned int sp_mask;                /* a bit a 16th of the loop, 1 B */
     char sp_dname[16];                   /* the DISPO's name */
-    /* 6: DROP / BUILD: SONG's DROP, BUILD and BUILD BRK pages' knobs, name and value */
+    /* 6: ENV › DROP: its three parts' knobs, BUILD, AFTER, SOUND, name and value */
     char dr_k[3][4][2][16];
     char dr_crash[16], dr_bkick[16];
     int dr_state;                        /* 0 nothing, 1 asked (from the next bar), 2 building */
@@ -302,22 +303,32 @@ typedef struct {
     uint8_t stp_v[64], stp_roll[64];
     char stp_rollname[10][6];
     int mo_lane;                         /* (ABI 25) MOTION's K3 LANE: 0..3, 4 ALL */
+    /* 9: HOME › ROLLS (ABI 32): each white key's roll, its time and what it rolls */
+    int ro_on, ro_down, ro_lit;          /* a bit a key: heard, held, lit on the FM-1 (2 4 .. 16) */
+    uint8_t ro_every[16], ro_what[16];   /* its time in 48ths of a beat; 0 the BREAK, 1 the KICK, 2 BOTH */
+    char ro_name[16][8];                 /* its time's name */
+    char ro_start[12], ro_decay[12];     /* START and the break rolls' DECAY, as the FM-1 writes them */
 } lb_view_t;
 LB_API void lb_view(int kind, lb_view_t *o);
 /* an edit through the page's own code: kind 1: op 1 key a picked (layer b), op 2 key a's function on layer b set to f
  * (c: BKF_*, -1 none / its own), op 3 the PRESET a detents; kind 2: op 1 effect a pressed (b 1) or let go (b 0); kind 3:
  * op 1 REC on / off, op 2 the pattern's kind a detents; kind 5: op 1 knob a (0 ON, 1 B, 2 BAR OF A, 3 BAR OF B) b detents;
- * kind 6: op 1 page a (0 DROP, 1 BUILD, 2 BUILD BRK) knob b c detents, op 2 the drop (SEL + ENV); kind 7: op 1 step a
+ * kind 6: op 1 part a (0 BUILD, 1 AFTER, 2 SOUND) knob b c detents, op 2 the drop (SEL + ENV); kind 7: op 1 step a
  * the next written, op 2 the step written: a slice a (0..), -1 a REST, -2 the loop, op 3 its ROLL a detents; kind 8
  * (no view): op 1 copy, op 2 paste (onto another place only) the sound a: 0 the kick, 1..3 SN HH CP, 4 SONG's drop
- * (the firmware's SEL + ARP as two buttons); 1 done */
+ * (the firmware's SEL + ARP as two buttons); kind 9 (ROLLS): op 1 key a pressed (b 1) or let go (b 0), op 2 its time b
+ * detents, op 3 what it rolls b (0 the BREAK, 1 the KICK, 2 BOTH), op 4 START a detents, op 5 key a as it came; 1 done */
 LB_API int lb_view_edit(int kind, int op, int a, int b, int c);
 /* (ABI 26, 8 Dec 2026, FLEXOR: "un mode où je peux cliquer et avoir le design de la VSTX, mais toujours avec toutes les
  * fonctions de la machine ... éditer mes kicks comme sur la VSTX, mais sans avoir les menus de la FM1") mode X: any
  * setting by its address, read and turned through the firmware's own code, the page shown left exactly as it was.
- * kind 1 the KICK menu's part a (ed_kpart's numbers: KSECT's; c the page of FX1 / FX2's effect), 2 drum b (1..3 SN HH
- * CP) page a (perc_pg, the labs too), 3 page a (PG_*) with b its tab (MIX's mpage, SONG's tpage, SYSTEM's gpage, ARP's
- * opage, CHAOS's chpg, the FX chain's slot) and c (SONG's item, ARP's key, an FX slot's page, BRK SEQ's row: 20 MIX) */
+ * (ABI 32, 25 Dec 2026, the firmware's new menus: the numbers are its Studio's, ui/studio.c, the old ones still read)
+ * kind 1 the KICK: part a, 0..51 as ever (kick.c kp_by_number), 64 + KD_* its pages of today (64 SOUND .. 93 FX2), 96 + MR_* a
+ * setting of MORE; c the page of FX1 / FX2's effect. 2 drum b (1..3 SN HH CP): 11 SOUND, 12 SHAPE, 2 ROOM, 4.. its LAB, 0, 1, 3 those
+ * of before. 3 page a (PG_*) with b its number, whatever tab it is under now (EDX_DOOR: MIX 0 LEVELS 2 MASTER 3 DUCK 5 BRK MIX 6
+ * CROSS; TRACK 2 AFTER 4 BUILD 6 SOUND, 8 CHAIN; GLOBAL 0 SYNC 1 BREAK 2 SETUP 3 SCREEN; CHAOS 1 HOW MUCH 2 WHERE 3 FILL; GEN 0
+ * GENERATOR; FX 0..3 the slots, 6 SPACE; OVL 0 EFFECTS 1 KEYS) and c (ARP's key, an FX slot's page). 4: seven settings no FM-1 page
+ * turns, a 0 RATIO ATTACK RELEASE DUCK ATT, a 1 DRUMS SWING KICK SWITCH */
 typedef struct { uint8_t kind, a, b, c; } lb_xaddr_t;
 typedef struct { char name[16]; char val[20]; float norm; } lb_xknob_t;   /* norm 0..1, or -1: no gauge */
 /* n addresses' four knobs each (out: 4 x n); the addresses not reachable read ""; kind | 0x80 an effect's slot (the FX
@@ -330,8 +341,8 @@ LB_API int lb_x_turn(lb_xaddr_t ad, int knob, int detents, lb_xknob_t *after);
 LB_API int lb_x_step(lb_xaddr_t ad, int knob, int steps, lb_xknob_t *after);
 /* every value knob k can take, as lb_options (the core put back) */
 LB_API int lb_x_options(lb_xaddr_t ad, int knob, lb_opts_t *o);
-/* the parts there are: what 0 the kick (every section's), 1..3 SN HH CP (every page); their section, name, address and
- * knobs' names */
+/* the parts there are: what 0 the kick (its seven tabs' pages, then MORE's settings with no page of their own), 1..3 SN HH CP (SOUND,
+ * SHAPE, ROOM, their LAB); their section, name, address and knobs' names */
 typedef struct { char sect[12]; char part[16]; lb_xaddr_t ad; char kname[4][16]; } lb_xpart_t;
 LB_API int lb_x_parts(int what, lb_xpart_t *out, int max);
 #ifdef __cplusplus

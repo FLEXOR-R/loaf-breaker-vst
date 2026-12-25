@@ -38,9 +38,12 @@ enum { KP_MIX = 0, KP_SUB = 1, KP_SUBFX = 2, KP_PUNCH = 3, KP_CLICK = 7, KP_MACR
        KP_DISTO = 15, KP_DPLUS = 16, KP_SCREAM = 17, KP_SYNTH = 18, KP_TAIL = 28, KP_PRESET = 32, KP_PRELOW = 35, KP_PREMID = 36,
        KP_XSUB = 37, KP_PREHIGH = 38, KP_WRECK = 39, KP_EQLOW = 40, KP_EQMID = 41, KP_EQHIGH = 42, KP_MBD = 43, KP_HARM = 44,
        KP_DENV = 45, KP_WAVE = 46 };
+// (25 Dec 2026, the firmware's new menus) the kick's pages of today, 64 + ui/kickpage.c's KD_*; SUB FX a setting of MORE, 96 + MR_*
+enum { KD_SUB = 71, KD_DRIVE = 80, KD_DISTO, KD_SCREAM, KD_HARM, KD_WRECK, KD_XSUB, KD_LAST, KD_WAVE, KD_DENV, MR_SUBFX = 101 };
 static Ad kick(int part) { return AD(1, part); }
 static Ad drum(int d, int pg) { return AD(2, pg, d); }   // (d 1..3 SN HH CP; pg 0 SOUND 1 SHAPE 2 SPACE 3 PRESET ...)
 static Ad page(int pg, int b = 0, int c = 0) { return AD(3, pg, b, c); }
+static Ad rest(int a) { return AD(4, a); }               // (seven settings no FM-1 page turns: 0 RATIO ATTACK RELEASE DUCK ATT, 1 DRUMS SWING KICK SWITCH)
 
 // a value as the firmware writes it ("80HZ", "3.0KHZ", "+6 DB", "0.80", "-50", "OFF") as a number; NaN: none
 static double num(const String& t0)
@@ -488,7 +491,7 @@ struct PartRow : Component
     String title;
     Colour col;
     OwnedArray<Knob> ks;
-    PartRow(Model& mm, Ad ad, String t, Colour c, std::initializer_list<int> which = { 0, 1, 2, 3 })
+    PartRow(Model& mm, Ad ad, String t, Colour c, const std::vector<int>& which = { 0, 1, 2, 3 })
         : m(mm), a(ad), title(std::move(t)), col(c)
     {
         for (int k : which) addAndMakeVisible(ks.add(new Knob(m, a, k, {}, col)));
@@ -726,7 +729,7 @@ struct SoundPic : Curve
             const float x = pr.getX() + pr.getWidth() * (float) (t / jmax(1.0, (double) ms));
             g.setColour(line());
             g.fillRect(x, pr.getY(), 1.0f, pr.getHeight());
-            if (! small) { g.setColour(dim()); g.drawText(String((int) t) + " ms", (int) x - 25, (int) pr.getBottom() + 1, 50, 12, Justification::centred, false); }
+            if (! small) { g.setColour(dim()); g.drawText(String((int) t) + " ms", jlimit(0, getWidth() - 50, (int) x - 25), (int) pr.getBottom() + 1, 50, 12, Justification::centred, false); }
         }
         g.setColour(line());
         g.fillRect(pr.getX(), cy, pr.getWidth(), 1.0f);
@@ -1034,7 +1037,7 @@ struct BreakMixView : Curve
         }
         g.setColour(dim());
         g.setFont(font(11, 1));
-        g.drawText(act ? "EACH SLICE AT ITS ROLE'S LEVEL" : "ACTIVE OFF: THE BREAK AS IT IS", a.reduced(4), Justification::topLeft, false);
+        g.drawText(act ? "EACH SLICE AT ITS ROLE'S LEVEL" : "WHEN OFF: THE BREAK AS IT IS", a.reduced(4), Justification::topLeft, false);
     }
 };
 
@@ -1088,8 +1091,8 @@ struct GainCurve : Curve
     int64 signature() override
     {
         if (what == CROSS) return sig({ { page(PG_MIX, 6), 0 }, { page(PG_MIX, 6), 1 }, { page(PG_MIX, 6), 2 } });
-        if (what == DUCK) return sig({ { page(PG_MIX, 2), 2 }, { page(PG_MIX, 3), 2 } });
-        return sig({ { page(PG_HOME), 1 }, { page(PG_HOME), 2 }, { page(PG_MIX, 4), 2 } });
+        if (what == DUCK) return sig({ { page(PG_MIX, 3), 0 }, { page(PG_MIX, 3), 1 } });
+        return sig({ { page(PG_HOME), 1 }, { page(PG_HOME), 2 }, { page(PG_MIX, 2), 3 } });
     }
     // the DJ filters' text as the firmware writes it: "OFF", "LP 340HZ", "HP 1.2K"
     static bool djOf(const String& t, bool& low, double& f)
@@ -1111,7 +1114,7 @@ struct GainCurve : Curve
         if (what == FILTER) {
             auto r = full.reduced(10, 8).withTrimmedBottom(14).withTrimmedLeft(22);
             freqGrid(g, r, 24);
-            const double reso = jlimit(0.0, 100.0, std::isnan(m.numv(page(PG_MIX, 4), 2)) ? 0.0 : m.numv(page(PG_MIX, 4), 2));
+            const double reso = jlimit(0.0, 100.0, std::isnan(m.numv(page(PG_MIX, 2), 3)) ? 0.0 : m.numv(page(PG_MIX, 2), 3));
             auto draw = [&](const String& t, Colour c, double q, const char* nm, int row) {
                 bool low; double fc;
                 Path p;
@@ -1141,10 +1144,10 @@ struct GainCurve : Curve
             len = std::isnan(m.numv(page(PG_MIX, 6), 1)) ? 30.0 : m.numv(page(PG_MIX, 6), 1);
             ret = std::isnan(m.numv(page(PG_MIX, 6), 2)) ? 20.0 : m.numv(page(PG_MIX, 6), 2);
         } else {
-            const String a = m.val(page(PG_MIX, 2), 2);
+            const String a = m.val(page(PG_MIX, 3), 0);
             amt = a.trim() == "OFF" ? 0.0 : jlimit(0.0, 1.0, num(a) / 100.0);
             len = 0.0;
-            ret = std::isnan(m.numv(page(PG_MIX, 3), 2)) ? 75.0 : m.numv(page(PG_MIX, 3), 2);
+            ret = std::isnan(m.numv(page(PG_MIX, 3), 1)) ? 75.0 : m.numv(page(PG_MIX, 3), 1);
         }
         g.setColour(line());
         for (double t = 0; t <= span; t += 50) {
@@ -1152,7 +1155,7 @@ struct GainCurve : Curve
             g.fillRect(x, r.getY(), 1.0f, r.getHeight());
             g.setColour(dim());
             g.setFont(font(11, 1));
-            g.drawText(String((int) t) + " ms", (int) x - 25, (int) r.getBottom() + 1, 50, 12, Justification::centred, false);
+            g.drawText(String((int) t) + " ms", jlimit(0, getWidth() - 50, (int) x - 25), (int) r.getBottom() + 1, 50, 12, Justification::centred, false);
             g.setColour(line());
         }
         Path p;
@@ -1685,12 +1688,13 @@ struct PartsEditor : Component, private Timer
 };
 
 // ---- a window of a picture and the parts it draws ----
-static std::unique_ptr<Component> curvePanel(Model& m, Component* top, int w, int topH, std::vector<std::pair<Ad, String>> rows, int cols, Colour col)
+struct RowOf { Ad a; String t; std::vector<int> k; RowOf(Ad ad, const char* n, std::vector<int> ks = { 0, 1, 2, 3 }) : a(ad), t(n), k(std::move(ks)) {} };
+static std::unique_ptr<Component> curvePanel(Model& m, Component* top, int w, int topH, std::vector<RowOf> rows, int cols, Colour col)
 {
     auto* b = new Box();
     if (top) b->add(top);
     std::vector<PartRow*> rs;
-    for (auto& [a, t] : rows) rs.push_back(b->add(new PartRow(m, a, t, col)));
+    for (auto& r : rows) rs.push_back(b->add(new PartRow(m, r.a, r.t, col, r.k)));
     const int rowH = 92, nr = ((int) rows.size() + cols - 1) / cols;
     b->setSize(w, topH + (top ? 8 : 0) + nr * (rowH + 4));
     b->layout = [top, rs, cols, topH, rowH](Box& bx) {
@@ -1838,7 +1842,7 @@ struct Main : Component
         kmem.text = [this] { return String(m.m.kslot) + "  " + String(m.m.kpre); };
         kmem.step = [this](int d) { m.turn(kick(KP_PRESET), 6, d); };
         addAndMakeVisible(kmem);
-        bindSel(btime, m, page(PG_HSET), 3, "TIME");
+        bindSel(btime, m, page(PG_GLOBAL, 1), 3, "TIME");
         bindSel(gate, m, page(PG_HOME), 0, "GATE", true);
         bindSel(bflt, m, page(PG_HOME), 1, "FLT", true);
         bindSel(dflt, m, page(PG_HOME), 2, "DRUMS", true);
@@ -1880,7 +1884,7 @@ struct Main : Component
         kickChips.act("LISTEN", KICK, [this] { m.proc.hear(0); });
         kickCard.addAndMakeVisible(kickChips);
         klev = std::make_unique<PartRow>(m, kick(KP_MIX), "LAYERS", KICK);
-        kdist = std::make_unique<PartRow>(m, kick(KP_DISTO), "DISTO", KICK);
+        kdist = std::make_unique<PartRow>(m, kick(KD_DRIVE), "DRIVE", KICK);
         kickCard.addAndMakeVisible(*klev);
         kickCard.addAndMakeVisible(*kdist);
         static const char* DN[3] = { "SNARE", "HAT", "CLAP" };
@@ -2057,15 +2061,15 @@ struct Main : Component
         if (n == "SNARE") return std::make_unique<PartsEditor>(m, 1);
         if (n == "HAT") return std::make_unique<PartsEditor>(m, 2);
         if (n == "CLAP") return std::make_unique<PartsEditor>(m, 3);
-        if (n == "PRE EQ") return curvePanel(m, new EqView(m, false), 720, 240, { { kick(KP_PRELOW), "PRE LOW" }, { kick(KP_PREMID), "PRE MID" }, { kick(KP_PREHIGH), "PRE HIGH" } }, 3, KICK);
-        if (n == "KICK EQ") return curvePanel(m, new EqView(m, true), 780, 240, { { kick(KP_EQLOW), "LOW" }, { kick(KP_EQMID), "MID" }, { kick(KP_EQHIGH), "HIGH" } }, 3, KICK);
-        if (n == "DISTO") return curvePanel(m, new ShaperCurve(m), 760, 210, { { kick(KP_DISTO), "DISTO" }, { kick(KP_WAVE), "WAVETABLE" }, { kick(KP_DPLUS), "DISTO +" }, { kick(KP_SCREAM), "SCREAM" }, { kick(KP_WRECK), "WRECK" }, { kick(KP_TAIL), "TAIL" } }, 2, KICK);
-        if (n == "SUB") return curvePanel(m, new SubCurve(m), 720, 200, { { kick(KP_XSUB), "SUB SPLIT" }, { kick(KP_SUB), "SUB" }, { kick(KP_SUBFX), "SUB FX" } }, 3, KICK);
-        if (n == "SCULPT") return curvePanel(m, new HarmBars(m), 640, 200, { { kick(KP_HARM), "HARMONICS" }, { kick(KP_DENV), "DRIVE ENV" } }, 2, KICK);
-        if (n == "BRK MIX") return curvePanel(m, new BreakMixView(m), 700, 190, { { page(PG_MIX, 5), "BREAK MIX" } }, 1, SNARE);
-        if (n == "CHAOS") return curvePanel(m, new ChaosView(m), 900, 170, { { page(PG_CHAOS, 0), "CHAOS" }, { page(PG_CHAOS, 1), "CHAOS +" }, { page(PG_CHAOS, 2), "SHRED" } }, 3, HAT);
-        if (n == "SPLIT") return curvePanel(m, nullptr, 420, 0, { { page(PG_SPLIT, 0), "SPLIT: A + B" }, { page(PG_SPLIT, 1), "SPLIT +" } }, 1, accent());   // (SPLIT+: the firmware's 8 Dec 2026 second part, BAR OF A / B, B LEVEL, CHANGE; lb_x's b its sppg)
-        if (n == "BREAK SET") return curvePanel(m, nullptr, 640, 0, { { page(PG_GLOBAL, 1), "BREAK" }, { page(PG_HSET), "DISPLAY" }, { page(PG_HOME), "HOME" }, { page(PG_GEN), "GENERATOR" } }, 2, accent());
+        if (n == "PRE EQ") return curvePanel(m, new EqView(m, false), 720, 240, { { kick(KP_PRELOW), "PRE LOW", { 0, 1, 2 } }, { kick(KP_PREMID), "PRE MID", { 0, 1, 2 } }, { kick(KP_PREHIGH), "PRE HIGH", { 0, 1, 2 } } }, 3, KICK);
+        if (n == "KICK EQ") return curvePanel(m, new EqView(m, true), 870, 240, { { kick(KP_EQLOW), "LOW", { 0, 1, 2 } }, { kick(KP_EQMID), "MID", { 0, 1, 2 } }, { kick(KP_EQHIGH), "HIGH", { 0, 1, 2, 3 } } }, 3, KICK);
+        if (n == "DISTO") return curvePanel(m, new ShaperCurve(m), 760, 210, { { kick(KD_DRIVE), "DRIVE" }, { kick(KD_DISTO), "DISTO" }, { kick(KD_SCREAM), "SCREAM" }, { kick(KD_WRECK), "WRECK" }, { kick(KD_WAVE), "WAVE" }, { kick(KD_LAST), "LAST" } }, 2, KICK);
+        if (n == "SUB") return curvePanel(m, new SubCurve(m), 720, 200, { { kick(KD_XSUB), "XSUB" }, { kick(KD_SUB), "SUB" }, { kick(KP_SUBFX), "SUB FX" } }, 3, KICK);
+        if (n == "SCULPT") return curvePanel(m, new HarmBars(m), 640, 200, { { kick(KD_HARM), "HARMONICS" }, { kick(KD_DENV), "DRIVE ENV" } }, 2, KICK);
+        if (n == "BRK MIX") return curvePanel(m, new BreakMixView(m), 700, 190, { { page(PG_MIX, 5), "THE BREAK'S OWN KICKS, SNARES, HATS" } }, 1, SNARE);
+        if (n == "CHAOS") return curvePanel(m, new ChaosView(m), 900, 170, { { page(PG_CHAOS, 1), "HOW MUCH" }, { page(PG_CHAOS, 2), "WHERE", { 0, 1, 2 } }, { page(PG_CHAOS, 3), "FILL" }, { page(PG_GEN), "GENERATOR" } }, 2, HAT);
+        if (n == "SPLIT") return curvePanel(m, nullptr, 420, 0, { { page(PG_SPLIT, 1), "THIS BREAK, THEN ANOTHER" } }, 1, accent());
+        if (n == "BREAK SET") return curvePanel(m, nullptr, 640, 0, { { page(PG_GLOBAL, 1), "BREAK" }, { page(PG_HOME), "PERFORM" }, { page(PG_GEN), "GENERATOR" }, { rest(1), "GROOVE", { 1 } } }, 2, accent());
         if (n == "BUILD") {
             auto* top = new Box();
             static const char* PN[3] = { "DROP", "COPY DROP", "PASTE DROP" };
@@ -2079,19 +2083,23 @@ struct Main : Component
                 ps.push_back(p);
             }
             top->layout = [ps](Box& bx) { const int w = bx.getWidth() / 3; for (int i = 0; i < 3; ++i) ps[(size_t) i]->setBounds(i * w, 0, w - 6, bx.getHeight()); };
-            return curvePanel(m, curve(top, 600, 44), 640, 44, { { page(PG_TRACK, 7), "DROP BANK" }, { page(PG_TRACK, 2), "DROP" }, { page(PG_TRACK, 4), "BUILD" }, { page(PG_TRACK, 6), "BUILD BRK" } }, 2, KICK);
+            return curvePanel(m, curve(top, 600, 44), 900, 44, { { page(PG_TRACK, 4), "BUILD" }, { page(PG_TRACK, 2), "AFTER" }, { page(PG_TRACK, 6), "SOUND" } }, 3, KICK);
         }
-        if (n == "ARP") return curvePanel(m, curve(new ArpPads(m), 640, 110), 680, 110, { { page(PG_OVL, 0), "ARP" } }, 1, FXC);
-        if (n == "DUCK") return curvePanel(m, new GainCurve(m, GainCurve::DUCK), 640, 180, { { page(PG_MIX, 2), "MASTER" }, { page(PG_MIX, 3), "DYNAMICS" } }, 2, accent());
+        if (n == "ARP") return curvePanel(m, curve(new ArpPads(m), 640, 110), 680, 110, { { page(PG_OVL, 0), "EFFECTS" } }, 1, FXC);
+        if (n == "DUCK") return curvePanel(m, new GainCurve(m, GainCurve::DUCK), 640, 180, { { page(PG_MIX, 3), "DUCK", { 0, 1, 2 } }, { rest(0), "ITS ATTACK", { 3 } } }, 2, accent());
         if (n == "CROSS") return curvePanel(m, new GainCurve(m, GainCurve::CROSS), 600, 180, { { page(PG_MIX, 6), "CROSS" } }, 1, KICK);
-        if (n == "FILTER") return curvePanel(m, new GainCurve(m, GainCurve::FILTER), 680, 200, { { page(PG_HOME), "HOME" }, { page(PG_MIX, 4), "FILTERS" } }, 2, HAT);
-        if (n == "MASTER") return curvePanel(m, new MasterView(m), 680, 170, { { page(PG_MIX, 0), "LEVELS" }, { page(PG_MIX, 2), "MASTER" }, { page(PG_MIX, 1), "ROUTING" }, { page(PG_MIX, 3), "DYNAMICS" } }, 2, accent());
+        if (n == "FILTER") return curvePanel(m, new GainCurve(m, GainCurve::FILTER), 680, 200, { { page(PG_HOME), "PERFORM", { 1, 2 } }, { page(PG_MIX, 2), "THE FILTERS", { 2, 3 } }, { rest(1), "THE KICK'S KEY", { 2 } } }, 3, HAT);
+        if (n == "MASTER") return curvePanel(m, new MasterView(m), 680, 170, { { page(PG_MIX, 0), "LEVELS" }, { page(PG_MIX, 2), "MASTER" }, { rest(0), "COMP", { 0, 1, 2 } }, { rest(1), "THE DRUMS", { 0 } } }, 2, accent());
         if (n == "FX") {
             auto* b = new Box();
             std::vector<FxSlot*> sl;
             for (int i = 0; i < 4; ++i) sl.push_back(b->add(new FxSlot(m, page(PG_FX, i), "FX" + String(i + 1), FXC)));
-            b->setSize(760, 4 * 132);
-            b->layout = [sl](Box& bx) { for (size_t i = 0; i < sl.size(); ++i) sl[i]->setBounds(0, (int) i * 132, bx.getWidth(), 124); };
+            auto* space = b->add(new PartRow(m, page(PG_FX, 6), "SPACE: ONE ECHO, ONE ROOM FOR ALL", FXC));
+            b->setSize(760, 4 * 132 + 96);
+            b->layout = [sl, space](Box& bx) {
+                for (size_t i = 0; i < sl.size(); ++i) sl[i]->setBounds(0, (int) i * 132, bx.getWidth(), 124);
+                space->setBounds(0, 4 * 132, bx.getWidth(), 92);
+            };
             return std::unique_ptr<Component>(b);
         }
         return nullptr;

@@ -21,6 +21,10 @@ void lb_tap_perc_hit(uint32_t voice);
 void brk_key(int slice, int down);
 void kick_hit(void);
 void perc_hit(uint32_t voice);
+#if !(defined FM1B_CPU2 && FM1B_CPU2)     /* (the FM-1's second core: none here, SETUP's line asks all the same) */
+int plat_cpu2_on(void) { return 0; }
+int plat_cpu2_set(int on) { (void)on; return -1; }
+#endif
 #include "lbcore.h"
 #include "fm1sync.c"
 #include "lbsnap.c"
@@ -31,9 +35,11 @@ static int32_t lb_nav[3];                /* SELECT, ALGORITHM, PRESET: detents s
                                           * pages move a tab a reading, whatever its count) */
 void lb_ms(int frame)
 {
-    /* the first start's question (tutor.c TUT_ASK): EXPERT, white key 3, as a player would (the VST starts EXPERT) */
-    if (set.tut == 0xFDu && !ui.lobo_t && !ui.intro && lb_now & 1u)   /* (a tap every other ms: a key going down) */
-        rf_panel.keys_tap |= 1u << WK[2];
+    if (set.tut == TUT_ASK || hint_on()) /* (a new FM-1's question, TUTORIAL or JUST PLAY, and the TUTORIAL: ui/screen.c; the FM-1's screen says
+                                          * them, nobody sees them here: JUST PLAY) */
+        hint_put(0);
+    alien_due = 0u;                      /* (ANOTHER VERSION'S SAVE: a save's own breaks from another number; here they begin after
+                                          * the library, whose length moves with the version: nothing to say) */
     for (int r = 0; r < 3; r++)          /* (the last one read by the app: the next) */
         if (lb_nav[r] && !enc_acc[r] && !rf_panel.enc[rf_panel.enc_id[r]]) {
             int32_t s = lb_nav[r] > 0 ? 1 : -1;
@@ -369,6 +375,33 @@ static void lb_cap_part(const char *label, const char *part)
     lb_copy(lb_cap->label, label, sizeof lb_cap->label);
     lb_copy(lb_cap->part, part, sizeof lb_cap->part);
 }
+/* the plugin's word for each button of the FM-1 (its window's rows since November; the FM-1's own pages are named by their button) */
+static const char *lb_dom(uint32_t r)
+{
+    static const struct { uint8_t b; const char *w; } W[8] = {{B_HOME, "LIVE"}, {B_EDIT, "SOUNDS"}, {B_SEQ, "PATTERN"}, {B_ENV, "SONG"},
+                                                              {B_LFO, "MIX"}, {B_FX, "EFFECTS"}, {B_ARP, "ARP"}, {B_GLO, "SYSTEM"}};
+    uint32_t i;
+    for (i = 0; i < 8u && r < ROWS; i++)
+        if (W[i].b == ROW[r].btn)
+            return W[i].w;
+    return "SOUNDS";                     /* (an old part of the kick's, by its number) */
+}
+static uint32_t lb_fx_pages(void)        /* the effect in hand's pages; 0: no effect's page */
+{
+    return ui.page == PG_FX && pg_row() != R_SP ? fx_npages(fx_sl(fx_foc())->type) : 0u;
+}
+static void lb_part_next(void)           /* the next of the plugin's cards: an effect's MORE and MOD after its MAIN, else the row's next part */
+{
+    const uint32_t r = pg_row();
+    if ((uint32_t)ui.fx_page + 1u < lb_fx_pages()) {
+        ui.fx_page++;
+        return;
+    }
+    if (r < ROWS)
+        pg_go(r, pg_next(r, pg_part(), 1));
+    if (ui.page == PG_FX)
+        ui.fx_page = 0u;
+}
 void lb_model(lb_model_t *m)
 {
     brk_status_t st;
@@ -376,16 +409,23 @@ void lb_model(lb_model_t *m)
     char t[24];
     memset(m, 0, sizeof *m);
     m->tab_on = -1;
-    lb_copy(m->dom, dom_name(), sizeof m->dom);
+    lb_copy(m->dom, lb_dom(pg_row()), sizeof m->dom);
     lb_cap = m;
     draw_tabs();                         /* (the tab strip again: its tabs and part noted; the same pixels) */
     lb_cap = 0;
-    if (!m->part[0] && (ui.page == PG_KICK || ui.page == PG_KEQ || IS_KFX()) && !kick_easy())
-        kick_part_name(kick_part(), m->part);   /* (the screen leaves it out when the tabs take the room) */
-    else if (IS_KFX())                   /* (a kick's FX1 / FX2: its effect, or the part of it ALGORITHM is on) */
-        lb_copy(m->part, fx_part_name()[0] ? fx_part_name() : fx_name(fx_foc()), sizeof m->part);
-    else if (!m->part[0] && ui.page == PG_PERC && !set.novice)
-        lb_copy(m->part, PPAGE_NAME[perc_pg()], sizeof m->part);
+    {                                    /* (EDIT's three, KICK DRUMS BREAK; else the page's button) */
+        static const char *const G[3] = {"KICK", "DRUMS", "BREAK"};
+        const uint32_t r = pg_row();
+        lb_copy(m->label, !strcmp(m->dom, "SOUNDS") ? G[r < ROWS ? ROW[r].grp % 3u : 0u] : m->dom, sizeof m->label);
+        if (lb_fx_pages() > 1u) {        /* (an effect: MAIN, MORE, MOD, or COMP's bands: the plugin's parts) */
+            char p[24];
+            lb_copy(p, m->part, sizeof p);
+            if (p[0] && ui.fx_page)
+                text_cat(p, " ");
+            text_cat(p, ui.fx_page ? fx_part_name() : p[0] ? "" : "MAIN");
+            lb_copy(m->part, p, sizeof m->part);
+        }
+    }
     brk_status(&st);
     m->sel = ui.sel_foot != 0;
     for (i = 0; i < 4u; i++) {
@@ -415,13 +455,13 @@ void lb_model(lb_model_t *m)
             chain_name(nm, 1, (uint32_t)(bch_pend >= 0 ? bch_pend : bch_run));
             text_cat(nm, " ");
         }
-        pl_name(pl_next < PL_WHEEL ? pl_next : set2.pl_cur, nm + text_n(nm));
-        if (pl_next < PL_WHEEL)
+        pl_name(pl_next != PL_SAME ? pl_next : pl_in(), nm + text_n(nm));   /* (BPn, a ready one, or THE BREAK as it was recorded) */
+        if (pl_next != PL_SAME)
             text_cat(nm, ">");
         for (i = 0; i < sizeof m->bp - 1u && nm[i]; i++)
             m->bp[i] = nm[i];
         m->bp[i] = 0;
-        m->bp_state = pl_next < PL_WHEEL ? 2 : poly_heard() ? 1 : 0;
+        m->bp_state = pl_next != PL_SAME ? 2 : poly_heard() ? 1 : 0;
     }
     {                                     /* (ABI 31) the pattern, as the FM-1's header: the chain, then P (screen.c) */
         char t[16];
@@ -482,10 +522,10 @@ void lb_model(lb_model_t *m)
     {                                    /* the kick and the drums, for the VST's pictures' cards */
         uint32_t p = kpre_mem(set.kslot);
         m->kslot = (int)(set.kslot % KICK_MEMS) + 1;
-        if (p < KICK_PRESETS)
-            lb_copy(m->kpre, KICK_PRESET_NAME[p], sizeof m->kpre);
-        else
-            lb_copy(m->kpre, "COPY", sizeof m->kpre);
+        const uint8_t *ks[MS_N];         /* (25 Dec 2026: TERROR + SOLID, one MAKE made: fm1sync.c sy_kick_words) */
+        for (i = 0; i < MS_N; i++)
+            ks[i] = mk_live(i);
+        sy_kick_words(ks, p < KICK_PRESETS ? KICK_PRESET_NAME[p] : "COPY", m->kpre, sizeof m->kpre);
         for (i = 0; i < KICK_LAYERS; i++)
             m->klev[i] = set.kick.l[i].level;
         m->klev[4] = (float)kx2_at(set.kslot)->tok * 0.01f;
@@ -647,6 +687,13 @@ int lb_wave_mm(float *mm, int n)
 void lb_drum_hit(int d) { if (d <= 0) kick_hit(); else perc_hit((uint32_t)(d - 1) % 3u); }
 
 static void lb_cp(char *d, const char *s, int n) { int k = 0; if (s) while (k < n - 1 && s[k]) { d[k] = s[k]; k++; } d[k] = 0; }
+/* (25 Dec 2026) white key i held on the page shown, as the FM-1 has it (held.c): its roll on ROLLS, TIMING and REPEAT on KICKS' sixteenth,
+ * nothing on the other fifteen (each a rhythm: KICK KEYS' page), its slice everywhere else */
+static int lb_white_f(int i)
+{
+    const int r = (int)pg_row();
+    return r == R_RO ? HK_RO + i : r != R_KK ? HK_SLICE + i : i == 15 ? HK_16 : -1;
+}
 int lb_key_knobs(int black, int i, lb_keyknobs_t *o)
 {
     char t[24];
@@ -654,9 +701,24 @@ int lb_key_knobs(int black, int i, lb_keyknobs_t *o)
     uint32_t f;
     memset(o, 0, sizeof *o);
     if (!black) {
+        int w;
         if (i < 0 || i > 15)
             return 0;
-        snprintf(o->fn, sizeof o->fn, "KEY %d", i + 1);
+        w = lb_white_f(i);
+        snprintf(o->fn, sizeof o->fn, w < 0 ? "RHYTHM %d" : w >= HK_RO ? "ROLL %d" : "KEY %d", i + 1);
+        if (w != HK_SLICE + i) {
+            for (k = 0; w >= 0 && k < 4; k++) {
+                const char *nm = held_at(w)->name(w, k);
+                if (!nm)
+                    continue;
+                lb_cp(o->name[k], nm, 16);
+                t[0] = 0;
+                held_at(w)->value(w, k, t);
+                lb_cp(o->val[k], t, 20);
+                o->n++;
+            }
+            return 1;
+        }
         for (k = 0; k < 4; k++) {
             lb_cp(o->name[k], KEY_KNOB[k], 16);
             key_knob_value(i, k, t);
@@ -695,12 +757,18 @@ void lb_key_knob_turn(int black, int i, int k, int d)
     if (!d || k < 0 || k > 3)
         return;
     if (!black) {
-        uint8_t kl = ui.key_layer;
+        uint8_t kl = ui.key_layer_;
+        int w;
         if (i < 0 || i > 15)
             return;
-        ui.key_layer = 0u;
+        if ((w = lb_white_f(i)) != HK_SLICE + i) {
+            if (w >= 0 && held_at(w)->name(w, k))
+                held_at(w)->turn(w, k, d);
+            return;
+        }
+        ui.key_layer_ = 0u;
         key_knob_turn(i, k, d);
-        ui.key_layer = kl;
+        ui.key_layer_ = kl;
         return;
     }
     if (i < 0 || i > 11 || i == 11)
@@ -719,6 +787,59 @@ void lb_key_knob_turn(int black, int i, int k, int d)
 int lb_key_index(int black, int i) { return black ? (i >= 0 && i < 11 ? BK[i] : -1) : (i >= 0 && i < 16 ? WK[i] : -1); }
 
 /* ---- the sequencer (lbcore.h lb_seq, lb_step, lb_patterns) ---- */
+static void lb_lane_sound(uint32_t d, char *t)   /* ("KICK 3", "SNARE 1": what the lane plays; no page of the FM-1 says it since the eight pages) */
+{
+    t[0] = 0;
+    text_cat(t, DRUM_NAME[d]);
+    text_cat(t, " ");
+    int_text((int32_t)(d == DR_KICK ? set.kslot % KICK_MEMS : *perc_slot(d - 1u)) + 1, t + text_n(t));
+}
+static int lb_bar_copy(uint32_t to)      /* the row in hand onto the same one's bar `to` (0..3): the firmware's own copy and paste, SEL + ARP's, what
+                                          * the hand has copied kept */
+{
+    const __typeof__(clip_bar) was = clip_bar;
+    const int8_t bank = clip_bank;
+    const uint32_t sl = ui.seq_lane, d = sl_drum(sl), at = sl < SL_KICK ? to : SL_KICK + d * 4u + to;
+    if (sl < SL_KICK ? to >= 2u : to >= drum_bars(pat_now(), d)) {
+        app_say("COPY", "THE LANE HAS NO SUCH BAR");
+        return 0;
+    }
+    if (at == sl)
+        return 0;
+    clip_bar.on = 0u;
+    bar_copy_paste();
+    ui.seq_lane = (uint8_t)at;
+    bar_copy_paste();
+    clip_bar = was;
+    clip_bank = bank;
+    return 1;
+}
+static void lb_clear(uint32_t what)      /* 1 the break's 32 steps, 2 the drums, 4 with their notes and settings; one step back (SEL + SAVE) */
+{
+    pat_t *p = pat_now();
+    uint32_t k;
+    undo_mark(UNDO_CLEAR);
+    if (what & 1u)
+        for (k = 0; k < PAT_STEPS; k++) {
+            p->st[k][0] = 1u;
+            p->st[k][1] = 0u;
+            p->st[k][2] &= what & 4u ? 0u : 0xF8u;
+            sroll_set(set.pattern, k, 0u);
+        }
+    if (what & 2u)
+        for (k = SL_KICK; k < NSEQL; k++)
+            sl_set(p, k, 0u);
+    if (what & 4u) {
+        for (k = 0; k < 64u; k++)
+            kick_note_set(p, k, 0);
+        for (k = 0; k < STEPB_N; k++)
+            steps.b[set.pattern % NPAT][k] = 0u;
+    }
+    pat_apply();
+    set_dirty = 1u;
+    app_say("CLEARED", what == 1u ? "BREAK 1-32" : what == 2u ? "THE DRUMS" : "PATTERN");
+    ui.redraw |= RG_BLOCKS | RG_FOOT;
+}
 void lb_seq(lb_seq_t *q)
 {
     const pat_t *p = pat_now();
@@ -742,7 +863,7 @@ void lb_seq(lb_seq_t *q)
         for (i = 0; i < (d == DR_KICK ? 64u : 32u); i++)
             q->sb[d][i] = *stepb(set.pattern, d, i);
         ui.seq_lane = (uint8_t)(SL_KICK + d * 4u);
-        lane_sound_text(q->snd[d]);
+        lb_lane_sound(d, q->snd[d]);
     }
     ui.seq_lane = lane;
     q->novice = set.novice;
@@ -785,14 +906,13 @@ int lb_step(int op, int a, int b, int c, int d)
         seq_rotate(d);
     } else if (op == 10) {
         ui.seq_lane = (uint8_t)(a >= 4 ? (uint32_t)b % 2u : SL_KICK + (uint32_t)a * 4u + (uint32_t)b % 4u);
-        seq_copy_bar((uint32_t)c);
+        ok = lb_bar_copy((uint32_t)c & 3u);
     } else if (op == 11)
-        seq_clear_drums();
-    else if (op == 12) {
-        ui.seq_lane = 0u;
-        seq_clear(2);                    /* (REC held on SEQ's: both halves of the break, the drums kept) */
-    } else if (op == 13)
-        seq_clear(0);                    /* (the whole pattern, SEL + REC's) */
+        lb_clear(2u);
+    else if (op == 12)
+        lb_clear(1u);                    /* (both halves of the break, the drums kept) */
+    else if (op == 13)
+        lb_clear(7u);                    /* (the whole pattern) */
     else
         ok = 0;
     ui.seq_lane = lane;
@@ -807,15 +927,12 @@ void lb_patterns(uint8_t *out)
     static pat_t ps[NPAT];               /* (4 Dec 2026, FLEXOR: "importer depuis la FM1 ... ça a crash directement":
                                           * another group's patterns are read into ed_ps, the Studio's SysEx buffer,
                                           * never set here: NULL, a crash once an FM-1's groups were imported) */
-    uint8_t *was = ed_ps;
     uint32_t g;
     _Static_assert(sizeof ps >= sizeof pats.p, "a group's patterns");
-    ed_ps = (uint8_t *)ps;
     for (g = 0; g < NGRP; g++) {
         edx_bank(g, o);
         memcpy(out + g * 16u * 40u, o + 2, 16u * 40u);
     }
-    ed_ps = was;
 }
 
 /* ---- the pages as menus (lbcore.h lb_scan, lb_options): looked at ahead through the firmware's own code, the core
@@ -834,10 +951,13 @@ static void lb_enc(int role, int d)      /* a detent of an encoder, as the panel
 static void lb_part_of(lb_part_t *p)
 {
     lb_model_t m;
+    uint32_t r, w;
     int i;
     lb_model(&m);
     memset(p, 0, sizeof *p);
     lb_copy(p->part, m.part, sizeof p->part);
+    r = pg_at(&w);
+    lb_copy(p->say, r < ROWS && (ui.page != PG_FX || !ui.fx_page) ? pg_sent(r, w) : "", sizeof p->say);
     for (i = 0; i < 4; i++) {
         lb_copy(p->kname[i], m.kname[i], sizeof p->kname[i]);
         lb_copy(p->kval[i], m.kval[i], sizeof p->kval[i]);
@@ -868,11 +988,11 @@ static int lb_scan_in(lb_part_t *out, int max)
         return 0;
     lb_part_of(&out[0]);
     lb_model(&m);
-    if (!m.part[0] || m.sel || !lb_snap_ready())   /* (no parts: ALGORITHM is the break there; SEL held: SEL's knobs) */
+    if (!m.part[0] || m.sel || !lb_snap_ready())   /* (no parts; SEL held: SEL's knobs) */
         return 1;
     snap_take(lb_snapbuf);
     while (n < max) {
-        lb_enc(LB_ALGO, 1);
+        lb_part_next();
         lb_part_of(&out[n]);
         if (lb_same_part(&out[n], &out[0]))
             break;
@@ -881,25 +1001,26 @@ static int lb_scan_in(lb_part_t *out, int max)
     snap_put(lb_snapbuf);
     return n;
 }
-/* the effects PRESETS goes through on an effect's page (a kick's FX1 / FX2, a slot of the chain): their names in order,
- * the one in use; looked at ahead, the core put back. 0: not an effect's page */
+/* the effects PRESETS goes through on an effect's page (a kick's FX1 / FX2, a slot of the chain; on SPACE its ready ones): their
+ * names in order, the one in use; looked at ahead, the core put back. 0: not an effect's page */
+static const char *fx_shown(void) { return pg_row() == R_SP ? SP_NAME[spc_room()] : fx_name(fx_foc()); }
 int lb_fx_list(char (*names)[16], int max, int *cur)
 {
     char was[16];
     int n = 0, still = 0, i;
     if (ui.page != PG_FX || !lb_snap_ready() || max < 1)
         return 0;
-    lb_copy(was, fx_name(fx_foc()), sizeof was);
+    lb_copy(was, fx_shown(), sizeof was);
     snap_take(lb_snapbuf);
     for (i = 0; i < 40; i++)             /* (to the first: PRESETS stops at the ends) */
         lb_enc(LB_PRESET, -1);
-    lb_copy(names[n++], fx_name(fx_foc()), 16);
+    lb_copy(names[n++], fx_shown(), 16);
     while (n < max && still < 3) {
         lb_enc(LB_PRESET, 1);
-        if (!strcmp(fx_name(fx_foc()), names[n - 1])) { still++; continue; }
-        if (!strcmp(fx_name(fx_foc()), names[0])) break;   /* (round) */
+        if (!strcmp(fx_shown(), names[n - 1])) { still++; continue; }
+        if (!strcmp(fx_shown(), names[0])) break;   /* (round) */
         still = 0;
-        lb_copy(names[n++], fx_name(fx_foc()), 16);
+        lb_copy(names[n++], fx_shown(), 16);
     }
     snap_put(lb_snapbuf);
     *cur = 0;
@@ -944,7 +1065,7 @@ static int lb_options_in(int part, int knob, lb_opts_t *o)
         return 0;
     snap_take(lb_snapbuf);
     for (i = 0; i < part; i++)
-        lb_enc(LB_ALGO, 1);
+        lb_part_next();
     lb_model(&m);
     lb_copy(start, m.kval[knob], sizeof start);
     nu = lb_opt_walk(knob, 1, up, half, &wrap, start);
@@ -955,7 +1076,7 @@ static int lb_options_in(int part, int knob, lb_opts_t *o)
         snap_put(lb_snapbuf);
         if (!wrap) {
             for (i = 0; i < part; i++)
-                lb_enc(LB_ALGO, 1);
+                lb_part_next();
             nd = lb_opt_walk(knob, -1, dn, half, &wrap, start);
             {
                 char keepd[LB_OPT_MAX / 2][LB_OPT_LEN];
@@ -982,10 +1103,12 @@ static int lb_set_in(int part, int knob, int steps)
     lb_model_t m;
     char last[24];
     int i, done = 0, d = steps > 0 ? 1 : -1;
+    const uint32_t r0 = pg_row(), p0 = pg_part();
+    const uint8_t f0 = ui.fx_page;
     if (knob < 0 || knob > 3)
         return 0;
     for (i = 0; i < part; i++)
-        lb_enc(LB_ALGO, 1);
+        lb_part_next();
     lb_model(&m);
     lb_copy(last, m.kval[knob], sizeof last);
     while (done < (steps < 0 ? -steps : steps)) {
@@ -1003,8 +1126,12 @@ static int lb_set_in(int part, int knob, int steps)
             break;                       /* (the end: nothing further) */
         done++;
     }
-    for (i = 0; i < part; i++)
-        lb_enc(LB_ALGO, -1);
+    if (part) {                          /* (the card that was shown again) */
+        if (r0 < ROWS)
+            pg_go(r0, p0);
+        ui.fx_page = f0;
+        lb_tick1();
+    }
     return done;
 }
 /* a kick heard alone (FLEXOR: "écouter sur le PC les kicks de la machine que je vais remplacer"): the blob put in as
@@ -1021,8 +1148,11 @@ uint32_t lb_kick_render(const uint8_t *blob, float *lr, uint32_t frames)
     snap_take(lb_snapbuf);
     brk_play(0);
     o.S = &set, o.ST = &steps, o.K2 = &km2, o.KL = &klab, o.KF = &kfxm, o.X = kx2.m, o.P = kx2.px, o.S2 = &set2, o.W = kfxm.kwv, o.fm1 = 0;
+    o.ME = kfxm.kme;
+#if LB_KM2
+    o.SR = dx.k;
+#endif
     sy_kick_put(&o, set.kslot % KICK_MEMS, &c);
-    keq_flat = 0u;
     changed_kick();
     changed_fx();
     for (i = 0; i < 40u; i++)            /* (its settings to the engine, the stop's tails out) */
@@ -1111,20 +1241,21 @@ int lb_set(int part, int knob, int steps)   /* (4 Dec 2026: the firmware's back-
 void lb_bseq(lb_bseq_t *o)
 {
     brk_status_t st;
-    uint32_t l, k, pl = ui.plane;
+    uint32_t l, k, pl = ui.plane, g[4], own;
     char t[24];
     memset(o, 0, sizeof *o);
     brk_status(&st);
-    o->off = poly_off != 0;
-    o->cur = set2.pl_cur;
+    o->off = poly_off || pl_in() == PL_THEBREAK;   /* (as the Studio's grid: ui/studio.c, kind 8) */
+    o->cur = (int)pl_in();
     o->row = (int)pl_row();
-    pl_name(set2.pl_cur, t);
+    pl_name(pl_in(), t);
     lb_copy(o->name, t, sizeof o->name);
+    own = pl_own(g);                     /* (THE BREAK, an empty BP: the break's own hits, as the FM-1's page draws them) */
     for (l = 0; l < 5u; l++) {
         o->n[l] = (int)pl_n(l);
         o->head[l] = pl_step_now(&st, l);
         for (k = 0; k < 64u && k < (uint32_t)o->n[l]; k++)
-            o->st[l][k] = l == PL_FXL ? polyx_now->fx[k] : (uint8_t)pl_get(l, k);
+            o->st[l][k] = l == PL_FXL ? polyx_now->fx[k] : (uint8_t)(own ? k < 32u && g[l] >> k & 1u : (uint32_t)pl_get(l, k));
     }
     for (k = 0; k < 64u; k++)
         if (polyx_now->fx[k])
@@ -1141,7 +1272,7 @@ void lb_bseq(lb_bseq_t *o)
     }
     ui.plane = (uint8_t)pl;
     lb_copy(o->mix[3][0], "NEXT", sizeof o->mix[3][0]);
-    if (pl_next < PL_WHEEL) {
+    if (pl_next != PL_SAME) {
         pl_name(pl_next, t);
         lb_copy(o->mix[3][1], t, sizeof o->mix[3][1]);
     }
@@ -1150,17 +1281,7 @@ int lb_bseq_edit(int op, int a, int b)
 {
     uint32_t pl = ui.plane;
     if (op == 1 && a >= 0 && a < 5 && b >= 0 && (uint32_t)b < pl_n((uint32_t)a)) {
-        if ((uint32_t)a == PL_FXL) {
-            uint8_t *f = &polyx_now->fx[b & 63], v = PL_FX_V[pl_fxsel % PL_FXN];
-            if (v == 0x80u)
-                *f ^= 0x80u;
-            else if (v < 8u)
-                *f = (uint8_t)((*f & 7u) == v ? *f & ~7u : (*f & ~7u) | v);
-            else
-                *f = (uint8_t)((*f & 0x78u) == v ? *f & ~0x78u : (*f & ~0x78u) | v);
-        } else
-            pl_put((uint32_t)a, (uint32_t)b, !pl_get((uint32_t)a, (uint32_t)b));
-        pl_changed();
+        pl_toggle((uint32_t)a, (uint32_t)b);   /* (on THE BREAK or a ready one: it goes on as the first empty BP, as on the FM-1) */
         return 1;
     }
     if (op == 2) {
@@ -1178,9 +1299,7 @@ int lb_bseq_edit(int op, int a, int b)
         return 1;
     }
     if (op == 5) {
-        set2.pl_off ^= 1u;
-        poly_push();
-        set_dirty = 1u;
+        pl_key();
         return 1;
     }
     return 0;
@@ -1197,12 +1316,12 @@ void lb_view(int kind, lb_view_t *o)
     o->kind = kind;
     brk_status(&st);
     if (kind == 1) {                     /* the black keys: every layer, every function, the firmware's grid */
-        static const uint32_t FC[5] = {0xFFB438u, 0xB87CFFu, 0xFF5848u, 0xFF6EAAu, 0x50CCECu};
+        static const uint32_t FC[5] = {0xFFB438u, 0xFFB438u, 0xFF5848u, 0xFF5848u, 0x50CCECu};   /* (DR_COL: ky_col's) */
         o->bk_layer = ui.opage == 2u ? 1 : ui.opage == 7u ? 2 : 0;
         o->bk_sel = ui.bk_sel;
         o->bk_preset = (int)bk_preset();
         o->bk_recmode = rec_bk() != 0;
-        lb_copy(o->bk_presetname, BKP_NAME[bk_preset()], sizeof o->bk_presetname);
+        lb_copy(o->bk_presetname, ky_loaf() ? KY_LOAF : BKP_NAME[bk_preset()], sizeof o->bk_presetname);   /* (as K1 LAYOUT says it) */
         for (j = 0; j < 13u; j++) {
             uint32_t sf = selb_fn(j), rf = recb_fn(j);
             o->bk_fn[0][j] = j < 11u ? (int)bk_fn(j) : -1;
@@ -1216,12 +1335,12 @@ void lb_view(int kind, lb_view_t *o)
             lb_copy(o->fname[k], BKF_NAME[k], sizeof o->fname[k]);
             lb_copy(o->flong[k], BKF_LONG[k], sizeof o->flong[k]);
         }
-        for (c = 0; c < 50u; c++) {
-            uint8_t g = BK_GRID[c / 10u][c % 10u];
-            o->grid[c] = g == BKG_OWN ? -2 : g == BKG_NONE ? -1 : (int)g;
-        }
+        for (c = 0; c < 50u; c++)
+            o->grid[c] = -1;
+        for (j = 0; j < KY_N; j++)       /* (KEYS' own: BREAK two rows, KICK two, DRUMS one; ITS OWN's cell, three wide, has the first) */
+            o->grid[ky_cell(j)] = j ? (int)KY_FN[j] - 1 : -2;
         for (k = 0; k < 5u; k++) {
-            lb_copy(o->fam[k], BKG_FAM[k], sizeof o->fam[k]);
+            lb_copy(o->fam[k], KY_FAM[k], sizeof o->fam[k]);
             o->famcol[k] = lb_rgb(FC[k]);
         }
     } else if (kind == 2) {              /* ARP: the sixteen effects */
@@ -1271,12 +1390,12 @@ void lb_view(int kind, lb_view_t *o)
             lb_copy(o->sp_dname, SPD_NAME[o->sp_disp % SPD_N], sizeof o->sp_dname);
         }
     } else if (kind == 6) {              /* DROP / BUILD: SONG's pages' knobs, read through the page's own code */
-        static const uint8_t TP[3] = {2u, 4u, 6u};
-        uint8_t pg = ui.page, tp = ui.tpage;
+        uint8_t pg = ui.page, tp = ui.tpage, dp = ui.dp_part;
         uint32_t p;
-        for (p = 0; p < 3u; p++) {
+        for (p = 0; p < 3u; p++) {       /* (ENV's DROP: BUILD, AFTER, SOUND) */
             ui.page = PG_TRACK;
-            ui.tpage = TP[p];
+            ui.tpage = 2u;
+            ui.dp_part = (uint8_t)p;
             for (k = 0; k < 4u; k++) {
                 lb_copy(o->dr_k[p][k][0], knob_name((int)k), sizeof o->dr_k[p][k][0]);
                 knob_value((int)k, t);
@@ -1285,6 +1404,7 @@ void lb_view(int kind, lb_view_t *o)
         }
         ui.page = pg;
         ui.tpage = tp;
+        ui.dp_part = dp;
         t[0] = 0;
         if (set.drop_crash) {
             int_text(set.drop_crash, t);
@@ -1314,6 +1434,23 @@ void lb_view(int kind, lb_view_t *o)
         o->nsl = b ? (int)(b->nslices < 64u ? b->nslices : 64u) : 0;
         for (k = 0; b && k < (uint32_t)o->nsl; k++)
             o->role[k] = b->roles[k];
+    } else if (kind == 9) {              /* HOME › ROLLS: the sixteen white keys (ui/rolls.c) */
+        uint32_t w;
+        for (k = 0; k < 16u; k++) {
+            const uint32_t y = ro_cfg(k);
+            o->ro_every[k] = RO_48[y & 15u];
+            o->ro_what[k] = (uint8_t)(y >> 4);
+            lb_copy(o->ro_name[k], BRK_ROLL_DIV_NAME[y & 15u], sizeof o->ro_name[k]);
+        }
+        for (w = 0; w < 2u; w++)
+            if (ro_at[w] >= 0)
+                o->ro_on |= 1 << ro_at[w];
+        o->ro_down = (int)ro_dn;
+        o->ro_lit = 0xAAAA;
+        lb_copy(o->ro_start, RS_NAME[ro_start()], sizeof o->ro_start);
+        t[0] = 0;
+        roll_decay_text(set.pads.roll_decay, t);
+        lb_copy(o->ro_decay, t, sizeof o->ro_decay);
     } else if (kind == 4) {              /* CHAOS: the slices' roles, this loop's chaos step by step */
         const brk_break_t *b = brk_get_break();
         o->ch_page = ui.page == PG_CHAOS ? ui.chpg : 0;
@@ -1341,13 +1478,15 @@ void lb_view(int kind, lb_view_t *o)
             o->ch_rev[k] = (s.flags & STEP_REVERSE) != 0;
             o->ch_rat[k] = s.ratchet;
         }
-        for (k = 0; k < 4u; k++) {
-            uint8_t pg = ui.chpg;
-            ui.chpg = (uint8_t)(o->ch_page < 3 ? o->ch_page : 0);
-            lb_copy(o->ch_k[k][0], ui.chpg == 2u ? BC_NAME[k] : ui.chpg ? CH2_NAME[k] : (k == 0 ? "CHAOS" : k == 1 ? "MATH" : k == 2 ? "ROLLS" : "SEED"), sizeof o->ch_k[k][0]);
-            chaos_value((int)k, t);
+        o->ch_page = o->ch_page < 3 ? o->ch_page : 0;
+        for (k = 0; k < 4u; k++) {       /* (a knob's number: its part x 4 + itself) */
+            const uint32_t n = (uint32_t)o->ch_page * 4u + k;
+            t[0] = 0;
+            if (CH_NAME[n]) {
+                lb_copy(o->ch_k[k][0], CH_NAME[n], sizeof o->ch_k[k][0]);
+                chaos_value((int)n, t);
+            }
             lb_copy(o->ch_k[k][1], t, sizeof o->ch_k[k][1]);
-            ui.chpg = pg;
         }
     }
 }
@@ -1387,45 +1526,25 @@ int lb_view_edit(int kind, int op, int a, int b, int c)
     if (kind == 8)
         return lb_clip(op, a);
     if (kind == 1) {
-        uint8_t op_was = ui.opage;
         if (op == 1 && a >= 0 && a < 13) {
             ui.bk_sel = (uint8_t)a;
-            bk_sel_fix();
             return 1;
         }
-        if (op == 2 && a >= 0 && a < 13 && b >= 0 && b < 3 && c >= -2 && c < (int)BKF_N) {
+        if (op == 2 && a >= 0 && a < 13 && b >= 0 && b < 3 && c >= -2 && c < (int)BKF_N) {   /* (as the Studio's: studio.c edx_vedit) */
             if (b == 0 && (a >= 11 || c < 0))
                 return 0;
-            bk_release_all();
-            if (b == 0) {
-                bk_custom_of();
-                set.bkeys.bk[2u + (uint32_t)a % 11u] = (uint8_t)c;
-            } else if (b == 1) {
-                uint8_t *v = a >= 11 ? &set2.oct[a - 11] : &kx2.selk[a % 11];
-                if (bk_preset() == BKP_FLEXOR && a < 11)
-                    bk_custom_of();
-                *v = (uint8_t)(c < 0 ? 0 : c + 1);
-            } else {
-                uint8_t *v;
-                if (a >= 11)
-                    v = &set2.oct[2 + a - 11];
-                else {
-                    if (bk_preset() == BKP_FLEXOR)
-                        bk_custom_of();
-                    v = rl_at((uint32_t)a % 11u);
-                }
-                *v = (uint8_t)(c < 0 ? 0 : c + 1);
+            if (ky_keep((uint32_t)b, (uint32_t)a)) {   /* (a ready layout, YOURS taken: never written over, as K3 there) */
+                app_say("KEYS", KY_FIRST);
+                return 0;
             }
+            ky_put((uint32_t)b, (uint32_t)a, c < 0 ? 0u : (uint32_t)c + 1u);
             ui.bk_sel = (uint8_t)a;
-            set_dirty = 1u;
             changed_kick();              /* (a switch's key gone or come: the kick as heard) */
             ui.redraw |= RG_BLOCKS | RG_FOOT;
             return 1;
         }
-        if (op == 3) {
-            ui.opage = 1u;
-            bk_turn(0, a);
-            ui.opage = op_was;
+        if (op == 3 && a) {
+            ky_turn(0u, 0u, a > 0 ? 1 : -1);
             return 1;
         }
         return 0;
@@ -1448,14 +1567,15 @@ int lb_view_edit(int kind, int op, int a, int b, int c)
         return 1;
     }
     if (kind == 6) {
-        static const uint8_t TP[3] = {2u, 4u, 6u};
         if (op == 1 && a >= 0 && a < 3 && b >= 0 && b < 4 && c) {
-            uint8_t pg = ui.page, tp = ui.tpage;
+            uint8_t pg = ui.page, tp = ui.tpage, dp = ui.dp_part;
             ui.page = PG_TRACK;
-            ui.tpage = TP[a];
-            knob_turn(b, c);
+            ui.tpage = 2u;
+            ui.dp_part = (uint8_t)a;
+            knob_turn(EN_K1 + b, c);
             ui.page = pg;
             ui.tpage = tp;
+            ui.dp_part = dp;
             return 1;
         }
         if (op == 2) {
@@ -1491,6 +1611,29 @@ int lb_view_edit(int kind, int op, int a, int b, int c)
         lb_key((int)WK[a], b, 100);
         return 1;
     }
+    if (kind == 9) {
+        if (op == 1 && a >= 0 && a < 16) {
+            lb_key((int)WK[a], b, 100);
+            return 1;
+        }
+        if (op == 4 && a) {
+            ro_turn(16u, 0u, a);
+            return 1;
+        }
+        if (a < 0 || a > 15 || op < 2 || op > 5)
+            return 0;
+        if (op == 5) {
+            ro_put(1u + (uint32_t)a, ro_first((uint32_t)a));
+            ro_push(0);
+        } else if (op == 2 && b)
+            ro_turn((uint32_t)a, 0u, b);
+        else if (op == 3 && b >= 0 && b < 3)
+            ro_turn((uint32_t)a, 1u, b - (int)(ro_cfg((uint32_t)a) >> 4));
+        if (ro_key < 0)
+            ro_up = 0u;                  /* (the cards stay the page's: no key is held) */
+        ui.redraw |= RG_BLOCKS | RG_FOOT;
+        return 1;
+    }
     if (kind == 3) {
         if (op == 1) {
             mo_turn(1, a > 0 ? 1 : -1);
@@ -1509,74 +1652,131 @@ int lb_view_edit(int kind, int op, int a, int b, int c)
  * the firmware's own knob code (knob_name / knob_value / knob_turn, as the FM-1's foot), its back-from-OFF left out
  * (off_hold) as the menus' look-ahead does ---- */
 static __typeof__(ui) lb_xui;
-static uint8_t x_kind_now;
+static uint8_t x_kind_now, x_door, x_mr, x_rest;   /* (x_door: its door reads and turns it, ui/page.h; 0: a kick's part by its number of before) */
 static uint8_t lb_xnov;
+/* kind 4: what no page of the FM-1 turns any more, the engine still plays and a save still holds (ui/studio.c edx_rest: the Studio's
+ * own cards); their names, units and steps as the Studio's (editor_now.js MIXREST) */
+static const struct { const char *name; uint8_t *v; uint8_t lo, hi, st; } XREST[2][4] = {
+    {{"RATIO", &set.comp_ratio, 0u, 7u, 1u}, {"ATTACK", &set.comp_att, 0u, 100u, 2u}, {"RELEASE", &set.comp_rel, 0u, 100u, 2u},
+     {"DUCK ATT", &set.duck_att, 0u, 100u, 2u}},
+    {{"DRUMS", &set.drums_chain, 0u, 1u, 1u}, {"SWING", &set.swing, 50u, 75u, 1u}, {"KICK SWITCH", &set.rsv, 0u, KSW_N - 1u, 1u}, {0, 0, 0u, 0u, 0u}}};
+static uint32_t x_rest_v(int k)          /* (KICK SWITCH's byte holds its tag too: app.c ksw_mode; SWING under 50: none) */
+{
+    uint32_t v = XREST[x_rest][k].v == &set.rsv ? ksw_mode() : *XREST[x_rest][k].v;
+    return v < XREST[x_rest][k].lo ? XREST[x_rest][k].lo : v > XREST[x_rest][k].hi ? XREST[x_rest][k].hi : v;
+}
+static void x_rest_text(int k, char *t, size_t n)
+{
+    static const char *const R[8] = {"1.5:1", "2:1", "3:1", "4:1", "6:1", "8:1", "12:1", "20:1"}, *const KS[3] = {"SMART", "FLT OFF", "FLT KEEP"};
+    const uint32_t v = x_rest_v(k);
+    const float ms = x_rest || !k ? 0.0f : k == 2 ? 20.0f * exp2f(0.0532f * (float)v) : 0.1f * exp2f(0.0825f * (float)v);
+    if (!x_rest && k)
+        snprintf(t, n, ms < 9.95f ? "%.1fMS" : "%.0fMS", (double)ms);
+    else if (x_rest && k == 1 && v > 50u)
+        snprintf(t, n, "%u%%", (unsigned)v);
+    else
+        snprintf(t, n, "%s", !x_rest ? R[v & 7u] : !k ? v ? "THRU THE FX" : "AROUND THEM" : k == 1 ? "STRAIGHT" : KS[v % 3u]);
+}
+static void x_rest_turn(int k, int d)
+{
+    uint32_t v = x_rest_v(k), was = v;
+    const uint32_t lo = XREST[x_rest][k].lo, hi = XREST[x_rest][k].hi, st = XREST[x_rest][k].st;
+    if (!XREST[x_rest][k].v)
+        return;
+    v = d > 0 ? v + st > hi ? hi : v + st : v < lo + st ? lo : v - st;
+    if (v == was)
+        return;
+    *XREST[x_rest][k].v = (uint8_t)(XREST[x_rest][k].v == &set.rsv ? 0x50u | v : v);
+    changed();
+}
 static int lb_x_enter(lb_xaddr_t x)
 {
+    pos_t pos;
+    uint32_t e;
     memcpy(&lb_xui, &ui, sizeof ui);
+    x_mr = mr_at;
     lb_xnov = set.novice;
     set.novice = 0u;
     off_hold = 1u;
     x_kind_now = x.kind;
-    if (x.kind == 1u) {                  /* the KICK menu's part a (FX1 / FX2: the FX page's slot, its page c) */
-        ui.page = PG_KICK;
+    x_door = 1u;
+    if (x.kind == 1u) {                  /* the KICK's part a: its number of before, or today's page (ED_PG, ED_MR: ui/studio.c); FX1, FX2: c the
+                                          * effect's page */
+        x_door = x.a >= ED_PG;
         ed_fxpage = x.c;
-        return ed_kpart(x.a);
+        return ed_enter(&pos, 0u, x.a);
     }
-    if (x.kind == 2u) {                  /* drum b, its page a */
-        if (x.b < 1u || x.b > 3u)
-            return 0;
-        ui.page = PG_PERC;
-        ui.pvoice = (uint8_t)((x.b - 1u) % 3u);
-        perc_pg_set(x.a % 11u);
+    if (x.kind == 2u)                    /* drum b, its page a: 11 SOUND, 12 SHAPE, 2 ROOM, 4.. its LAB; 0..3 those of before */
+        return x.b >= 1u && x.b <= 3u && ed_enter(&pos, x.b, x.a);
+    if (x.kind == 4u) {
+        x_rest = x.a & 1u;
+        return x.a < 2u;
+    }
+    if (x.kind == 3u && x.a == PG_TRACK && x.b == 8u) {   /* ENV's CHAIN (the Studio has its own way to the chains) */
+        pg_put(R_CN, 0u);
         return 1;
     }
-    if (x.kind != 3u)
+    if (x.kind != 3u || !(e = edx_at(x.a, x.b)))   /* a page by the Studio's numbers (EDX_DOOR; never RESET) */
         return 0;
-    ui.page = x.a;
-    switch (x.a) {
-    case PG_MIX: ui.mpage = (uint8_t)(x.b % 7u); return 1;
-    case PG_TRACK: ui.tpage = (uint8_t)(x.b % NTPART); ui.trk_cur = (uint8_t)(x.c % TRK_ITEMS); return 1;
-    case PG_GLOBAL: if (x.b == 5u) return 0; ui.gpage = x.b; return 1;   /* (never RESET) */
-    case PG_OVL: ui.opage = x.b; ui.bk_sel = (uint8_t)(x.c % 13u); return 1;
-    case PG_CHAOS: ui.chpg = (uint8_t)(x.b % 4u); if (ui.chpg == 3u) ui.plane = x.c; return 1;   /* (BRK SEQ: c its row, PL_MIX its MIX) */
-    case PG_FX:
-        if (x.b >= BRK_FX_ALL)
-            return 0;
-        ui.fx_focus = x.b;
+    pg_put(EDX_DOOR[e - 1u].row, EDX_DOOR[e - 1u].part);
+    if (ui.page == PG_FX && x.b < BRK_FX_ALL)
         ui.fx_page = (uint8_t)(x.c < fx_npages(fx_sl(fx_foc())->type) ? x.c : 0u);
-        return 1;
-    case PG_SPLIT: ui.sppg = (uint8_t)(x.b & 1u); return 1;   /* (SPLIT, SPLIT+) */
-    case PG_HOME: case PG_GEN: case PG_HSET: case PG_KEQ: return 1;
-    default: return 0;
-    }
+    else if (ui.page == PG_OVL)
+        ui.bk_sel = (uint8_t)(x.c % 13u);
+    return 1;
 }
 static void lb_x_leave(void)
 {
     uint32_t rd = ui.redraw;
+    const uint8_t cc = ui.chn_c, cr = ui.chn_r;
     memcpy(&ui, &lb_xui, sizeof ui);
+    ui.chn_c = cc;                       /* (CHAIN's place in hand, its own knobs move it) */
+    ui.chn_r = cr;
     ui.redraw |= rd;
+    mr_at = x_mr;
+    dr_old = 0u;
     set.novice = lb_xnov;
     off_hold = 0u;
 }
-static void lb_x_knob(int i, lb_xknob_t *o)   /* (inside a visit) */
+static int x_fx(void)                    /* an effect's slot in hand (SPACE, on the same FX page, has a door as any other) */
+{
+    uint32_t p;
+    return ui.page == PG_FX && pg_at(&p) != R_SP;
+}
+static void lb_x_knob(int i, lb_xknob_t *o)   /* (inside a visit; as the Studio's ed_knob, ui/studio.c) */
 {
     char t[24];
+    const char *nm;
     float f;
     t[0] = 0;
-    lb_copy(o->name, knob_name(i), sizeof o->name);
-    knob_value(i, t);
-    lb_copy(o->val, t, sizeof o->val);
-    if (ui.page == PG_FX && mb_detail(fx_foc()))
-        f = ui.fx_page == MBP_GAIN && i == 3 ? (float)mbc_at(fx_foc())->solo / (float)MB_BANDS : *mb_knob_val(mbc_at(fx_foc()), i);
-    else if (ui.page == PG_FX && x_detail(fx_foc()))
-        f = fxx_of(fx_foc())->x[(uint32_t)i + (ui.fx_page == XP_MOD ? 4u : 0u)];
-    else if (ui.page == PG_KICK)
-        f = kick_knob_f(i);
-    else if (ui.page == PG_PERC)
-        f = perc_knob_f(i);
-    else
+    if (x_kind_now == 4u) {
+        nm = XREST[x_rest][i & 3].name;
+        f = -1.0f;
+        if (nm) {
+            x_rest_text(i & 3, t, sizeof t);
+            f = (float)(x_rest_v(i & 3) - XREST[x_rest][i & 3].lo) / (float)(XREST[x_rest][i & 3].hi - XREST[x_rest][i & 3].lo);
+        }
+    } else if (x_fx()) {                 /* (an effect: MAIN, or its MORE, its MOD, COMP's bands) */
+        const uint32_t sl = fx_foc();
+        nm = fx_param_name(sl, i);
+        fx_value(sl, i, t);
+        f = mb_detail(sl) ? ui.fx_page == MBP_GAIN && i == 3 ? (float)mbc_at(sl)->solo / (float)MB_BANDS : *mb_knob_val(mbc_at(sl), i)
+            : x_detail(sl) ? fxx_of(sl)->x[(uint32_t)i + (ui.fx_page == XP_MOD ? 4u : 0u)] : fxd_norm(sl, (uint32_t)i);
+    } else if (x_door) {                 /* (its door: ui/page.h) */
+        nm = knob_name(i);
+        knob_value(i, t);
         f = foot_norm(i);
+    } else if (ui.page == PG_KEQ) {
+        nm = KEQ_NAME[ui.keq_part & 1u][i & 3];
+        keq_value(i, t);
+        f = set.keq[(ui.keq_part & 1u) * 4u + (uint32_t)(i & 3)];
+    } else {
+        nm = kick_knob_name(i);
+        kick_value(i, t);
+        f = kick_knob_f(i);
+    }
+    lb_copy(o->name, nm ? nm : "", sizeof o->name);
+    lb_copy(o->val, t, sizeof o->val);
     o->norm = f;
 }
 int lb_x_read(const lb_xaddr_t *ad, int n, lb_xknob_t *out)
@@ -1588,7 +1788,7 @@ int lb_x_read(const lb_xaddr_t *ad, int n, lb_xknob_t *out)
         a.kind &= 0x7Fu;
         memset(&out[i * 4], 0, 4 * sizeof *out);
         if (lb_x_enter(a)) {
-            if (fx && ui.page == PG_FX) {
+            if (fx && x_fx()) {
                 const brk_fxslot_t *sl = fx_sl(fx_foc());
                 lb_copy(out[i * 4].name, "EFFECT", sizeof out->name);
                 lb_copy(out[i * 4].val, sl->type == FXT_EMPTY ? "EMPTY" : fx_name(fx_foc()), sizeof out->val);
@@ -1607,21 +1807,30 @@ int lb_x_read(const lb_xaddr_t *ad, int n, lb_xknob_t *out)
 }
 static void lb_x_turn1(int knob, int d)
 {
-    if (ui.page == PG_FX && knob == 4) {
+    const int fx = x_kind_now != 4u && x_fx();
+    if (x_kind_now == 4u) {
+        if (knob >= 0 && knob < 4)
+            x_rest_turn(knob, d);
+    } else if (fx && knob == 4) {
         fx_type_turn(d);
         ui.fx_page = 0u;
-    } else if (ui.page == PG_FX && knob == 5) {
-        brk_fxslot_t *sl = fx_sl(fx_foc());
-        if (sl->type != FXT_EMPTY && sl->on != (d > 0)) {
-            sl->on = (uint8_t)(d > 0);
-            changed();
-        }
+    } else if (fx && knob == 5) {
+        if (fx_on(fx_foc()) != (d > 0))
+            fx_switch(d > 0);
     } else if (knob == 6 && x_kind_now == 1u)   /* (6: the sound's memory, PRESETS: KICK 1-20, a drum's 1-10) */
         kick_mem_turn(d);
     else if (knob == 6 && x_kind_now == 2u)
         perc_mem_turn(ui.pvoice, d);
-    else if (knob >= 0 && knob < 4)
-        knob_turn(EN_K1 + knob, d);
+    else if (knob < 0 || knob > 3)
+        return;
+    else if (fx)
+        fx_knob_turn(fx_foc(), knob, d);
+    else if (x_door)
+        page_turn((uint32_t)knob, d);
+    else if (ui.page == PG_KEQ)
+        keq_turn(knob, d);
+    else
+        kick_knob_turn(knob, d);
 }
 int lb_x_turn(lb_xaddr_t ad, int knob, int detents, lb_xknob_t *after)
 {
@@ -1688,44 +1897,42 @@ int lb_x_options(lb_xaddr_t ad, int knob, lb_opts_t *o)
     o->more = nu >= half || nd >= half;
     return o->n;
 }
+static void lb_x_part(lb_xpart_t *o, const char *sect, const char *part, lb_xaddr_t a)
+{
+    lb_xknob_t kn[4];
+    int k;
+    memset(o, 0, sizeof *o);
+    lb_copy(o->sect, sect, sizeof o->sect);
+    lb_copy(o->part, part, sizeof o->part);
+    o->ad = a;
+    lb_x_read(&a, 1, kn);
+    for (k = 0; k < 4; k++)
+        lb_copy(o->kname[k], kn[k].name, sizeof o->kname[k]);
+}
 int lb_x_parts(int what, lb_xpart_t *out, int max)
 {
-    int n = 0, k;
+    int n = 0;
     uint32_t s, j;
-    if (what == 0) {
-        for (s = 0; s < KSECTS; s++)
-            for (j = 0; j < KSECT_N[s] && n < max; j++) {
-                lb_xaddr_t a = {1u, KSECT[s][j], 0u, 0u};
-                lb_xknob_t kn[4];
-                char t[24];
-                memset(&out[n], 0, sizeof out[n]);
-                lb_copy(out[n].sect, KSECT_NAME[s], sizeof out[n].sect);
-                t[0] = 0;
-                kick_part_name(a.a, t);
-                lb_copy(out[n].part, t, sizeof out[n].part);
-                out[n].ad = a;
-                lb_x_read(&a, 1, kn);
-                for (k = 0; k < 4; k++)
-                    lb_copy(out[n].kname[k], kn[k].name, sizeof out[n].kname[k]);
-                n++;
+    if (what == 0) {                     /* the seven tabs and their pages, then MORE's settings: as the Studio lists them (ED_INFO), but those another
+                                          * page shows as well */
+        for (s = 0; s < 8u; s++) {
+            const row_t *r = &ROW[R_KP + (s < 7u ? s : 0u)];
+            const uint32_t from = s < 7u ? r->first : 0u, to = s < 7u ? from + r->n : (uint32_t)MR_N;
+            for (j = from; j < to && n < max; j++) {
+                lb_xaddr_t a = {1u, 0u, 0u, 0u};
+                if (s < 7u ? j == KD_MORE : MR_K[j][3] != 0u)
+                    continue;
+                a.a = (uint8_t)(s == 7u ? ED_MR + j : j >= KD_FX1 ? KP_BASE + 2u + j - KD_FX1 : ED_PG + j);
+                lb_x_part(&out[n++], s < 7u ? r->tab : KP_PART[KD_MORE], s < 7u ? KP_PART[j] : MR_NAME[j], a);
             }
+        }
         return n;
     }
-    if (what >= 1 && what <= 3) {
-        uint32_t v = (uint32_t)(what - 1), pg, np = 4u + lab_np(v);
-        for (pg = 0; pg < np && n < max; pg++) {
-            lb_xaddr_t a = {2u, (uint8_t)pg, (uint8_t)what, 0u};
-            lb_xknob_t kn[4];
-            memset(&out[n], 0, sizeof out[n]);
-            for (s = 0; s < PSECTS; s++)
-                if (pg >= PSECT_PG0S[v][s] && pg < PSECT_PG0S[v][s] + PSECT_NPS[v][s])
-                    lb_copy(out[n].sect, PSECT_NAMES[v][s], sizeof out[n].sect);
-            lb_copy(out[n].part, ppage_name(v, pg), sizeof out[n].part);
-            out[n].ad = a;
-            lb_x_read(&a, 1, kn);
-            for (k = 0; k < 4; k++)
-                lb_copy(out[n].kname[k], kn[k].name, sizeof out[n].kname[k]);
-            n++;
+    if (what >= 1 && what <= 3) {        /* a drum's: SOUND, SHAPE, its ROOM (DROP, TIME, LIFT beside it), then its LAB's pages */
+        const uint32_t v = (uint32_t)(what - 1);
+        for (j = 0; j < 3u + lab_np(v) && n < max; j++) {
+            lb_xaddr_t a = {2u, (uint8_t)(j < 2u ? DR_NUM + j : j == 2u ? 2u : 1u + j), (uint8_t)what, 0u};
+            lb_x_part(&out[n++], j < 3u ? DRUM_NAME[what] : "LAB", LP_PART[v * DR_PN + j], a);
         }
         return n;
     }

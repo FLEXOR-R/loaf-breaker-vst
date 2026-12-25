@@ -807,7 +807,7 @@ struct SoundHero : Part
         static const char* B[4] = { "LISTEN", "COPY", "PASTE", "SAVE" };   // (8 Dec 2026, FLEXOR: copy and paste two buttons)
         for (int i = 0; i < 4; ++i)
             ui::button(g, btn(i), B[i], i == 0, hover == 100 + i, 10.5f);
-        static const char* L[5] = { "SUB", "PUNCH", "GRIT", "CLICK", "TOK" };
+        static const char* L[5] = { "SUB", "PUNCH", "GRIT", "HIT", "TOK" };
         const float bw = (cd.getWidth() - 32.0f - 4 * 10.0f) / 5.0f;
         for (int i = 0; i < 5; ++i) {
             juce::Rectangle<float> b(cd.getX() + 16.0f + i * (bw + 10.0f), 168.0f, bw, 58.0f);
@@ -1210,7 +1210,7 @@ struct MenuContent : Part
             const auto& p = ps[(size_t) i];
             Card c;
             c.title = p.part[0] ? juce::String(p.part) : n == 1 ? tabName() : juce::String("MORE");
-            c.sub = ui::subtitle(tabName(), c.title);
+            c.sub = juce::String(p.say);
             c.chip = ui::layer(c.title);
             c.live = i == 0 && n > 1;
             for (int k = 0; k < 4; ++k) {
@@ -2629,7 +2629,7 @@ struct SongPanel : Part
         g.drawText("TRACKS  /  DRAG: MOVE (CTRL: COPY, ALSO TO ANOTHER TRACK)   RIGHT EDGE: STRETCH   PALETTE: DRAG IT WHERE YOU WANT (CLICK: AFTER THE BLOCK PICKED)   RIGHT CLICK: INSERT   >: PLAY",
                    14, 4, 1400, 20, juce::Justification::centredLeft);
         {                                // the palette
-            static const char* GRP[4] = { "SUB", "PUNCH", "GRIT", "CLICK" };
+            static const char* GRP[4] = { "SUB", "PUNCH", "GRIT", "HIT" };
             ui::button(g, palBtn(0), "<", false, false, 12.0f);
             ui::button(g, palBtn(1), "P" + juce::String(palGrp * 16 + 1) + "-" + juce::String(palGrp * 16 + 16), false, false, 11.0f);
             ui::button(g, palBtn(2), ">", false, false, 12.0f);
@@ -2695,7 +2695,7 @@ struct SongPanel : Part
         const bool sel = t == selT && i == selI, now = k.on && k.cur == t && k.pos == i;
         // a pattern: its group's colour on its left (P1-16 red, 17-32 amber, 33-48 green, 49-64 blue), its kicks and
         // snares drawn small, bar after bar; a drop bright; a gap hatched
-        static const char* GRP[4] = { "SUB", "PUNCH", "GRIT", "CLICK" };
+        static const char* GRP[4] = { "SUB", "PUNCH", "GRIT", "HIT" };
         const bool pat = v >= 1 && v <= 64;
         const auto gc = pat ? ui::layer(GRP[(v - 1) / 16]) : sk.hot;
         g.setColour(v == 0xFE ? sk.hot.withAlpha(0.85f) : v == 0xFD ? sk.panel2 : sk.panel2.brighter(0.1f));
@@ -3521,7 +3521,7 @@ struct ViewPanel : Part
         const float h = juce::jmax(30.0f, ((float) getHeight() - top - 10.0f) / 5.0f);
         return { 110.0f + (c % 10) * w + 1.0f, top + (c / 10) * h + 1.0f, w - 4.0f, h - 5.0f };
     }
-    int famOf(int c) const { return c / 10 == 1 ? (c % 10 < 3 ? 0 : 1) : c / 10; }
+    int famOf(int c) const { return c / 10; }
     int cellOf(int f, bool own) const
     {
         for (int c = 0; c < 50; ++c) if (own ? v.grid[c] == -2 : v.grid[c] == f) return c;
@@ -3597,11 +3597,10 @@ struct ViewPanel : Part
             g.setColour(on ? juce::Colours::black : u ? sk.ink : sk.dim);
             g.setFont(ui::labelBold(juce::jmin(20.0f, r.getHeight() * 0.55f)));
             g.drawText(f == -2 ? juce::String("OWN") : juce::String(v.fname[f]), r.withTrimmedBottom(3.0f), juce::Justification::centred);
-            if (c % 10 == 0) {               // (the row's family, at its left; the second row BREAK then LIVE)
+            if (c % 10 == 0) {               // (the row's family, at its left; a family's second row unnamed)
                 g.setColour(fc);
                 g.setFont(ui::labelBold(14.0f));
-                g.drawText(c / 10 == 1 ? juce::String(v.fam[0]) + " / " + juce::String(v.fam[1]) : juce::String(v.fam[famOf(c)]),
-                           juce::Rectangle<float>(14.0f, r.getY(), 94.0f, r.getHeight()), juce::Justification::centredLeft);
+                g.drawText(juce::String(v.fam[famOf(c)]), juce::Rectangle<float>(14.0f, r.getY(), 94.0f, r.getHeight()), juce::Justification::centredLeft);
             }
         }
     }
@@ -3634,6 +3633,55 @@ struct ViewPanel : Part
             g.fillRect(bar);
             g.setColour(on ? juce::Colours::black : sk.accent);
             g.fillRect(bar.withWidth(bar.getWidth() * v.ar_amt[i] / 100.0f));
+        }
+    }
+    // ---- ROLLS (25 Dec 2026): the sixteen white keys, each its time and what it rolls; held with the mouse, it rolls
+    juce::Rectangle<float> roPart(int i, int part) const   // 0 its time <, 1 its time >, 2..4 BREAK KICK BOTH
+    {
+        const auto r = padR(i).reduced(8.0f, 0.0f);
+        const float y = r.getBottom() - 70.0f, w = r.getWidth() / 3.0f;
+        return part < 2 ? juce::Rectangle<float>(part ? r.getRight() - 34.0f : r.getX(), y, 34.0f, 28.0f)
+                        : juce::Rectangle<float>(r.getX() + (float) (part - 2) * w, y + 34.0f, w - 3.0f, 26.0f);
+    }
+    void paintRolls(juce::Graphics& g)
+    {
+        static const char* WN[3] = { "BREAK", "KICK", "BOTH" };
+        const auto& sk = s();
+        g.setFont(ui::labelBold(22.0f));
+        g.setColour(sk.ink);
+        g.drawText("ROLLS", juce::Rectangle<float>(14.0f, 6.0f, 200.0f, 32.0f), juce::Justification::centredLeft);
+        g.setColour(sk.dim);
+        g.setFont(ui::label(14.0f));
+        g.drawText("HOLD A KEY: IT ROLLS", juce::Rectangle<float>(110.0f, 6.0f, 300.0f, 32.0f), juce::Justification::centredLeft);
+        g.drawText("START", juce::Rectangle<float>(btn(0).getX() - 236.0f, 6.0f, 60.0f, 32.0f), juce::Justification::centredLeft);
+        g.setColour(sk.ink);
+        g.setFont(ui::value(20.0f));
+        g.drawText(juce::String(v.ro_start), juce::Rectangle<float>(btn(0).getX() - 176.0f, 6.0f, 170.0f, 32.0f), juce::Justification::centredLeft);
+        ui::button(g, btn(0), "<", false);
+        ui::button(g, btn(1), ">", false);
+        for (int i = 0; i < 16; ++i) {
+            const auto r = padR(i);
+            const bool on = v.ro_on >> i & 1, down = v.ro_down >> i & 1;
+            const auto ink = on ? juce::Colours::black : sk.ink;
+            g.setColour(on ? sk.hot : sk.bg.brighter(0.04f));
+            g.fillRoundedRectangle(r, 6.0f);
+            g.setColour(down ? juce::Colours::white : v.ro_lit >> i & 1 ? sk.accent : sk.line);
+            g.drawRoundedRectangle(r, 6.0f, down ? 3.0f : 1.0f);
+            g.setColour(on ? juce::Colours::black : sk.dim);
+            g.setFont(ui::label(12.0f));
+            g.drawText(juce::String(i + 1), r.reduced(10.0f, 5.0f), juce::Justification::topRight);
+            // its hits in a beat
+            const auto b = r.reduced(10.0f, 0.0f).withTop(r.getY() + 8.0f).withHeight(juce::jmax(6.0f, r.getHeight() - 84.0f)).withTrimmedRight(24.0f);
+            g.setColour(on ? juce::Colours::black.withAlpha(0.25f) : sk.line);
+            g.fillRect(b);
+            g.setColour(on ? juce::Colours::black : sk.accent);
+            for (int j = 0; v.ro_every[i] && j < 48; j += v.ro_every[i])
+                g.fillRect(b.getX() + b.getWidth() * (float) j / 48.0f, b.getY(), v.ro_every[i] > 8 ? 3.0f : 2.0f, b.getHeight());
+            for (int d = 0; d < 2; ++d) ui::button(g, roPart(i, d), d ? ">" : "<", false);
+            g.setColour(ink);
+            g.setFont(ui::labelBold(22.0f));
+            g.drawText(juce::String(v.ro_name[i]), roPart(i, 0).withRight(roPart(i, 1).getRight()), juce::Justification::centred);
+            for (int w = 0; w < 3; ++w) ui::button(g, roPart(i, 2 + w), WN[w], v.ro_what[i] == w, false, 12.0f);
         }
     }
     // ---- MOTION
@@ -3680,10 +3728,10 @@ struct ViewPanel : Part
     void paintChaos(juce::Graphics& g)
     {
         const auto& sk = s();
-        static const char* PN[3] = { "CHAOS", "CHAOS+", "SHRED" };
         g.setFont(ui::labelBold(22.0f));
         g.setColour(v.ch_on ? sk.ink : sk.dim);
-        g.drawText(juce::String(PN[juce::jlimit(0, 2, v.ch_page)]) + (v.ch_on ? "" : "   (OFF)"), juce::Rectangle<float>(14.0f, 6.0f, 300.0f, 32.0f), juce::Justification::centredLeft);
+        g.drawText(juce::String("CHAOS") + (ed.m.part[0] ? "   " + juce::String(ed.m.part) : juce::String()) + (v.ch_on ? "" : "   (OFF)"),
+                   juce::Rectangle<float>(14.0f, 6.0f, 300.0f, 32.0f), juce::Justification::centredLeft);
         g.setFont(ui::label(14.0f));
         juce::String ks;
         for (int k = 0; k < 4; ++k) if (v.ch_k[k][0][0]) ks << v.ch_k[k][0] << " " << v.ch_k[k][1] << "     ";
@@ -3736,7 +3784,7 @@ struct ViewPanel : Part
     }
     // ---- SPLIT
     juce::Rectangle<float> spHalf(int h) const { const float w = ((float) getWidth() - 42.0f) / 2.0f; return { 14.0f + h * (w + 14.0f), 46.0f, w, (float) getHeight() - 250.0f }; }
-    // (ABI 28) DISPO, B PITCH, B LEVEL, CHANGE in a row; the loop's 32 16ths, each A or B, clicked: the GRID
+    // (ABI 28) A / B (DISPO before), B PITCH, B LEVEL, CHANGE in a row; the loop's 32 16ths, each A or B, clicked: the GRID
     juce::Rectangle<float> spCtl(int i) const { const float w = ((float) getWidth() - 58.0f) / 4.0f; return { 14.0f + i * (w + 10.0f), (float) getHeight() - 194.0f, w, 52.0f }; }
     juce::Rectangle<float> spCtlArrow(int i, int d) const { auto r = spCtl(i); return { d > 0 ? r.getRight() - 40.0f : r.getX() + 4.0f, r.getY() + 16.0f, 36.0f, 32.0f }; }
     juce::Rectangle<float> spCell(int k) const
@@ -3781,7 +3829,7 @@ struct ViewPanel : Part
         }
         // (ABI 28) the four settings, then the loop's 32 16ths as they play, A or B
         {
-            static const char* const NM[4] = { "DISPO", "B PITCH", "B LEVEL", "CHANGE" };
+            static const char* const NM[4] = { "A / B", "B PITCH", "B LEVEL", "CHANGE" };
             const juce::String val[4] = { juce::String(v.sp_dname), v.sp_own ? "ITS OWN" : "LOCKED",
                                           juce::String(v.sp_lvl) + "%", v.sp_chg ? "BY SPLIT" : "CUT" };
             for (int i = 0; i < 4; ++i) {
@@ -3832,15 +3880,15 @@ struct ViewPanel : Part
         g.setFont(ui::label(13.0f));
         g.drawText("CRASH " + juce::String(v.dr_crash) + "   BUILD KICK " + juce::String(v.dr_bkick), tl.reduced(12.0f, 0.0f), juce::Justification::centredRight);
         ui::button(g, dropBtn(), "DROP", v.dr_state != 0);
-        static const char* PN[3] = { "DROP", "BUILD", "BUILD BRK" };
+        static const char* PN[3] = { "BUILD", "AFTER", "SOUND" };
         static const juce::uint32 PC[3] = { 0xffff5848, 0xffffb438, 0xff50ccec };
         for (int p = 0; p < 3; ++p) {
             const auto c = drCol(p);
             g.setColour(sk.bg.brighter(0.03f));
             g.fillRoundedRectangle(c, 5.0f);
-            {                            // (the tab the FM-1 is on, framed: its knobs are this column's)
-                const juce::String tb = ed.m.tab_on >= 0 && ed.m.tab_on < ed.m.ntabs ? juce::String(ed.m.tabs[ed.m.tab_on]) : juce::String();
-                if (tb == PN[p]) { g.setColour(juce::Colours::white); g.drawRoundedRectangle(c.expanded(1.5f), 6.0f, 2.5f); }
+            if (juce::String(ed.m.part) == PN[p]) {   // (the part the FM-1 is on, framed: its knobs are this column's)
+                g.setColour(juce::Colours::white);
+                g.drawRoundedRectangle(c.expanded(1.5f), 6.0f, 2.5f);
             }
             g.setColour(juce::Colour(PC[p]));
             g.fillRect(c.withHeight(3.0f));
@@ -3935,6 +3983,7 @@ struct ViewPanel : Part
         if (kind == 5) paintSplit(g);
         else if (kind == 6) paintDrop(g);
         else if (kind == 7) paintStep(g);
+        else if (kind == 9) paintRolls(g);
         if (kind == 1) paintKeys(g);
         else if (kind == 2) paintArp(g);
         else if (kind == 3) paintMotion(g);
@@ -3976,6 +4025,13 @@ struct ViewPanel : Part
         } else if (kind == 2) {
             for (int i = 0; i < 16; ++i)
                 if (padR(i).contains(p)) { arpDown = i; ed.proc.viewEdit(2, 1, i, 1, 0); return; }
+        } else if (kind == 9) {
+            for (int d = 0; d < 2; ++d) if (btn(d).contains(p)) { ed.proc.viewEdit(9, 4, d ? 1 : -1, 0, 0); return; }
+            for (int i = 0; i < 16; ++i) {
+                for (int d = 0; d < 2; ++d) if (roPart(i, d).contains(p)) { ed.proc.viewEdit(9, 2, i, d ? 1 : -1, 0); return; }
+                for (int w = 0; w < 3; ++w) if (roPart(i, 2 + w).contains(p)) { ed.proc.viewEdit(9, 3, i, w, 0); v.ro_what[i] = (uint8_t) w; repaint(); return; }
+                if (padR(i).contains(p)) { arpDown = i; ed.proc.viewEdit(9, 1, i, 1, 0); return; }
+            }
         } else if (kind == 5) {
             if (btn(2).contains(p)) { ed.proc.viewEdit(5, 1, 0, v.sp_on ? -1 : 1, 0); v.sp_on = ! v.sp_on; repaint(); return; }
             for (int h = 0; h < 2; ++h)
@@ -4024,7 +4080,7 @@ struct ViewPanel : Part
     }
     void mouseUp(const juce::MouseEvent& e) override
     {
-        if (arpDown >= 0) { ed.proc.viewEdit(2, 1, arpDown, 0, 0); arpDown = -1; }
+        if (arpDown >= 0) { ed.proc.viewEdit(kind == 9 ? 9 : 2, 1, arpDown, 0, 0); arpDown = -1; }
         if (kind == 7 && dragCode != -9) {
             const int to = dragging ? cellAt(e.position) : -1;
             if (to >= 0 && to != dragFrom) {            // (dropped on a step: written there, then the step after it framed)
@@ -4293,15 +4349,14 @@ struct LoafBreakerEditor::Root : Part
         const bool live = dom == "LIVE";
         bseqShown = live && tab == "BRK SEQ";
         ed.proc.bseqWanted = bseqShown;
-        // (4 Dec 2026) the pages with a view of their own: the black keys, ARP, MOTION, CHAOS / CHAOS+ / SHRED; HOME's
-        // tabs short since SPLIT+ came (8 Dec 2026, main.c's HS: SPL+, CHS+ when the eight don't fit in full), both read
-        viewKind = dom == "ARP" ? (tab == "ARP" ? 2 : tab == "BLK" || tab == "BLACK" || tab == "SEL BLK" || tab == "SEL BLACK" || tab == "REC" || tab == "REC BLK" ? 1 : tab == "MOTION" ? 3 : 0)
-                 : live && (tab == "CHAOS" || tab == "CHAOS+" || tab == "CHS+" || tab == "SHRED") ? 4
-                 : live && (tab == "SPLIT" || tab == "SPLIT+" || tab == "SPL+") ? 5
-                 : dom == "SONG" && (tab == "DROP" || tab == "BUILD" || tab == "BUILD BRK") ? 6 : dom == "PATTERN" && tab == "STEP" ? 7 : 0;
+        // the pages with a view of their own, by the firmware's tabs (25 Dec 2026, the new LOAF BREAKER: one row a button):
+        // ARP's EFFECTS, KEYS and MOTION, HOME's ROLLS, SPLIT and CHAOS, ENV's DROP
+        viewKind = dom == "ARP" ? (tab == "EFFECTS" ? 2 : tab == "KEYS" ? 1 : tab == "MOTION" ? 3 : 0)
+                 : live ? (tab == "CHAOS" ? 4 : tab == "SPLIT" ? 5 : tab == "ROLLS" ? 9 : 0)
+                 : dom == "SONG" && tab == "DROP" ? 6 : 0;
         if (view.kind != viewKind) { view.kind = viewKind; view.layer = -1; view.serial = 0; }
         ed.proc.viewWanted = viewKind;
-        const bool waveBig = heroShown == 9 && live && ! bseqShown;
+        const bool waveBig = heroShown == 9 && live && ! bseqShown && viewKind == 0;   // (a page with its own view needs the room)
         const bool waveStrip = heroShown == 9 && ! waveBig;
         screenShown = heroShown == 9 && ! bseqShown && viewKind == 0 && ! (live && (tab == "PERFORM" || tab.isEmpty())) && dom != "EFFECTS";
         const int kbH = 64;
@@ -4334,7 +4389,7 @@ struct LoafBreakerEditor::Root : Part
             menus.setBounds(8, top + bh + 8, w - 16, juce::jmax(90, bottom - top - bh - 8));
         } else if (viewKind != 0 && ! seqShown) {
             const int vt = heroShown == 9 ? top : 174;
-            const int bh = viewKind == 1 || viewKind == 6 || viewKind == 7 ? bottom - vt - 70 : juce::jmax(250, (bottom - vt) * 62 / 100);
+            const int bh = viewKind == 1 || viewKind == 5 || viewKind == 6 ? bottom - vt - 70 : juce::jmax(250, (bottom - vt) * 62 / 100);
             view.setBounds(8, vt, w - 16, juce::jmin(bh, bottom - vt - 60));
             menus.setBounds(8, view.getBottom() + 8, w - 16, juce::jmax(60, bottom - view.getBottom() - 8));
         } else if (songShown) menus.setBounds(8, 174 + songH + 8, w - 16, juce::jmax(100, bottom - 174 - songH - 8));
@@ -4534,18 +4589,17 @@ void LoafBreakerEditor::timerCallback()
             if (seqView() != root->seqShown || songView() != root->songShown || heroKind() != root->heroShown || lk != layoutKey) { layoutKey = lk; root->resized(); }
         }
     }
-    // a source asked for (SOUNDS: KICK, DRUMS, BREAK): SEL + EDIT (the next: KICK > DRUMS > BREAK > KICK) until it is the
-    // one, a press every 250 ms (27 Nov 2026, FLEXOR: "sur drum je clique sur kick, ça va sur break": DRUMS to KICK takes
-    // two, and the second waited for the model to change, which it no longer did once on BREAK)
-    // a drum asked for on the DRUMS card (29 Nov 2026, the firmware's 0.9.102: EDIT goes round KICK SN HH CP, the tabs
-    // are the drum's sections): EDIT until it is the one, a press every 250 ms, at most 4
+    // a source asked for (SOUNDS: KICK, DRUMS, BREAK): EDIT (again: KICK > DRUMS > BREAK > KICK) until it is the one, a
+    // press every 250 ms (27 Nov 2026, FLEXOR: "sur drum je clique sur kick, ça va sur break": DRUMS to KICK takes two)
+    // a drum asked for on the DRUMS card: the drums' pages first, then their tabs, SNARE HAT CLAP (25 Dec 2026)
     if (pendingDrum > 0) {
         const double now = juce::Time::getMillisecondCounterHiRes();
         if ((juce::String(m.label) == "DRUMS" && m.drum == pendingDrum) || drumTries >= 4) pendingDrum = 0;
         else if (now >= drumNext) {
             ++drumTries;
             drumNext = now + 250.0;
-            tap(LB_EDIT);
+            if (juce::String(m.label) == "DRUMS") turn(LB_SELECT, pendingDrum - m.drum);
+            else tap(LB_EDIT);
         }
     }
     if (pendingSource.isNotEmpty()) {
@@ -4554,9 +4608,7 @@ void LoafBreakerEditor::timerCallback()
         else if (now >= sourceNext) {
             ++sourceTries;
             sourceNext = now + 250.0;
-            hold(LB_SEL, true);
             tap(LB_EDIT);
-            juce::Timer::callAfterDelay(120, [this] { hold(LB_SEL, false); });
         }
     }
     if (proc.waveIfNew(waveSerial, wave)) {
@@ -4653,14 +4705,12 @@ void LoafBreakerEditor::togglePads()
 bool LoafBreakerEditor::songView() const
 {
     if (juce::String(m.dom) != "SONG") return false;
-    return m.tab_on >= 0 && m.tab_on < m.ntabs && juce::String(m.tabs[m.tab_on]) == "TRACKS";
+    return m.tab_on >= 0 && m.tab_on < m.ntabs && juce::String(m.tabs[m.tab_on]) == "CHAIN";   // (ENV › CHAIN: TRACKS before)
 }
 bool LoafBreakerEditor::seqView() const
 {
     if (juce::String(m.dom) != "PATTERN") return false;
-    const juce::String t = m.tab_on >= 0 && m.tab_on < m.ntabs ? juce::String(m.tabs[m.tab_on]) : juce::String();
-    return t != "GROOVE" && t != "GRV" && t != "SETTINGS" && t != "STEP";   // (0.9.103: SEQ › STEP, its own cards;
-                                                  // 0.9.117: GROOVE short as GRV when the tabs are tight)
+    return m.tab_on < 1 || m.tab_on >= m.ntabs || juce::String(m.tabs[m.tab_on]) == "PATTERN";   // (SEQ's other tab, KICK KEYS: its cards)
 }
 // PERSO: each of the skin's nine colours picked (the one in use to start from)
 struct PersoEditor : juce::Component, juce::ChangeListener

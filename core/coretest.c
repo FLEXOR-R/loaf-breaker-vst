@@ -2,21 +2,188 @@
  * kept and put back by lbsnap.c is the platform's own code). Exit 0: all good. */
 #include <stdio.h>
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 #include "lbcore.h"
 static int bad;
+#define KTAIL 40u                        /* (a kick file's end since MOTEUR 2: MID EQ and GLUE 16, its sources 24; put 16 on a
+                                          * firmware without LB_KM2) */
 static void run(int ms) { for (int i = 0; i < ms; i++) lb_ms(i % 15 == 0); }
 static void tap(int b) { lb_button(b, 1); run(2); lb_button(b, 0); run(80); }
 static void check(int ok, const char *what) { printf("%s %s\n", ok ? "ok  " : "FAIL", what); bad += !ok; }
 static lb_opts_t o;
-int main(void)
+/* HOME's PERFORM (HOME again is its next tab) */
+static void home(void)
+{
+    lb_model_t m;
+    int i;
+    for (i = 0; i < 8; i++) {
+        lb_model(&m);
+        if (!strcmp(m.dom, "LIVE") && m.tab_on == 0)
+            return;
+        if (strcmp(m.dom, "LIVE"))
+            tap(LB_HOME);
+        else
+            lb_turn(LB_SELECT, -1);
+        run(100);
+    }
+}
+/* (25 Dec 2026) mode X's addresses, all of them: each reached or refused as it should be, each knob one detent on and back, the page
+ * shown left as it was */
+static void addresses(void)
+{
+    static const uint8_t PAGE[][2] = {{0, 0}, {11, 0}, {1, 0}, {2, 0}, {2, 1}, {2, 2}, {2, 3}, {2, 4}, {2, 5}, {2, 6}, {3, 0}, {3, 1},
+                                      {3, 2}, {3, 3}, {5, 0}, {5, 1}, {5, 2}, {5, 3}, {5, 4}, {5, 5}, {5, 6}, {8, 2}, {8, 4}, {8, 6},
+                                      {8, 8}, {9, 0}, {9, 1}, {9, 2}, {12, 1}, {12, 2}, {13, 1}, {13, 2}, {13, 3}};
+    static const uint8_t NOT[] = {21, 22, 23, 24, 25, 27, 31, 43, 47};   /* (a KICK's parts gone since: their knobs elsewhere) */
+    lb_model_t a, b;
+    int kind, i, k, n = 0, lost = 0, extra = 0, moved = 0;
+    lb_model(&a);
+    for (kind = 1; kind <= 4; kind++)
+        for (i = 0; i < 112; i++) {
+            lb_xaddr_t x = {(uint8_t)kind, (uint8_t)i, 0, 0};
+            lb_xknob_t q[4], r;
+            int want = 1, got;
+            if (kind == 1) {
+                if (i >= 52 && i < 64)
+                    continue;
+                for (k = 0; k < (int)sizeof NOT; k++)
+                    want &= NOT[k] != i;
+                want &= i != 94 && i != 95;
+            } else if (kind == 2) {
+                if (i >= 13)
+                    break;
+                x.b = 1;
+            } else if (kind == 3) {
+                if (i >= (int)(sizeof PAGE / sizeof PAGE[0]))
+                    break;
+                x.a = PAGE[i][0], x.b = PAGE[i][1];
+            } else if (i >= 2)
+                break;
+            got = lb_x_read(&x, 1, q) == 1;
+            n += got;
+            if (got != want) {
+                printf("     address %d %d %d: %s\n", x.kind, x.a, x.b, got ? "there" : "not there");
+                got ? extra++ : lost++;
+            }
+            for (k = 0; got && k < 4; k++)
+                if (q[k].name[0]) {
+                    lb_x_turn(x, k, 1, &r);
+                    moved += strcmp(r.val, q[k].val) != 0;
+                    lb_x_turn(x, k, -1, &r);
+                }
+        }
+    lb_model(&b);
+    printf("     %d addresses, %d knobs moved by a detent\n", n, moved);
+    check(!lost && !extra && n > 110 && moved > 380, "every address of mode X reached, its knobs turning");
+    check(!strcmp(a.dom, b.dom) && a.tab_on == b.tab_on && !strcmp(a.part, b.part) && !memcmp(a.kname, b.kname, sizeof a.kname),
+          "the page shown as it was after them all");
+    {
+        static const char *const W[2][4] = {{"RATIO", "ATTACK", "RELEASE", "DUCK ATT"}, {"DRUMS", "SWING", "KICK SWITCH", ""}};
+        int ok = 1;
+        for (i = 0; i < 2; i++) {
+            lb_xaddr_t x = {4, (uint8_t)i, 0, 0};
+            lb_xknob_t q[4];
+            lb_x_read(&x, 1, q);
+            for (k = 0; k < 4; k++)
+                ok &= !strcmp(q[k].name, W[i][k]);
+        }
+        check(ok, "the seven settings no FM-1 page turns, at their address");
+        {
+            lb_xaddr_t x = {3, 2, 6, 0};     /* (PG_FX's sixth: SPACE, not the first slot's effect) */
+            lb_xknob_t q[4], r;
+            lb_x_read(&x, 1, q);
+            lb_x_turn(x, 0, 3, &r);
+            check(!strcmp(q[0].name, "ECHO") && strcmp(r.val, q[0].val), "SPACE at its address, its ECHO turning");
+            lb_x_turn(x, 0, -3, &r);
+        }
+    }
+}
+/* an FM-1's backup (made in the firmware's simulator: every kind of setting used, five patterns with a KICK and a BREAK of their own,
+ * KICK KEYS' banks, SPACE, WAVE, MID EQ and GLUE, MOTEUR 2's kicks; FM1_OWN the same on an FM-1 with two breaks of its own, the
+ * sixth's number after them) into the VST and out again: byte for byte fm1_full.bak's, whose FM-1 has none of its own */
+static int trip(const char *file)
+{
+    static uint8_t in[80000], want[80000], out[80000];
+    static char rep[1024];
+    static float lr[2 * 441];
+    FILE *f = fopen(file, "rb"), *g = fopen("core/fm1_full.bak", "rb");
+    uint32_t n = f ? (uint32_t)fread(in, 1, sizeof in, f) : 0u, w = g ? (uint32_t)fread(want, 1, sizeof want, g) : 0u, m, i, d = 0;
+    uint8_t *flash = malloc(lb_flash_size());
+    int r;
+    if (f) fclose(f);
+    if (g) fclose(g);
+    lb_init(0);
+    r = n ? lb_fm1_import(in, n, rep, sizeof rep) : -1;
+    check(r == 0, "an FM-1's backup in");
+    printf("     %s\n", rep);
+    lb_flash_set(flash, lb_flash_get(flash, lb_flash_size()));   /* (as the plugin: a core booted again with it) */
+    lb_init(0);
+    for (i = 0; i < 3000; i++) {
+        lb_ms(i % 15u == 0u);
+        if (i % 10u == 0u)
+            lb_audio(lr, 441);
+    }
+    m = lb_fm1_export(out, sizeof out, rep, sizeof rep);
+    for (i = 0; i < m && i < w; i++)
+        if (out[i] != want[i] && d++ < 8)
+            printf("     byte %u: %u, %u before\n", i, out[i], want[i]);
+    check(m == w && !d, "and out: nothing lost, nothing moved");
+    printf("     %s\n", rep);
+    return bad != 0;
+}
+/* (25 Dec 2026) a new FM-1's twenty kicks in words, and a white key's four settings: those of HOME's tab shown, as with it held on the FM-1 */
+static void words(void)
+{
+    static const char *const W[20] = {"909", "909 DRIVE", "TECHNO", "ROTTERDAM", "EARLY HC", "INDUSTRIAL", "TERROR", "SPINE", "GABBER",
+                                      "MILLENNIUM", "DOOMCORE", "LOW + HARD", "808 + FILTH", "TERROR + SOLID", "GRIT + HARD", "REESE + HARD",
+                                      "MOTOR + HAVEN", "GROWL + HARD", "GRAVEL + SOLID", "DEEP + HARD"};
+    static lb_list_t l;
+    static lb_view_t v;
+    lb_keyknobs_t a, b;
+    lb_model_t m;
+    int i, ok = 1, n = 0;
+    lb_fm1_list(0, 0, &l);
+    for (i = 0; i < 20; i++)
+        n += !strcmp(l.kick[i], W[i]);
+    lb_model(&m);
+    if (n != 20 || strcmp(m.kpre, W[13]))
+        printf("     %d of 20 named, the one playing %s\n", n, m.kpre);
+    check(n == 20 && !strcmp(m.kpre, W[13]), "a new FM-1's kicks in words: the built-in ones, then MAKE's BASE + DIRT");
+    home();
+    lb_key_knobs(0, 1, &a);
+    ok &= !strcmp(a.fn, "KEY 2") && !strcmp(a.name[0], "LENGTH") && a.n == 4;
+    lb_turn(LB_SELECT, 1);
+    run(150);
+    lb_key_knobs(0, 1, &a);
+    lb_key_knobs(0, 15, &b);
+    ok &= !strcmp(a.fn, "RHYTHM 2") && !a.n && !strcmp(b.fn, "KEY 16") && b.n > 1;
+    if (!ok)
+        printf("     KICKS: %s %d, %s %s\n", a.fn, a.n, b.fn, b.name[0]);
+    lb_turn(LB_SELECT, 1);
+    run(150);
+    lb_key_knobs(0, 1, &a);
+    lb_key_knob_turn(0, 1, 0, 1);
+    lb_key_knobs(0, 1, &b);
+    lb_view(9, &v);
+    if (strcmp(a.fn, "ROLL 2") || !strcmp(a.val[0], b.val[0]) || strcmp(b.val[0], v.ro_name[1]))
+        printf("     ROLLS: %s %s %s, then %s, the view %s\n", a.fn, a.name[0], a.val[0], b.val[0], v.ro_name[1]);
+    ok &= !strcmp(a.fn, "ROLL 2") && !strcmp(a.name[0], "RATE") && !a.name[2][0] && strcmp(a.val[0], b.val[0]) && !strcmp(b.val[0], v.ro_name[1]);
+    lb_key_knob_turn(0, 1, 0, -1);
+    check(ok, "a white key's settings: its slice on PERFORM, its roll on ROLLS, TIMING and REPEAT on KICKS' sixteenth");
+    home();
+}
+int main(int argc, char **argv)          /* coretest: the core; coretest core/fm1_full.bak: that backup in and out */
 {
     lb_part_t p[32], q[32];
     lb_model_t a, b;
     lb_seq_t s;
     int n, i;
+    if (argc > 1)
+        return trip(argv[1]);
     lb_init(5000);
     run(200);
+    words();
     tap(LB_PLAY);
     run(300);
     {
@@ -25,11 +192,11 @@ int main(void)
     }
     tap(LB_EDIT);
     run(200);
-    lb_turn(LB_SELECT, 1);               /* (the firmware's 0.9.102: the KICK menu opens on P, its PRESET alone; ATTACK next) */
+    lb_turn(LB_SELECT, 1);               /* (EDIT opens on the KICK's PRESET; ATTACK next: HIT, PUNCH) */
     run(200);
     lb_model(&a);
     n = lb_scan(p, 32);
-    check(n >= 4, "the KICK's ATTACK: its parts scanned");
+    check(n >= 2, "the KICK's ATTACK: its parts scanned");
     lb_model(&b);
     check(!strcmp(a.part, b.part) && !memcmp(a.kval, b.kval, sizeof a.kval), "the page as it was after the scan");
     for (i = 0; i < n; i++)
@@ -84,7 +251,7 @@ int main(void)
         {                                /* (0.9.82: a kick's PRE EQ and SUB SPLIT, the blob's last 16 bytes, carried into
                                           * an FM-1 image and read back; an older blob, without them: off) */
             static uint8_t b2[8192], img2[200000];
-            const uint32_t ks = lb_kick_size(), px = ks - 54u;   /* (then WRECK 4, the POST settings 23, the codes'
+            const uint32_t ks = lb_kick_size(), px = ks - 54u - KTAIL;   /* (then WRECK 4, the POST settings 23, the codes'
                                           * bits 4, the wavetable 4, to a 4 bytes' end) */
             uint8_t to = 4;
             uint32_t m3;
@@ -116,10 +283,21 @@ int main(void)
             m3 = lb_fm1_put_kicks(out, m2, b2, &to, 1, img2, sizeof img2);
             check(m3 > 0 && lb_kick_read(img2, m3, 4, blob) && blob[px + 47] == 35 && blob[px + 48] == 0xD2 &&
                   (int8_t)blob[px + 49] == -20, "a kick's wavetable into an FM-1 image and back");
-            b2[4] = (uint8_t)(ks - 12u), b2[5] = (uint8_t)((ks - 12u) >> 8), b2[6] = b2[7] = 0;   /* (a blob before it) */
+            b2[4] = (uint8_t)(ks - KTAIL - 12u), b2[5] = (uint8_t)((ks - KTAIL - 12u) >> 8), b2[6] = b2[7] = 0;   /* (a blob before it) */
             m3 = lb_fm1_put_kicks(out, m2, b2, &to, 1, img2, sizeof img2);
             check(m3 > 0 && lb_kick_read(img2, m3, 4, blob) && blob[px + 48] == 0 && blob[px + 16] == 3,
                   "an older kick file read, its wavetable untagged, the rest kept");
+            memcpy(b2, blob, ks);        /* (23 Dec 2026: the MID EQ, GLUE, MOTEUR 2's settings with the kick) */
+            b2[4] = (uint8_t)(ks - 8u), b2[5] = (uint8_t)((ks - 8u) >> 8);
+            for (i = 0; i < (int)KTAIL; i++) b2[px + 51 + i] = (uint8_t)(1 + i);
+            m3 = lb_fm1_put_kicks(out, m2, b2, &to, 1, img2, sizeof img2);
+            check(m3 > 0 && lb_kick_read(img2, m3, 4, blob) && !memcmp(blob + px + 51, b2 + px + 51, KTAIL),
+                  "a kick's MID EQ, GLUE and MOTEUR 2 settings into an FM-1 image and back");
+            check(m3 > 0 && lb_kick_read(img2, m3, 5, blob) && !blob[px + 51] && !blob[px + 90], "the next kick without them");
+            b2[4] = (uint8_t)(ks - 8u - KTAIL), b2[5] = (uint8_t)((ks - 8u - KTAIL) >> 8);   /* (a blob before them) */
+            m3 = lb_fm1_put_kicks(out, m2, b2, &to, 1, img2, sizeof img2);
+            check(m3 > 0 && lb_kick_read(img2, m3, 4, blob) && !blob[px + 51] && !blob[px + 67] && blob[px + 48] == b2[px + 48],
+                  "an older kick file read, without them, its wavetable kept");
             {                            /* (the VST's own kick 20 on a wavetable, exported as an FM-1 image: there) */
                 static uint8_t img3[200000];
                 char rp[256];
@@ -318,7 +496,13 @@ int main(void)
         {                                /* (the firmware's 8 Dec 2026 header: a BRK CHAIN picked, "B8 BP1") */
             lb_model_t m;
             char bp0[16];
-            lb_model(&m);
+            for (i = 0; i < 80; i++) {       /* (BP1 first: a new FM-1 has THE BREAK, as it was recorded) */
+                lb_model(&m);
+                if (!strcmp(m.bp, "BP1"))
+                    break;
+                lb_bseq_edit(2, 1, 0);
+                run(60);
+            }
             memcpy(bp0, m.bp, sizeof bp0);
             lb_bseq_edit(2, -1, 0);      /* (BRK SEQ's wheel left of BP1: the chains, B8 last) */
             run(60);
@@ -334,7 +518,8 @@ int main(void)
         static lb_view_t v;
         int f0;
         lb_view(1, &v);
-        check(v.nf >= 48 && v.grid[0] == 0 && v.grid[19] == -2 && v.fname[38][0] == 'H', "VIEW: black keys' functions and grid");
+        check(v.nf >= 48 && v.grid[0] == 0 && v.grid[47] == -2 && !strcmp(v.fname[38], "HRM") && !strcmp(v.fam[0], "BREAK"),
+              "VIEW: black keys' functions and grid");
         f0 = v.bk_fn[0][0];
         check(lb_view_edit(1, 2, 0, 0, 38) == 1, "VIEW: key 1 given HRM");
         lb_view(1, &v);
@@ -424,7 +609,7 @@ int main(void)
             lb_wt(y, ya, 33, tb, pl, (int)sizeof tb);
             for (j = 0; j < 33; j++)
                 big = y[j] > big ? y[j] : -y[j] > big ? -y[j] : big;
-            check(!strcmp(tb, "CLASSIC") && !strcmp(pl, "FOLD") && big > 0.5f, "lb_wt: the curve, its table and place");
+            check(!strcmp(tb, "CLASSIC") && !strcmp(pl, k[0].val) && big > 0.5f, "lb_wt: the curve, its table and place");
         }
         {
             lb_xaddr_t fx0 = {0x83u, 2u, 0u, 0u};   /* (the FX chain's first slot: its effect) */
@@ -441,7 +626,7 @@ int main(void)
                                           * sequencer's own hits not */
         uint32_t msg, ago, got[16], ng = 0, seqn = 0;
         while (lb_perf_out(&msg, &ago)) {}
-        tap(LB_HOME);
+        home();
         run(300);
         while (lb_perf_out(&msg, &ago)) seqn++;   /* (playing, the pattern's kick step on: none of its hits) */
         check(seqn == 0, "perf: the sequencer's hits not sent as notes");
@@ -510,6 +695,7 @@ int main(void)
                   "a chain of four playing: the header C1 P n, four bands, the first lit, a drop lands on it");
         }
     }
+    addresses();
     printf("%s\n", bad ? "FAILED" : "OK");
     return bad != 0;
 }

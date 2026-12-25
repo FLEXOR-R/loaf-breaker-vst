@@ -57,6 +57,5 @@ enum { WAVE_ACTUEL, WAVE_RGB, WAVE_SERATO, WAVE_3BAND, WAVE_BLUE, WAVE_FM1, WAVE
 const char* waveStyleName(int st);
 void waveColumn(juce::Graphics& g, int st, float x, float mid, float top, float bottom, float lo, float mi, float hi, float alpha = 1.0f);
 void hatch(juce::Graphics& g, juce::Rectangle<float> r);
-juce::String subtitle(const juce::String& tab, const juce::String& part);   // a part's few words ("" none)
 
 } // namespace ui
