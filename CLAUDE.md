@@ -560,6 +560,9 @@ title in black boxes). Reply in French.
     the firmware, 63933fdf). The VST keeps its own tracks (SONG › CHAIN), which the FM-1 no longer has.
   - *Checked*: coretest 93, both trips, lbtest, every page of both modes in pictures on Linux. Not yet: Windows, Mac, pluginval (the workflow's, on main), a real FM-1 on the cable, FLEXOR's hands.
   - *When the firmware is out*: the submodule on its tag's commit, main (a TEST), FLEXOR's word, then release; the site's VST pictures and page (the firmware's site_shots.sh does the FM-1's only), README's.
+  - *The workflow run by hand on a side branch* (26 Dec 2026: `gh workflow run build.yml --ref next`) builds and checks Linux, Windows and the Mac and releases nothing (its packages are the run's artifacts). Its first run found that
+    the library didn't link for Windows: the simulator's scan of every setting (the firmware's ui/studio.c, `edxscan`) forks; lbcore.c gives it a fork that says no (`lb_no_fork`), never asked. Before a push: the DLL here too
+    (`apt-get install gcc-mingw-w64-x86-64-posix`, `core/build_core.sh OUT.dll x86_64-w64-mingw32-gcc`, 19 s).
   - *Trap*: a library written over in place while another copy of the plugin starts is a bus error (a picture tool of mine did it: not the plugin's): write it beside, then mv.
 - **The FM-1 first, always** (FLEXOR, 24 Nov 2026: "synchroniser la VST et loaf breaker pour la fm1 ... toujours
   d'abord s'occuper de la fm1, me demander si il faut publier, et ensuite faire les modifs et possiblement la

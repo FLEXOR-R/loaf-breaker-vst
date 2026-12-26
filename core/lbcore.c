@@ -14,7 +14,18 @@ uint32_t lb_bank_len;
 void lb_tap_brk_key(int slice, int down);
 void lb_tap_kick_hit(void);
 void lb_tap_perc_hit(uint32_t voice);
+#ifdef _WIN32                            /* (26 Dec 2026: the simulator's scan of every setting, ui/studio.c `edxscan`, a scenario's and never the
+                                          * plugin's, tries each in a copy of the process: Windows has no fork, and the library didn't link) */
+#define fork lb_no_fork
+#define waitpid lb_no_waitpid
+#endif
 #include "rfm1.c"
+#ifdef _WIN32
+#undef fork
+#undef waitpid
+int lb_no_fork(void) { return -1; }
+int lb_no_waitpid(int p, int *st, int o) { (void)p; (void)o; *st = 0; return -1; }
+#endif
 #undef brk_key
 #undef kick_hit
 #undef perc_hit
