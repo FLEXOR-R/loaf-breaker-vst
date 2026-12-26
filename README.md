@@ -18,8 +18,8 @@
 
 <p align="center"><img src="https://flexor-r.github.io/loaf-breaker/vst/sequencer.png" alt="The sequencer" width="900"></p>
 
-> **Work in progress.** Free. VST3 and Standalone on Windows; VST3, AU and Standalone on a Mac (Apple Silicon and
-> Intel). Things still move from one version to the next: keep a backup of what matters.
+> **On LOAF BREAKER 1.0 since 0.9.138**: the new kick engine and the FM-1's new menus. Free. VST3 and Standalone on
+> Windows; VST3, AU and Standalone on a Mac (Apple Silicon and Intel). Keep a backup of what matters.
 
 LOAF BREAKER is FLEXOR's firmware for the M-VAVE FM-1. This plugin is not a remake: the firmware itself
 ([`firmware/`](https://github.com/FLEXOR-R/loaf-breaker), as a submodule) runs inside it, built for the PC. The same
@@ -37,12 +37,12 @@ FL Studio, Logic, Bitwig or on its own.
 
 <img src="https://flexor-r.github.io/loaf-breaker/vst/dist.jpg" alt="KICK › DIST" width="900">
 
-Each section of the FM-1's KICK menu as one page: ATTACK, BODY, TAIL, DIST, EQ, FX1, FX2.
+Each tab of the FM-1's KICK menu as one page: PRESET, ATTACK, BODY, TAIL, DIST, EQ, FX.
 
-- **DIST**: DISTO, DISTO + and its nine shapes drawn, SCREAM, HARMONICS, DRIVE ENV, WRECK, MB DRIVE
-- **EQ**: the PRE EQ into the distortion and the KICK EQ after it, as curves you drag
-- **SUB SPLIT**: the sub kept clean under the distortion
-- Eleven built-in kicks, from 909 to DOOMCORE, as a starting point; four layers (SUB, PUNCH, GRIT, CLICK) and TOK
+- **SOUND and MAKE**: 12 SUB, 7 PUNCH and 5 HIT to build from; or a BASE pushed through a DIRT, twelve of each, and dice
+- **DIST**: DRIVE and its four tables of nine curves, DISTO, SCREAM, HARMONICS, WRECK, XSUB (the sub kept clean under it all)
+- **EQ**: the PRE EQ into the distortion, the MID EQ inside it, the KICK EQ after it; as curves you drag in the X window
+- Twenty kicks to start from, 909 to DOOMCORE and nine made of a BASE and a DIRT; four layers (SUB, PUNCH, GRIT, HIT) and TOK
 - **The drums**: snare, hat and clap, each with its LAB (SNARE LAB, HAT LAB, CLAP LAB) to build your own
 
 | EQ | Drums |
@@ -53,7 +53,7 @@ Each section of the FM-1's KICK menu as one page: ATTACK, BODY, TAIL, DIST, EQ, 
 
 <img src="https://flexor-r.github.io/loaf-breaker/vst/breaks.jpg" alt="Breaks" width="900">
 
-- The whole library at 44.1 kHz, 16-bit, on an even grid (the FM-1 holds five, compressed)
+- The whole library at 44.1 kHz, 16-bit, on an even grid (the FM-1 holds six, compressed)
 - Click the break's name: every break by category, FLEXOR's own, the Amen packs, the classics, yours
 - A playlist in your order, saved with the project: `<` and `>` under the break's name
 - The break always drawn with its slices; a click plays one. Waveforms RGB, SERATO, 3 BAND, BLUE or the FM-1's
@@ -86,6 +86,7 @@ Each section of the FM-1's KICK menu as one page: ATTACK, BODY, TAIL, DIST, EQ, 
 - A kick library on your computer: named, filed in folders, heard before it goes anywhere
 - **Play the plugin with your FM-1**: its keys, knobs and buttons drive the VST, its lights follow it
 - The FM-1's own screen in a corner, or in a window of its own
+- **Both up to date**: an FM-1 on 1.0 wants the plugin 0.9.138 or newer (0.9.136 loses what a kick has of the new engine)
 
 ## And also
 

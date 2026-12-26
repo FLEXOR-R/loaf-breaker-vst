@@ -269,7 +269,7 @@ struct Header : Part
         menu->setBounds(getWidth() - 96, 22, 80, 40);
         maxi->setBounds(getWidth() - 146, 22, 42, 40);
         xmode->setBounds(getWidth() - 196, 22, 46, 40);   // (mode X: VST-X's window)
-        master.setBounds(1036, 10, 210 + juce::jmax(0, getWidth() - W), 64);   // (the Master's waveform: wider with the window)
+        master.setBounds(1036, 10, 170 + juce::jmax(0, getWidth() - W), 64);   // (the Master's waveform: wider with the window)
     }
     void paint(juce::Graphics& g) override
     {
@@ -343,7 +343,7 @@ struct Header : Part
         // the meters
         for (int c = 0; c < 2; ++c) {
             const float v = c ? vr : vl, hld = c ? hr : hl;
-            juce::Rectangle<float> bar(1258.0f + dxr + c * 16.0f, 12, 12, 60);
+            juce::Rectangle<float> bar(1213.0f + dxr + c * 15.0f, 12, 12, 60);   // (left of mode X's button: under it until 26 Dec 2026)
             const int segs = 15;
             for (int i = 0; i < segs; ++i) {
                 const float t = (float) i / segs;
@@ -3627,7 +3627,8 @@ struct ViewPanel : Part
             ui::fitText(g, juce::String(v.ar_name[i]), r.reduced(10.0f, 8.0f).withTrimmedBottom(r.getHeight() * 0.4f), ui::labelBold(24.0f));
             g.setColour(on ? juce::Colours::black : sk.dim);
             g.setFont(ui::label(12.0f));
-            g.drawText(juce::String(i + 1) + (v.ar_route[i] == 1 ? "   BREAK" : v.ar_route[i] == 2 ? "   KICK" : ""), r.reduced(10.0f, 8.0f), juce::Justification::topRight);
+            g.drawText(juce::String(i + 1), r.reduced(10.0f, 8.0f), juce::Justification::topRight);
+            if (v.ar_route[i]) g.drawText(v.ar_route[i] == 1 ? "BREAK" : "KICK", r.reduced(10.0f, 0.0f).withBottom(r.getBottom() - 16.0f), juce::Justification::bottomRight);   // (what it takes, over its bar: clear of the name)
             auto bar = r.reduced(10.0f, 0.0f).withTop(r.getBottom() - 14.0f).withHeight(5.0f);
             g.setColour(on ? juce::Colours::black.withAlpha(0.3f) : sk.line);
             g.fillRect(bar);

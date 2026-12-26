@@ -12,9 +12,9 @@ Open "Standalone\LOAF BREAKER.exe" (keep lbcore.dll and breaks.bank beside it). 
 version.
 
 WHAT THE PC VERSION HAS ON TOP OF THE FM-1
-- The library's 98 breaks (the FM-1 holds 8), in CD quality: 44.1 kHz, 16-bit, uncompressed
+- The library's 134 breaks (the FM-1 holds 6), in CD quality: 44.1 kHz, 16-bit, uncompressed
   (the FM-1: 22 kHz, compressed). ALGORITHM goes through them from the slowest to the fastest.
-- The white keys and the split kept for each of the 98 breaks.
+- The white keys and the split kept for each of the 134 breaks.
 - The DUB delay up to 2 seconds (every value at every tempo); a 24-bit output.
 
 THE KEYBOARD (everything can be changed in MENU > Keyboard (keys), or CTRL+K)
@@ -31,7 +31,7 @@ THE KEYBOARD (everything can be changed in MENU > Keyboard (keys), or CTRL+K)
 - In the menus: UP / DOWN pick a setting (a frame shows it), LEFT / RIGHT change its value
   (SHIFT: a big step), ENTER opens its list.
 
-THE SONG (SONG > TRACKS)
+THE SONG (SONG > CHAIN)
 - The 8 tracks on a timeline: each item is a block as long as it plays. Drag a block: move it.
   Wheel: its loops. Double click: its pattern. +: add a pattern, a DROP or a gap. >: play the track.
   LOOP / STOP / HOLD: what it does at its end. Below: the pattern, the loops, the break, the kick of the item
@@ -67,7 +67,7 @@ THE LINK WITH THE FM-1 (MENU > FM-1 machine)
   must be plugged in over USB, stopped (not playing), with an up-to-date LOAF BREAKER (the version with the USB
   backup). It checks everything, then asks on its screen: SEL = yes, HOME = no. It restarts with it.
 - "Get everything from the FM-1": the other way round, what is on the machine comes into the VST.
-- The breaks are translated by their name. A break of the VST the FM-1 doesn't have (the FM-1 holds 8) is
+- The breaks are translated by their name. A break of the VST the FM-1 doesn't have (the FM-1 holds 6) is
   replaced by the FM-1's break with the nearest tempo; the message says which.
 - If Ableton already uses the FM-1 as a MIDI keyboard, Windows doesn't let the VST open it: turn the FM-1 off
   in Preferences > Link/Tempo/MIDI for the transfer, or use the standalone version.

@@ -569,6 +569,11 @@ title in black boxes). Reply in French.
   FLEXOR whether to publish it (his "publie": the firmware's release, as its CLAUDE.md says); then the VST: the
   `firmware` submodule moved to that commit (the released one: the loaf-vA.B.C tag's), the VST's own changes, pushed
   to main (a TEST), and published only if FLEXOR wants (`git push origin main:release`).
+- **0.9.138, on the firmware 1.0.0** (26 Dec 2026, FLEXOR: "Publie absolument tout"): the submodule at loaf-v1.0.0. coretest brought up to it: SEL's K1-K4 are
+  empty on a new machine (their framing is checked in `trip()`, on a save that has them), and core/fm1_full.bak is in the 1.0.0's format; core/fm1_own.bak stays
+  an older firmware's save, to test the way up: the 1.0.0 turns ARP's KICK X2 / X4 / TRI into OCTAVE, SMASH, LOW CUT (their amounts, one TAKES bit, the
+  layout's tag), nothing else differs. The window: the header's meters left of the X button (they were under it), ARP's BREAK / KICK word over the card's bar
+  (it lay on OCTAVE). The site's pictures: 1400 x 850, English, taken again that day.
 - **The VST's number is its own** (26 Dec 2026, FLEXOR: "Le firmware va théoriquement donc passer en 1.0 mais les vst non"): until 0.9.136 it was the
   firmware's (vst-vA.B.C = loaf-vA.B.C). `./version.sh`: the commit's vst-v tag, else the last one's patch + 1, or `./VERSION` if that is higher:
   **0.9.138** first (the firmware had a 0.9.137, and its 0.9.138 never went out), then 0.9.139 ... by itself; write a new minor or major in VERSION. The release's

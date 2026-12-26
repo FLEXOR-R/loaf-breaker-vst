@@ -101,7 +101,9 @@ static void addresses(void)
 }
 /* an FM-1's backup (made in the firmware's simulator: every kind of setting used, five patterns with a KICK and a BREAK of their own,
  * KICK KEYS' banks, SPACE, WAVE, MID EQ and GLUE, MOTEUR 2's kicks; FM1_OWN the same on an FM-1 with two breaks of its own, the
- * sixth's number after them) into the VST and out again: byte for byte fm1_full.bak's, whose FM-1 has none of its own */
+ * sixth's number after them) into the VST and out again: byte for byte fm1_full.bak's, whose FM-1 has none of its own. fm1_full is a
+ * 1.0.0's (26 Dec 2026); fm1_own one of before, its ARP still KICK X2, X4, TRI: it comes out as the 1.0.0 makes it, OCTAVE, SMASH, LOW
+ * CUT in their place (ovl_order_fix: the two backups' only difference, their sums aside) */
 static int trip(const char *file)
 {
     static uint8_t in[80000], want[80000], out[80000];
@@ -123,6 +125,15 @@ static int trip(const char *file)
         lb_ms(i % 15u == 0u);
         if (i % 10u == 0u)
             lb_audio(lr, 441);
+    }
+    {
+        lb_model_t mo;                   /* (this one has SEL's K1-K4 set) */
+        lb_button(LB_SEL, 1);
+        for (i = 0; i < 600; i++) lb_ms(i % 15u == 0u);
+        lb_model(&mo);
+        check(mo.kctx[0] == 2 && mo.kctx[3] == 2 && mo.kname[0][0], "SEL held: K1-K4 SEL's, framed as on the FM-1");
+        lb_button(LB_SEL, 0);
+        for (i = 0; i < 300; i++) lb_ms(i % 15u == 0u);
     }
     m = lb_fm1_export(out, sizeof out, rep, sizeof rep);
     for (i = 0; i < m && i < w; i++)
@@ -469,7 +480,7 @@ int main(int argc, char **argv)          /* coretest: the core; coretest core/fm
         lb_button(LB_SEL, 1);
         for (i = 0; i < 600; i++) lb_ms(i % 15 == 0);
         lb_model(&m);
-        check(m.kctx[0] == 2 && m.kctx[3] == 2 && m.kname[0][0], "SEL held: K1-K4 SEL's, framed as on the FM-1");
+        check(m.kctx[0] == 0 && m.kctx[3] == 0 && m.kname[0][0], "SEL held on a new machine: SEL's K1-K4 empty, the page's own there");   /* (firmware 1.0.0; ones set: trip) */
         lb_button(LB_SEL, 0);
         for (i = 0; i < 100; i++) lb_ms(i % 15 == 0);
     }
