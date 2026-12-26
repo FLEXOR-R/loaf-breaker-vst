@@ -139,7 +139,6 @@ static void words(void)
                                       "MILLENNIUM", "DOOMCORE", "LOW + HARD", "808 + FILTH", "TERROR + SOLID", "GRIT + HARD", "REESE + HARD",
                                       "MOTOR + HAVEN", "GROWL + HARD", "GRAVEL + SOLID", "DEEP + HARD"};
     static lb_list_t l;
-    static lb_view_t v;
     lb_keyknobs_t a, b;
     lb_model_t m;
     int i, ok = 1, n = 0;
@@ -147,9 +146,9 @@ static void words(void)
     for (i = 0; i < 20; i++)
         n += !strcmp(l.kick[i], W[i]);
     lb_model(&m);
-    if (n != 20 || strcmp(m.kpre, W[13]))
+    if (n != 20 || strcmp(m.kpre, W[3]))
         printf("     %d of 20 named, the one playing %s\n", n, m.kpre);
-    check(n == 20 && !strcmp(m.kpre, W[13]), "a new FM-1's kicks in words: the built-in ones, then MAKE's BASE + DIRT");
+    check(n == 20 && !strcmp(m.kpre, W[3]), "a new FM-1's kicks in words: the built-in ones, then MAKE's BASE + DIRT");
     home();
     lb_key_knobs(0, 1, &a);
     ok &= !strcmp(a.fn, "KEY 2") && !strcmp(a.name[0], "LENGTH") && a.n == 4;
@@ -160,17 +159,7 @@ static void words(void)
     ok &= !strcmp(a.fn, "RHYTHM 2") && !a.n && !strcmp(b.fn, "KEY 16") && b.n > 1;
     if (!ok)
         printf("     KICKS: %s %d, %s %s\n", a.fn, a.n, b.fn, b.name[0]);
-    lb_turn(LB_SELECT, 1);
-    run(150);
-    lb_key_knobs(0, 1, &a);
-    lb_key_knob_turn(0, 1, 0, 1);
-    lb_key_knobs(0, 1, &b);
-    lb_view(9, &v);
-    if (strcmp(a.fn, "ROLL 2") || !strcmp(a.val[0], b.val[0]) || strcmp(b.val[0], v.ro_name[1]))
-        printf("     ROLLS: %s %s %s, then %s, the view %s\n", a.fn, a.name[0], a.val[0], b.val[0], v.ro_name[1]);
-    ok &= !strcmp(a.fn, "ROLL 2") && !strcmp(a.name[0], "RATE") && !a.name[2][0] && strcmp(a.val[0], b.val[0]) && !strcmp(b.val[0], v.ro_name[1]);
-    lb_key_knob_turn(0, 1, 0, -1);
-    check(ok, "a white key's settings: its slice on PERFORM, its roll on ROLLS, TIMING and REPEAT on KICKS' sixteenth");
+    check(ok, "a white key's settings: its slice on PERFORM, TIMING and REPEAT on KICKS' sixteenth");
     home();
 }
 int main(int argc, char **argv)          /* coretest: the core; coretest core/fm1_full.bak: that backup in and out */
@@ -493,25 +482,32 @@ int main(int argc, char **argv)          /* coretest: the core; coretest core/fm
         lb_bseq(&q);
         check(q.st[1][4] == !was, "BRK SEQ: the step as toggled");
         lb_bseq_edit(1, 1, 4);
-        {                                /* (the firmware's 8 Dec 2026 header: a BRK CHAIN picked, "B8 BP1") */
+        {                                /* (26 Dec 2026, the firmware's VERSION 12: the ready ones first, the empty ones and empty chains passed) */
             lb_model_t m;
             char bp0[16];
-            for (i = 0; i < 80; i++) {       /* (BP1 first: a new FM-1 has THE BREAK, as it was recorded) */
-                lb_model(&m);
-                if (!strcmp(m.bp, "BP1"))
-                    break;
-                lb_bseq_edit(2, 1, 0);
-                run(60);
-            }
-            memcpy(bp0, m.bp, sizeof bp0);
-            lb_bseq_edit(2, -1, 0);      /* (BRK SEQ's wheel left of BP1: the chains, B8 last) */
-            run(60);
-            lb_model(&m);
-            check(!strncmp(m.bp, "B8 ", 3), "the header's BRK SEQ pattern: B8 picked, as the FM-1's");
+            int left = 0;
             lb_bseq_edit(2, 1, 0);
             run(60);
             lb_model(&m);
-            check(!strcmp(m.bp, bp0), "back on the pattern, no chain named");
+            memcpy(bp0, m.bp, sizeof bp0);
+            for (i = 0; i < 80; i++) {
+                lb_bseq_edit(2, 1, 0);
+                run(60);
+                lb_model(&m);
+                left += !strncmp(m.bp, "B8", 2);
+                if (!strcmp(m.bp, bp0))
+                    break;
+            }
+            check(i > 30 && i < 60 && !left, "BRK SEQ's wheel: round in one go, the empty chains passed");
+            for (i = 0; i < 80 && strncmp(m.bp, "AMEN", 4); i++) {
+                lb_bseq_edit(2, 1, 0);
+                run(60);
+                lb_model(&m);
+            }
+            lb_bseq_edit(2, -1, 0);
+            run(60);
+            lb_model(&m);
+            check(!strncmp(m.bp, "BP2", 3), "off its page: THE BREAK passed too, AMEN the first, the first empty BP the last");
         }
     }
     {                                    /* (ABI 23) the pages' views: the black keys, ARP, MOTION, CHAOS */

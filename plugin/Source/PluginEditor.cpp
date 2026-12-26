@@ -3635,55 +3635,6 @@ struct ViewPanel : Part
             g.fillRect(bar.withWidth(bar.getWidth() * v.ar_amt[i] / 100.0f));
         }
     }
-    // ---- ROLLS (25 Dec 2026): the sixteen white keys, each its time and what it rolls; held with the mouse, it rolls
-    juce::Rectangle<float> roPart(int i, int part) const   // 0 its time <, 1 its time >, 2..4 BREAK KICK BOTH
-    {
-        const auto r = padR(i).reduced(8.0f, 0.0f);
-        const float y = r.getBottom() - 70.0f, w = r.getWidth() / 3.0f;
-        return part < 2 ? juce::Rectangle<float>(part ? r.getRight() - 34.0f : r.getX(), y, 34.0f, 28.0f)
-                        : juce::Rectangle<float>(r.getX() + (float) (part - 2) * w, y + 34.0f, w - 3.0f, 26.0f);
-    }
-    void paintRolls(juce::Graphics& g)
-    {
-        static const char* WN[3] = { "BREAK", "KICK", "BOTH" };
-        const auto& sk = s();
-        g.setFont(ui::labelBold(22.0f));
-        g.setColour(sk.ink);
-        g.drawText("ROLLS", juce::Rectangle<float>(14.0f, 6.0f, 200.0f, 32.0f), juce::Justification::centredLeft);
-        g.setColour(sk.dim);
-        g.setFont(ui::label(14.0f));
-        g.drawText("HOLD A KEY: IT ROLLS", juce::Rectangle<float>(110.0f, 6.0f, 300.0f, 32.0f), juce::Justification::centredLeft);
-        g.drawText("START", juce::Rectangle<float>(btn(0).getX() - 236.0f, 6.0f, 60.0f, 32.0f), juce::Justification::centredLeft);
-        g.setColour(sk.ink);
-        g.setFont(ui::value(20.0f));
-        g.drawText(juce::String(v.ro_start), juce::Rectangle<float>(btn(0).getX() - 176.0f, 6.0f, 170.0f, 32.0f), juce::Justification::centredLeft);
-        ui::button(g, btn(0), "<", false);
-        ui::button(g, btn(1), ">", false);
-        for (int i = 0; i < 16; ++i) {
-            const auto r = padR(i);
-            const bool on = v.ro_on >> i & 1, down = v.ro_down >> i & 1;
-            const auto ink = on ? juce::Colours::black : sk.ink;
-            g.setColour(on ? sk.hot : sk.bg.brighter(0.04f));
-            g.fillRoundedRectangle(r, 6.0f);
-            g.setColour(down ? juce::Colours::white : v.ro_lit >> i & 1 ? sk.accent : sk.line);
-            g.drawRoundedRectangle(r, 6.0f, down ? 3.0f : 1.0f);
-            g.setColour(on ? juce::Colours::black : sk.dim);
-            g.setFont(ui::label(12.0f));
-            g.drawText(juce::String(i + 1), r.reduced(10.0f, 5.0f), juce::Justification::topRight);
-            // its hits in a beat
-            const auto b = r.reduced(10.0f, 0.0f).withTop(r.getY() + 8.0f).withHeight(juce::jmax(6.0f, r.getHeight() - 84.0f)).withTrimmedRight(24.0f);
-            g.setColour(on ? juce::Colours::black.withAlpha(0.25f) : sk.line);
-            g.fillRect(b);
-            g.setColour(on ? juce::Colours::black : sk.accent);
-            for (int j = 0; v.ro_every[i] && j < 48; j += v.ro_every[i])
-                g.fillRect(b.getX() + b.getWidth() * (float) j / 48.0f, b.getY(), v.ro_every[i] > 8 ? 3.0f : 2.0f, b.getHeight());
-            for (int d = 0; d < 2; ++d) ui::button(g, roPart(i, d), d ? ">" : "<", false);
-            g.setColour(ink);
-            g.setFont(ui::labelBold(22.0f));
-            g.drawText(juce::String(v.ro_name[i]), roPart(i, 0).withRight(roPart(i, 1).getRight()), juce::Justification::centred);
-            for (int w = 0; w < 3; ++w) ui::button(g, roPart(i, 2 + w), WN[w], v.ro_what[i] == w, false, 12.0f);
-        }
-    }
     // ---- MOTION
     void paintMotion(juce::Graphics& g)
     {
@@ -3983,7 +3934,6 @@ struct ViewPanel : Part
         if (kind == 5) paintSplit(g);
         else if (kind == 6) paintDrop(g);
         else if (kind == 7) paintStep(g);
-        else if (kind == 9) paintRolls(g);
         if (kind == 1) paintKeys(g);
         else if (kind == 2) paintArp(g);
         else if (kind == 3) paintMotion(g);
@@ -4025,13 +3975,6 @@ struct ViewPanel : Part
         } else if (kind == 2) {
             for (int i = 0; i < 16; ++i)
                 if (padR(i).contains(p)) { arpDown = i; ed.proc.viewEdit(2, 1, i, 1, 0); return; }
-        } else if (kind == 9) {
-            for (int d = 0; d < 2; ++d) if (btn(d).contains(p)) { ed.proc.viewEdit(9, 4, d ? 1 : -1, 0, 0); return; }
-            for (int i = 0; i < 16; ++i) {
-                for (int d = 0; d < 2; ++d) if (roPart(i, d).contains(p)) { ed.proc.viewEdit(9, 2, i, d ? 1 : -1, 0); return; }
-                for (int w = 0; w < 3; ++w) if (roPart(i, 2 + w).contains(p)) { ed.proc.viewEdit(9, 3, i, w, 0); v.ro_what[i] = (uint8_t) w; repaint(); return; }
-                if (padR(i).contains(p)) { arpDown = i; ed.proc.viewEdit(9, 1, i, 1, 0); return; }
-            }
         } else if (kind == 5) {
             if (btn(2).contains(p)) { ed.proc.viewEdit(5, 1, 0, v.sp_on ? -1 : 1, 0); v.sp_on = ! v.sp_on; repaint(); return; }
             for (int h = 0; h < 2; ++h)
@@ -4080,7 +4023,7 @@ struct ViewPanel : Part
     }
     void mouseUp(const juce::MouseEvent& e) override
     {
-        if (arpDown >= 0) { ed.proc.viewEdit(kind == 9 ? 9 : 2, 1, arpDown, 0, 0); arpDown = -1; }
+        if (arpDown >= 0) { ed.proc.viewEdit(2, 1, arpDown, 0, 0); arpDown = -1; }
         if (kind == 7 && dragCode != -9) {
             const int to = dragging ? cellAt(e.position) : -1;
             if (to >= 0 && to != dragFrom) {            // (dropped on a step: written there, then the step after it framed)
@@ -4350,9 +4293,9 @@ struct LoafBreakerEditor::Root : Part
         bseqShown = live && tab == "BRK SEQ";
         ed.proc.bseqWanted = bseqShown;
         // the pages with a view of their own, by the firmware's tabs (25 Dec 2026, the new LOAF BREAKER: one row a button):
-        // ARP's EFFECTS, KEYS and MOTION, HOME's ROLLS, SPLIT and CHAOS, ENV's DROP
+        // ARP's EFFECTS, KEYS and MOTION, HOME's SPLIT and CHAOS, ENV's DROP
         viewKind = dom == "ARP" ? (tab == "EFFECTS" ? 2 : tab == "KEYS" ? 1 : tab == "MOTION" ? 3 : 0)
-                 : live ? (tab == "CHAOS" ? 4 : tab == "SPLIT" ? 5 : tab == "ROLLS" ? 9 : 0)
+                 : live ? (tab == "CHAOS" ? 4 : tab == "SPLIT" ? 5 : 0)
                  : dom == "SONG" && tab == "DROP" ? 6 : 0;
         if (view.kind != viewKind) { view.kind = viewKind; view.layer = -1; view.serial = 0; }
         ed.proc.viewWanted = viewKind;

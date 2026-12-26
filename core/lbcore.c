@@ -698,12 +698,12 @@ int lb_wave_mm(float *mm, int n)
 void lb_drum_hit(int d) { if (d <= 0) kick_hit(); else perc_hit((uint32_t)(d - 1) % 3u); }
 
 static void lb_cp(char *d, const char *s, int n) { int k = 0; if (s) while (k < n - 1 && s[k]) { d[k] = s[k]; k++; } d[k] = 0; }
-/* (25 Dec 2026) white key i held on the page shown, as the FM-1 has it (held.c): its roll on ROLLS, TIMING and REPEAT on KICKS' sixteenth,
+/* (25 Dec 2026) white key i held on the page shown, as the FM-1 has it (held.c): TIMING and REPEAT on KICKS' sixteenth,
  * nothing on the other fifteen (each a rhythm: KICK KEYS' page), its slice everywhere else */
 static int lb_white_f(int i)
 {
     const int r = (int)pg_row();
-    return r == R_RO ? HK_RO + i : r != R_KK ? HK_SLICE + i : i == 15 ? HK_16 : -1;
+    return r != R_KK ? HK_SLICE + i : i == 15 ? HK_16 : -1;
 }
 int lb_key_knobs(int black, int i, lb_keyknobs_t *o)
 {
@@ -716,7 +716,7 @@ int lb_key_knobs(int black, int i, lb_keyknobs_t *o)
         if (i < 0 || i > 15)
             return 0;
         w = lb_white_f(i);
-        snprintf(o->fn, sizeof o->fn, w < 0 ? "RHYTHM %d" : w >= HK_RO ? "ROLL %d" : "KEY %d", i + 1);
+        snprintf(o->fn, sizeof o->fn, w < 0 ? "RHYTHM %d" : "KEY %d", i + 1);
         if (w != HK_SLICE + i) {
             for (k = 0; w >= 0 && k < 4; k++) {
                 const char *nm = held_at(w)->name(w, k);
@@ -1445,23 +1445,6 @@ void lb_view(int kind, lb_view_t *o)
         o->nsl = b ? (int)(b->nslices < 64u ? b->nslices : 64u) : 0;
         for (k = 0; b && k < (uint32_t)o->nsl; k++)
             o->role[k] = b->roles[k];
-    } else if (kind == 9) {              /* HOME › ROLLS: the sixteen white keys (ui/rolls.c) */
-        uint32_t w;
-        for (k = 0; k < 16u; k++) {
-            const uint32_t y = ro_cfg(k);
-            o->ro_every[k] = RO_48[y & 15u];
-            o->ro_what[k] = (uint8_t)(y >> 4);
-            lb_copy(o->ro_name[k], BRK_ROLL_DIV_NAME[y & 15u], sizeof o->ro_name[k]);
-        }
-        for (w = 0; w < 2u; w++)
-            if (ro_at[w] >= 0)
-                o->ro_on |= 1 << ro_at[w];
-        o->ro_down = (int)ro_dn;
-        o->ro_lit = 0xAAAA;
-        lb_copy(o->ro_start, RS_NAME[ro_start()], sizeof o->ro_start);
-        t[0] = 0;
-        roll_decay_text(set.pads.roll_decay, t);
-        lb_copy(o->ro_decay, t, sizeof o->ro_decay);
     } else if (kind == 4) {              /* CHAOS: the slices' roles, this loop's chaos step by step */
         const brk_break_t *b = brk_get_break();
         o->ch_page = ui.page == PG_CHAOS ? ui.chpg : 0;
@@ -1620,29 +1603,6 @@ int lb_view_edit(int kind, int op, int a, int b, int c)
     }
     if (kind == 2 && op == 1 && a >= 0 && a < 16) {
         lb_key((int)WK[a], b, 100);
-        return 1;
-    }
-    if (kind == 9) {
-        if (op == 1 && a >= 0 && a < 16) {
-            lb_key((int)WK[a], b, 100);
-            return 1;
-        }
-        if (op == 4 && a) {
-            ro_turn(16u, 0u, a);
-            return 1;
-        }
-        if (a < 0 || a > 15 || op < 2 || op > 5)
-            return 0;
-        if (op == 5) {
-            ro_put(1u + (uint32_t)a, ro_first((uint32_t)a));
-            ro_push(0);
-        } else if (op == 2 && b)
-            ro_turn((uint32_t)a, 0u, b);
-        else if (op == 3 && b >= 0 && b < 3)
-            ro_turn((uint32_t)a, 1u, b - (int)(ro_cfg((uint32_t)a) >> 4));
-        if (ro_key < 0)
-            ro_up = 0u;                  /* (the cards stay the page's: no key is held) */
-        ui.redraw |= RG_BLOCKS | RG_FOOT;
         return 1;
     }
     if (kind == 3) {

@@ -303,11 +303,6 @@ typedef struct {
     uint8_t stp_v[64], stp_roll[64];
     char stp_rollname[10][6];
     int mo_lane;                         /* (ABI 25) MOTION's K3 LANE: 0..3, 4 ALL */
-    /* 9: HOME › ROLLS (ABI 32): each white key's roll, its time and what it rolls */
-    int ro_on, ro_down, ro_lit;          /* a bit a key: heard, held, lit on the FM-1 (2 4 .. 16) */
-    uint8_t ro_every[16], ro_what[16];   /* its time in 48ths of a beat; 0 the BREAK, 1 the KICK, 2 BOTH */
-    char ro_name[16][8];                 /* its time's name */
-    char ro_start[12], ro_decay[12];     /* START and the break rolls' DECAY, as the FM-1 writes them */
 } lb_view_t;
 LB_API void lb_view(int kind, lb_view_t *o);
 /* an edit through the page's own code: kind 1: op 1 key a picked (layer b), op 2 key a's function on layer b set to f
@@ -316,8 +311,7 @@ LB_API void lb_view(int kind, lb_view_t *o);
  * kind 6: op 1 part a (0 BUILD, 1 AFTER, 2 SOUND) knob b c detents, op 2 the drop (SEL + ENV); kind 7: op 1 step a
  * the next written, op 2 the step written: a slice a (0..), -1 a REST, -2 the loop, op 3 its ROLL a detents; kind 8
  * (no view): op 1 copy, op 2 paste (onto another place only) the sound a: 0 the kick, 1..3 SN HH CP, 4 SONG's drop
- * (the firmware's SEL + ARP as two buttons); kind 9 (ROLLS): op 1 key a pressed (b 1) or let go (b 0), op 2 its time b
- * detents, op 3 what it rolls b (0 the BREAK, 1 the KICK, 2 BOTH), op 4 START a detents, op 5 key a as it came; 1 done */
+ * (the firmware's SEL + ARP as two buttons); 1 done */
 LB_API int lb_view_edit(int kind, int op, int a, int b, int c);
 /* (ABI 26, 8 Dec 2026, FLEXOR: "un mode où je peux cliquer et avoir le design de la VSTX, mais toujours avec toutes les
  * fonctions de la machine ... éditer mes kicks comme sur la VSTX, mais sans avoir les menus de la FM1") mode X: any
