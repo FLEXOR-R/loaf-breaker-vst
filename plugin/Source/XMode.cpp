@@ -1942,8 +1942,8 @@ struct Main : Component
         play.setBounds(300, 12, 80, 40);
         save.setBounds(386, 12, 64, 40);
         tempo.setBounds(458, 8, 110, 48);
-        brk.setBounds(576, 14, 300, 36);
-        kmem.setBounds(884, 14, 190, 36);
+        brk.setBounds(576, 14, 244, 36);
+        kmem.setBounds(828, 14, 246, 36);    /* (26 Dec 2026: a made kick's name whole, "14  TERROR + SOLID") */
         classic.setBounds(1084, 14, 104, 36);
         menuB.setBounds(1194, 14, 78, 36);
         // the break's row
