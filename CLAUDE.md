@@ -542,8 +542,8 @@ title in black boxes). Reply in French.
   BANK_NSLOTS 192), a VST save of 128 breaks read through the old layout (app.c kx2_load / kfxm_load, lb_old: splits,
   white keys, PRE EQ, wavetable kept; checked against a save of 0.9.131's core). The submodule on dev's 3a8f372
   (FW_VERSIONS 0.9.134). Nothing in lbcore changed.
-- **The new LOAF BREAKER in the VST** (25 Dec 2026, FLEXOR, of the firmware's release: "Prépare tout, y'aura des petites modifs quand j'aurais testé"): ready on the branch `next`, nothing pushed to main, no TEST, no
-  release: it follows the firmware's own release (the firmware 1.0.0, the VST 0.9.138). The submodule on dev's VERSION 12 (26 Dec 2026: a plain new FM-1, SEQ a tab an instrument, BRK SEQ's ready ones first, HOME › ROLLS out at FLEXOR's word); LB_ABI 32. The firmware's notes on each function: its docs/notes/*.md.
+- **The new LOAF BREAKER in the VST** (25 Dec 2026, FLEXOR, of the firmware's release: "Prépare tout, y'aura des petites modifs quand j'aurais testé"): built on the branch `next`, **released 26 Dec 2026 as 0.9.138** with the
+  firmware 1.0.0 in it (the entry on 0.9.138, below); `next`, main and release are the same commit since. LB_ABI 32. The firmware's notes on each function: its docs/notes/*.md.
   - *Mode X's addresses* (lbcore.h `lb_xaddr_t`): the firmware's own numbers of today (its ui/studio.c, `EDX_DOOR[]`): the KICK's pages 64 + KD_* (64 SOUND .. 93 FX2), MORE's settings 96 + MR_*; the old parts 0..51 still
     answer, those gone read "". GLOBAL 0 SYNC 1 BREAK 2 SETUP 3 SCREEN; MIX 0 LEVELS 2 MASTER 3 DUCK 5 BRK MIX 6 CROSS; TRACK 4 BUILD 2 AFTER 6 SOUND 8 CHAIN; CHAOS 1 HOW MUCH 2 WHERE 3 FILL; FX 6 SPACE (`x_fx`: not the
     first slot's effect). Kind 4: the seven settings no page of the FM-1 turns any more (RATIO ATTACK RELEASE DUCK ATT, DRUMS SWING, KICK SWITCH). XMode.cpp's panels are rows of them (`RowOf`: address, title, which knobs).
