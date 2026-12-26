@@ -75,7 +75,7 @@ jobs:
 
   windows:
     needs: core
-    if: github.ref_name == 'main' || github.ref_name == 'release'
+    if: github.ref_name == 'main' || github.ref_name == 'release' || github.event_name == 'workflow_dispatch'   # (by hand on another branch: built and checked, nothing released)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
