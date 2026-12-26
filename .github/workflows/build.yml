@@ -1,6 +1,7 @@
 # LOAF BREAKER VST, as the firmware's own: a push to main is a TEST (one pre-release, "LOAF BREAKER VST TEST",
-# replaced at each push); a push to release (git push origin main:release, only when FLEXOR asks) is a release named
-# after the firmware it carries (vst-vA.B.C: the loaf-vA.B.C tag of the firmware submodule's commit). Each builds the
+# replaced at each push); a push to release (git push origin main:release, only when FLEXOR asks) is a release
+# vst-vA.B.C, the plugin's own number (./version.sh; until 0.9.136 the firmware's), its title saying which firmware is
+# inside (the loaf-vA.B.C tag of the firmware submodule's commit: one never released stops it). Each builds the
 # Windows plugin (VST3 and Standalone) and checks it as a DAW would (lbtest, pluginval); the repository is private:
 # only its collaborators see them. The firmware's core (lbcore.dll) is built on Linux (MinGW-w64), the plugin on
 # Windows (MSVC, JUCE). The Mac version (27 Nov 2026, FLEXOR: "fais une version mac de la VST"; VST3, AU and
@@ -23,6 +24,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: The numbers (the plugin's own, the firmware's inside); a release carries a released firmware
+        run: |
+          V="$(bash ./version.sh)"; FWV="$(bash ./version.sh firmware)"
+          echo "LOAF BREAKER VST $V, firmware $FWV" | tee -a "$GITHUB_STEP_SUMMARY"
+          case "$GITHUB_REF_NAME/$FWV" in
+          release/dev-*) echo "::error::the firmware inside ($FWV) was never released: move the submodule to its loaf-v tag's commit"; exit 1 ;;
+          esac
       - name: The firmware (loaf-breaker) and fm1-base
         run: |
           git submodule update --init --depth 50 firmware
@@ -102,17 +110,13 @@ jobs:
           curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip
           (command -v unzip >/dev/null && unzip -q pv.zip) || 7z x -y pv.zip >/dev/null || tar -xf pv.zip   # (the runner image lost unzip on 9 Dec 2026)
           ./pluginval.exe --strictness-level 5 --skip-gui-tests --validate "$A/VST3/LOAF BREAKER.vst3"
-      - name: The version (the firmware's)
+      - name: The numbers (the plugin's own, the firmware's inside)
         shell: bash
         run: |
-          FW="$(git ls-tree HEAD firmware | awk '{print $3}')"
-          V="$(git ls-remote --tags https://github.com/FLEXOR-R/loaf-breaker.git 'refs/tags/loaf-v*' | grep "^$FW" \
-               | sed 's|.*refs/tags/loaf-v||; s|\^{}$||' | head -1 || true)"
-          [ -n "$V" ] || V="$(grep "^$FW " FW_VERSIONS 2>/dev/null | awk '{print $2}' | head -1 || true)"   # (past its tag in LB_BIG code only; none: dev-, below)
-          [ -n "$V" ] || V="dev-${FW:0:7}"
+          V="$(bash ./version.sh)"; FWV="$(bash ./version.sh firmware)"
           [ "$GITHUB_REF_NAME" = release ] || V="$V-test${{ github.run_number }}"
           echo "VERSION=$V" >> "$GITHUB_ENV"
-          echo "LOAF BREAKER VST $V (firmware ${FW:0:7})" >> "$GITHUB_STEP_SUMMARY"
+          echo "FWV=$FWV" >> "$GITHUB_ENV"
       - name: The package
         shell: bash
         run: |
@@ -121,7 +125,7 @@ jobs:
           mkdir -p "pkg/$P/VST3" "pkg/$P/Standalone"
           cp -r "$A/VST3/LOAF BREAKER.vst3" "pkg/$P/VST3/"
           cp "$A/Standalone/LOAF BREAKER.exe" "$A/Standalone/lbcore.dll" "$A/Standalone/breaks.bank" "$A/Standalone/breaks.index" "pkg/$P/Standalone/"
-          cp INSTALL.txt "pkg/$P/README.txt"
+          { echo "LOAF BREAKER VST $VERSION (the FM-1's firmware inside: $FWV)"; echo; cat INSTALL.txt; } | sed 's/\r$//; s/$/\r/' > "pkg/$P/README.txt"   # (Windows' line ends, all of them)
           cd pkg && 7z a -bd "../$P.zip" "$P" > /dev/null
           echo "PKG=$P" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
@@ -136,7 +140,7 @@ jobs:
         run: |
           gh release delete vst-test --cleanup-tag -y || true
           gh release create vst-test "$PKG.zip" --prerelease --target "$GITHUB_SHA" \
-            --title "LOAF BREAKER VST TEST ($VERSION)" \
+            --title "LOAF BREAKER VST TEST ($VERSION, firmware $FWV)" \
             --notes "A test build (Windows: VST3 for Ableton, and Standalone), replaced at the next push. $(git log -1 --format=%s)"
       - name: Release (release branch, FLEXOR's go)
         if: github.ref_name == 'release'
@@ -148,8 +152,8 @@ jobs:
             gh release upload "vst-v$VERSION" "$PKG.zip" --clobber
           else
             gh release create "vst-v$VERSION" "$PKG.zip" --latest --target "$GITHUB_SHA" \
-              --title "LOAF BREAKER VST $VERSION" \
-              --notes "LOAF BREAKER $VERSION as a plugin (Windows: VST3 for Ableton, and Standalone; Mac: VST3, AU and Standalone): the firmware loaf-v$VERSION."
+              --title "LOAF BREAKER VST $VERSION (firmware $FWV)" \
+              --notes "LOAF BREAKER as a plugin (Windows: VST3 for Ableton, and Standalone; Mac: VST3, AU and Standalone), the FM-1's firmware [$FWV](https://github.com/FLEXOR-R/loaf-breaker/releases/tag/loaf-v$FWV) inside: what is new there is new here. The plugin has numbers of its own since 0.9.138."
           fi
 
   mac:
@@ -200,22 +204,19 @@ jobs:
           killall -9 AudioComponentRegistrar 2> /dev/null || true
           sleep 3
           auval -v aumu Lbrk Flxr
-      - name: The version (the firmware's)
+      - name: The numbers (a release's is the tag the Windows job made, on this commit)
         run: |
-          FW="$(git ls-tree HEAD firmware | awk '{print $3}')"
-          V="$(git ls-remote --tags https://github.com/FLEXOR-R/loaf-breaker.git 'refs/tags/loaf-v*' | grep "^$FW" \
-               | sed 's|.*refs/tags/loaf-v||; s|\^{}$||' | head -1 || true)"
-          [ -n "$V" ] || V="$(grep "^$FW " FW_VERSIONS 2>/dev/null | awk '{print $2}' | head -1 || true)"   # (past its tag in LB_BIG code only; none: dev-, below)
-          [ -n "$V" ] || V="dev-${FW:0:7}"
+          V="$(bash ./version.sh)"; FWV="$(bash ./version.sh firmware)"
           [ "$GITHUB_REF_NAME" = release ] || V="$V-test${{ github.run_number }}"
           echo "VERSION=$V" >> "$GITHUB_ENV"
+          echo "FWV=$FWV" >> "$GITHUB_ENV"
       - name: The package
         run: |
           A="build/cmake/LoafBreaker_artefacts/Release"
           P="LOAF-BREAKER-VST-$VERSION-Mac"
           mkdir -p "pkg/$P"
           cp -R "$A/VST3/LOAF BREAKER.vst3" "$A/AU/LOAF BREAKER.component" "$A/Standalone/LOAF BREAKER.app" "pkg/$P/"
-          cp INSTALL_MAC.txt "pkg/$P/README.txt"
+          { echo "LOAF BREAKER VST $VERSION (the FM-1's firmware inside: $FWV)"; echo; cat INSTALL_MAC.txt; } > "pkg/$P/README.txt"
           (cd pkg && ditto -c -k --keepParent "$P" "../$P.zip")
           echo "PKG=$P" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4

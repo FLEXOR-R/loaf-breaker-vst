@@ -543,7 +543,7 @@ title in black boxes). Reply in French.
   white keys, PRE EQ, wavetable kept; checked against a save of 0.9.131's core). The submodule on dev's 3a8f372
   (FW_VERSIONS 0.9.134). Nothing in lbcore changed.
 - **The new LOAF BREAKER in the VST** (25 Dec 2026, FLEXOR, of the firmware's release: "Prépare tout, y'aura des petites modifs quand j'aurais testé"): ready on the branch `next`, nothing pushed to main, no TEST, no
-  release: it follows the firmware's own release. The submodule on dev's d141767c (VERSION 11: MOTEUR 2, 75 pages, ROLLS); LB_ABI 32. The firmware's notes on each function: its docs/notes/*.md.
+  release: it follows the firmware's own release (the firmware 1.0.0, the VST 0.9.138). The submodule on dev's d141767c (VERSION 11: MOTEUR 2, 75 pages, ROLLS); LB_ABI 32. The firmware's notes on each function: its docs/notes/*.md.
   - *Mode X's addresses* (lbcore.h `lb_xaddr_t`): the firmware's own numbers of today (its ui/studio.c, `EDX_DOOR[]`): the KICK's pages 64 + KD_* (64 SOUND .. 93 FX2), MORE's settings 96 + MR_*; the old parts 0..51 still
     answer, those gone read "". GLOBAL 0 SYNC 1 BREAK 2 SETUP 3 SCREEN; MIX 0 LEVELS 2 MASTER 3 DUCK 5 BRK MIX 6 CROSS; TRACK 4 BUILD 2 AFTER 6 SOUND 8 CHAIN; CHAOS 1 HOW MUCH 2 WHERE 3 FILL; FX 6 SPACE (`x_fx`: not the
     first slot's effect). Kind 4: the seven settings no page of the FM-1 turns any more (RATIO ATTACK RELEASE DUCK ATT, DRUMS SWING, KICK SWITCH). XMode.cpp's panels are rows of them (`RowOf`: address, title, which knobs).
@@ -569,13 +569,16 @@ title in black boxes). Reply in French.
   publication de la vst"): a change is made in the firmware (FLEXOR-R/loaf-breaker, dev, its TEST) first; then ask
   FLEXOR whether to publish it (his "publie": the firmware's release, as its CLAUDE.md says); then the VST: the
   `firmware` submodule moved to that commit (the released one: the loaf-vA.B.C tag's), the VST's own changes, pushed
-  to main (a TEST), and published only if FLEXOR wants (`git push origin main:release`). The VST's version is the
-  firmware's it carries (vst-vA.B.C = loaf-vA.B.C).
+  to main (a TEST), and published only if FLEXOR wants (`git push origin main:release`).
+- **The VST's number is its own** (26 Dec 2026, FLEXOR: "Le firmware va théoriquement donc passer en 1.0 mais les vst non"): until 0.9.136 it was the
+  firmware's (vst-vA.B.C = loaf-vA.B.C). `./version.sh`: the commit's vst-v tag, else the last one's patch + 1, or `./VERSION` if that is higher:
+  **0.9.138** first (the firmware had a 0.9.137, and its 0.9.138 never went out), then 0.9.139 ... by itself; write a new minor or major in VERSION. The release's
+  title and the zip's README.txt say which firmware is inside (`./version.sh firmware`: the submodule's loaf-v tag, FW_VERSIONS, else dev-1234567); on
+  `release` a firmware never released stops the workflow at its first step. The numbers are worked out in each job: the Mac's finds the tag the Windows one made.
 - **Publish only what changed** (27 Nov 2026, FLEXOR: "pousser juste le site internet, juste le firmware ou juste le VST
   quand ça a du sens. Il faut pas publier pour rien"): a firmware release that doesn't reach the VST (the site, the
   hub's card, the docs, the FM-1's own screen or flash) moves nothing here: no submodule bump, no TEST, no release. The
-  VST goes out when its own code changed or the firmware's sound / menus / shared code did; its number is then the
-  firmware's of the time (it may skip some: 0.9.87 then 0.9.91).
+  VST goes out when its own code changed or the firmware's sound / menus / shared code did.
 - CI `.github/workflows/build.yml`: main -> TEST (pre-release `vst-test`, replaced each push,
   LOAF-BREAKER-VST-A.B.C-testN-Windows.zip); release -> `vst-vA.B.C`. Core on Linux, plugin on Windows; INSTALL.txt as
   README.txt. The Mac version (27 Nov 2026, FLEXOR: "fais une version mac de la VST et publie la"): the job `mac`

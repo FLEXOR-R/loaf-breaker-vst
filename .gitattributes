@@ -1,0 +1,4 @@
+# (Windows' git writes CRLF: a script or a list read by one would carry it)
+*.sh text eol=lf
+VERSION text eol=lf
+FW_VERSIONS text eol=lf

@@ -100,7 +100,8 @@ Each section of the FM-1's KICK menu as one page: ATTACK, BODY, TAIL, DIST, EQ, 
 
 ## Install
 
-1. **Download** the latest `LOAF-BREAKER-VST-…-Windows.zip` or `…-Mac.zip` from [Releases](../../releases/latest).
+1. **Download** the latest `LOAF-BREAKER-VST-…-Windows.zip` or `…-Mac.zip` from [Releases](../../releases/latest). The
+   plugin has numbers of its own; each release's title says which of the FM-1's firmwares is inside.
 2. **Windows**: copy `VST3\LOAF BREAKER.vst3` (the whole folder) into `C:\Program Files\Common Files\VST3\`, then
    rescan your plugins. The Standalone `.exe` runs on its own (not signed: *More info › Run anyway*).
 3. **Mac**: unzip, run `xattr -cr` on the unzipped folder once (not notarized by Apple), then copy the `.vst3` into
