@@ -11,6 +11,10 @@
 #include "Fm1Desk.h"
 #include "History.h"
 #include "Parts.h"
+#include <array>
+#include <map>
+#include <cstring>
+#include <type_traits>
 
 class HostSide;
 class Library;
@@ -68,10 +72,10 @@ public:
     void picWant(int what, int ms, int n) { picWhat = what; picMs = ms; picN = n; }   // (what -1: none wanted)
     bool picIfNew(uint32_t& serial, PicView& out);
     void hear(int d) { send(CmdKey, -1 - d, 0); }   // a sound heard alone: 0 the kick, 1..3 SN HH CP
-    bool modelIfNew(uint32_t& serial, lb_model_t& out);
+    bool modelIfNew(uint32_t& serial, lb_model_t& out, bool still = false);
     bool waveIfNew(uint32_t& serial, WaveView& out);
-    bool seqIfNew(uint32_t& serial, lb_seq_t& out);  // the pattern in RAM (lb_seq), 30 a second
-    bool bseqIfNew(uint32_t& serial, lb_bseq_t& out);   // (4 Dec 2026) HOME › BRK SEQ (lb_bseq), 30 a second while shown
+    bool seqIfNew(uint32_t& serial, lb_seq_t& out, bool still = false);   // the pattern in RAM (lb_seq)
+    bool bseqIfNew(uint32_t& serial, lb_bseq_t& out, bool still = false);   // (4 Dec 2026) HOME › BRK SEQ (lb_bseq), while shown
     void bseqEdit(int op, int a, int b);         // an edit through BRK SEQ's own code (lb_bseq_edit)
     std::atomic<bool> bseqWanted { false };
     // the window: open or not (the editor's own count); nothing is worked out for it while it is shut
@@ -91,6 +95,7 @@ public:
     std::atomic<int> viewWanted { 0 };   // the view's kind shown, 0 none
     bool patternsIfNew(uint32_t& serial, uint8_t* out /* 64 x 40 */);   // the 64 patterns' pictures
     void meters(float& l, float& r);     // the output's peaks since the last call
+    void stemMeters(float* kdb);         // (28 Dec 2026) KICK, DRUMS, BREAK: each one's peak since the last call, as it goes into the effects
     void scope(float* out, int n);       // the last n output samples (mono)
     // the Master's waveform (FLEXOR: "une waveform intégrée dans la partie supérieure droite ... la waveform du Master ...
     // l'agrandir ou la faire flotter"): a column every ~2.7 ms of the output (its min, max and three bands' energy),
@@ -102,20 +107,85 @@ public:
     int keyIndex(bool black, int i) const { return black ? blackKey[i % 11] : whiteKey[i % 16]; }
     void idlePump();                     // the editor's timer: the core run silently while no audio runs
 
-    // mode X (8 Dec 2026, FLEXOR: "un mode où je peux cliquer et avoir le design de la VSTX, mais toujours avec toutes
-    // les fonctions de la machine"): any setting by its address (lbcore lb_x_*), the page shown left as it is. The window
-    // says which addresses it shows (xWant); the audio thread reads their four knobs 30 times a second while mode X is
-    // on, and turns what the window asks (a value at a time, or detents)
+    // ---- what the one window is told (28 Dec 2026): pieces, each with a number that moves only when what it says has changed (Silent.cpp; XModel.h
+    // hands them to the panels). `want`: which are shown, the others not worked out. What moves by itself as it plays is in one small piece, the
+    // beat; in the others (`still`, where a call has it) those places are blank, so they stand still while the music goes on. The windows of
+    // before call without `still`: the places with them, and all told again after each edit, for they draw over what they were told
+    enum Piece : uint32_t { PcModel = 1u, PcBeat = 1u << 1, PcSeq = 1u << 2, PcPats = 1u << 3, PcOwns = 1u << 4, PcChains = 1u << 5, PcDrop = 1u << 6,
+                            PcKKeys = 1u << 7, PcLook = 1u << 8, PcFns = 1u << 9, PcEq = 1u << 10,      // (and << 1, << 2: PRE EQ, MID EQ, KICK EQ)
+                            PcBseq = 1u << 13, PcView = 1u << 14,                                       // (<< kind - 1: lb_view's 1..7; << 7 EFFECTS 2's)
+                            PcWave = 1u << 22, PcKey = 1u << 23, PcLevels = 1u << 24, PcHist = 1u << 25,
+                            PcParts = 1u << 26,                                                         // (<< what: the kick's parts, SN HH CP)
+                            PcShaper = 1u << 30 };
+    std::atomic<uint32_t> want { 0 };
+    // where the music is: -1 not playing, or not asked (a lane's place comes with its piece)
+    struct Beat {
+        int playing = 0, step = -1, bar16 = -1, slice = -1;   // the break's 16th, the bar's, the slice heard
+        float pos = 0.0f, len = 0.0f;                         // the playhead and the break's length, in its samples
+        int bar64 = -1, bstep = -1;                           // SEQ: the drums' step 0..63, the break's 0..31
+        int bseq[5] = { -1, -1, -1, -1, -1 };                 // BRK SEQ's lanes
+        int chainAt = -1, chain = -1, chainPos = -1, chainRound = 0;   // the chain's band, then the chain (0..7), its place, its rounds
+        int motion = -1, chaos = -1, stepPage = -1, look = -1;
+        float drop = 0.0f;                                    // the build of a drop, 0..1
+        double at = 0.0;                                      // when it was so (Time::getMillisecondCounterHiRes)
+    };
+    bool beatIfNew(uint32_t& serial, Beat& out);
+    bool chainsIfNew(uint32_t& serial, lb_chains_t& out);     // (its place: Beat)
+    bool dropIfNew(uint32_t& serial, lb_drop_t& out);         // (its build: Beat)
+    bool kkeysIfNew(uint32_t& serial, lb_kkeys_t& out);       // HOME > KICKS
+    bool lookIfNew(uint32_t& serial, lb_look_t& out);         // the break as it will be heard
+    bool ownsIfNew(uint32_t& serial, uint8_t* out /* 64 x 3 */);
+    static constexpr int EQ_N = 240;
+    struct EqCurve { float db[EQ_N] {}; int on = 0; };        // even in octaves, 20 Hz to 20 kHz
+    bool eqIfNew(int what, uint32_t& serial, EqCurve& out);   // 0 PRE EQ, 1 MID EQ, 2 KICK EQ
+    struct Fns { int n = 0; uint8_t on[96] {}; };
+    bool fnsIfNew(uint32_t& serial, Fns& out);                // the black keys' functions heard now, by BKF_* number
+    bool pageIfNew(int kind, uint32_t& serial, lb_view_t& out);   // several lb_view kinds at once: 1..7, 8 EFFECTS 2's (their places: Beat)
+    struct Shaper { float y[81] {}, hit[81] {}; char table[32] {}, place[32] {}; int on = 0; };   // DISTO's curve, its curve at the hit (SCAN)
+    bool shaperIfNew(uint32_t& serial, Shaper& out);
+
+    // pictures, as many as asked for (28 Dec 2026): the first ones first, one drawn at a time by the worker, drawn again when the sound is another
+    struct PicAsk {
+        enum Of : uint8_t { InHand, Drum, Memory, Block } of = InHand;   // the kick in hand as it is heard; i 1..3 SN HH CP; a kick's memory i 0..19; `block`
+        int i = 0, ms = 400, n = 200;    // how long, in how many columns
+        std::shared_ptr<const juce::MemoryBlock> block;   // (Block: a kick as lb_kick_read gives it: the browser's)
+        uint64_t key() const;
+    };
+    struct Pic {
+        std::vector<float> c;            // five a column: the lowest, the highest sample, then the lows', mids' and highs' largest (under 200 Hz, over 2.5 kHz)
+        int ms = 0, n = 0;
+        float peak = 0.0f;               // the whole's largest sample
+        int len = 0;                     // when it has died away (-46 dB under its peak), ms: `ms` if it hasn't
+    };
+    void picsWant(const std::vector<PicAsk>& a);
+    bool picsIfNew(uint32_t& serial, std::map<uint64_t, std::shared_ptr<const Pic>>& out);   // those asked for that are drawn, by PicAsk::key
+
+    // a new FM-1's values, whatever is in hand: read once from a core started for that alone, some seconds after a window opens, kept for all
+    struct Starts {
+        std::map<uint64_t, std::array<lb_xknob_t, 4>> v;   // (its kick 0..19, or 255) << 32 | the address, its four bytes
+        static uint64_t key(int kick, lb_xaddr_t a) { return (uint64_t) ((a.kind & 0x7f) == 1 ? kick & 255 : 255) << 32 | (uint32_t) a.kind << 24 | (uint32_t) a.a << 16 | (uint32_t) a.b << 8 | a.c; }
+    };
+    std::shared_ptr<const Starts> starts();   // (null: not read yet)
+
+    // the settings by address (8 Dec 2026, FLEXOR: "un mode où je peux cliquer et avoir le design de la VSTX, mais toujours avec toutes
+    // les fonctions de la machine"): any setting whatever page the FM-1 shows, which is left as it is (lbcore lb_x_*). The window says which
+    // addresses it shows (xWant); read in the silent core, turned in the core that plays, orders for one knob made one: relative ones add up, a
+    // place asked for takes the place of what waited
     std::atomic<bool> xOn { false };
-    static constexpr int XMAX = 160;
-    void xWant(const std::vector<lb_xaddr_t>& ads);
+    static constexpr int XMAX = 400;
+    void xWant(const std::vector<lb_xaddr_t>& ads, bool says = false);   // (says: why each isn't heard too, xSaysIfNew)
     bool xIfNew(uint32_t& serial, std::vector<lb_xknob_t>& out);   // 4 an address, in xWant's order
+    bool xSaysIfNew(uint32_t& serial, std::vector<lb_xsay_t>& out);   // one an address, in xWant's order
     void xStep(lb_xaddr_t a, int knob, int steps);  // `steps` values on (lb_x_step)
-    void xTurn(lb_xaddr_t a, int knob, int detents);   // detents (an effect's 4: the effect, 5: on / off)
-    int xAskOptions(lb_xaddr_t a, int knob);        // its values, later (xTakeOptions)
-    bool xTakeOptions(int id, lb_opts_t& out);
+    void xTurn(lb_xaddr_t a, int knob, int detents);   // detents (4: the effect, 5: on / off, 6: the sound's memory)
+    void xPut(lb_xaddr_t a, int knob, float to);    // to that place of its gauge, 0..1 (lb_x_put)
+    void xPick(lb_xaddr_t a, int knob, const juce::String& val, int steps = 0);   // to that value of its list (lb_x_pick); not found there: so many values on
+    int xAskList(lb_xaddr_t a, int knob);           // its values, later (xTakeList); -1: too many asked at once, again in a moment
+    bool xTakeList(int id, lb_xlist_t& out);        // (n 0: no such setting)
+    int xAskSay(lb_xaddr_t a, int knob);            // the sentence of the value it has, later (xTakeSay); -1 as above
+    bool xTakeSay(int id, juce::String& out);
+    int xAskEffects(lb_xaddr_t a);                  // those its slot goes through, as knob 4 turns them (xTakeList: the texts; at[0] the one in use)
     bool xParts(int what, std::vector<lb_xpart_t>& out);   // what 0 the kick's parts, 1..3 a drum's: false until read
-    bool xRolesIfNew(uint32_t& serial, lb_view_t& out);    // CHAOS's view (the slices' roles), read in mode X
 
     juce::AudioProcessorValueTreeState params;
 
@@ -263,7 +333,9 @@ private:
     void work(Worker& t);
     bool popClone(int& i);               // (twinLock held)
     void freeClone(int i);
-    void serveWindow(Core& c, uint32_t cmds, bool soundThere);   // everything the window reads, from the core given (its own data's locks: moments)
+    void serveWindow(Core& c, uint32_t cmds, bool soundThere, double at);
+    void serveNew(Core& c, uint32_t w, bool pats, double at);    // (its parts)
+    void serveX(Core& c, uint32_t cmds);   // everything the window reads, from the core given (its own data's locks: moments)
     void servePictures(Core& c);
     struct Served;                       // (what it works in, made once)
     std::unique_ptr<Served> sv;
@@ -310,6 +382,10 @@ private:
     } dirtyMark { *this };
     int rolesWant = 1;                   // the slices told as on the FM-1 (1, a new project) or as this plugin did until 0.9.138 (0, a project of then)
     juce::SpinLock picLock;
+    std::vector<PicAsk> picAsks;
+    std::map<uint64_t, std::shared_ptr<const Pic>> picGot;   // (by PicAsk::key; under picLock)
+    uint32_t picsSerial = 0;
+    void drawPictures(Core& c, uint32_t cmds);
     PicView picBuf;
     std::atomic<int> picWhat { -1 }, picMs { 400 }, picN { 1000 };
     std::atomic<bool> ready { false };
@@ -336,10 +412,6 @@ private:
     // (3 Dec 2026, FLEXOR: "met tout") the KICK, DRUMS and BREAK outputs (buses 1-3, the DAW's to turn on): the core's
     // stems (lbcore lb_audio_ex, 3 a frame, indexed as fifo), resampled as the main one (KICK + DRUMS, BREAK twice)
     std::vector<float> sfifo, schunk, stmp[3];
-    lb_bseq_t bseqBuf {};
-    lb_view_t viewBuf {};
-    uint32_t viewSerial = 0;
-    uint32_t bseqSerial = 0;
     SincResampler rsS[2];
     std::vector<float> gainRamp;
     Loudness loud;                       // the master's LUFS and true peak, shown only
@@ -366,15 +438,51 @@ private:
     uint8_t ledBuf[64] {};
     std::atomic<int> playingNow { 0 };
     std::atomic<int> nBreaks { 0 };
-    lb_model_t modelBuf {};
-    uint32_t modelSerial = 0;
+    // a piece as it was last told, its number moved only when a byte of it changed (or `again`: after an edit); under dataLock
+    template <class T> struct Told {
+        T v {};
+        uint32_t n = 0;
+        bool put(const T& x, bool again = false)
+        {
+            static_assert(std::is_trivially_copyable_v<T>);
+            if (n != 0 && ! again && std::memcmp(&v, &x, sizeof v) == 0) return false;
+            std::memcpy(static_cast<void*>(&v), &x, sizeof v);
+            if (++n == 0) n = 1;         // (0: never told)
+            return true;
+        }
+        bool get(uint32_t& serial, T& out) const
+        {
+            if (serial == n) return false;
+            std::memcpy(static_cast<void*>(&out), &v, sizeof v);
+            serial = n;
+            return true;
+        }
+    };
+    struct Bytes { uint8_t b[64 * 40]; };
+    struct Owns { uint8_t b[64 * 3]; };
+    struct Tracks { lb_track_t t[8]; };
+    template <class T> bool toldGet(const Told<T>& t, uint32_t& serial, T& out)
+    {
+        const juce::SpinLock::ScopedLockType sl(dataLock);
+        return t.get(serial, out);
+    }
+    Told<lb_model_t> tModel, tModelStill;
+    Told<lb_seq_t> tSeq, tSeqStill;
+    Told<lb_bseq_t> tBseq, tBseqStill;
+    Told<lb_view_t> tView, tPage[8];
+    Told<lb_keyknobs_t> tKey;
+    Told<Bytes> tPats;
+    Told<Tracks> tTracks;
+    Told<Beat> tBeat;
+    Told<lb_chains_t> tChains;
+    Told<lb_drop_t> tDrop;
+    Told<lb_kkeys_t> tKKeys;
+    Told<lb_look_t> tLook;
+    Told<Owns> tOwns;
+    Told<EqCurve> tEq[3];
+    Told<Fns> tFns;
+    Told<Shaper> tShaper;
     WaveView waveBuf;
-    lb_seq_t seqBuf {};
-    uint32_t seqSerial = 0;
-    uint8_t patsBuf[64 * 40] {};
-    uint32_t patsSerial = 0;
-    lb_track_t tracksBuf[8] {};
-    uint32_t tracksSerial = 0;
     juce::SpinLock trackLock;
     lb_track_t trackOut[8] {};
     uint8_t trackPending = 0;            // (one bit a track: several written in a row, each kept)
@@ -390,31 +498,43 @@ private:
     OptAsk asks[16];
     int nAsks = 0, nextAsk = 1;
     std::unique_ptr<OptAnswer[]> answers { new OptAnswer[16] };
-    // mode X
-    void drainX();                       // (its edits, in the core that plays)
+    // the settings by address
+    // an order for one knob: a place of its gauge or a value of its list first, then values, then detents
+    struct XOp { lb_xaddr_t a; int8_t knob; uint8_t abs; float to; char val[20]; int32_t steps, dets; uint8_t turns = 0; };   // (abs 0 none, 1 `to`, 2 `val`; turns: the goes at `to`)
+    struct XOrders {
+        std::array<XOp, XMAX> o {};
+        int n = 0;
+        bool add(const XOp& x);          // merged with the one waiting for the same knob, else after the last; false: no room (400 knobs wait)
+        void drop(int k);                // the first k done
+    };
+    void xOrder(const XOp& x);
+    void drainX();                       // (in the core that plays: a few microseconds of them a block)
     juce::SpinLock xLock;
+    XOrders xWait, xRun;                 // xWait: from the window, under xLock; xRun: the audio thread's (under `lock`)
     lb_xaddr_t xAds[XMAX] {};
     int xN = 0;
+    bool xSayOn = false, xNew = true, xSayNew = true;   // (other addresses asked: their values not read yet)
     lb_xknob_t xVals[XMAX * 4] {};
-    uint32_t xSerial = 0;
-    struct XOp { lb_xaddr_t a; int8_t knob; int16_t n; uint8_t detents; };
-    XOp xOps[64] {};
-    int xNops = 0;
-    struct XAsk { int id; lb_xaddr_t a; int knob; };
-    XAsk xAsks[8] {};
+    lb_xsay_t xSays[XMAX] {};
+    uint32_t xSerial = 0, xSaySerial = 0;
+    static constexpr int XASKS = 16;
+    enum : uint8_t { AskList, AskSay, AskEffects };
+    struct XAsk { int id; lb_xaddr_t a; int knob; uint8_t what; };
+    struct XAnswer { int id = -1; bool ok = false; lb_xlist_t l {}; char say[96] {}; };
+    XAsk xAsks[XASKS] {};
     int xNasks = 0, xNextAsk = 1;
-    std::unique_ptr<OptAnswer[]> xAnswers { new OptAnswer[8] };
+    int xAsk(lb_xaddr_t a, int knob, uint8_t what);
+    std::unique_ptr<XAnswer[]> xAnswers { new XAnswer[XASKS] };
     lb_xpart_t xPartBuf[4][64] {};
     int xPartN[4] { -1, -1, -1, -1 };
     std::atomic<int> xPartsAsk { 0 };
-    lb_view_t xRoleBuf {};
-    uint32_t xRoleSerial = 0;
+    void readStarts();
     // a kick heard (kickHear): its 44.1 kHz frames, played over the output
     juce::SpinLock previewLock;
     std::vector<float> preview;
     size_t previewN = 0;                 // (its frames still to be heard, 0 none)
     double previewAt = 0.0;
-    std::atomic<float> peakL { 0.0f }, peakR { 0.0f };
+    std::atomic<float> peakL { 0.0f }, peakR { 0.0f }, peakStem[3] {};
     std::vector<float> scopeRing = std::vector<float>(4096, 0.0f);
     std::atomic<int> scopeAt { 0 };
     std::vector<MwCol> mw = std::vector<MwCol>(MW_N);
@@ -436,8 +556,6 @@ private:
     float dawGain = 1.0f;
     std::atomic<int> dawShown { 0 };     // 0 off, 1 on and silent, 2 on and heard
     std::atomic<int> kkWant { -1 };
-    lb_keyknobs_t kkBuf {};
-    uint32_t kkSerial = 0;
     std::atomic<int> blockSize { 512 };
     std::atomic<int> ctlState { 0 };
     std::atomic<uint32_t> ctlKeys { 0 }, ctlBtns { 0 };

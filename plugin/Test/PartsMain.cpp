@@ -1,4 +1,5 @@
 // lbparts (Parts.h)
+#include "Loop.h"
 #include "Parts.h"
 
 namespace parts
@@ -63,14 +64,11 @@ int main(int argc, char** argv)
     using namespace parts;
     struct Part { const char* name; int (*fn)(const juce::StringArray&); };
     static const Part ALL[] = { { "serve", partServe }, { "host", partHost }, { "library", partLibrary }, { "export", partExport }, { "breaks", partBreaks } };
-    juce::ScopedJuceInitialiser_GUI gui;
-    juce::ScopedLowPowerModeDisabler awake;   // (a Mac puts a program without a window to sleep: a wait of 20 ms then lasts seconds)
-    std::setvbuf(stdout, nullptr, _IOLBF, 1024);
     juce::StringArray args;
     for (int i = 2; i < argc; ++i) args.add(argv[i]);
     const juce::String which = argc > 1 ? argv[1] : "all";
-    int out = 0;
-    std::thread t([&] {
+    return besideTheLoop([&] {
+        int out = 0;
         for (auto& q : ALL)
             if (which == "all" || which == q.name) {
                 const int o0 = oks, f0 = fails;
@@ -79,10 +77,7 @@ int main(int argc, char** argv)
                 std::printf("%s: %d ok, %d FAIL, %.1f s\n", q.name, oks - o0, fails - f0, (nowMs() - t0) / 1000.0);
                 out |= r != 0 || fails > f0 ? 1 : 0;
             }
-        juce::MessageManager::getInstance()->stopDispatchLoop();
+        std::printf("lbparts: %d ok, %d FAIL\n", oks, fails);
+        return out;
     });
-    juce::MessageManager::getInstance()->runDispatchLoop();
-    t.join();
-    std::printf("lbparts: %d ok, %d FAIL\n", oks, fails);
-    return out;
 }
