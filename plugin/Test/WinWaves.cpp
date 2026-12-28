@@ -2,10 +2,12 @@
 // it, what was painted for it, how long from the hand to the new wave.
 #include "Win.h"
 #include "../Source/win/Waves.h"
+#include "../Source/win/Carry.h"
 
 namespace
 {
 using namespace win;
+using P = LoafBreakerProcessor;
 using wins::Rig;
 using wins::check;
 using wins::same;
@@ -189,12 +191,151 @@ void kickPart(Rig& r)
     msg([&] { own.reset(); });
 }
 
+// a break as the drawings have it, and a pattern under it
+void written(Rig& r, bool on)
+{
+    r.p.hand("", [&](Core& c) {
+        if (on) {
+            for (int s = 0; s < 32; s += 4) c.step(1, 0, s, 0, 0);
+            c.step(1, 0, 30, 0, 0), c.step(2, 0, 30, 1, 1);
+            c.step(4, 0, 8, 0, 3), c.step(4, 0, 24, 0, 2), c.step(4, 0, 24, 2, 3), c.step(4, 0, 28, 0, 7), c.step(4, 0, 28, 3, 1);
+        } else c.step(13, 0, 0, 0, 0);
+        return true;
+    });
+    r.run(300.0);
+}
+
+void breakPart(Rig& r)
+{
+    msg([&] { wave::pick(wave::Breaks, ui::WAVE_ACTUEL); });   // (the look of the drawings)
+    BreakView* b = nullptr;
+    msg([&] { b = new BreakView(r.c); b->name = [&r] { return juce::String(r.x.seq.brkname); }; });
+    std::unique_ptr<BreakView> own(b);
+    r.show(*b, 932, 118);
+    check(r.until(5000.0, [&] { return b->slices() == 16 && r.x.page[3].nsl == 16; }), "sixteen slices, each with its role");
+    r.run(150.0);
+    Pt q[16];
+    msg([&] { for (int i = 0; i < 16; ++i) q[i] = b->cell(i).getCentre(); });
+    std::set<int> got;
+    int calls = 0;
+    msg([&] { b->onChoose = [&](const std::set<int>& s) { got = s, ++calls; }; });
+    r.click(*b, q[2]);
+    check(calls == 1 && got == std::set<int> { 2 }, "a click takes slice 3");
+    r.png("waves_break", 2.0f);
+    r.click(*b, q[5], juce::ModifierKeys::shiftModifier);
+    check(got == std::set<int> { 2, 3, 4, 5 }, "SHIFT: up to 6");
+    r.click(*b, q[9], juce::ModifierKeys::commandModifier);
+    check(got == std::set<int> { 2, 3, 4, 5, 9 }, "CTRL: one more");
+    r.click(*b, q[3], juce::ModifierKeys::commandModifier);
+    check(got == std::set<int> { 2, 4, 5, 9 }, "CTRL: one less");
+    r.png("waves_break_several");
+    r.click(*b, q[2]);
+    r.click(*b, q[2]);
+    check(got.empty(), "the only one clicked again: none");
+    // carried
+    r.down(*b, q[6]);
+    r.drag(*b, q[6] + Pt(60.0f, 10.0f), 8);
+    Cargo k;
+    msg([&] { if (Carry::now() != nullptr) k = *Carry::now(); });
+    check(k.kind == Cargo::Slice && k.index == 6 && k.picture.isValid(), "slice 7 carried, its wave with it");
+    r.png("waves_break_carried");
+    r.key(juce::KeyPress(juce::KeyPress::escapeKey));
+    r.up();
+    // the marks of the player's own break
+    int m = -1;
+    float to = 0.0f;
+    msg([&] { b->onMark = [&](int i, float x) { m = i, to = x; }; });
+    float x5 = 0.0f;
+    msg([&] { x5 = b->cell(5).getX(); });
+    r.pull(*b, { x5, 60.0f }, { 14.0f, 0.0f });
+    check(m == 5 && std::abs(to - (x5 + 14.0f) / 932.0f) < 0.002f, "a mark pulled: slice 6 begins 14 pixels later");
+    msg([&] { b->onMark = {}; });
+    // BRK MIX
+    msg([&] { b->byRole(true); r.x.begin(ad(3, 5, 5), 1); });
+    r.run(300.0);
+    msg([&] { r.x.put(ad(3, 5, 5), 1, 0.2f); r.x.end(ad(3, 5, 5), 1); });
+    r.run(200.0);
+    r.png("waves_break_roles");
+    r.undo();
+    msg([&] { b->byRole(false); });
+    // SPLIT, its other break
+    r.p.hand("", [](Core& c) { c.viewEdit(5, 1, 1, 3, 0); c.viewEdit(5, 1, 0, 1, 0); return true; });
+    r.run(500.0);
+    bool on = false;
+    juce::String bn;
+    msg([&] { on = r.x.page[4].sp_on != 0; bn = r.x.page[4].sp_b; });
+    check(on && breakCols(bn) != nullptr, "SPLIT on, its other break read: " + bn);
+    r.png("waves_break_split");
+    r.p.hand("", [](Core& c) { c.viewEdit(5, 1, 0, -1, 0); return true; });
+    r.run(200.0);
+    // it plays: its head moves, the picture isn't painted again
+    int d0 = 0, d1 = 0;
+    msg([&] { d0 = b->drawn(); });
+    r.p.send(P::CmdButton, LB_PLAY, 1);
+    r.run(30.0);
+    r.p.send(P::CmdButton, LB_PLAY, 0);
+    r.run(700.0);
+    r.png("waves_break_plays");
+    r.count();
+    const double c0 = r.cpu();
+    r.run(1000.0);
+    const double c1 = r.cpu();
+    msg([&] { d1 = b->drawn(); });
+    std::printf("  a second of a playing break: %d paints of it, %d of its head, wave drawn %d times, %.1f ms of the message thread\n", r.paints("break"), r.paints("playhead"), d1 - d0, c1 - c0);
+    check(d1 == d0 && r.paints("playhead") > 15, "the head moves over a still picture");
+    r.p.send(P::CmdButton, LB_PLAY, 1);
+    r.run(30.0);
+    r.p.send(P::CmdButton, LB_PLAY, 0);
+    r.run(200.0);
+    r.show(*b, 420, 70, 1.5f);
+    r.run(60.0);
+    r.png("waves_break_small_150");
+    r.show(*b, 932, 118);
+    r.skin(5);
+    r.run(60.0);
+    r.png("waves_break_paper");
+    r.skin(0);
+    msg([&] { own.reset(); });
+
+    // the lanes
+    struct Two : juce::Component { LaneWave k, b, bs; Two(Ctx& c) : k(c, LaneWave::Kick), b(c, LaneWave::Break), bs(c, LaneWave::Break) { for (auto* q : { &k, &b, &bs }) addAndMakeVisible(q); }
+                                   void resized() override { k.setBounds(0, 0, getWidth(), 30); b.setBounds(0, 34, getWidth(), 50); bs.setBounds(0, 88, getWidth(), 28); } };
+    Two* t = nullptr;
+    msg([&] { t = new Two(r.c); t->b.named(true); });
+    std::unique_ptr<Two> own2(t);
+    r.show(*t, 932, 120);
+    written(r, true);
+    r.run(400.0);
+    int n = 0;
+    msg([&] { n = t->b.bars(); t->b.hold(8, 9); });
+    check(n == 2, "two bars");
+    r.png("waves_lanes", 2.0f);
+    // a snare's step isn't the kick lane's business
+    r.run(100.0);
+    r.count();
+    r.p.hand("", [](Core& c) { c.step(1, 1, 4, 0, 0); return true; });
+    r.run(250.0);
+    check(r.paints("kick lane") == 0, "a snare put: the kick's lane isn't drawn again");
+    r.p.hand("", [](Core& c) { c.step(3, 0, 0, 3, 1); return true; });
+    r.run(300.0);
+    msg([&] { n = t->k.bars(); });
+    std::printf("  the kick's lane made longer: %d bars\n", n);
+    msg([&] { t->k.bars(4); t->b.bars(4); t->bs.bars(4); });
+    r.run(300.0);
+    msg([&] { t->k.repaint(); });
+    r.png("waves_lanes_4bars", 2.0f);
+    written(r, false);
+    msg([&] { own2.reset(); wave::pick(wave::Breaks, ui::WAVE_RGB); });
+}
+
 int go(const juce::StringArray& args)
 {
     Rig r(args.isEmpty() ? juce::File() : juce::File::getCurrentWorkingDirectory().getChildFile(args[0]));
     const bool hid = Control::hidesMouse;
     Control::hidesMouse = false;
-    kickPart(r);
+    const auto on = [&](const char* s) { return args.size() < 2 || args[1] == s; };
+    if (on("kick")) kickPart(r);
+    if (on("break")) breakPart(r);
     Control::hidesMouse = hid;
     return 0;
 }

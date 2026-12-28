@@ -74,4 +74,97 @@ private:
     int slot = -1;
     uint32_t looks = 0;
 };
+
+// ---- the break in hand: its two bars, its slices (28 Dec 2026) ----
+// Any break's columns, from the bank's own file (134 of them) or from the core (the one in hand): made once, kept by its name. Null: there is none of that name
+std::shared_ptr<const wave::Cols> breakCols(const juce::String& name);
+struct BreakPics                         // what is drawn of a break: the one in hand, SPLIT's other one
+{
+    std::shared_ptr<const wave::Cols> a, b;
+    std::vector<float> cuts;             // its slices' starts, 0..1, then 1
+    uint32_t serial = 0;
+    bool take(XModel&);                  // (true: another one)
+    float gainA = 1.0f, gainB = 1.0f;
+};
+Role roleOf(uint8_t bits);               // a slice's roles (K 1, S 2, H 4, P 8): the one it is drawn as, a snare's first, as the firmware
+const char* roleName(Role, bool brief = false);
+
+class BreakView : public Touch
+{
+public:
+    explicit BreakView(Ctx&);
+    static constexpr int leastWidth = 360, leastHeight = 60;
+    static int wantedHeight(int width) { return juce::jlimit(110, 260, juce::roundToInt((float) width * 0.118f)); }
+
+    const std::set<int>& chosen() const { return pick; }
+    void choose(const std::set<int>&);               // from outside (the lane, a pad): nothing called back
+    std::function<void(const std::set<int>&)> onChoose;   // a click: that one; SHIFT: up to there; CTRL (CMD): one more, one less; on nothing else: none
+    std::function<juce::String()> name;              // how the break is called ("NEWDAY 95"), for what is carried
+    void byRole(bool);                               // BREAK MIX: each slice in its role's colour, as tall as its level there
+    // the player's own break: its marks pulled by hand. onMark(slice, 0..1) at the hand's release, once; left out: they stay
+    std::function<void(int, float)> onMark;
+
+    int slices() const { return juce::jmax(0, (int) pics.cuts.size() - 1); }
+    juce::Rectangle<float> cell(int slice) const;
+    int sliceAt(float x) const;
+    int drawn() const { return still.made(); }
+    void paint(juce::Graphics&) override;
+    void resized() override;
+    void mouseMove(const juce::MouseEvent&) override;
+    void mouseDown(const juce::MouseEvent&) override;
+protected:
+    void click(const juce::MouseEvent&) override;
+    void pull(const juce::MouseEvent&) override;
+    void letGo(const juce::MouseEvent&) override;
+    bool pulls() const override { return mark > 0 || marked; }
+    juce::String said() override { return "THE BREAK'S SLICES"; }
+    Help helpNow() override;
+private:
+    void told(const XModel::Moved&);
+    void beat();
+    void waves(juce::Graphics&);
+    int markAt(float x) const;
+    std::unique_ptr<Board> board;
+    Still still;
+    BreakPics pics;
+    std::set<int> pick;
+    Overlay lit;
+    Playhead head;
+    uint64_t rev = 1;
+    uint32_t looks = 0;
+    int last = -1, mark = -1, under = -1, litNow = -1;
+    float markTo = 0.0f;
+    bool roles = false, marked = false;
+    static constexpr float TOP = 20.0f, FOOT = 20.0f;
+};
+
+// ---- a lane's wave: the kick under its hits, or the pieces of the break as they will be heard (lb_look), along the pattern's bars. It never takes the mouse: the grid's hands are ----
+class LaneWave : public juce::Component
+{
+public:
+    enum Lane : uint8_t { Kick, Break };
+    LaneWave(Ctx&, Lane);
+    int bars() const { return nBars; }               // the pattern's: its longest lane's, two at least for a break
+    void bars(int fixed) { fixedBars = fixed; ++rev; repaint(); }   // (0: as the pattern has it)
+    void named(bool);                                // the pieces' names under them (the lane in hand)
+    void hold(int fromStep, int toStep);             // the piece in hand, its white edge (-1: none)
+    float xOf(double step) const;                    // where a 16th begins
+    int drawn() const { return still.made(); }
+    void paint(juce::Graphics&) override;
+private:
+    void told(const XModel::Moved&);
+    void kicks(juce::Graphics&);
+    void pieces(juce::Graphics&);
+    Ctx& c;
+    Lane lane;
+    XModel::View view;
+    Still still;
+    BreakPics pics;
+    std::shared_ptr<const Pics::Pic> pic;
+    Pics::PicAsk asked;
+    uint64_t rev = 1, was = 0;
+    uint32_t looks = 0;
+    int nBars = 2, fixedBars = 0, h0 = -1, h1 = -1;
+    bool names = false;
+};
 }
