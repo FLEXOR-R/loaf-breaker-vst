@@ -1410,6 +1410,7 @@ int lb_set(int part, int knob, int steps)   /* (4 Dec 2026: the firmware's back-
 
 /* ---- (4 Dec 2026, FLEXOR: "un séquenceur de break bien visuel qui fonctionne de la même façon que le séquenceur")
  * HOME › BRK SEQ for the VST's grid, read and edited through the firmware's own code (global.c pl_* / poly_*) */
+#define LB_BQ_CH (!MS_NOCHAIN && !MS_NOBCH)
 void lb_bseq(lb_bseq_t *o)
 {
     brk_status_t st;
@@ -1448,6 +1449,32 @@ void lb_bseq(lb_bseq_t *o)
         pl_name(pl_next, t);
         lb_copy(o->mix[3][1], t, sizeof o->mix[3][1]);
     }
+    o->nplace = 1 + (int)PL_WHEEL + (LB_BQ_CH ? 8 : 0);
+    o->at = LB_BQ_CH && bch_run >= 0 ? 1 + (int)PL_WHEEL + bch_run : (int)pl_place(pl_in());
+    o->next = LB_BQ_CH && bch_pend >= 0 ? 1 + (int)PL_WHEEL + bch_pend : pl_next != PL_SAME ? (int)pl_place(pl_next) : -1;
+    for (l = 0; l < 5u; l++)
+        for (k = 0; k < (uint32_t)o->n[l]; k++)
+            o->hits[l] += o->st[l][k] != 0u;
+    for (l = 0; l < 4u; l++)
+        o->rate[l] = *pl_ratep(l) % BRK_PL_RATES;
+    o->nrate = BRK_PL_RATES;
+    for (k = 0; k < BRK_PL_RATES && k < 8u; k++)
+        lb_copy(o->ratename[k], PL_RATE_NAME[k], sizeof o->ratename[k]);
+    o->link = !pl_free;
+}
+int lb_bseq_names(char *out, int max)
+{
+    int i, n = 1 + (int)PL_WHEEL + (LB_BQ_CH ? 8 : 0);
+    char t[24];
+    for (i = 0; i < n && i < max; i++) {
+        t[0] = 0;
+        if (i <= (int)PL_WHEEL)
+            pl_name(pl_at((uint32_t)i), t);
+        else
+            t[0] = 'B', t[1] = (char)('0' + i - (int)PL_WHEEL), t[2] = 0;
+        lb_copy(out + i * 16, t, 16u);
+    }
+    return n;
 }
 int lb_bseq_edit(int op, int a, int b)
 {
@@ -1472,6 +1499,56 @@ int lb_bseq_edit(int op, int a, int b)
     }
     if (op == 5) {
         pl_key();
+        return 1;
+    }
+    if (op == 6 && a >= 0 && a < 24 && b) {   /* (what can't turn doesn't, as on its page: nothing on THE BREAK but the FX row's effect and LINK, no ROTATE of a
+                                          * row without a step) */
+        const int r = a / 4, k = a % 4;
+        if ((r == 4 && k == 3) || (pl_in() == PL_THEBREAK && !(r == 4 && k == 1) && !(r == 5 && k == 3)) || (r < 5 && k == 2 && !pl_hits((uint32_t)r)))
+            return 0;
+        ui.plane = (uint8_t)(r < 5 ? r * 4 : (int)PL_MIX);
+        for (op = b > 0 ? b : -b; op > 0; op--)
+            poly_turn(k, b > 0 ? 1 : -1);
+        ui.plane = (uint8_t)pl;
+        return 1;
+    }
+    if (op == 7 && a >= 0 && a <= (int)PL_WHEEL + (LB_BQ_CH ? 8 : 0)) {   /* (poly_preset_turn's own, at that place) */
+        uint32_t n;
+        if (a > (int)PL_WHEEL) {
+            bchain_pick((uint32_t)a - 1u - PL_WHEEL);
+            return 1;
+        }
+        n = pl_at((uint32_t)a);
+        bch_run = bch_pend = -1;
+        if (playing_now() && n != pl_in())
+            pl_next = (uint8_t)n;
+        else {
+            pl_next = PL_SAME;
+            pl_take(n);
+        }
+        return 1;
+    }
+    if (op == 8 || op == 9) {            /* COPY, PASTE (two buttons): the firmware's one key, SEL + ARP, without its turns */
+        const uint32_t c = pl_in();
+        const int8_t had = clip_bp;
+        if (op == 9 && (had < 0 || (uint32_t)had == c || c >= PL_PATS)) {
+            app_say("PASTE", had < 0 ? "COPY A BP FIRST" : "PICK ANOTHER BP");
+            return 0;
+        }
+        if (op == 8)
+            clip_bp = -1;                /* (a ready one, or THE BREAK's own hits: into the first empty BP) */
+        pl_copy();
+        if (op == 9)
+            clip_bp = had;               /* (again on the next) */
+        return 1;
+    }
+    if (op == 10) {                      /* a BP empty; a ready one as it comes */
+        const uint32_t c = pl_in();
+        if (!pl_is_pre && (c >= PL_PATS || pl_empty(&set2.pl[c], &set2.plx[c])))
+            return 0;
+        ui.plane = (uint8_t)PL_MIX;
+        pl_clear();
+        ui.plane = (uint8_t)pl;
         return 1;
     }
     return 0;

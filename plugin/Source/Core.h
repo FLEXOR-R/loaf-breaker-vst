@@ -55,6 +55,7 @@ public:
     int (*get)(int what) = nullptr;
     void (*model)(lb_model_t* m) = nullptr;
     void (*bseq)(lb_bseq_t* o) = nullptr;            // (ABI 22: HOME › BRK SEQ)
+    int (*bseqNames)(char* out, int max) = nullptr;  // (ABI 38: what BRK SEQ goes through, 16 bytes each)
     int (*bseqEdit)(int op, int a, int b) = nullptr;
     void (*view)(int kind, lb_view_t* o) = nullptr;   // (ABI 23: the pages' own views)
     int (*viewEdit)(int kind, int op, int a, int b, int c) = nullptr;

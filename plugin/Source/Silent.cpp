@@ -759,11 +759,20 @@ void LoafBreakerProcessor::editName(const juce::String& s)
     n->at = nowMs();
 }
 
+void LoafBreakerProcessor::editStep(const juce::String& s)
+{
+    const juce::SpinLock::ScopedLockType nl(nameLock);
+    whole = {};
+    s.copyToUTF8(whole.t, sizeof whole.t);
+    whole.at = nowMs();
+}
+
 juce::String LoafBreakerProcessor::histCall(double from, uint32_t d)   // the step's name: what was turned since the gesture began, else what changed
 {
     juce::StringArray a;
     {
         const juce::SpinLock::ScopedLockType nl(nameLock);
+        if (whole.t[0] != 0 && whole.at >= from - 400.0) return juce::String::fromUTF8(whole.t);
         for (int i = 0; i < nNames; ++i) if (names[i].at >= from - 400.0) a.add(juce::String::fromUTF8(names[i].t));   // (a gesture ends 450 ms after its last command)
     }
     return a.size() == 1 || a.size() == 2 ? a.joinIntoString(" + ") : histKinds(d);
