@@ -333,6 +333,235 @@ void notes(Rig& r)
     again(r, c, "slices");
     check(j->said.contains("1 slice played backwards") && j->said.contains("the pitch of 1 step") && j->lost == 2, "what MIDI can't carry is counted and said: " + j->said);
 }
+void steps(Rig& r, int pattern, int seed)
+{
+    r.p.hand("STEPS", [&](Core& c) { c.step(5, pattern, 0, 0, 0); return true; });
+    r.run(40);
+    r.p.hand("STEPS", [&](Core& c) { c.step(13, 0, 0, 0, 0); for (int i = 0; i < 4; ++i) c.step(1, i % 2, (i * 4 + seed) % 16, 0, 0); return true; });
+    r.run(40);
+}
+int inHand(Rig& r) { lb_model_t m; r.p.silent(false, [&](Core& c) { c.model(&m); }); return m.pattern; }
+std::vector<uint8_t> image(P& p) { const auto b = project(p); return { static_cast<const uint8_t*>(b.getData()), static_cast<const uint8_t*>(b.getData()) + b.getSize() }; }
+
+void others(Rig& r)                               // another pattern than the one in hand, a chain, one step in two
+{
+    for (int k = 0; k < 4; ++k) steps(r, k, k);
+    r.p.hand("CHAIN", [&](Core& c) { c.chainDo(5, 2, 0, 0); for (int k = 0; k < 4; ++k) c.chainDo(0, 2, k, k); return true; });
+    r.run(40);
+    const auto was = image(r.p);
+    const int hand = inHand(r);
+    What w;
+    w.at = 1;
+    auto j = done(r.p, w);
+    if (j->files.isEmpty()) return;
+    std::printf("  %s (%.0f ms)\n", j->said.toRawUTF8(), j->tookMs);
+    check(juce::File(j->files[0]).getFileName().contains("P2 "), "another pattern under its own name");
+    What wm = w;
+    wm.kind = Exporter::Notes;
+    auto m = done(r.p, wm);
+    if (! m->files.isEmpty()) {
+        const auto c = clip(m->files[0]);
+        check(at(c, 36, 240) == 1 && at(c, 36, 9 * 240) == 1 && at(c, 38, 5 * 240) == 1 && at(c, 38, 13 * 240) == 1 && at(c, 36, 0) == 0, "and its own notes: " + said(c));
+    }
+    What wc;
+    wc.kind = Exporter::Chain;
+    wc.at = 2;
+    auto ch = done(r.p, wc);
+    if (! ch->files.isEmpty()) {
+        std::printf("  %s (%.0f ms, %.1f s)\n", ch->said.toRawUTF8(), ch->tookMs, ch->seconds);
+        const auto f = read(ch->files[0]);
+        check(ch->bars == 8 && f.n() == (int) std::llround(128 * 44100.0 * 15.0 / ch->bpm), "a chain of four is eight bars long (" + juce::String(ch->bars) + ")");
+        check(seam(f) < 1.5, "and joins itself (" + juce::String(seam(f), 2) + ")");
+        // its second pattern's place is that pattern: the same sound as its own loop (what rings from the pattern before is quieter)
+        const auto p2 = read(j->files[0]);
+        double ab = 0, aa = 0, bb = 0;
+        const int n = p2.n();
+        for (int i = 0; i + 441 <= n; i += 441) {
+            const double a = f.b.getRMSLevel(0, n + i, 441), b = p2.b.getRMSLevel(0, i, 441);
+            ab += a * b, aa += a * a, bb += b * b;
+        }
+        check(ab / std::sqrt(aa * bb) > 0.98, "each pattern in its place in the chain (" + juce::String(ab / std::sqrt(aa * bb), 4) + ")");
+    }
+    wc.at = 5;
+    auto none = done(r.p, wc, false);
+    check(none->said.contains("4 or 8"), "a chain that can't play says so: " + none->said);
+    check(image(r.p) == was && inHand(r) == hand, "the project, the pattern in hand are as they were");
+}
+// HOME, BREAK TIME: the break half or twice as fast; KIL latched: no kick; an effect latched: said
+bool breakTime(Rig& r, const char* want)
+{
+    juce::String val;
+    r.p.hand("BREAK TIME", [&](Core& c) {
+        const lb_xaddr_t ad { 3, 3, 1, 0 };
+        lb_xknob_t k[4];
+        c.xRead(&ad, 1, k);
+        for (int i = 0; i < 4; ++i) if (juce::String(k[i].name).contains("TIME")) { for (int n = 0; n < 8 && c.xPick(ad, i, want, &k[0]) == 0; ++n) {} c.xRead(&ad, 1, k); val = juce::String(k[i].val).trim(); }
+        return true; });
+    r.run(30);
+    check(val == want, "BREAK TIME is " + juce::String(want) + ": " + val);
+    return val == want;
+}
+void paces(Rig& r)
+{
+    steps(r, 0, 0);
+    struct { const char* name; int bars; } ways[] = { { "HALF", 4 }, { "DOUBLE", 1 }, { "NORMAL", 2 } };
+    for (auto& x : ways) {
+        if (! breakTime(r, x.name)) continue;
+        std::shared_ptr<Exporter::Job> j;
+        const auto c = kept(r, x.name, &j);
+        if (! c.ok) return;
+        check(j->bars >= x.bars && j->slices >= 8, juce::String(x.name) + ": the clip holds the break's whole loop (" + juce::String(j->bars) + " bars, " + juce::String(j->slices) + " slices)");
+        again(r, c, x.name);
+        auto l = done(r.p, {});
+        if (! l->files.isEmpty()) { const auto f = read(l->files[0]); check(seam(f) < 1.5 && l->bars == j->bars, juce::String(x.name) + ": the loop too"); }
+    }
+    const auto key = [&](int f, bool down) { bool ok = false; r.p.hand("KEY", [&](Core& c) { ok = c.fn(f, down ? 1 : 0) != 0; return true; }); r.run(40); return ok; };
+    std::shared_ptr<Exporter::Job> j;
+    if (key(12, true)) {                           // (KIL)
+        kept(r, "KIL", &j);
+        check(j->kicks == 0 && j->slices > 0, "KIL held: no kick in the clip (" + juce::String(j->kicks) + ")");
+        key(12, false);
+        if (j->kicks == 0) { kept(r, "KIL let go", &j); if (j->kicks == 0) { key(12, true); key(12, false); } }   // (latched, as on a new FM-1: pressed again)
+    }
+    if (key(1, true)) {                            // (a ROLL: the slice again and again, each time its note)
+        const auto c = kept(r, "ROLL", &j);
+        check(j->slices > 20, "a ROLL held: its notes (" + juce::String(j->slices) + ")");
+        again(r, c, "ROLL");
+        key(1, false);
+    }
+    if (key(9, true)) {                            // (FILTER)
+        kept(r, "FILTER", &j);
+        check(j->said.contains("1 effect held"), "an effect held is said: " + j->said);
+        key(9, false);
+    }
+    kept(r, "let go", &j);
+    check(j->lost == 0 && j->kicks == 2, "all let go: nothing left of them (" + juce::String(j->lost) + ", " + juce::String(j->kicks) + ")");
+}
+void oneInTwo(Rig& r)
+{
+    steps(r, 0, 0);
+    r.p.hand("STEPS", [&](Core& c) { c.step(1, 3, 2, 0, 0); for (int i = 0; i < 8; ++i) { lb_seq_t q; c.seq(&q); if ((q.sb[3][2] >> 2 & 7) == 4) break; c.step(2, 3, 2, 2, 1); } return true; });
+    r.run(20);
+    lb_seq_t q;
+    r.p.silent(false, [&](Core& c) { c.seq(&q); });
+    check((q.sb[3][2] >> 2 & 7) == 4, "a step on CHANCE 1:2");
+    What w;
+    w.kind = Exporter::Notes;
+    auto j = done(r.p, w);
+    if (j->files.isEmpty()) return;
+    const auto c = clip(j->files[0]);
+    std::printf("  %s (%.0f ms)\n", j->said.toRawUTF8(), j->tookMs);
+    check(j->bars == 8 && c.end == 128 * 240 && at(c, 39, 2 * 240) == 1 && all(c, 39) == 128 / 16 / q.bars[3] / 2, "one time in two: eight bars, half of its hits (" + juce::String(all(c, 39)) + ")");
+}
+void rates(Rig& r)
+{
+    for (double rate : { 48000.0, 96000.0 }) {
+        What a, b;
+        a.rate = 44100.0;
+        b.rate = rate;
+        auto j = done(r.p, a), k = done(r.p, b);
+        if (j->files.isEmpty() || k->files.isEmpty()) return;
+        const auto x = read(j->files[0]), y = read(k->files[0]);
+        check(y.rate == rate && y.n() == (int) std::llround(x.n() * rate / 44100.0), "at " + juce::String(rate) + " the same length in time");
+        check(seam(y) < 1.5, "and no step where it joins itself (" + juce::String(seam(y), 2) + ")");
+        double worst = 0.0;
+        for (int i = 0; i < 50; ++i) {
+            const int n = x.n() / 50;
+            const double p = x.b.getRMSLevel(0, i * n, n), q = y.b.getRMSLevel(0, (int) (i * n * rate / 44100.0), (int) (n * rate / 44100.0));
+            worst = juce::jmax(worst, std::abs(p - q));
+        }
+        check(worst < 0.004, "and the same sound (" + juce::String(worst, 5) + ")");
+    }
+    What k;
+    k.kind = Exporter::Kick;
+    k.rate = 48000.0;
+    auto j = done(r.p, k);
+    k.rate = 44100.0;
+    auto i = done(r.p, k);
+    check(std::abs(j->seconds - i->seconds) < 0.001, "a kick at 48 kHz as long as at 44.1");
+}
+
+void files(Rig& r)                                // asked for by the mouse: ready, taken, kept, let go
+{
+    auto& e = *r.p.exporter;
+    What w;
+    auto a = e.ready(w);
+    check(a->wait(20000), "ready for the hand");
+    check(e.ready(w) == a, "the mouse again over the handle: the same");
+    const double t0 = nowMs();
+    const auto got = e.take(w);
+    std::printf("  taken in %.1f ms: %s\n", nowMs() - t0, got.joinIntoString(" ").toRawUTF8());
+    check(got.size() == 1 && juce::File(got[0]).isAChildOf(Exporter::dragged()) && juce::File(got[0]).hasIdenticalContentTo(juce::File(a->files[0])), "dropped, it is kept in Documents");
+    check(e.take(w) == got, "dragged twice, one file");
+    r.p.hand("STEPS", [&](Core& c) { c.step(1, 0, 3, 0, 0); return true; });
+    r.run(8);
+    const auto b = e.ready(w);
+    check(b != a && b->wait(20000), "a step added: made again");
+    e.take(w);
+    e.take(w);
+    e.notDropped(e.take(w));
+    auto two = e.take(w);
+    check(two.size() == 1 && juce::File(two[0]).existsAsFile(), "a file dropped once stays, whatever became of the same drag later");
+    if (two.size() == 1) juce::File(two[0]).deleteFile();
+    two = e.take(w);
+    check(two.size() == 1 && two != got && juce::File(got[0]).existsAsFile(), "the first one dropped is still there: " + two.joinIntoString(" "));
+    e.notDropped(two);
+    check(! juce::File(two[0]).exists() && juce::File(got[0]).existsAsFile(), "a drag that nothing took leaves nothing");
+    const auto dir = juce::File(a->files[0]).getParentDirectory();
+    What wn;
+    wn.kind = Exporter::Notes;
+    auto s = e.make(wn);
+    auto t = e.make(wn);
+    t->cancel();
+    for (int i = 0; i < 200 && ! (s->over() && t->over()); ++i) wait(10);
+    check(s->state.load() == Exporter::Job::Ready && t->state.load() == Exporter::Job::Stopped && t->files.isEmpty(), "one stopped before its turn, the other made");
+    const auto old = Exporter::temp().getChildFile("lbparts-old");
+    old.createDirectory();
+    old.getChildFile("x.wav").create();
+    old.setLastModificationTime(juce::Time::getCurrentTime() - juce::RelativeTime::days(2));
+    const bool dated = old.getLastModificationTime() < juce::Time::getCurrentTime() - juce::RelativeTime::days(1);   // (a system that doesn't date folders by hand: not seen)
+    Exporter::clean();
+    check(! dated || ! old.exists(), "what was left there more than a day ago goes");
+    old.deleteRecursively();
+    check(dir.exists() || a.use_count() > 0, "what is asked for stays");
+}
+void playing(Rig& r)                              // twenty in a row while it plays: the audio thread's blocks, the memory, the project
+{
+    const auto was = image(r.p);
+    r.press(LB_PLAY);
+    double alone = 0.0, with = 0.0, sumA = 0.0, sumW = 0.0;
+    int na = 0, nw = 0;
+    const auto block = [&](double& most, double& sum, int& n) {
+        const double t = nowMs();
+        r.run(1);
+        const double d = nowMs() - t;
+        most = juce::jmax(most, d);
+        sum += d;
+        ++n;
+    };
+    for (int i = 0; i < 400; ++i) { block(alone, sumA, na); wait(1); }
+    int made = 0;
+    for (int i = 0; i < 20; ++i) {
+        What w;
+        w.kind = i % 4 == 3 ? Exporter::Kick : i % 4 == 2 ? Exporter::Notes : Exporter::Loop;
+        if (w.kind == Exporter::Loop && i % 4 == 1) w.part = Exporter::Apart;
+        auto j = r.p.exporter->make(w);
+        while (! j->over()) { block(with, sumW, nw); wait(1); }
+        made += j->state.load() == Exporter::Job::Ready ? 1 : 0;
+        if (i == 0) check(! j->said.isEmpty(), "said");
+    }
+    std::printf("  a block of 10 ms while it plays: %.2f ms on average, %.2f at the most; with exports beside: %.2f, %.2f\n", sumA / na, alone, sumW / nw, with);
+    Exporter::keepMs = 20;
+    for (int i = 0; i < 500 && r.p.exporter->awake(); ++i) wait(10);
+    check(! r.p.exporter->awake(), "its engine is let go when nobody asks any more");
+    done(r.p, {});
+    Exporter::keepMs = 60000;
+    check(made == 20, "twenty exports while it plays (" + juce::String(made) + ")");
+    check(r.p.corePlays(), "and it still plays");
+    r.press(LB_PLAY);
+    r.run(20);
+    check(image(r.p) == was, "the project is as it was");
+}
 }
 
 int parts::partExport(const juce::StringArray&)
@@ -345,5 +574,11 @@ int parts::partExport(const juce::StringArray&)
     kicks(r);
     apartOnes(r);
     notes(r);
+    others(r);
+    paces(r);
+    oneInTwo(r);
+    rates(r);
+    files(r);
+    playing(r);
     return 0;
 }

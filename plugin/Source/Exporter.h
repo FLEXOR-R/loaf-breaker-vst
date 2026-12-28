@@ -57,6 +57,7 @@ public:
     juce::StringArray take(const What& w, int ms = 300);           // the drag begins: the files to give it, in Documents/LOAF BREAKER/Dragged; none: not ready in that time (ask again)
     void notDropped(const juce::StringArray& files);               // the drag ended where nothing took it (the plugin's own window, Escape): they go
     bool busy() const { return working.load() || waiting.load() > 0; }
+    bool awake() const { return loaded.load(); }                   // its core is there
     static juce::File dragged();
     static juce::File temp();
     static void clean();                                           // what a plugin that ended badly left there more than a day ago (once, at the first export)
@@ -85,7 +86,8 @@ private:
     LoafBreakerProcessor& proc;
     juce::CriticalSection askLock;
     std::vector<std::shared_ptr<Job>> asked, made;                 // (made: the last few, for take)
-    std::atomic<bool> working { false };
+    juce::StringArray given;                                       // (the files the last take wrote: not those that were there)
+    std::atomic<bool> working { false }, loaded { false };
     std::atomic<int> waiting { 0 };
     // ---- its thread's ----
     Core core;

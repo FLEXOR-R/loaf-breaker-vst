@@ -105,7 +105,7 @@ juce::StringArray Exporter::take(const What& w, int ms)
 {
     auto j = ready(w);
     if (! j->wait(ms)) return {};
-    juce::StringArray out;
+    juce::StringArray out, fresh;
     const auto dir = dragged();
     for (const auto& f : j->files) {               // (a copy that stays: many DAWs play a dropped file from where it is)
         const juce::File from(f);
@@ -113,17 +113,21 @@ juce::StringArray Exporter::take(const What& w, int ms)
         if (dir.createDirectory().wasOk()) {
             for (int n = 2; to.existsAsFile() && ! to.hasIdenticalContentTo(from) && n < 10000; ++n)
                 to = dir.getChildFile(from.getFileNameWithoutExtension() + " " + juce::String(n) + from.getFileExtension());
-            if (to.existsAsFile() || from.copyFileTo(to)) { out.add(to.getFullPathName()); continue; }
+            const bool there = to.existsAsFile();  // (the same thing dragged before: a DAW may be playing it)
+            if (there || from.copyFileTo(to)) { out.add(to.getFullPathName()); if (! there) fresh.add(to.getFullPathName()); continue; }
         }
         out.add(f);                                // (Documents can't be written: the plugin's own file, there as long as the plugin is)
     }
+    const juce::ScopedLock sl(askLock);
+    given = fresh;
     return out;
 }
 
 void Exporter::notDropped(const juce::StringArray& files)
 {
-    const auto dir = dragged();
-    for (const auto& f : files) if (const juce::File x(f); x.isAChildOf(dir)) x.deleteFile();
+    const juce::ScopedLock sl(askLock);
+    for (const auto& f : files) if (given.contains(f)) juce::File(f).deleteFile();
+    given.clear();
 }
 
 // ---- its thread ----
@@ -140,8 +144,8 @@ void Exporter::run()
             waiting = (int) asked.size();
         }
         if (j == nullptr) {
-            if (core.loaded() && nowMs() - usedAt > (double) keepMs.load()) { core.unload(); s = {}; }
-            wait(core.loaded() ? 200 : 2000);
+            if (core.loaded() && nowMs() - usedAt > (double) keepMs.load()) { core.unload(); s = {}; loaded = false; }
+            wait(core.loaded() ? juce::jlimit(10, 200, keepMs.load()) : 2000);
             continue;
         }
         if (! j->stop.load()) work(*j);
@@ -190,6 +194,7 @@ bool Exporter::wake()
     s.image.resize(core.twinSize(LB_TWIN_IMAGE));
     lrBuf.assign(2 * 256, 0.0f);
     stBuf.assign(3 * 256, 0.0f);
+    loaded = true;
     return true;
 }
 
@@ -316,7 +321,10 @@ bool Exporter::play(Job& j, int only, Sound& o, float from, float to)
             ++seen;
         }
         if (! rec && seen >= before - 1) { rec = true; recAt = cf - heardAt; }
-        if (a >= 0 && o.look.n == 0) { core.look(&o.look); lb_view_t v; core.view(2, &v); o.held = v.ar_on | v.ar_lat; }
+        if (a >= 0 && o.look.n == 0) { core.look(&o.look); lb_view_t v; core.view(2, &v); o.held = v.ar_on | v.ar_lat;
+            uint8_t f[64] = {};                    // (and the black keys' that no note says: FREEZE, HALF SPEED, VINYL BREAK, GATE, FILTER, DUB)
+            const int n = core.fnOn(f, 64);
+            for (int k : { 4, 5, 6, 7, 9, 10 }) if (k < n && f[k] != 0) o.held |= 1 << (16 + k); }
         j.progress = juce::jlimit(0.0f, 1.0f, from + (to - from) * (float) seen / (float) (before + o.steps));
     }
     go(2 * EDGE, &o.lr, &o.st, &o.hits);
