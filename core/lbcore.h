@@ -57,7 +57,7 @@ typedef struct {
 } lb_model_t;
 enum { LB_FX, LB_SEL, LB_ENV, LB_LFO, LB_EDIT, LB_GLO, LB_HOME, LB_SAVE, LB_ARP, LB_SEQ, LB_PLAY, LB_REC, LB_OCTDN, LB_OCTUP };
 enum { LB_SELECT, LB_ALGO, LB_PRESET, LB_K1, LB_K2, LB_K3, LB_K4 };
-#define LB_ABI 37
+#define LB_ABI 38
 LB_API int lb_abi(void);
 /* boot (with the saved flash image given before, or a new FM-1's), then run up to `ms` simulated milliseconds silently
  * (the start screen; the mode question answered EXPERT) */
@@ -253,11 +253,18 @@ typedef struct {
     char fxname[24][12];
     char mix[4][2][16];                  /* MIX: VARY GAPS PICK and the next pattern, name and value */
     int row;                             /* (ABI 24) the row ALGORITHM is on: lane * 4 + bar, 20 MIX */
+    int at, next, nplace;                /* (ABI 38) its place among those lb_bseq_names says (chains: the one playing); the one that comes in at the bar's
+                                          * end, -1 none; how many there are */
+    int hits[5], rate[4], nrate, link;   /* (ABI 38) each row's steps that are on; K S H L's RATE (ratename); LINK: 1 PATTERN, 0 FREE */
+    char ratename[8][10];
 } lb_bseq_t;
 LB_API void lb_bseq(lb_bseq_t *o);
+/* (ABI 38) READ: what BRK SEQ goes through, 16 bytes each, in PRESETS' order: THE BREAK, the ready ones, those of four bars, BP1-BP16, the chains B1-B8; how many */
+LB_API int lb_bseq_names(char *out, int max);
 /* an edit through BRK SEQ's own code: op 1 lane a's step b on / off (FX: the effect picked put or taken), 2 the pattern
  * a detents on (as its PRESETS), 3 the FX row's effect a, 4 lane a's LENGTH b detents, 5 BRK SEQ on / off (the BSQ key's
- * switch); 1 done */
+ * switch); (ABI 38) 6 row a / 4's (5: MIX) knob a % 4, b detents, as its page turns it, 7 to the place a (lb_bseq_names), 8 COPY
+ * the BP in hand (a ready one: into the first empty BP), 9 PASTE, 10 empty (a ready one as it comes); 1 done */
 LB_API int lb_bseq_edit(int op, int a, int b);
 /* (ABI 23, 4 Dec 2026, FLEXOR: "les vues de chaos, shred, etc.") the pages' own views, read from the firmware's state:
  * kind 1 the black keys (ARP › KEYS), 2 ARP's sixteen effects, 3 MOTION (the pattern's motion),
