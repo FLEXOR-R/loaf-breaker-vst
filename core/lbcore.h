@@ -390,7 +390,9 @@ LB_API int lb_roles_now(void);
 
 /* ---- a setting (lbwin.c) ---- */
 /* An address's EQ band: on the KICK's PRE EQ, MID EQ, MID TYPE and KICK EQ (kind 1, a their page) c is 0 the BAND in hand, or 1 + a band: its DB,
- * FREQ, Q (or TYPE) read, listed, turned there, the BAND in hand left as it was. In every lb_x_* call. */
+ * FREQ, Q read, listed, turned there, the BAND in hand left as it was; a band of MID TYPE is one knob, 0, its TYPE. In every lb_x_* call. A
+ * knob that only says which one the address is (such a band's BAND, SETTING of MORE's by their number, KEY of a black key's page) reads, and
+ * stays. More than c's bands: the address isn't there. */
 /* READ: what the FM-1 says of n addresses: the page's sentence, and why a knob isn't heard now or can't turn ("" it is heard) */
 typedef struct {
     char part[48];
@@ -398,30 +400,38 @@ typedef struct {
     uint8_t st[4];                       /* 0 it turns and is heard, 1 it turns and isn't heard now, 2 it can't turn, 3 no such knob */
 } lb_xsay_t;
 LB_API int lb_x_say(const lb_xaddr_t *ad, int n, lb_xsay_t *out);
-/* READ: the sentence of the VALUE knob k has in place (a SUB's, a TAIL's MODE ...), its length; 0 none */
+/* READ: the sentence of the VALUE knob k has in place (a SUB's, a TAIL's MODE ...), 4: of the effect in the address's slot; its length; 0 none */
 LB_API int lb_x_vsay(lb_xaddr_t ad, int knob, char *out, int cap);
-/* READ: every value knob k can take, in order, and where its gauge is on each (-1: it has none); as lb_x_options, whole from any place */
+/* READ: every value knob k can take, in order, and where its gauge is on each (-1: it has none); as lb_x_options, whole from any place
+ * (o.more: longer than LB_OPT_MAX, from the value in place on, the BPM). Two values in a row may have one gauge place, an OFF be in the middle */
 typedef struct { lb_opts_t o; float at[LB_OPT_MAX]; } lb_xlist_t;
 LB_API int lb_x_list(lb_xaddr_t ad, int knob, lb_xlist_t *l);
 /* HAND: knob k turned until its gauge is as near `to` (0..1) as it goes, `most` detents at the most; the value after. 1 it is there, 0 not yet
- * (asked again it goes on), -1 it has no gauge */
+ * (asked again it goes on), -1 it has no gauge. The same settings as so many detents of lb_x_turn, one now and then (the FM-1's own rests, X FREQ's
+ * on its 40 HZ, a band's Q on SHELF, are for a hand on a knob: put, pick, step and the lists go on without them, lb_x_turn keeps them) */
 LB_API int lb_x_put(lb_xaddr_t ad, int knob, float to, int most, lb_xknob_t *after);
 /* HAND: knob k turned until its text is `val` (one of its list's), by the shorter way; 1 it is there, 0 no such value (left where it was) */
 LB_API int lb_x_pick(lb_xaddr_t ad, int knob, const char *val, lb_xknob_t *after);
-/* READ: the effects an address's slot goes through (an FX slot, a kick's FX1 / FX2), in the order knob 4 turns them, the one in use at cur */
+/* READ: the effects an address's slot goes through (an FX slot, a kick's FX1 / FX2, SPACE), in the order knob 4 turns them, the one in use at cur;
+ * knob 4 of lb_x_turn / step / pick is the effect, 5 its ON, SPACE's as well since 28 Dec 2026 */
 LB_API int lb_x_fx_list(lb_xaddr_t ad, char (*names)[16], int max, int *cur);
 /* READ: an EQ of the kick playing as the sound goes through it: what 0 PRE EQ, 1 MID EQ, 2 KICK EQ; n points even in octaves from 20 Hz to
- * 20 kHz, in dB, from the engine's own filters; 1 it does something, 0 flat or off */
+ * 20 kHz, in dB, from the engine's own filters (KICK EQ: its LEVEL with it; a CLIP and a PHASE of the MID EQ as loud as their bell); 1 it does
+ * something, 0 flat or off */
 LB_API int lb_x_curve(int what, float *db, int n);
 /* READ: the break as it will be heard, a 16th a step, and who decided each: 0 the break as it is, 1 the pattern's steps, 2 BRK SEQ, 3 SPLIT (its
- * other break), 4 CHAOS, 5 a FILL */
+ * other break), 4 CHAOS, 5 a FILL (the last of them that had its say). What a hand holds (a white key, a roll, RANDOM), the GENERATOR's dice
+ * (one loop in four while its FILL is up) and, until it has begun, a FILL that takes its bar from the first 16th aren't in it. The steps behind
+ * the one playing are as they have just been. 1; 0 no break in */
 typedef struct {
     int n, head;                         /* its steps (32); the one playing, -1 stopped */
-    struct { int8_t slice, pitch; uint8_t rev, reps, roll, cut, stop, who; } s[32];   /* slice -1: silence; pitch in semitones; reps 1.. */
+    struct { int8_t slice, pitch; uint8_t rev, reps, roll, cut, stop, who, b; } s[32];   /* slice -1: silence, -2: no hit there, what plays rings
+                                          * on; pitch in semitones; reps 1..; roll lb_view 7's; stop: a tape stop from there; b: SPLIT's other break */
 } lb_look_t;
 LB_API int lb_look(lb_look_t *o);
-/* HAND: what lb_look says written into the steps of the pattern playing (BRK SEQ, CHAOS and SPLIT as they were: the window says which it put out);
- * how many steps a pattern can't say as they are, -1 nothing done */
+/* HAND: what lb_look says written into the steps of the pattern playing (BRK SEQ, CHAOS and SPLIT as they were: the window puts out BRK SEQ and CHAOS, and
+ * says so. SPLIT is the break's, not the pattern's: left on, its steps come back too; put out, those with b play the pattern's break). How many steps
+ * a pattern can't say as they are (a silence, a cut, a tape stop, a roll that climbs or falls), -1 nothing done: the pattern says it all already */
 LB_API int lb_look_keep(void);
 /* READ: the drop as it will be if it is asked now */
 typedef struct {
@@ -430,7 +440,9 @@ typedef struct {
 } lb_drop_t;
 LB_API void lb_drop(lb_drop_t *o);
 /* A black key's function f (BKF_*, lb_view 1's fname order) by itself, whatever key it is on, or none. HAND: pressed (down 1) and let go (0), as its key
- * would (held or latched, its own settings); 1 done. READ: the functions heard now, a byte each; how many there are */
+ * would (held or latched, its own settings), at the next millisecond; two down at once, ARP and NTE beside them; 1 done. 0: it isn't in this
+ * edition; the FM-1 hears it only where a key has it, and none does (DST, DRV, SUB, HRM to CLK, MEQ, MOD, RSB, the drums' switches latched, ARP
+ * and NTE, which are a key's own: the one touched last). READ: the functions heard now, a byte each; how many bytes */
 LB_API int lb_fn(int f, int down);
 LB_API int lb_fn_on(uint8_t *on, int max);
 
