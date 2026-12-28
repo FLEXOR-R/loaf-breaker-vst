@@ -469,11 +469,13 @@ typedef struct {
     uint8_t it[8][8];                    /* each place: 0 nothing, 1 + the pattern */
     uint8_t then[8];                     /* after its last place (thenname) */
     char thenname[12][12]; int nthen;
-    int run, pos, round, ask;            /* the one playing (-1 none), its place, the times it has gone round; the one asked (-1 none) */
+    int run, pos, round, ask;            /* the one playing (-1 none), its place (-1: the one playing was taken out, its first is next), the times it has
+                                          * gone round; the one asked (-1 none) */
 } lb_chains_t;
 LB_API void lb_chains(lb_chains_t *o);
 /* HAND: op 0 place b of chain a: pattern c (0..63), or taken out (-1: those after it move up), 1 pattern c put in before place b, 2 chain a's THEN
- * is c, 3 chain a played (from the loop's end; stopped: at PLAY), 4 no chain any more (the pattern playing goes on), 5 chain a cleared; 1 done */
+ * is c, 3 chain a played (from the loop's end; stopped: at PLAY; a song playing leaves for it), 4 no chain any more (the pattern playing goes on), 5 chain a
+ * cleared; 1 done, 0 refused: no such place, 1 with eight in it, 3 with neither 4 nor 8 in it (the FM-1's rule) */
 LB_API int lb_chain_do(int op, int a, int b, int c);
 /* READ: HOME › KICKS: the white keys as kick rhythms */
 typedef struct {
@@ -487,12 +489,14 @@ typedef struct {
 } lb_kkeys_t;
 LB_API void lb_kkeys(lb_kkeys_t *o);
 /* HAND: op 0 key a's step b on / off, 1 key a's rhythm whole (b its bits), 2 key a's triplets b, 3 the bank is a, 4 the mode is a, 5 key a as the
- * FM-1's own, 6 LATCH a, 7 the 16th's setting a turned b; 1 done, 0 refused (bank 0's rhythms are fixed) */
+ * FM-1's own, 6 LATCH a, 7 the 16th's setting a turned b; 1 done, 0 refused (bank 0's rhythms are fixed; a key on triplets has no steps: op 2 with 0 first) */
 LB_API int lb_kkeys_do(int op, int a, int b);
-/* a drum's sound whole as a block (v 0 SN, 1 HH, 2 CP). READ: its memory k (0..), -1 the one playing; heard alone. HAND: put there */
+/* a drum's sound whole as a block (v 0 SN, 1 HH, 2 CP). READ: its memory k (0..), -1 the one playing; heard alone (as an instrument's LEVEL and
+ * the mix have it); the name the FM-1 gives it. HAND: put there (a SN's in a SN's place alone) */
 LB_API uint32_t lb_drum_size(void);
 LB_API int lb_drum_read(int v, int k, uint8_t *blob);
 LB_API int lb_drum_put(int v, int k, const uint8_t *blob);
+LB_API int lb_drum_name(const uint8_t *blob, char *out, int cap);
 LB_API uint32_t lb_drum_render(int v, const uint8_t *blob, float *lr, uint32_t frames);
 /* a kick's block (lb_kick_read's). READ: its picture, as lb_pic's 0 of the kick in hand; the name the FM-1 gives it. HAND: put in memory k at once
  * (-1: the kick in hand), the music going on */
