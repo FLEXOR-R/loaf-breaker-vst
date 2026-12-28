@@ -7,6 +7,8 @@
 #include <random>
 #include <thread>
 
+namespace {   // (its names stay its own: LinkTest.cpp)
+
 using P = LoafBreakerProcessor;
 static int oks = 0, fails = 0;
 static void check(bool ok, const char* what) { if (ok) ++oks; else { ++fails; std::printf("FAIL: %s\n", what); } }
@@ -358,6 +360,8 @@ static int run(uint32_t seed, int G, const char* keep)
     std::printf("lbsafe: %d ok, %d FAIL\n", oks, fails);
     return fails ? 1 : 0;
 }
+
+} // namespace
 
 int main(int argc, char** argv)
 {

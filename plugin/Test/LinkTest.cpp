@@ -10,6 +10,8 @@
 #include <deque>
 #include <thread>
 
+namespace {   // (28 Dec 2026: a check's own names stay its own. This Machine and the editor's were one name for two things: a Mac took the editor's end for both, and fell)
+
 using P = LoafBreakerProcessor;
 using D = Fm1Desk;
 static constexpr double FAST = 8.0;
@@ -417,6 +419,8 @@ static int run(const char* bakPath, const char* keep, const char* picsTo)
     std::printf("%d ok, %d FAIL\n", oks, fails);
     return fails ? 1 : 0;
 }
+
+} // namespace
 
 int main(int argc, char** argv)
 {
