@@ -7,6 +7,19 @@ linked, not committed, so no build): keep it in step with the site's vst page; i
 banner-light.png: 7 Dec 2026, FLEXOR: "exactement pareil que sur le GitHub du firmware", not the face and LOAF LORD
 title in black boxes). Reply in French.
 
+## ONE VIEW, the one window (decided 28 Dec 2026; branch `one`, saved on GitHub as `one-view`, which starts no CI; then `next` and `perso/custom`)
+- FLEXOR: "tu peux lancer une maxi session refonte et amélioration du VST ... une VST pro et pensée intelligemment, le but sera de ne pas avoir une VST et une VST X, mais juste la VST principale, tout
+  devra être fluide, autant pour faire avec une FM-1 que pour editer des kicks et préparer des patterns". Two windows were drawn and shown (page « Fenêtre du VST »), their answers: **ONE VIEW**; "Réglages à
+  gauche, jouer à droite, comme aujourd'hui" (a key: left button its settings, right button it plays); "Libres, dans les deux sens" (an EQ's points); "Le dernier deux fois, marqué AUTO" (a chain of three).
+- *The window*: one arrangement, nothing moves by itself: the list at the left; the picture, two rows of choices, the sheet of what is in hand; the patterns, the tools, the lanes; the 27 keys and DROP. A click on a name
+  fills the three places. A fixed line says what is under the mouse, never a bubble. The wheel scrolls, never turns a value. The two windows of before stay behind MENU until FLEXOR's yes; the TRACKS arranger has no place in
+  the new one, its data stays in projects and transfers.
+- *Where*: plugin/Source/win/*.cpp, a part a file, each with its check in plugin/Test/Win*.cpp (`lbwin NAME DIR`: checks, and pictures in DIR); CMake takes both by itself. A part talks to the core through XModel alone. What stands behind
+  has its own checks (`lbparts serve|host|library|export|breaks`; `lblink BACKUP [live]`; core/wintest.c, piecetest.c, livetest.c with a seed): HostTable.h (the settings a DAW automates: **a name and a number in it are for ever once released**),
+  Library, OwnBreaks and BreakCut (a WAV made a break), Exporter (WAV and MIDI dragged out), Fm1State, Fm1Ear (as on the FM-1), Fm1Live (LIVE), About.
+- *A slice's name* is the one whose level acts on it, the snare first (`win::roleOf`); the FM-1's screen says K for a slice that is both.
+- *Before a release, FLEXOR's to settle*: JUCE's licence (no LICENSE file here yet), the support address (About.h, empty: hidden), the lettering's font, the 60 names above.
+
 ## The commercial-grade VST, in lots (28 Dec 2026; branches `next` and `perso/custom`, drafts)
 
 FLEXOR: "EXTRA Objectif : faire de LOAF BREAKER VST un plugin de niveau commercial, en t'inspirant des meilleurs plugins existants sans en copier aucun." RULE 1: "la VST et la FM-1 sonnent pareil. Rien ne
