@@ -196,6 +196,7 @@ public:
     // a hand's edit in the core that plays, between two blocks, a step of UNDO called `step`; what f answered; any thread but the audio's. f runs on
     // the audio thread: short, nothing allocated, no lock
     bool hand(const juce::String& step, const std::function<bool(Core&)>& f);
+    bool hearing() { const juce::SpinLock::ScopedLockType pl(previewLock); return previewN > 0 && previewAt < (double) previewN; }   // (one is being heard)
     void hearOver(std::vector<float>&& lr);      // a sound (44.1 kHz stereo) heard over the output, in place of the one heard before
     std::unique_ptr<HostSide> hostSide;          // the DAW: its named settings, its transport
     std::unique_ptr<OwnBreaks> ownBreaks;        // breaks made from sound files
@@ -231,6 +232,7 @@ public:
     juce::MemoryBlock kickRead(const juce::MemoryBlock* fm1, int k);     // empty: none (fm1 nullptr: the VST's)
     void kickHear(const juce::MemoryBlock& blob);                        // rendered alone, played over the output
     juce::MemoryBlock patRead(const juce::MemoryBlock* fm1, int p);      // (the same for a pattern, lb_pat_read)
+    bool mixFm1(juce::MemoryBlock& fm1, const juce::MemoryBlock& from, uint32_t pieces);   // (a bit each, LB_PIECE_*: as another save of the same FM-1 has them)
     bool putPatsFm1(juce::MemoryBlock& fm1, const std::vector<juce::MemoryBlock>& blobs, const std::vector<uint8_t>& to);
     bool putKicksFm1(juce::MemoryBlock& fm1, const std::vector<juce::MemoryBlock>& blobs, const std::vector<uint8_t>& to);
     bool putKicksVst(const std::vector<juce::MemoryBlock>& blobs, const std::vector<uint8_t>& to);

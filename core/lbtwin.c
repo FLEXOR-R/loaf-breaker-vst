@@ -82,6 +82,7 @@ static int tw_ready(void)                /* 0: this library wasn't linked as it 
     TW_HOLE(sy_buf);
     TW_HOLE(sy_vbuf);
     TW_HOLE(it_pair);
+    TW_HOLE(pz_);
     TW_HOLE(rf_ring);
 #undef TW_HOLE
     if (!tw_lo || !tw_span)

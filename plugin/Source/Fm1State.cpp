@@ -27,13 +27,13 @@ static juce::MemoryBlock unpacked(const juce::MemoryBlock& z)
     }
 }
 static bool any(const lb_diff_t& d) { return (d.kick | d.pat[0] | d.pat[1] | d.rest) != 0u; }
-static int count(const lb_diff_t& d) { return juce::countNumberOfBits(d.kick) + juce::countNumberOfBits(d.pat[0]) + juce::countNumberOfBits(d.pat[1]) + (d.rest ? 1 : 0); }
+static int count(const lb_diff_t& d) { return juce::countNumberOfBits(d.kick) + juce::countNumberOfBits(d.pat[0]) + juce::countNumberOfBits(d.pat[1]) + juce::countNumberOfBits(d.rest); }
 static std::vector<Fm1State::Item> items(const lb_diff_t& d, const lb_list_t& l)
 {
     std::vector<Fm1State::Item> v;
     for (int i = 0; i < 20; ++i) if (d.kick >> i & 1u) v.push_back({ 0, i, Fm1Desk::name(l, 0, i) });
     for (int i = 0; i < 64; ++i) if (d.pat[i >> 5] >> (i & 31) & 1u) v.push_back({ 1, i, {} });
-    if (d.rest) v.push_back({ 2, 0, "settings" });
+    for (int i = 0; i < LB_PIECES; ++i) if (d.rest >> i & 1u) v.push_back({ 3, i, Fm1Desk::label(3, i) });
     return v;
 }
 static juce::String called(const std::vector<Fm1State::Item>& v)
@@ -41,7 +41,7 @@ static juce::String called(const std::vector<Fm1State::Item>& v)
     juce::StringArray s;
     for (auto& i : v) {
         if (s.size() == 6 && v.size() > 7) { s.add(juce::String((int) v.size() - 6) + " more"); break; }
-        s.add(i.kind == 2 ? i.name : Fm1Desk::label(i.kind, i.i) + (i.name.isEmpty() ? "" : " " + i.name));
+        s.add(i.kind == 3 ? i.name : Fm1Desk::label(i.kind, i.i) + (i.name.isEmpty() ? "" : " " + i.name));
     }
     return s.joinIntoString(", ");
 }
@@ -368,6 +368,15 @@ void Fm1State::run()
         if (! is) { more.wait(-1); continue; }
         if (j.kind == Job::See) see(j);
         if (j.kind == Job::Exchanged) change(j);
+        if (j.kind == Job::Hear) {
+            const bool kick = juce::String::fromUTF8(static_cast<const char*>(j.img->getData()), 4) == "LBK1";
+            std::vector<float> lr(kick ? 0 : 2 * 44100 * 12);    // (a pattern once through: 12 s at the most)
+            uint32_t n = 0;
+            if (kick) proc.kickHear(*j.img);
+            else proc.silent(false, [&](Core& s) { if (j.img->getSize() == s.patSize()) n = s.patRender(static_cast<const uint8_t*>(j.img->getData()), lr.data(), (uint32_t) lr.size() / 2); });
+            lr.resize(2 * n);
+            if (n) proc.hearOver(std::move(lr));
+        }
         bool over;
         { const juce::ScopedLock sl(c); over = jobs.empty(); }
         if (over && ! threadShouldExit()) compare();         // (always once what waited is done)
@@ -386,6 +395,25 @@ void Fm1State::whenStill(std::function<void()> f, bool again)
     waiting.clear();
     tell();
     for (auto& g : w) g();
+}
+
+Fm1State::Image Fm1State::lastExchange(juce::String& when) const
+{
+    int k;
+    {
+        const juce::ScopedLock sl(c);
+        if ((k = cur) < 0) return {};
+        when = date(mem[(size_t) k].when);
+    }
+    auto b = base(k);
+    return b.isEmpty() ? Image() : std::make_shared<const juce::MemoryBlock>(std::move(b));
+}
+
+void Fm1State::hear(const juce::MemoryBlock& block)
+{
+    if (block.getSize() < 8) return;
+    const juce::ScopedLock sl(c);
+    push({ Job::Hear, std::make_shared<const juce::MemoryBlock>(block) });
 }
 
 Fm1State::Image Fm1State::known(juce::String& asOf) const
@@ -458,7 +486,9 @@ void Fm1State::change(const Job& j)
             if (i.kind == 1) pats.push_back(proc.patRead(j.img.get(), i.i)), pi.push_back((uint8_t) i.i);
         }
         juce::MemoryBlock b = base(k);
-        if ((kicks.empty() || proc.putKicksFm1(b, kicks, ki)) && (pats.empty() || proc.putPatsFm1(b, pats, pi))) to = b;
+        uint32_t rest = 0;
+        for (auto& i : j.items) if (i.kind == 3) rest |= 1u << i.i;
+        if ((! rest || proc.mixFm1(b, *j.img, rest)) && (kicks.empty() || proc.putKicksFm1(b, kicks, ki)) && (pats.empty() || proc.putPatsFm1(b, pats, pi))) to = b;
     }
     const auto z = packed(to);
     const juce::ScopedLock sl(c);

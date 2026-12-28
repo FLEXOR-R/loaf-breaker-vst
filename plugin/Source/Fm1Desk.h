@@ -20,7 +20,7 @@ class Fm1Desk : public juce::ChangeBroadcaster
 public:
     enum { VST, FM1, LIB };                                  // the three sides
     using Image = std::shared_ptr<const juce::MemoryBlock>;
-    struct Change                                            // a kick (kind 0), a pattern (1), a track (2) put somewhere
+    struct Change                                            // a kick (kind 0), a pattern (1), a track (2), a piece of the rest (3: LB_PIECE_*, from and to it) put somewhere
     {
         int kind, src, from, dst, to;                        // (to a library: to -1)
         juce::File file;                                     // from the library
@@ -76,6 +76,22 @@ public:
     void go(const Lists& l, bool stopIt = false);
     Lists lists(const std::vector<Change>& picks, const Image& on, Way way = Way::Chosen);   // of a choice made piece by piece (either way across, both at once)
 
+    // ---- side by side: every kick, every pattern, the rest in its pieces, here and on the FM-1 (28 Dec 2026) ----
+    enum Side { Leave, ToFm1, ToHere };
+    struct Row
+    {
+        int kind, i;                                         // (as a Change's)
+        juce::String name;                                   // "K4", "P12", "DRUMS"
+        juce::String here, last, there;                      // in words: a kick's name, a pattern's break and hits; last: as the last exchange left it
+        bool apart = false, hereMoved = false, thereMoved = false;   // not the same on both; not as at the last exchange, here, there
+        Side side = Leave;                                   // what is to be done with it: the window's to change; at first what only one side has changed
+    };
+    struct Sides { juce::String why, asOf, when; Image here, last, there; std::vector<Row> rows; };   // (rows empty: why. asOf: the FM-1 not read since; when: the last exchange's date)
+    enum class Of { Here, Last, There };
+    void sides(bool readIt, std::function<void(const Sides&)> then);   // (readIt: the FM-1 read first; else what is known of it)
+    Lists chosen(const Sides& s);                            // what the rows' sides say, in lists, for go()
+    void hear(const Sides& s, const Row& r, Of of);          // a kick alone, a pattern once through (with the kicks and drums of here)
+
     bool busy() const { return working; }
     void cancel();
 
@@ -84,7 +100,8 @@ public:
     bool failed = false;
     uint32_t serial = 0;                                     // moves with each text
 
-    static juce::String label(int kind, int i) { return (kind == 0 ? "K" : kind == 1 ? "P" : "TRACK ") + juce::String(i + 1); }
+    static juce::String label(int kind, int i) { return kind == 3 ? piece(i) : (kind == 0 ? "K" : kind == 1 ? "P" : "TRACK ") + juce::String(i + 1); }
+    static juce::String piece(int i);                        // "DRUMS"
     static juce::String name(const lb_list_t& l, int kind, int i);
     static juce::File home();                                // Documents/LOAF BREAKER
     static juce::File kicks() { return home().getChildFile("Kicks"); }
@@ -109,13 +126,14 @@ private:
     void said(Lists& l, const juce::MemoryBlock& out);       // (the lists of a send: `out` in the place of l.on)
     void taken(Lists& l, const juce::MemoryBlock& from);
     Lists make(const Ask& a, const Image& on, const juce::String& asOf);
+    Sides table(const Image& there, const juce::String& asOf);
     void same(const std::vector<Change>& v, bool whole);     // (to Fm1State: these are now the same on both sides)
     void put(const juce::MemoryBlock& i, const juce::String& after, std::function<void(const juce::String&)> then);
     bool build(const std::vector<Change>& v, const juce::MemoryBlock& on, juce::MemoryBlock& out, juce::String& said);
     lb_diff_t diff(const juce::MemoryBlock& a, const juce::MemoryBlock& b);
     void carry(const juce::String& first);                   // the library's and the VST's part of the plan
     static bool none(const lb_diff_t& d) { return (d.kick | d.pat[0] | d.pat[1] | d.rest) == 0u; }
-    static bool has(const lb_diff_t& d, const Change& c) { return c.kind == 0 ? (d.kick >> c.to & 1u) != 0 : c.kind == 1 ? (d.pat[c.to >> 5 & 1] >> (c.to & 31) & 1u) != 0 : d.rest != 0; }
+    static bool has(const lb_diff_t& d, const Change& c) { return c.kind == 0 ? (d.kick >> c.to & 1u) != 0 : c.kind == 1 ? (d.pat[c.to >> 5 & 1] >> (c.to & 31) & 1u) != 0 : c.kind == 3 ? (d.rest >> c.to & 1u) != 0 : d.rest != 0; }
 
     LoafBreakerProcessor& proc;
     std::vector<Change> plan, aside;

@@ -12,7 +12,14 @@ juce::String Fm1Desk::name(const lb_list_t& l, int kind, int i)
 {
     if (kind == 0) return juce::String(l.kick[i]);
     if (kind == 1) return l.pat[i] == 2 ? "NOTES" : "EMPTY";
+    if (kind == 3) return {};
     return l.trk[i] ? juce::String(l.trk[i]) + " ITEMS" : "EMPTY";
+}
+
+juce::String Fm1Desk::piece(int i)
+{
+    static const char* const N[LB_PIECES] = { "TEMPO AND SETTINGS", "MIX AND EFFECTS", "DRUMS", "BREAK, ITS KEYS AND SPLITS", "BRK SEQ", "CHAINS", "DROPS", "BLACK KEYS AND KICK KEYS" };
+    return i >= 0 && i < LB_PIECES ? N[i] : "";
 }
 
 juce::Array<juce::File> Fm1Desk::copies()
@@ -88,7 +95,7 @@ void Fm1Desk::again(bool stopIt)
 void Fm1Desk::same(const std::vector<Change>& v, bool whole)
 {
     std::vector<Fm1State::Item> t;
-    for (auto& c : v) if (c.kind < 2) t.push_back({ c.kind, c.dst == FM1 ? c.to : c.from, {} });
+    for (auto& c : v) if (c.kind != 2) t.push_back({ c.kind, c.dst == FM1 ? c.to : c.from, {} });
     if (whole || ! t.empty()) proc.fm1State->exchanged(t, whole);
 }
 
@@ -136,9 +143,9 @@ juce::String Fm1Desk::differs(const juce::MemoryBlock& x, const juce::MemoryBloc
     juce::StringArray s;
     for (int i = 0; i < 20; ++i) if (d.kick >> i & 1u) s.add(label(0, i));
     for (int i = 0; i < 64; ++i) if (d.pat[i >> 5] >> (i & 31) & 1u) s.add(label(1, i));
+    for (int i = 0; i < LB_PIECES; ++i) if (d.rest >> i & 1u) s.add(label(3, i));
     const int n = s.size();
     if (n > 8) { s.removeRange(7, n - 7); s.add(juce::String(n - 7) + " more"); }
-    if (d.rest) s.add("its settings");
     return s.joinIntoString(", ");
 }
 
@@ -253,7 +260,7 @@ void Fm1Desk::applyOn(Image seen)
         if (none(will)) { sent(); carry("The FM-1 has it already."); return; }
         juce::StringArray w;
         for (auto& c : plan)                                 // (a place it is about to write, that somebody wrote since)
-            if (c.dst == FM1 && c.kind != 2 && has(moved, c) && has(will, c)) w.addIfNotAlreadyThere(label(c.kind, c.to) + " is now " + c.was);
+            if (c.dst == FM1 && c.kind != 2 && has(moved, c) && has(will, c)) w.addIfNotAlreadyThere(label(c.kind, c.to) + (c.was.isEmpty() ? juce::String() : " is now " + c.was));
         if (! w.isEmpty()) { ended("The FM-1 has changed since " + juce::String(asided ? "you looked: " : "it was read: ") + w.joinIntoString(", ") + (asided ? ". Nothing was sent: look again." : ". Look, then APPLY again."), true); return; }
         put(out, asided ? "" : " Your plan is still there.", [this, sent](const juce::String& t) { sent(); carry(t); });
     }, true);
@@ -288,7 +295,15 @@ void Fm1Desk::carry(const juce::String& first)
             }
         if (from == nullptr) break;
         juce::String rep;
-        if (proc.takeFm1(*from, v, rep)) { in += (int) v.size(); if (from == img && ! file) same(of, false); }
+        if (proc.takeFm1(*from, v, rep)) {
+            in += (int) v.size();
+            if (have() && ! file) {                          // (what the FM-1 still has as it was picked: the same on both sides now)
+                const auto d = diff(*from, *img);
+                std::vector<Change> now;
+                for (auto& c : of) { auto x = c; x.to = c.from; if (! has(d, x)) now.push_back(c); }
+                same(now, false);
+            }
+        }
         else { left.insert(left.end(), of.begin(), of.end()); bad.addIfNotAlreadyThere(rep.isEmpty() ? juce::String("the VST did not take them") : rep); }
         plan.erase(std::remove_if(plan.begin(), plan.end(), [&](const Change& c) { return c.dst == VST && c.src == FM1 && c.img == from; }), plan.end());
     }
@@ -433,10 +448,7 @@ void Fm1Desk::said(Lists& l, const juce::MemoryBlock& out)
             if (! same_) l.stays.add(label(1, i) + "'s kick, " + label(0, b.kick - 1) + ": the FM-1's own " + label(0, b.kick - 1) + " " + name(will, 0, b.kick - 1) + " plays it. Send that kick too to hear yours");
         }
     }
-    if (d.rest) {
-        l.goes.add("Its mix, effects, drums, black keys, chains and settings");
-        l.replaces.add("Its mix, effects, drums, black keys, chains and settings");
-    }
+    for (int i = 0; i < LB_PIECES; ++i) if (d.rest >> i & 1u) l.goes.add(label(3, i)), l.replaces.add(label(3, i));
     const auto& w = proc.link.who();
     if (w.number > 0 && w.number < 1000000 && here && (d.kick || whole))
         l.changed.add("The FM-1 is on " + w.version + ": what a kick has of LOAF BREAKER 1.0 (its MOTEUR 2) isn't heard before it is updated");
@@ -462,7 +474,7 @@ void Fm1Desk::taken(Lists& l, const juce::MemoryBlock& from)
         for (auto& c : l.picks) {
             if (c.dst != VST) continue;
             l.goes.add(label(c.kind, c.from) + (c.kind == 0 ? " " + name(there, 0, c.from) : juce::String()));
-            if (c.kind == 0 || here.pat[c.to] == 2) l.replaces.add(label(c.kind, c.to) + (c.kind == 0 ? " " + name(here, 0, c.to) : juce::String()) + " here");
+            if (c.kind == 3 || c.kind == 0 || here.pat[c.to] == 2) l.replaces.add(label(c.kind, c.to) + (c.kind == 0 ? " " + name(here, 0, c.to) : juce::String()) + " here");
         }
         return;
     }
@@ -470,10 +482,18 @@ void Fm1Desk::taken(Lists& l, const juce::MemoryBlock& from)
     const auto d = diff(mine, from);
     for (int i = 0; i < 20; ++i) if (d.kick >> i & 1u) { l.goes.add(label(0, i) + " " + name(there, 0, i)); l.replaces.add(label(0, i) + " " + name(here, 0, i) + " here"); }
     for (int i = 0; i < 64; ++i) if (d.pat[i >> 5] >> (i & 31) & 1u) { l.goes.add(label(1, i)); if (here.pat[i] == 2) l.replaces.add(label(1, i) + " here"); }
-    if (d.rest) { l.goes.add("Its mix, effects, drums, black keys, chains and settings"); l.replaces.add("The mix, effects, drums, black keys, chains and settings here"); }
+    for (int i = 0; i < LB_PIECES; ++i) if (d.rest >> i & 1u) l.goes.add(label(3, i)), l.replaces.add(label(3, i) + " here");
     if (proc.importFm1(from, rep, true) && rep.contains("NOT IN THE VST"))
         for (auto& t : juce::StringArray::fromTokens(rep.fromFirstOccurrenceOf("): ", false, false), ",", "")) l.changed.add(t.trim() + ", a break of the player's own on the FM-1: this project's first break plays here");
     l.stays.add("Breaks of the player's own on the FM-1: no message gives them");
+}
+
+// the core's words of a save made: the breaks that aren't on the FM-1, wherever they are set (the one playing, a DROP's, a split's, a pattern's)
+static void instead(Fm1Desk::Lists& l, const juce::String& rep)
+{
+    if (! rep.contains("->")) return;
+    for (auto& p : juce::StringArray::fromTokens(rep.fromFirstOccurrenceOf("BREAKS NOT ON THE FM-1: ", false, false), ",", ""))
+        l.changed.add("The break " + p.upToFirstOccurrenceOf("->", false, false).trim() + " isn't on the FM-1: " + p.fromFirstOccurrenceOf("->", false, false).trim() + " there");
 }
 
 static const char* const PRESS = "SEL is pressed on the FM-1, it restarts and is read back. What it has now is kept, dated.";
@@ -492,6 +512,7 @@ Fm1Desk::Lists Fm1Desk::lists(const std::vector<Change>& picks, const Image& on,
         if (! build(picks, *on, out, why)) { l.what = why; return l; }
         l.out = std::make_shared<const juce::MemoryBlock>(out);
         said(l, out);
+        instead(l, why);
         to = ! none(diff(*on, out));
     }
     if (from) taken(l, *on);
@@ -518,25 +539,23 @@ Fm1Desk::Lists Fm1Desk::make(const Ask& a, const Image& on, const juce::String& 
     const int to = a.to < 0 ? a.from : a.to;
     std::vector<Change> v;
     const auto& now = proc.fm1State->now();
-    bool rest = false;
+    bool both = false;
+    for (auto& i : now.here) for (auto& j : now.there) both = both || (i.kind == j.kind && i.i == j.i);
     auto pick = [&](bool send, int kind, int f, int t) { v.push_back({ kind, send ? VST : FM1, f, send ? FM1 : VST, t, {}, label(kind, f), {}, send ? Image() : on }); };
     switch (a.way) {
         case Way::SendKick: pick(true, 0, a.from, to); break;
         case Way::SendPattern: pick(true, 1, a.from, to); break;
         case Way::GetKick: pick(false, 0, a.from, to); break;
         case Way::GetPattern: pick(false, 1, a.from, to); break;
-        case Way::SendChanged: for (auto& i : now.here) if (i.kind < 2) pick(true, i.kind, i.i, i.i); else rest = true; break;
-        case Way::GetChanged: for (auto& i : now.there) if (i.kind < 2) pick(false, i.kind, i.i, i.i); else rest = true; break;
+        case Way::SendChanged: for (auto& i : now.here) pick(true, i.kind, i.i, i.i); break;
+        case Way::GetChanged: for (auto& i : now.there) pick(false, i.kind, i.i, i.i); break;
         default: break;
     }
-    if (! v.empty() && ! rest) l = lists(v, on, a.way);
-    else if (a.way == Way::SendChanged && (now.here.empty() || ! now.there.empty())) {
-        l.what = now.here.empty() ? "Nothing has changed here since the last exchange." : "The FM-1 has changed too: choose piece by piece.";
-        l.on = on;
-    } else if (a.way == Way::GetChanged && (now.there.empty() || ! now.here.empty())) {
-        l.what = now.there.empty() ? "Nothing known has changed on the FM-1 since the last exchange." : "This project has changed too: choose piece by piece.";
-        l.on = on;
-    } else if (a.way == Way::GetAll || a.way == Way::GetChanged) {
+    const bool some = a.way == Way::SendChanged || a.way == Way::GetChanged;
+    if (some && both) l.what = "The same thing has changed on both sides: choose piece by piece.", l.on = on;
+    else if (! v.empty()) l = lists(v, on, a.way);
+    else if (some) l.what = a.way == Way::SendChanged ? "Nothing has changed here since the last exchange." : "Nothing known has changed on the FM-1 since the last exchange.", l.on = on;
+    else if (a.way == Way::GetAll) {
         l.way = Way::GetAll, l.on = on;
         taken(l, *on);
         l.ok = ! l.goes.isEmpty();
@@ -546,16 +565,14 @@ Fm1Desk::Lists Fm1Desk::make(const Ask& a, const Image& on, const juce::String& 
         juce::MemoryBlock out;
         juce::String rep;
         lb_list_t t {};
-        l.way = a.way == Way::SendChanged ? Way::SendAll : a.way, l.on = on;
+        l.way = a.way, l.on = on;
         if (a.way == Way::PutBack) { if (had) out = *had; else l.what = "Nothing has been sent since this project was opened: the dated copies are all there."; }
         else if (a.way == Way::SendFile) { if (! a.file.loadFileAsData(out) || ! proc.listFm1(&out, t)) { l.what = a.file.getFileName() + " is not a LOAF BREAKER backup."; out.reset(); } }
         else if (! proc.exportFm1(out, rep, on.get())) { l.what = "This project could not be made into an FM-1's save."; out.reset(); }
         if (out.isEmpty()) return l;
         l.out = std::make_shared<const juce::MemoryBlock>(out);
         said(l, out);
-        if (rep.contains("->"))                              // (breaks set anywhere else than in a pattern: the one playing, a DROP's, a split's)
-            for (auto& p : juce::StringArray::fromTokens(rep.fromFirstOccurrenceOf(": ", false, false), ",", ""))
-                l.changed.add("The break " + p.upToFirstOccurrenceOf("->", false, false).trim() + " isn't on the FM-1: " + p.fromFirstOccurrenceOf("->", false, false).trim() + " there");
+        instead(l, rep);
         l.ok = ! none(diff(*on, out));
         l.what = ! l.ok ? juce::String("The FM-1 has all of it already.") : a.way == Way::PutBack ? juce::String("What the FM-1 had before the last send, back on it")
                : a.way == Way::SendFile ? a.file.getFileNameWithoutExtension() + ", to the FM-1 as it is" : juce::String("All this project has, to the FM-1");
@@ -603,4 +620,72 @@ void Fm1Desk::go(const Lists& l, bool stopIt)
     withFm1 = to;
     order = again_;
     if (to) applyOn(l.on); else carry({});
+}
+
+// ------------------------------------------------------------------------------------------------ side by side ---
+Fm1Desk::Sides Fm1Desk::table(const Image& there, const juce::String& asOf)
+{
+    Sides s;
+    juce::MemoryBlock mine;
+    juce::String rep;
+    lb_list_t lh {}, ll {}, lt {};
+    if (there == nullptr || ! proc.exportFm1(mine, rep, there.get()) || ! proc.listFm1(&mine, lh) || ! proc.listFm1(there.get(), lt)) { s.why = "The two sides could not be compared."; return s; }
+    s.here = std::make_shared<const juce::MemoryBlock>(std::move(mine));   // (as the FM-1 would have it: its breaks, its numbers)
+    s.there = there;
+    s.asOf = asOf;
+    s.last = proc.fm1State->lastExchange(s.when);
+    if (s.last != nullptr && ! proc.listFm1(s.last.get(), ll)) s.last = nullptr;
+    const lb_diff_t no {}, apart = diff(*s.here, *there), h = s.last ? diff(*s.here, *s.last) : no, t = s.last ? diff(*there, *s.last) : no;
+    auto pat = [&](const juce::MemoryBlock* i, const lb_list_t& l, int n) -> juce::String {   // (0: here, its breaks by their own names)
+        lb_patinfo_t o;
+        if (l.pat[n] != 2) return "EMPTY";
+        const auto b = patName(proc.patRead(i, n), proc, o);
+        int hits = 0;
+        for (auto k : o.hits) hits += k;
+        return (b.isEmpty() ? juce::String("THE BREAK PLAYING") : b) + (o.kick ? ", " + label(0, o.kick - 1) : juce::String()) + ", " + juce::String(hits) + (hits == 1 ? " HIT" : " HITS");
+    };
+    auto row = [&](int kind, int i) {
+        const Change c { kind, VST, i, FM1, i, {}, {}, {}, {} };
+        Row r { kind, i, label(kind, i), {}, {}, {} };
+        r.apart = has(apart, c), r.hereMoved = has(h, c), r.thereMoved = has(t, c);
+        if (kind == 1 && r.apart) r.here = pat(nullptr, lh, i), r.last = s.last ? pat(s.last.get(), ll, i) : juce::String(), r.there = pat(there.get(), lt, i);   // (said in full where it matters)
+        else r.here = name(lh, kind, i), r.last = s.last ? name(ll, kind, i) : juce::String(), r.there = name(lt, kind, i);
+        r.side = ! r.apart || r.hereMoved == r.thereMoved ? Leave : r.hereMoved ? ToFm1 : ToHere;
+        s.rows.push_back(r);
+    };
+    for (int i = 0; i < 20; ++i) row(0, i);
+    for (int i = 0; i < 64; ++i) row(1, i);
+    for (int i = 0; i < LB_PIECES; ++i) row(3, i);
+    return s;
+}
+
+void Fm1Desk::sides(bool readIt, std::function<void(const Sides&)> then)
+{
+    if (working) { begin(); Sides s; s.why = text; then(s); return; }
+    juce::String asOf;
+    if (const auto i = proc.fm1State->known(asOf); i != nullptr && ! readIt) { then(table(i, asOf)); return; }
+    if (! begin()) { Sides s; s.why = text; then(s); return; }
+    order = [this, then] { sides(true, then); };
+    auto me = alive;
+    fetch([this, then, me] {
+        ended("Read. Nothing is changed yet.", false);
+        proc.fm1State->whenStill([this, then, me] { if (*me) then(table(img, {})); });
+    });
+}
+
+Fm1Desk::Lists Fm1Desk::chosen(const Sides& s)
+{
+    std::vector<Change> v;
+    for (auto& r : s.rows)
+        if (r.apart && r.side != Leave) v.push_back({ r.kind, r.side == ToFm1 ? VST : FM1, r.i, r.side == ToFm1 ? FM1 : VST, r.i, {}, r.name, r.there, r.side == ToFm1 ? Image() : s.there });
+    auto l = lists(v, s.there);
+    l.asOf = s.asOf;
+    return l;
+}
+
+void Fm1Desk::hear(const Sides& s, const Row& r, Of of)
+{
+    const auto* i = of == Of::Here ? nullptr : of == Of::Last ? s.last.get() : s.there.get();
+    if ((i == nullptr && of != Of::Here) || r.kind > 1) return;
+    proc.fm1State->hear(r.kind == 0 ? proc.kickRead(i, r.i) : proc.patRead(i, r.i));
 }

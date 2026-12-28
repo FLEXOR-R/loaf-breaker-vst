@@ -509,6 +509,53 @@ static void states(P& p, juce::String& text, Done done, Holds holds, const juce:
         msg([&] { p.history(P::HistUndo); });
         check(until([&] { return n.at == S::At::Here; }) && kick(nullptr, 5) == had6, "undone");
     }
+
+    // ------------------------------------------------------------------------------------------- side by side ---
+    D::Sides t;
+    auto sides = [&](bool readIt) {
+        juce::WaitableEvent e;
+        msg([&] { p.desk.sides(readIt, [&](const D::Sides& x) { t = x; e.signal(); }); });
+        check(e.wait(20000), "the two sides come");
+        return ! t.rows.empty();
+    };
+    auto apart = [&] { juce::StringArray a; for (auto& r : t.rows) if (r.apart) a.add(r.name + (r.side == D::ToFm1 ? " >" : r.side == D::ToHere ? " <" : " =")); return a.joinIntoString(", "); };
+    auto row = [&](int kind, int i) -> D::Row& { for (auto& r : t.rows) if (r.kind == kind && r.i == i) return r; jassertfalse; return t.rows[0]; };
+    msg([&] { p.desk.sendAll(); });
+    until([&] { return ! p.desk.busy() && n.at == S::At::Done; });
+    check(sides(false) && t.rows.size() == 20 + 64 + LB_PIECES && apart().isEmpty() && t.when.isNotEmpty() && t.asOf.isEmpty(), "the same: " + apart() + t.why);
+    {
+        juce::MemoryBlock b7 = holds();
+        put(3, 7), put(4, 8);
+        msg([&] {
+            const auto pat = p.patRead(&first, 0);
+            p.hand("TEMPO", [&](Core& c) { c.tempo(7); return true; });
+            p.hand("PATTERN", [&](Core& c) { return c.patPut(9, static_cast<const uint8_t*>(pat.getData())) != 0; });
+        });
+        msg([&] { p.putKicksFm1(b7, { p.kickRead(&first, 14), p.kickRead(&first, 12) }, { 1, 8 }); });
+        itsOwn(b7);
+        itself([&] { lb_xaddr_t a {}; a.kind = 3; a.a = 2; a.b = 6; lb_xknob_t k {}; B.c.xTurn(a, 0, 5, &k); B.run(20); });   // (its ECHO: the mix)
+        itself([&] { B.saved(); });
+        until([&] { return n.at != S::At::None && ! n.asking; });
+        check(sides(true), "read, side by side " + t.why);
+        check(apart() == "K2 <, K8 >, K9 =, P10 >, TEMPO AND SETTINGS >, MIX AND EFFECTS <", "each on its side: " + apart());
+        check(row(0, 8).here != row(0, 8).there && row(0, 8).last.isNotEmpty(), "K9: " + row(0, 8).here + " / " + row(0, 8).last + " / " + row(0, 8).there);
+        check(row(1, 9).here.contains("HIT") && row(1, 9).there == "EMPTY", "P10: " + row(1, 9).here + " / " + row(1, 9).last + " / " + row(1, 9).there);
+        row(0, 8).side = D::ToFm1;
+        msg([&] { l = p.desk.chosen(t); });
+        check(l.ok && l.goes.size() == 6 && l.replaces.size() == 5 && l.button == "DO IT", "both ways: " + l.what + " / " + all(l.goes) + " / " + all(l.replaces) + " / " + all(l.changed) + " / " + all(l.stays));
+        check(go() && until([&] { return n.at == S::At::Done || n.at == S::At::Same; }), "done: " + text);
+        check(sides(false) && apart().isEmpty(), "and then the same: " + apart());
+        check(p.kickRead(nullptr, 1) == p.kickRead(&first, 14) && p.kickRead(nullptr, 7) == p.kickRead(&first, 3), "K2 from there, K8 from here");
+        msg([&] { p.history(P::HistUndo); });
+        check(until([&] { return n.at == S::At::Here && s.still(); }) && sides(false) && apart() == "K2 >, MIX AND EFFECTS >", "undone, in one: " + n.word + " " + n.line + " / " + (sides(false), apart()));
+        for (int i = 0; i < 2; ++i) {                        // heard: a kick, a pattern
+            p.hearOver({});
+            msg([&] { p.desk.hear(t, row(i, i ? 9 : 1), D::Of::There); });
+            check(until([&] { return p.hearing(); }), i ? "a pattern heard" : "a kick heard");
+        }
+        msg([&] { p.history(P::HistRedo); });
+        until([&] { return s.still(); });
+    }
     msg([&] { seen.reset(); p.windowOpen(false); });
 }
 

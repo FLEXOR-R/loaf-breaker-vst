@@ -19,7 +19,7 @@ public:
     // what one click does. The window's own to do: OpenBackup (a file asked for), Install and Update (the site), How (where SEL and HOME are), Compare once
     // the FM-1 has been read (the two sides shown); SendThese, Get, PutBack (Fm1Desk::prepare's lists shown, then its go); the others act() does
     enum class Act { Nothing, OpenBackup, TryAgain, Install, Update, Compare, Cancel, SendThese, Get, PutBack, How, Again, StopAndSend, GiveBack };
-    struct Item { int kind, i; juce::String name; };         // kind 0 a kick, 1 a pattern, 2 the rest (its settings)
+    struct Item { int kind, i; juce::String name; };         // kind 0 a kick, 1 a pattern, 3 a piece of the rest (LB_PIECE_*, named)
     struct Now
     {
         At at = At::None;
@@ -59,10 +59,12 @@ public:
     std::vector<Memory> memories() const { const juce::ScopedLock sl(c); return mem; }
     bool still() const { return working.load() == 0; }       // nothing being worked out
     void whenStill(std::function<void()> f, bool again = false);   // done once it is (the message thread; again: compared once more first)
+    Image lastExchange(juce::String& when) const;            // what the last exchange left on the FM-1, and here; none
+    void hear(const juce::MemoryBlock& block);               // a kick's or a pattern's (kickRead, patRead), over the output; rendered on this thread
     Image known(juce::String& asOf) const;                   // what the FM-1 has: just read (asOf empty), or as the last exchange left it; none
 
 private:
-    struct Job { enum { See, Exchanged, Compare } kind; Image img; int edition = 0; juce::String version; std::vector<Item> items; bool whole = false; };
+    struct Job { enum { See, Exchanged, Compare, Hear } kind; Image img; int edition = 0; juce::String version; std::vector<Item> items; bool whole = false; };
     struct Found { bool told = false, memory = false, read = false; lb_diff_t here {}, there {}, apart {}; lb_list_t names {}, names2 {}; juce::int64 when = 0; };
     void timerCallback() override;
     void changeListenerCallback(juce::ChangeBroadcaster*) override;

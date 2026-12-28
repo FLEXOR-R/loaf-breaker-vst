@@ -1261,6 +1261,19 @@ juce::MemoryBlock LoafBreakerProcessor::patRead(const juce::MemoryBlock* fm1, in
     return ok ? b : juce::MemoryBlock();
 }
 
+bool LoafBreakerProcessor::mixFm1(juce::MemoryBlock& fm1, const juce::MemoryBlock& from, uint32_t pieces)
+{
+    juce::MemoryBlock out(200000);
+    uint32_t n = 0;
+    onSilent(false, [&](Core& c) {
+        n = c.fm1Mix(static_cast<const uint8_t*>(fm1.getData()), (uint32_t) fm1.getSize(), static_cast<const uint8_t*>(from.getData()), (uint32_t) from.getSize(), pieces,
+                     static_cast<uint8_t*>(out.getData()), (uint32_t) out.getSize()); });
+    if (! n) return false;
+    out.setSize(n);
+    fm1 = out;
+    return true;
+}
+
 bool LoafBreakerProcessor::putPatsFm1(juce::MemoryBlock& fm1, const std::vector<juce::MemoryBlock>& blobs, const std::vector<uint8_t>& to)
 {
     juce::MemoryBlock out(200000), all;
