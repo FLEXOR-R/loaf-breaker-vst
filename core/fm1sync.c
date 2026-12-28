@@ -826,6 +826,7 @@ static void sy_kick_get(const sy_kobjs_t *o, uint32_t n, sy_kick_t *c)
 {
     settings_t *S = o->S;
     uint32_t j, i, live = n == S->kslot % KICK_MEMS, a = n < KMEM_A;
+    memset(c, 0, sizeof *c);             /* (its holes too: a kick read twice is the same block, byte for byte) */
     c->k = live ? S->kick : a ? S->kmem[n] : o->K2->kmem[n - KMEM_A];
     memcpy(c->ks, live ? S->ksyn : a ? S->ksmem[n] : o->K2->ksmem[n - KMEM_A], KS_N);
     if (live) {                          /* (the kick playing: its knobs in the settings, kx_put's order) */
