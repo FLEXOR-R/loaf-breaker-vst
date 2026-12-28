@@ -189,6 +189,7 @@ protected:
     juce::String said() override { return help.name; }
 private:
     void build();
+    void rule();
     void told(const XModel::Moved&);
     void lay();
     void waves(juce::Graphics&);
@@ -202,6 +203,7 @@ private:
     uint64_t rev = 1;
     uint32_t looks = 0;
     int d = 1, span = 400;
+    bool waiting = false;
     float px = 2.0f;
 
 };
@@ -266,5 +268,8 @@ private:
     uint32_t skin = 0;
     bool told_ = true;
     juce::String said;
+    Still figs;
+    uint64_t rev = 1;
+    double readAt = 0.0;
 };
 }

@@ -75,6 +75,7 @@ void DrumView::build()
     decay->toX = [this, snd](juce::Point<float> p) { return gaugeAt(c.x, snd, 2, msAt(p.x)); };
     decay->toY = up;
     decay->where = [this, snd] { const auto q = XModel::read(c.x.val(snd, 2)); return juce::Point<float>(xAt(q.ok ? q.v : 100.0), cy() - juce::jmax(0.0f, c.x.norm(snd, 3)) * (amp() - 4.0f)); };
+    for (auto a : { snd, shp, spc }) board->watch(a);   // (asked for whatever is hidden: a handle hidden before its value came would never have come back)
     board->told = [this](const XModel::Moved& m) { told(m); };
     lay();
 }
@@ -84,12 +85,24 @@ void DrumView::told(const XModel::Moved& m)
     if (m.all) { c.x.list(snd, 2), c.x.list(snd, 3); if (d == 1) c.x.list(spc, 0), c.x.list(spc, 1); }
     if (auto p = c.x.pic(asked); p != nullptr && p != pic) {
         pic = p, ++rev;
-        // (as long as it rings: 0.4 s, or twice, or four times)
-        const int want = p->len > 780 || (span == 800 && p->len > 760) ? 1600 : p->len > 385 ? 800 : 400;
-        if (want != span && (want > span || p->len < span * 45 / 100)) span = want, lay();
+        rule();
     }
-    for (auto* h : { snap, drop, lift, decay }) if (h != nullptr) { const bool there = h->v->state() < 3; if (h->isVisible() != there) h->setVisible(there); h->place(); }
+    for (auto* h : { snap, drop, lift, decay }) if (h != nullptr) { const bool there = h->v->text().isEmpty() || h->v->state() < 3; if (h->isVisible() != there) h->setVisible(there); h->place(); }
     repaint();
+}
+// as long as it rings: 0.4 s, or twice, or four times; never while a hand has a handle, which would go from under it
+void DrumView::rule()
+{
+    if (pic == nullptr) return;
+    const int l = pic->len, want = l > 780 ? 1600 : l > 385 ? 800 : 400;
+    if (want == span || (want < span && l > span * 45 / 100)) return;
+    for (auto* h : { snap, drop, lift, decay })
+        if (h != nullptr && h->pulling()) {
+            if (! std::exchange(waiting, true)) juce::Timer::callAfterDelay(80, [me = juce::Component::SafePointer<DrumView>(this)] { if (me != nullptr) me->waiting = false, me->rule(); });
+            return;
+        }
+    span = want;
+    lay();
 }
 void DrumView::resized() { lay(); }
 void DrumView::lay()
@@ -322,10 +335,11 @@ void OutStrip::told(const XModel::Moved&)
 {
     if (! isShowing()) return;
     take();
-    if (told_) {
+    if (const double now = juce::Time::getMillisecondCounterHiRes(); told_ && now - readAt > 250.0) {   // (four times a second: read, not watched)
+        readAt = now;
         const float l = c.proc.lufsS.load(), p = c.proc.tpDb.load();
         const auto s = l > -69.0f ? juce::String(l, 1) + " LUFS   PEAK " + juce::String(p, 1) + " DB" : juce::String();
-        if (s != said) said = s, repaint();
+        if (s != said) said = s, ++rev, repaint();
     }
 }
 void OutStrip::paint(juce::Graphics& g)
@@ -346,7 +360,8 @@ void OutStrip::paint(juce::Graphics& g)
     if (made == 0) text(g, win::fit({ "WHAT GOES OUT IS DRAWN HERE", "OUT" }, w - 12.0f, 13.0f, Medium), { 6.0f, 0.0f, w - 12.0f, h }, 13.0f, Medium, Role::dim);
     else if (told_ && h >= 16.0f && said.isNotEmpty()) {
         const float ww = width(said, 13.0f, Semi) + 12.0f;
-        if (ww < w * 0.4f) { const juce::Rectangle<float> r(0.0f, 0.0f, ww, h); g.setColour(col(Role::well).withAlpha(0.72f)); g.fillRect(r); text(g, said, r.withTrimmedLeft(6.0f), 13.0f, Semi, Role::value); }
+        if (ww < w * 0.4f)
+            figs.draw(g, { 0, 0, (int) std::ceil(ww), getHeight() }, rev, [&](juce::Graphics& q) { q.fillAll(col(Role::well).withAlpha(0.72f)); text(q, said, { 6.0f, 0.0f, ww, h }, 13.0f, Semi, Role::value); });
     }
 }
 }
