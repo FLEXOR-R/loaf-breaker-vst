@@ -416,7 +416,8 @@ LB_API int lb_x_pick(lb_xaddr_t ad, int knob, const char *val, lb_xknob_t *after
  * knob 4 of lb_x_turn / step / pick is the effect, 5 its ON, SPACE's as well since 28 Dec 2026 */
 LB_API int lb_x_fx_list(lb_xaddr_t ad, char (*names)[16], int max, int *cur);
 /* READ: an EQ of the kick playing as the sound goes through it: what 0 PRE EQ, 1 MID EQ, 2 KICK EQ; n points even in octaves from 20 Hz to
- * 20 kHz, in dB, from the engine's own filters; 1 it does something, 0 flat or off */
+ * 20 kHz, in dB, from the engine's own filters (KICK EQ: its LEVEL with it; a CLIP and a PHASE of the MID EQ as loud as their bell); 1 it does
+ * something, 0 flat or off */
 LB_API int lb_x_curve(int what, float *db, int n);
 /* READ: the break as it will be heard, a 16th a step, and who decided each: 0 the break as it is, 1 the pattern's steps, 2 BRK SEQ, 3 SPLIT (its
  * other break), 4 CHAOS, 5 a FILL (the last of them that had its say). What a hand holds (a white key, a roll, RANDOM), the GENERATOR's dice

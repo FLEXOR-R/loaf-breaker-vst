@@ -2,7 +2,7 @@
  * Everything asked here (lbcore.h, ABI 37) against what the core itself says or plays; whatever only reads leaves it as it was. */
 #define ALL(X) X(lb_bank) X(lb_init) X(lb_ms) X(lb_audio_ex) X(lb_abi) X(lb_key) X(lb_button) X(lb_turn) X(lb_step) X(lb_set) X(lb_tempo) X(lb_break_go) \
     X(lb_breaks) X(lb_bseq_edit) X(lb_sk_n) X(lb_sk_set) X(lb_x_parts) X(lb_x_read) X(lb_x_turn) X(lb_x_step) X(lb_x_options) X(lb_x_say) X(lb_x_vsay) \
-    X(lb_x_list) X(lb_x_put) X(lb_x_pick) X(lb_x_fx_list) X(lb_pic) X(lb_pic_sig) X(lb_twin_size) X(lb_twin_take) X(lb_twin_put) X(lb_twin_serial) \
+    X(lb_x_list) X(lb_x_put) X(lb_x_pick) X(lb_x_fx_list) X(lb_x_curve) X(lb_pic) X(lb_pic_sig) X(lb_twin_size) X(lb_twin_take) X(lb_twin_put) X(lb_twin_serial) \
     X(lb_state_size) X(lb_state_get) X(lb_state_at) X(lb_state_diff) X(lb_look) X(lb_look_keep) X(lb_drop) X(lb_model) X(lb_view) X(lb_view_edit) X(lb_fn) X(lb_fn_on) X(lb_key_index) X(lb_flash_get) X(lb_flash_size) X(lb_seq) X(lb_state_step) X(lb_state_put) X(lb_roles)
 #include "testcore.h"
 #include <stddef.h>
@@ -756,6 +756,116 @@ static void functions(void)
     C.lb_twin_put_(LB_TWIN_STATE, NEW);
 }
 
+/* ---- lb_x_curve against the sound: a kick too low to clip anywhere, hit from the same state with the EQ and without, how much louder at each frequency
+ * ---- */
+#define CV_N 60
+#define CV_S 44100
+static void cv_hit(float *o)             /* (the KICK by itself, a second) */
+{
+    int i, m;
+    C.lb_key_(C.lb_key_index_(1, 0), 1, 100);
+    for (i = 0; i < CV_S; i += m) {
+        const uint64_t nx = (uint64_t)(C.ms + 1u) * 441u / 10u;
+        int k;
+        m = C.fr >= nx ? 1 : (int)(nx - C.fr), m = m > CV_S - i ? CV_S - i : m;
+        run(&C, m);
+        for (k = 0; k < m; k++)
+            o[i + k] = st[3 * k];
+    }
+    C.lb_key_(C.lb_key_index_(1, 0), 0, 0);
+}
+static double cv_at(const float *x, double hz)   /* (its size at hz) */
+{
+    const double c = 2.0 * cos(2.0 * 3.14159265358979 * hz / 44100.0);
+    double a = 0.0, b = 0.0, t;
+    int i;
+    for (i = 0; i < CV_S; i++)
+        t = (double)x[i] + c * a - b, b = a, a = t;
+    return sqrt(a * a + b * b - c * a * b);
+}
+static void curves(void)
+{
+    static const lb_xaddr_t LV[6] = {{1, 71, 0, 0}, {1, 69, 0, 0}, {1, 75, 0, 0}, {1, 68, 0, 0}, {1, 80, 0, 0}, {1, 80, 0, 0}};
+    static const float LVV[6] = {0.0f, 0.0f, 0.0f, 0.01f, 0.0f, 0.0f};   /* (the click alone, at 1 %: broad, short, far under the drive) */
+    static const uint8_t EQ[3] = {89, 90, 92}, NB[3] = {3, 4, 4};
+    static const char *const NM[3] = {"PRE EQ", "MID EQ", "KICK EQ"};
+    static float off[CV_S], on[CV_S], db[CV_N];
+    static lb_view_t v;
+    double worst[3] = {0}, tm = 0.0, all = 0.0;
+    int e, r, i, j, f, nc = 0;
+    C.lb_twin_put_(LB_TWIN_STATE, NEW);
+    C.lb_view_(1, &v);
+    for (f = 0; f < v.nf && strcmp(v.flong[f], "KICK"); f++)
+        ;
+    C.lb_view_edit_(1, 2, 0, 0, f);
+    for (i = 0; i < 6; i++)
+        C.lb_x_put_(LV[i], i == 5 ? 3 : 0, LVV[i], 4000, 0);
+    run(&C, 4410), take(D), fn_c = C;
+    cv_hit(off);
+    for (e = 0; e < 3; e++) {
+        ok(!C.lb_x_curve_(e, db, CV_N), "flat, a new kick's", NM[e]);
+        for (i = 0; i < CV_N; i++)
+            all += fabsf(db[i]);
+    }
+    ok(all == 0.0, "0 dB everywhere", "flat");
+    for (r = 0; r < 24; r++) {
+        char w[160], *t = w;
+        double e1 = 0.0;
+        e = r % 3;
+        C.lb_twin_put_(LB_TWIN_STATE, D), C = fn_c;
+        t += sprintf(t, "%s", NM[e]);
+        for (j = 0; j < NB[e]; j++) {
+            const lb_xaddr_t a = {1, EQ[e], 0, (uint8_t)(j + 1)};
+            lb_xknob_t kn[4];
+            if (r >= 3 && j != r % 3 && !R(3))         /* (that one flat, now and then) */
+                continue;
+            C.lb_x_put_(a, 0, 0.5f + (R(2) ? 1.0f : -1.0f) * (e == 2 ? 0.05f + 0.4f * (float)R(100) * 0.01f : 0.05f + 0.2f * (float)R(100) * 0.01f), 400, 0);
+            if (e < 2 || j < 3)
+                C.lb_x_put_(a, 1, (float)R(100) * 0.01f, 400, 0), C.lb_x_put_(a, 2, r % 2 && e < 2 ? 0.28f + (float)R(8) * 0.01f : 0.4f + (float)R(35) * 0.01f, 400, 0);
+                                         /* (a SHELF, or a bell: none so sharp it still rings when the kick is over) */
+            if (e == 1)                  /* (a PHASE: as its bell; a CLIP is one no more once it clips) */
+                C.lb_x_put_((lb_xaddr_t){1, 91, 0, (uint8_t)(j + 1)}, 0, (float)R(2), 9, 0);
+            C.lb_x_read_(&a, 1, kn);
+            t += sprintf(t, ", %s %s %s", kn[0].val, kn[1].val, kn[2].val);
+        }
+        take(A);
+        tm -= ms_now();
+        i = C.lb_x_curve_(e, db, CV_N);
+        tm += ms_now(), nc++;
+        same("lb_x_curve", w);
+        ok(i == 1, "it does something", w);
+        C.lb_twin_put_(LB_TWIN_STATE, A);
+        run(&C, 4410);
+        cv_hit(on);
+        for (i = 0; i < CV_N; i++) {
+            const double hz = 20.0 * pow(1000.0, (double)i / (CV_N - 1)), a = cv_at(off, hz), h = 20.0 * log10(cv_at(on, hz) / a) - db[i];
+            if (fabs(h) > e1)
+                e1 = fabs(h);
+            if (verb && fabs(h) > 0.3)
+                printf("   %.0f Hz: said %.2f, heard %.2f\n", hz, db[i], db[i] + h);
+        }
+        worst[e] = e1 > worst[e] ? e1 : worst[e];
+        ok(e1 < (e ? 0.05 : 0.5), "what the sound has of it", w);   /* (the PRE EQ feeds the drive, never quite straight) */
+    }
+    for (e = 0; e < 2; e++) {            /* (a band set, then the EQ's key, PRE EQ's or MID EQ's: flat, and the sound the one of no EQ) */
+        const lb_xaddr_t a = {1, EQ[e], 0, 1};
+        C.lb_twin_put_(LB_TWIN_STATE, D), C = fn_c;
+        for (f = 0; f < v.nf && strcmp(v.flong[f], NM[e]); f++)
+            ;
+        C.lb_view_edit_(1, 2, 3, 0, f), C.lb_x_put_(a, 0, 0.75f, 400, 0);
+        ok(C.lb_x_curve_(e, db, CV_N) == 1 && db[CV_N / 5] > 3.0f, "on", NM[e]);
+        ok(C.lb_fn_(f, 1), "its key", NM[e]), run(&C, 500), C.lb_fn_(f, 0), run(&C, 3910);
+        i = C.lb_x_curve_(e, db, CV_N);
+        for (all = 0.0, j = 0; j < CV_N; j++)
+            all += fabsf(db[j]);
+        ok(!i && all == 0.0, "off by its key: flat", NM[e]);
+        cv_hit(on);
+        ok(fabs(20.0 * log10(cv_at(on, 80.0) / cv_at(off, 80.0))) < 0.01, "off by its key: not heard", NM[e]);
+    }
+    printf("  curves: %d checks, %d bad; at most %.3f dB off the sound (PRE EQ), %.3f (MID EQ), %.3f (KICK EQ); %d points %.3f ms\n", checks, bad, worst[0], worst[1], worst[2], CV_N, tm / nc);
+    C.lb_twin_put_(LB_TWIN_STATE, NEW);
+}
+
 int main(int argc, char **argv)
 {
     static uint8_t *bank;
@@ -814,6 +924,7 @@ int main(int argc, char **argv)
            "%ld steps they can't say\n", checks, bad, (ms_now() - t0) * 1e-3, nstep, nwho[0], nwho[1], nwho[2], nwho[3], nwho[4], nwho[5], nlate, nkept, ncant);
     drops();
     functions();
+    curves();
     pictures();
     printf("  pictures: %d checks, %d bad, %.1f s; %ld of %ld moved\n", checks, bad, (ms_now() - t0) * 1e-3, nmoved, npic);
     printf("lb_x_list %.3f ms, worst %.2f (%s); lb_x_put %.2f us a detent\n", t_list / (double)n_list, t_worst, w_worst, 1e3 * t_put / (double)detents);
