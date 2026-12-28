@@ -1,7 +1,22 @@
 # LOAF BREAKER VST: the plugin (VST3, Standalone; AU on a Mac). JUCE from JUCE_DIR (a checkout) or fetched.
 cmake_minimum_required(VERSION 3.22)
-project(LoafBreakerVST VERSION 0.1.0)
+# (28 Dec 2026) its number, said once: ./version.sh works it out and the workflow gives it here, -DLB_VERSION=0.9.139 for a release, 0.9.139-test175 for a TEST;
+# built by hand: ../VERSION's and DEV. The bundles, a DAW's list, the window's ABOUT and the installers all have it from here (it was 0.1.0 everywhere until then).
+# -DLB_FIRMWARE: the FM-1's firmware inside (1.0.1); -DLB_BUILD: the commit it was built from
+if(NOT DEFINED LB_VERSION)
+    file(STRINGS ../VERSION LB_VERSION LIMIT_COUNT 1)
+    string(APPEND LB_VERSION "-dev")
+endif()
+if(NOT LB_VERSION MATCHES "^([0-9]+\\.[0-9]+\\.[0-9]+)(-([a-z]+)([0-9]*))?$")
+    message(FATAL_ERROR "LB_VERSION \"${LB_VERSION}\": 0.9.139, or 0.9.139-test175")
+endif()
+set(LB_NUMBER "${CMAKE_MATCH_1}")
+string(TOUPPER "${CMAKE_MATCH_3} ${CMAKE_MATCH_4}" LB_TEST)      # ("TEST 175", "DEV"; empty for a release)
+string(STRIP "${LB_TEST}" LB_TEST)
+project(LoafBreakerVST VERSION ${LB_NUMBER})
 set(CMAKE_CXX_STANDARD 20)
+# Windows: the C++ runtime inside the plugin (28 Dec 2026), so that a PC needs nothing else installed; before JUCE, which must have the same
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 if(DEFINED JUCE_DIR)
     add_subdirectory(${JUCE_DIR} JUCE)
 else()
@@ -18,12 +33,18 @@ option(LB_OWN "FLEXOR's own edition" OFF)
 if(LB_OWN)
     set(LB_NAME "LOAF BREAKER BLACK")
     set(LB_CODE Lbbk)
+    set(LB_BUNDLE com.FLEXOR.LoafBreakerBlack)   # (a Mac tells two programs apart by it; the public one keeps the name it always had)
 else()
     set(LB_NAME "LOAF BREAKER")
     set(LB_CODE Lbrk)
+    set(LB_BUNDLE com.FLEXOR.LoafBreaker)
 endif()
+set(LB_SOURCE "https://github.com/FLEXOR-R/loaf-breaker-vst")
+configure_file(Source/AboutBuild.h.in "${CMAKE_CURRENT_BINARY_DIR}/made/AboutBuild.h" @ONLY)   # (a header of its own: a new number compiles the ABOUT again, not the window)
 juce_add_plugin(LoafBreaker
     COMPANY_NAME "FLEXOR"
+    COMPANY_WEBSITE "${LB_SOURCE}"
+    BUNDLE_ID ${LB_BUNDLE}
     PLUGIN_MANUFACTURER_CODE Flxr
     PLUGIN_CODE ${LB_CODE}
     PRODUCT_NAME "${LB_NAME}"
@@ -46,7 +67,7 @@ target_sources(LoafBreaker PRIVATE Source/Core.cpp Source/Fm1Link.cpp Source/Fm1
 # the one window's parts (28 Dec 2026), a file each: taken by themselves
 file(GLOB WIN_PARTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Source/win/*.cpp")
 target_sources(LoafBreaker PRIVATE ${WIN_PARTS})
-target_include_directories(LoafBreaker PRIVATE ../core)
+target_include_directories(LoafBreaker PRIVATE ../core "${CMAKE_CURRENT_BINARY_DIR}/made")
 target_compile_definitions(LoafBreaker PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0)
 target_link_libraries(LoafBreaker PRIVATE LoafAssets juce::juce_audio_utils juce::juce_dsp
