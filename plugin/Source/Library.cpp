@@ -79,9 +79,8 @@ bool Library::benchUp()
     benchAt = nowMs();
     if (bench.loaded()) return true;
     juce::String e;
-    const auto& bank = Core::bankFile();
     if (! bench.load(e)) { const juce::ScopedLock sl(dataLock); trouble = e; return false; }
-    bench.bank(bytes(bank), (uint32_t) bank.getSize());
+    bench.give(Core::plugins());
     bench.roles(1);
     bench.init(100);
     factory(bench);                               // (as it is when it starts, before anything is put in it)
@@ -315,6 +314,7 @@ void Library::publish()
     }
     int nth = 0;
     for (auto& b : proc.breaks()) {
+        if (b.name.isEmpty()) { nth++; continue; }   // (a break taken out: its number is nobody's)
         auto& e = add("BREAK " + b.name, LibSound::Break, 0, b.name, 1);
         e.sub = nth++;                            // (its number now)
         e.where |= b.cat == "MY BREAKS" ? LibEntry::InProject : LibEntry::Factory;

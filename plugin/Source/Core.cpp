@@ -59,9 +59,23 @@ const std::map<juce::String, std::pair<juce::String, juce::String>>& Core::break
     return idx;
 }
 
+void Core::give(Bank b)
+{
+    bank(static_cast<const uint8_t*>(b->getData()), (uint32_t) b->getSize());
+    bankHeld = std::move(b);
+}
+
+bool Core::swapTo(Bank& b)
+{
+    if (! bankSwap(static_cast<const uint8_t*>(b->getData()), (uint32_t) b->getSize())) return false;
+    std::swap(bankHeld, b);
+    return true;
+}
+
 void Core::unload()
 {
     lib.reset();
+    bankHeld.reset();
     if (copy.existsAsFile())
         copy.deleteFile();
     copy = juce::File();

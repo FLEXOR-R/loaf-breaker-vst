@@ -2840,7 +2840,7 @@ struct SongPanel : Part
         case 6: {
             const auto all = ed.proc.breaks();
             juce::StringArray names { "THE BREAK PLAYING" };
-            for (auto& b : all) names.add(b.name);
+            for (auto& b : all) names.add(b.name.isEmpty() ? "-" : b.name);   // (its place is its number, a break taken out too)
             listMenu(names, k.tb[i], [self, t, i, k](int c) mutable { if (! self) return; k.tb[i] = (uint8_t) c; self->tr[(size_t) t] = k; self->write(k); });
             break;
         }

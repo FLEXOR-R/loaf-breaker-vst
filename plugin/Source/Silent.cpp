@@ -100,9 +100,8 @@ bool LoafBreakerProcessor::twinReady()
     if (twinState.load() == 2) return false;
     if (twin.loaded()) return true;
     juce::String e;
-    const auto& bank = Core::bankFile();
     if (! twin.load(e)) { twinState = 2; return false; }
-    twin.bank(static_cast<const uint8_t*>(bank.getData()), (uint32_t) bank.getSize());
+    twin.give(bankNow != nullptr ? bankNow : Core::plugins());
     twin.roles(1);
     twin.init(100);
     const size_t n = twin.twinSize(LB_TWIN_STATE);
@@ -174,7 +173,9 @@ bool LoafBreakerProcessor::freshTwin(bool image, bool* cut)
 bool LoafBreakerProcessor::aheadSeed(AheadSeed& s)
 {
     const bool sync = params.getRawParameterValue("sync")->load() > 0.5f;
+    Core::Bank bank;                     // (none yet: nothing for the audio thread to let go of)
     auto take = [&](Core& c) {
+        bank = c.held();
         s.gen = coreGen.load();
         s.epoch = aheadEpoch();
         s.frames = coreFrames;
@@ -187,7 +188,38 @@ bool LoafBreakerProcessor::aheadSeed(AheadSeed& s)
         if (const auto i = id(LB_TWIN_SOUND); i != s.soundId) { c.twinTake(LB_TWIN_SOUND, s.sound.data()); s.soundId = i; }
         if (const auto i = id(LB_TWIN_IMAGE); i != s.imageId) { c.twinTake(LB_TWIN_IMAGE, s.image.data()); s.imageId = i; }
     };
-    return onCore(take);
+    if (! onCore(take)) return false;
+    s.bank = std::move(bank);
+    return true;
+}
+
+bool LoafBreakerProcessor::swapBreaks(const Core::Bank& next, const std::function<void()>& f)
+{
+    const juce::ScopedLock tl(twinLock);
+    if (next != bankNow) {
+        histDrain();                     // (what was taken from the core before)
+        if (twin.loaded()) twin.give(next);   // (first: it is told of the new numbers with the core's next copy)
+        auto b = next;
+        bool ok = false;                 // (an FM-1's own breaks, brought with its backup, come after the bank's: they would change numbers)
+        auto swap = [&](Core& c) { if (c.breaks() == Core::slots(c.held())) ok = c.swapTo(b); aheadRt++; };
+        if (! onCore(swap) || ! ok) {
+            if (twin.loaded()) twin.give(bankNow);
+            return false;
+        }
+        bankNow = next;                  // (b is the one of before now, let go of at the end)
+        histDrain();
+        if (freshTwin(false)) bankWas.reset(); else bankWas = b;
+    }
+    if (f) f();
+    if (twin.loaded() || freshTwin(false)) readBreaks(twin);
+    else { const juce::ScopedLock sl(lock); readBreaks(core); }
+    return true;
+}
+
+void LoafBreakerProcessor::breaksChanged()
+{
+    if (library) library->look();
+    dirtyMark.mark();
 }
 
 template <class F> bool LoafBreakerProcessor::onSilent(bool image, F f)
@@ -636,8 +668,7 @@ void LoafBreakerProcessor::readStarts()
     Core c;
     juce::String e;
     if (! c.load(e)) return;
-    const auto& bank = Core::bankFile();
-    c.bank(static_cast<const uint8_t*>(bank.getData()), (uint32_t) bank.getSize());
+    c.give(Core::plugins());
     c.roles(1);
     c.init(100);
     auto r = std::make_shared<Starts>();
@@ -906,8 +937,16 @@ void LoafBreakerProcessor::histDo(int what)
             if (! juce::MessageManager::getInstance()->isThisTheMessageThread()) { histWhole = what; dirtyMark.triggerAsyncUpdate(); return; }
             pendingFlash = inflate(un ? s.imgFrom : s.imgTo);
             rolesWant = un ? s.rolesFrom : s.rolesTo;
+            if (s.ownFrom != nullptr) {
+                (un ? s.ownTo : s.ownFrom) = ownBreaks->now();   // (breaks may have come since)
+                ownBreaks->want(un ? s.ownFrom : s.ownTo);
+            }
             boot();
         } else {
+            if (s.ownFrom != nullptr) {
+                (un ? s.ownTo : s.ownFrom) = ownBreaks->now();
+                ownBreaks->back(*(un ? s.ownFrom : s.ownTo));
+            }
             const StateFull &to = un ? s.from : s.to, &from = un ? s.to : s.from;
             from.raw.get(stA.data()), from.plain.get(stB.data()), to.raw.get(stC.data()), to.plain.get(stD.data());
             for (int k = 0;; ++k) {
@@ -915,7 +954,9 @@ void LoafBreakerProcessor::histDo(int what)
                 if (put(k < 5 ? 1 : 2) || k > 6) break;
                 if (freshTwin(false)) histNow();   // (it has moved on to another pattern, kick or break since)
             }
+            if (s.ownFrom != nullptr) readBreaks(twin);
         }
+        if (s.ownFrom != nullptr && library) library->look();
         if (un ? s.parFrom.isNotEmpty() : s.parTo.isNotEmpty()) parWant = un ? s.parFrom : s.parTo;
         if (s.abFrom >= 0) abNow = un ? s.abFrom : s.abTo;
         said = juce::String(un ? "UNDONE: " : "DONE AGAIN: ") + s.what;
@@ -958,6 +999,7 @@ bool LoafBreakerProcessor::placeImage(const juce::MemoryBlock& image, int roles,
     const juce::ScopedLock hl(histLock);
     auto s = std::make_unique<HistoryStep>();
     bool open = false, placed = false;
+    const auto next = ownBreaks->wanted();   // (another project's own breaks; none: those there are)
     histDrain();
     if (freshTwin(true, &open)) {
         histNow();
@@ -973,14 +1015,14 @@ bool LoafBreakerProcessor::placeImage(const juce::MemoryBlock& image, int roles,
         const auto was = silentImage(twin);
         const size_t st = twin.flashStore();
         juce::String e;
-        const auto& bank = Core::bankFile();
-        if (image.getSize() == was.getSize() && image.getSize() > st
+        if (next != nullptr) s->ownFrom = ownBreaks->now(), s->ownTo = next;
+        if ((next == nullptr || ownBreaks->takeWanted()) && image.getSize() == was.getSize() && image.getSize() > st
             && std::memcmp(static_cast<const char*>(image.getData()) + st, static_cast<const char*>(was.getData()) + st, image.getSize() - st) == 0
             && twin.load(e)) {
             twinSound = twinImage = 0;
             soundAsk = true;
             twin.flashSet(static_cast<const uint8_t*>(image.getData()), (uint32_t) image.getSize());
-            twin.bank(static_cast<const uint8_t*>(bank.getData()), (uint32_t) bank.getSize());
+            twin.give(bankNow);
             twin.roles(roles);
             twin.init(5000);
             twin.stateGet(stC.data(), nullptr);
@@ -999,6 +1041,7 @@ bool LoafBreakerProcessor::placeImage(const juce::MemoryBlock& image, int roles,
     if (! placed) {
         pendingFlash = image;
         rolesWant = roles;
+        if (next != nullptr) ownBreaks->want(next);
         if (! boot()) return false;
     }
     if (! placed || ! keep) {            // (another project: nothing to compare with yet)
@@ -1010,6 +1053,7 @@ bool LoafBreakerProcessor::placeImage(const juce::MemoryBlock& image, int roles,
         histKeep(s->to, &s->from);
         hist.push(std::move(s));
     }
+    if (next != nullptr && library) library->look();
     histSay({});
     dirtyMark.mark();
     return true;
@@ -1299,8 +1343,9 @@ LoafBreakerProcessor::~LoafBreakerProcessor()
     ctl.stop();
     if (worker) worker->stopThread(4000);
     dirtyMark.cancelPendingUpdate();
-    library.reset();                     // (its threads ask this plugin)
-    exporter.reset();                    // (so does its)
+    ownBreaks->stop();                   // (its thread, the library's and the exporter's ask this plugin)
+    library.reset();
+    exporter.reset();
     const juce::ScopedLock tl(twinLock);
     twin.unload();
     const juce::ScopedLock sl(lock);

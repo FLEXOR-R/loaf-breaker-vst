@@ -191,9 +191,8 @@ bool Exporter::wake()
 {
     if (core.loaded()) return true;
     juce::String e;
-    const auto& bank = Core::bankFile();
     if (! core.load(e)) return false;
-    core.bank(static_cast<const uint8_t*>(bank.getData()), (uint32_t) bank.getSize());
+    core.give(Core::plugins());
     core.roles(1);
     core.init(1);
     if (core.twinSize(LB_TWIN_STATE) == 0) { core.unload(); return false; }
@@ -214,6 +213,7 @@ bool Exporter::seed(Job& j)                        // the core that plays as it 
         j.from = (uint64_t) s.gen << 32 | s.epoch;
         j.volume = proc.params.getRawParameterValue("volume")->load();
     }
+    if (s.bank != nullptr && s.bank != core.held()) core.give(s.bank);   // (breaks of the project's own)
     core.init(0);                                  // (what a copy leaves out: the DELAY's line, empty)
     if (s.soundId != 0) core.twinPut(LB_TWIN_SOUND, s.sound.data());
     if (s.imageId != 0) core.twinPut(LB_TWIN_IMAGE, s.image.data());
