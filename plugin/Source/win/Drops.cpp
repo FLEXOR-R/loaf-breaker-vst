@@ -262,7 +262,7 @@ Drops::Drops(Ctx& cc) : c(cc), bank(DropBank::of(cc.x)), board(cc, *this, P::PcH
     line(builds, SOUND, 0, "SWEEP", true), line(builds, SOUND, 1, "RISER", false), line(builds, LANDS, 3, "CRASH", false), line(builds, SOUND, 2, "GAP KEEPS", true), line(builds, SOUND, 3, "BUILD KICK", true);
     line(lands, LANDS, 0, "PATTERN", true), line(lands, LANDS, 1, "THEN KICK", true), line(lands, LANDS, 2, "THEN BREAK", true);
     for (int k = 0; k < 4; ++k) { Control& q = k ? static_cast<Control&>(board.add<Pick>(knob(c, ARPFX, k))) : static_cast<Control&>(board.add<Line>(knob(c, ARPFX, k))); arp.push_back(&q); names.emplace_back("ARP " + juce::String(k), &q); }
-    names.emplace_back("TABS", tabs), names.emplace_back("PARTS", parts);
+    names.emplace_back("TABS", tabs), names.emplace_back("PARTS", parts), names.emplace_back("PAGES", pages);
     board.told = [this](const XModel::Moved& m) { told(m); };
     const juce::Component::SafePointer<Drops> me(this);
     bank->moved = [me] { if (me != nullptr) me->look(); };

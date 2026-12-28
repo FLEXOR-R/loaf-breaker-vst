@@ -97,16 +97,16 @@ int go(const juce::StringArray& args)
     { const int arp = p.number("ARP"); int at = -1; msg([&] { for (int i = 0; i < 11; ++i) if (fnOf(r.x, i, 0) == arp) at = i; });
       check(at >= 0, "a key has ARP");
       p.hand(keyNo(true, at));
-      const auto a = XModel::ad(3, 9, 1, at);
-      r.until(1000.0, [&] { return r.x.name(a, 3) == "EFFECT"; });
-      juce::String e; msg([&] { e = r.x.val(a, 3); });
-      check(p.seen("ROLLS") && e.isNotEmpty(), "ARP in hand: its effect is shown, " + e);
+      const auto val = [&] { return juce::String::fromUTF8(r.x.key.val[0]); };
+      r.until(1000.0, [&] { return juce::String::fromUTF8(r.x.key.name[0]) == "EFFECT"; });
+      juce::String e; msg([&] { e = val(); });
+      check(p.seen("BLACK 0") && e.isNotEmpty(), "ARP in hand: its effect is shown, " + e);
       r.png("live_arp");
-      msg([&] { r.x.turn(a, 3, 1); });
-      check(r.until(1000.0, [&] { return r.x.val(a, 3) != e; }), "another effect on it");
-      r.run(500.0);
+      msg([&] { r.p.keyKnobTurn(1, at, 0, 1); });
+      check(r.until(1000.0, [&] { return val() != e; }), "another effect on it");
+      r.run(800.0);
       r.undo();
-      check(r.until(1000.0, [&] { return r.x.val(a, 3) == e; }), "UNDO");
+      check(r.until(1000.0, [&] { return val() == e; }), "UNDO: " + e);
       p.hand(keyNo(true, 5)); }
     // LAYOUT, K1's dial
     { const auto lay = XModel::ad(3, 9, 1, 0);
@@ -276,6 +276,17 @@ int drops(const juce::StringArray& args)
     check(r.until(1500.0, [&] { return r.x.page[1].ar_last == 7; }), "an effect in hand");
     check(r.until(500.0, [&] { return r.x.page[1].ar_on == 0; }), ".. and it isn't on");
     { auto& q = tile(1); r.down(q, q.getLocalBounds().toFloat().getCentre(), 0, true); check(r.until(1000.0, [&] { return (r.x.page[1].ar_on >> 1 & 1) != 0; }), "right button held: RISE is on"); r.png("drops_rise"); r.up(); check(r.until(1000.0, [&] { return r.x.page[1].ar_on == 0; }), "let go: off"); }
+    int pages = 0;
+    msg([&] { pages = r.x.page[1].ar_pages; });
+    if (pages > 1) {                     // (FLEXOR's own edition: sixteen more)
+        r.click(named("PAGES"), { 180.0f, 9.0f });
+        r.until(1500.0, [&] { return r.x.page[7].ar_name[0][0] != 0; });
+        r.run(100.0);
+        r.click(tile(3));
+        check(r.until(1500.0, [&] { return r.x.page[7].ar_last == 3; }), "EFFECTS 2: the fourth in hand");
+        r.run(150.0);
+        r.png("drops_effects2");
+    }
     msg([&] { d->tab(0); d->part(0); });
     // it builds: the tile's bar alone moves
     msg([&] { r.p.send(P::CmdButton, LB_PLAY, 1); }); r.run(40.0); msg([&] { r.p.send(P::CmdButton, LB_PLAY, 0); }); r.until(1500.0, [&] { return r.x.m.playing != 0; });

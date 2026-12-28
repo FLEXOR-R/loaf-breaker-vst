@@ -265,7 +265,7 @@ public:
         }
         if (ringed() && under >= 0) ring(g, cell(under).toFloat());
         // the two lines of words, in the corner no function takes
-        const float a = std::round(w0 + 7.0f * cw) + 6.0f, y = std::round(2.0f + 3.0f * rh) + 3.0f, ww = 3.0f * cw - 10.0f;
+        const float in = s.fn[37] == NONE ? 7.0f : 8.0f, a = std::round(w0 + in * cw) + 6.0f, y = std::round(2.0f + 3.0f * rh) + 3.0f, ww = (10.0f - in) * cw - 10.0f;   // (MY KEYS takes the first)
         text(g, fit({ "CLICK ONE, OR DRAG IT ONTO ANY KEY", "CLICK, OR DRAG ONTO A KEY", "CLICK, OR DRAG" }, ww, 14.0f), at(a, y, ww, rh - 6.0f), 14.0f, Semi, Role::mid);
         if (p.lay == 0) text(g, "SHADED: ON A KEY ALREADY", at(a, y + rh, ww, rh - 6.0f), 13.0f, Medium, Role::dim);
     }

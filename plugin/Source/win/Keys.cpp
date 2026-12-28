@@ -193,8 +193,8 @@ void Playing::up()
 // ================ pictures
 Role sliceRoleOf(const XModel& x, int s)
 {
-    const int b = s >= 0 && s < 64 ? x.page[6].role[s] : 0;   // (a kick's first, as the machine's letters and the lanes have it)
-    return b & 1 ? Role::kick : b & 2 ? Role::snare : b & 4 ? Role::hat : Role::perc;
+    const int b = s >= 0 && s < 64 ? x.page[6].role[s] : 0;   // (a snare's first, as the break's picture, the lanes and the firmware have it)
+    return b & 2 ? Role::snare : b & 1 ? Role::kick : b & 4 ? Role::hat : Role::perc;
 }
 juce::String sliceRoleName(const XModel& x, int s)
 {
@@ -301,7 +301,7 @@ public:
             MenuAsk a;
             a.title = "THE DROP TO PLAY";
             for (int i = 0; i < 8; ++i)
-                a.items.push_back({ "DROP " + juce::String(i + 1), i == c.x.drop.sel ? "IN HAND" : "", [this, i] { c.go.take({ Hand::Drops, i }); }, i == c.x.drop.sel });
+                a.items.push_back({ "DROP " + juce::String(i + 1), i == c.x.drop.sel ? "IN HAND" : "", [this, i] { c.go.take({ Hand::Drops, i, 0, {} }); }, i == c.x.drop.sel });
             return a;
         };
     }
@@ -380,7 +380,7 @@ public:
         if (words) tell();
     }
     // ---- the hand ----
-    void click(const juce::MouseEvent&) override { c.go.take({ Hand::Keys, n, a.black ? k.layer() : 0 }); }
+    void click(const juce::MouseEvent&) override { c.go.take({ Hand::Keys, n, a.black ? k.layer() : 0, {} }); }
     void right(const juce::MouseEvent&) override { k.play.down(n, k.layer()); k.look(); }
     void mouseDrag(const juce::MouseEvent& e) override
     {
