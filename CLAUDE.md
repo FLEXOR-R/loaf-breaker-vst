@@ -61,7 +61,7 @@ save of before 1.0.0 comes out as 1.0.0 makes it (ARP's three old effects), so b
 - *Nothing asked for beside it*: MSVC's runtime is inside (`CMAKE_MSVC_RUNTIME_LIBRARY`), `dist/windows/needs.py` reads each binary's imports.
 - *A CLAP*: `-DLB_CLAP=ON`, off, in no package (clap-juce-extensions, MIT, pinned; JUCE 9.0.6 as it is). `lbclap VST3 CLAP`: the same 71 settings (a VST3 id is the CLAP's without its top bit), one's project opened
   by the other. To ship it: its own folder in CLAP/ with the core and the bank beside the .clap, its licences in third_party.py, a line in both installers. clap-validator 0.4.1: 30 passed, 3 failed for
-  settings that no project keeps (FX n AMOUNT of an empty slot, DROP), the same in the VST3.
+  settings that no project keeps (FX n AMOUNT of an empty slot, DROP): the processor's own, not the CLAP's.
 - *Never run yet*: the installer steps on GitHub's Windows and Mac, a real PC, a real Mac.
 
 **The net** (build.yml; all of it stops the build): coretest; `lblink` (above); `twintest` (core/twintest.c: the silent core against the playing one, a thousand comparisons a seed); lbtest; `lbsafe SEED GESTURES` (plugin/Test/SafeTest.cpp:
