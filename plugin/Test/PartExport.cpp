@@ -149,6 +149,190 @@ void apartOnes(Rig& r)                            // KICK DRUMS BREAK: before th
         check(v[1].b.getMagnitude(0, s16) < 0.5f * v[1].b.getMagnitude(2 * s16, s16), "the kick isn't in DRUMS");
     }
 }
+struct Note { int note, ch, on, off, vel; };
+struct Clip { std::vector<Note> n; int end = 0, ppq = 0; double bpm = 0; bool ok = false; };
+Clip clip(const juce::String& f)
+{
+    Clip c;
+    juce::FileInputStream in { juce::File(f) };
+    juce::MidiFile m;
+    if (! in.openedOk() || ! m.readFrom(in, true) || m.getNumTracks() != 1) return c;
+    c.ppq = m.getTimeFormat();
+    const auto& t = *m.getTrack(0);
+    for (int i = 0; i < t.getNumEvents(); ++i) {
+        const auto& e = *t.getEventPointer(i);
+        if (e.message.isTempoMetaEvent()) c.bpm = 60.0 / e.message.getTempoSecondsPerQuarterNote();
+        if (e.message.isEndOfTrackMetaEvent()) c.end = (int) e.message.getTimeStamp();
+        if (e.message.isNoteOn()) c.n.push_back({ e.message.getNoteNumber(), e.message.getChannel(), (int) e.message.getTimeStamp(),
+                                                  e.noteOffObject != nullptr ? (int) e.noteOffObject->message.getTimeStamp() : -1, e.message.getVelocity() });
+    }
+    c.ok = true;
+    return c;
+}
+int at(const Clip& c, int note, int tick, int most = 1) { int k = 0; for (auto& n : c.n) k += n.note == note && std::abs(n.on - tick) <= most ? 1 : 0; return k; }
+int all(const Clip& c, int note) { int k = 0; for (auto& n : c.n) k += n.note == note ? 1 : 0; return k; }
+juce::String said(const Clip& c) { juce::String s; for (auto& n : c.n) s << n.note << "@" << juce::String(n.on / 240.0, 2) << "-" << juce::String(n.off / 240.0, 2) << " "; return s; }
+
+// the clip against the steps written: each drum's note where its step, its NUDGE and its HITS say, no more and no less; the break's against what lb_look says it plays
+void against(Rig& r, const Clip& c, const juce::String& what)
+{
+    lb_seq_t q;
+    lb_look_t l;
+    r.p.silent(true, [&](Core& k) { k.seq(&q); k.look(&l); });
+    static const int NOTE[4] = { 36, 38, 42, 39 };
+    const int steps = c.end * 4 / c.ppq;
+    int want = 0, met = 0;
+    for (int d = 0; d < 4; ++d)
+        for (int i = 0; i < steps; ++i) {
+            const int k = i % (16 * q.bars[d]);
+            if (! (q.mask[d][k >> 4] >> (k & 15) & 1)) continue;
+            const int hits = (q.sb[d][k] & 3) + 1, late = q.sb[d][k] >> 5;
+            for (int h = 0; h < hits; ++h) { ++want; met += at(c, d == 2 && q.hopen[k & 31] ? 46 : NOTE[d], i * 240 + late * 15 + h * 240 / hits, 2) == 1 ? 1 : 0; }
+        }
+    int drums = 0, slices = 0, good = 0, ends = 0;
+    for (auto& n : c.n) {
+        (n.ch == 10 ? drums : slices)++;
+        if (n.ch == 10) continue;
+        for (auto& m : c.n) if (m.ch == 1 && &m != &n && m.on < n.off && m.on > n.on) ++ends;
+        // the slice its step begins, one of its repeats, or, on a step that says nothing, the one the slice before runs on into
+        int st = n.on / 240 % 32, in = n.on % 240, was = -9;
+        if (in > 238) st = (st + 1) % 32, in = 0;
+        for (auto& m : c.n) if (m.ch == 1 && m.on < n.on) was = m.note;
+        const auto& x = l.s[st];
+        good += (x.slice == n.note - 48 && (in <= 2 || (x.reps > 1 && std::abs(in * x.reps % 240) <= 4))) || (x.slice == -2 && n.note == was + 1) ? 1 : 0;
+    }
+    check(want == met && drums == want, what + ": every drum of the steps is there, at its time, and no other (" + juce::String(met) + " of " + juce::String(want) + ", " + juce::String(drums) + ")");
+    check(good == slices && slices > 0, what + ": each slice is the one that step plays (" + juce::String(good) + " of " + juce::String(slices) + ")");
+    check(ends == 0, what + ": a slice ends where the next begins");
+}
+// dropped back on the plugin's track, its pattern empty: what the voices are given then, and when
+void again(Rig& r, const Clip& c, const juce::String& what)
+{
+    std::vector<lb_hit_t> got;
+    r.p.silent(true, [&](Core& k) {
+        std::vector<float> lr(512), st(768);
+        struct E { int64_t at; uint32_t pkt; };
+        std::vector<E> ev;
+        const double spt = 44100.0 * 60.0 / c.bpm / c.ppq;
+        for (auto& n : c.n) {
+            const uint32_t ch = (uint32_t) n.ch - 1u;
+            ev.push_back({ (int64_t) std::llround(n.on * spt) * 2 + 1, 0x09u | (0x90u | ch) << 8 | (uint32_t) n.note << 16 | (uint32_t) n.vel << 24 });
+            ev.push_back({ (int64_t) std::llround(n.off * spt) * 2, 0x08u | (0x80u | ch) << 8 | (uint32_t) n.note << 16 });
+        }
+        std::stable_sort(ev.begin(), ev.end(), [](const E& a, const E& b) { return a.at < b.at; });
+        k.heardPlay(0);
+        for (int i = 0; i < 100; ++i) { k.ms(0); k.audioEx(lr.data(), st.data(), 44); }
+        k.heard(1);
+        size_t e = 0;
+        int64_t f = 0;
+        lb_hit_t h[32];
+        for (int64_t end = (int64_t) (c.end * spt); f < end; ) {
+            for (; e < ev.size() && ev[e].at / 2 <= f; ++e) k.midiIn(ev[e].pkt);
+            k.ms(0);
+            k.audioEx(lr.data(), st.data(), 44);
+            f += 44;
+            while (const int n = k.heardOut(h, 32)) got.insert(got.end(), h, h + n);
+        }
+        k.heard(0);
+        for (; e < ev.size(); ++e) k.midiIn(ev[e].pkt);
+        for (int i = 0; i < 100; ++i) { k.ms(0); k.audioEx(lr.data(), st.data(), 44); }
+        int met = 0, more = 0;
+        double worst = 0.0;
+        for (auto& n : c.n) {
+            double best = 1e9;
+            for (auto& g : got) {
+                static const int NOTE[] = { 0, 36, 38, 42, 39, 46 };
+                const int note = g.what == LB_HIT_SLICE ? 48 + g.n : g.what >= LB_HIT_KICK && g.what <= LB_HIT_OPEN ? NOTE[g.what] : -1;
+                if (note == n.note) best = juce::jmin(best, std::abs((double) g.at - n.on * spt));
+            }
+            met += best < 320.0 ? 1 : 0;           // (the engine reads the notes once a block of 256, as from a keyboard)
+            if (best < 320.0) worst = juce::jmax(worst, best);
+        }
+        if (met != (int) c.n.size()) { for (auto& g : got) std::printf("%d:%d@%.2f ", g.what, g.n, g.at / spt / 240.0); std::printf("\n"); }
+        for (auto& g : got) more += g.what != LB_HIT_REST && g.what != LB_HIT_RUN && g.what != LB_HIT_STEP ? 1 : 0;
+        check(met == (int) c.n.size() && more == met, what + ": played back, the same sounds at the same times (" + juce::String(met) + " of " + juce::String((int) c.n.size()) + ", " + juce::String(more)
+              + " heard, " + juce::String(worst / 44.1, 2) + " ms at the most)"); });
+}
+// the same through the plugin itself: the DAW's notes in, its sound out, against the loop's WAV: how loud each 10 ms is
+void sounds(Rig& r, const Clip& c, const juce::String& what)
+{
+    auto j = done(r.p, {});
+    if (j->files.isEmpty()) return;
+    const auto w = read(j->files[0]);
+    const double spt = 44100.0 * 60.0 / c.bpm / c.ppq;
+    std::vector<float> x;
+    int64_t f = 0;
+    for (int i = 0; i < w.n() / r.block + 1; ++i, f += r.block)
+        for (int pass = 0; pass < 2; ++pass)       // (at the same sample the notes let go first)
+            for (auto& n : c.n) {
+                const auto t = (int64_t) std::llround((pass ? n.on : n.off) * spt);
+                if (t >= f && t < f + r.block) r.midi.addEvent(pass ? juce::MidiMessage::noteOn(n.ch, n.note, (juce::uint8) n.vel) : juce::MidiMessage::noteOff(n.ch, n.note), (int) (t - f));
+                if (pass == 1 && &n == &c.n.back()) r.run(1, [&](const juce::AudioBuffer<float>& b, const juce::MidiBuffer&) { x.insert(x.end(), b.getReadPointer(0), b.getReadPointer(0) + b.getNumSamples()); });
+            }
+    r.midi.clear();
+    for (auto& n : c.n) r.midi.addEvent(juce::MidiMessage::noteOff(n.ch, n.note), 0);
+    r.run(200);
+    double ab = 0, aa = 0, bb = 0;
+    const int W = 441;
+    for (int i = 0; (i + 1) * W <= w.n() && (size_t) ((i + 1) * W) <= x.size(); ++i) {
+        double a = 0, b = 0;
+        for (int k = i * W; k < (i + 1) * W; ++k) { a += w.b.getSample(0, k) * w.b.getSample(0, k); b += x[(size_t) k] * x[(size_t) k]; }
+        a = std::sqrt(a), b = std::sqrt(b), ab += a * b, aa += a * a, bb += b * b;
+    }
+    const double like = aa > 0 && bb > 0 ? ab / std::sqrt(aa * bb) : 0.0;
+    std::printf("  %s, the clip through the plugin: alike %.4f, level %.2f dB\n", what.toRawUTF8(), like, 10.0 * std::log10(bb / juce::jmax(1e-12, aa)));
+    check(like > 0.95, what + ": dropped back into the plugin it sounds as the loop does (" + juce::String(like, 4) + ")");
+}
+Clip kept(Rig& r, const juce::String& what, std::shared_ptr<Exporter::Job>* out = nullptr)
+{
+    What w;
+    w.kind = Exporter::Notes;
+    auto j = done(r.p, w);
+    if (out != nullptr) *out = j;
+    if (j->files.isEmpty()) return {};
+    auto c = clip(j->files[0]);
+    std::printf("  %s (%.0f ms)\n", j->said.toRawUTF8(), j->tookMs);
+    if (false) std::printf("  %s\n", said(c).toRawUTF8());
+    check(c.ok && c.end == j->bars * 16 * 240 && std::abs(c.bpm - j->bpm) < 0.001, what + ": its length is its bars to the tick, its tempo in it");
+    return c;
+}
+void notes(Rig& r)
+{
+    r.p.hand("STEPS", [&](Core& c) {
+        c.step(13, 0, 0, 0, 0);
+        for (int i : { 0, 8, 16, 24 }) c.step(1, 0, i, 0, 0);
+        c.step(1, 1, 4, 0, 0);
+        for (int i = 0; i < 6; ++i) c.step(2, 1, 4, 3, 1);   // (the snare's NUDGE)
+        c.step(1, 1, 12, 0, 0);
+        for (int i = 0; i < 6; ++i) c.step(2, 1, 12, 1, 1);  // (its HITS)
+        c.step(1, 2, 6, 0, 0);
+        c.step(1, 3, 10, 0, 0);
+        return true; });
+    r.run(8);
+    auto c = kept(r, "steps");
+    if (! c.ok) return;
+    against(r, c, "steps");
+    again(r, c, "steps");
+    sounds(r, c, "steps");
+    // the break's steps: other slices, one backwards, one higher, one said twice, one silent
+    r.p.hand("STEPS", [&](Core& k) {
+        for (int i = 0; i < 9; ++i) k.step(4, 0, 0, 0, 1);
+        for (int i = 0; i < 5; ++i) k.step(4, 0, 6, 0, 1);
+        k.step(4, 0, 6, 3, 1);
+        for (int i = 0; i < 4; ++i) k.step(4, 0, 10, 0, 1);
+        for (int i = 0; i < 3; ++i) k.step(4, 0, 10, 1, 1);
+        for (int i = 0; i < 4; ++i) k.step(4, 0, 14, 0, 1);
+        k.step(4, 0, 14, 2, 1);
+        k.step(4, 0, 20, 0, -1);
+        return true; });
+    r.run(8);
+    std::shared_ptr<Exporter::Job> j;
+    c = kept(r, "slices", &j);
+    if (! c.ok) return;
+    against(r, c, "slices");
+    again(r, c, "slices");
+    check(j->said.contains("1 slice played backwards") && j->said.contains("the pitch of 1 step") && j->lost == 2, "what MIDI can't carry is counted and said: " + j->said);
+}
 }
 
 int parts::partExport(const juce::StringArray&)
@@ -160,5 +344,6 @@ int parts::partExport(const juce::StringArray&)
     loop(r);
     kicks(r);
     apartOnes(r);
+    notes(r);
     return 0;
 }

@@ -509,6 +509,9 @@ bool Exporter::notes(Job& j)
         mt.addEvent(juce::MidiMessage::noteOff(ch, note), juce::jmax(on + 1, juce::jmin(off, total)));
     };
     const auto tick = [&](uint32_t at) { return (int) std::llround((double) at * total / (double) a.len); };
+    // (a key held says its slice again when it is over, and the engine reads the notes once a block, 256 frames, after its millisecond: a slice is let go 7 ms before
+    // the next, or its first moment would be heard again just before it)
+    const int gap = (int) std::ceil(0.007 * a.bpm / 60.0 * PPQ);
     int back = 0, far = 0, tuned = 0, pitched = 0;
     for (size_t i = 0; i < a.hits.size(); ++i) {
         const auto& h = a.hits[i];
@@ -521,6 +524,7 @@ bool Exporter::notes(Job& j)
             const bool other = slice ? g.what == LB_HIT_SLICE || g.what == LB_HIT_RUN || g.what == LB_HIT_REST : g.what == h.what;
             if (other && g.at > h.at) { off = juce::jmin(off, tick(g.at)); break; }
         }
+        if (slice) off -= gap;
         static const int NOTE[] = { 0, 36, 38, 42, 39, 46 };
         if (slice) {
             if (h.what == LB_HIT_SLICE && h.rev != 0) ++back;
