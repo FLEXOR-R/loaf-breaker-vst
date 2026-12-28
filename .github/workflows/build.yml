@@ -100,6 +100,7 @@ jobs:
         run: |
           git submodule update --init --depth 50 firmware
           git -C firmware submodule update --init --depth 1 base
+          git -C firmware/base submodule update --init --depth 1 bsp   # the FM-1's own transfer code, for lblink's pretended machine
       - uses: actions/download-artifact@v4
         with:
           name: gen
@@ -205,6 +206,7 @@ jobs:
         run: |
           git submodule update --init --depth 50 firmware
           git -C firmware submodule update --init --depth 1 base
+          git -C firmware/base submodule update --init --depth 1 bsp   # the FM-1's own transfer code, for lblink's pretended machine
       - uses: actions/download-artifact@v4
         with:
           name: gen
