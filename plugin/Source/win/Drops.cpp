@@ -27,7 +27,7 @@ void DropBank::read()
     bool ok = false;
     x.proc.silent(false, [&](Core& k) {
         const auto pass = [&](int n) { for (int i = 0; i < n; ++i) k.ms(i % 15 == 0 ? 1 : 0); };
-        const auto sel = [&] { lb_drop_t d; k.drop(&d); return juce::jlimit(0, 7, d.sel); };
+        const auto sel = [&] { lb_drop_t o; k.drop(&o); return juce::jlimit(0, 7, o.sel); };
         lb_model_t m;
         for (int t = 0; t < 4; ++t) {
             k.model(&m);
@@ -115,6 +115,17 @@ void buildPicture(juce::Graphics& g, R r, const DropBank::Look& d)
 }
 static juce::String rollName(const juce::String& r) { return r.startsWith("SNARE") ? "SNARE" : r.startsWith("KICK R") ? "KICK" : r.startsWith("KICK+") ? "KICK + SNARE" : r.startsWith("SWEEP") ? "SWEEP" : r; }
 
+juce::String arpSays(const juce::String& n)
+{
+    static const std::map<juce::String, const char*> S {
+        { "DIVE", "The sound falls, further and further, until you let go." }, { "RISE", "The sound climbs until you let go." }, { "RADIO", "As from a small radio." },
+        { "CRUSH", "Fewer bits: rough, broken." }, { "LO-FI", "Fewer samples: dull, old." }, { "DIST", "Distorted." }, { "RING", "Rung by a tone: metal." },
+        { "CHOP", "Chopped in time." }, { "GATE", "Opened and shut in time." }, { "DUCK", "Pushed down at every beat." }, { "PAN", "From one side to the other, in time." },
+        { "BOOM", "A deep note under it." }, { "JET", "A plane goes by: a flanger." }, { "OCTAVE", "An octave lower, at the same speed." }, { "SMASH", "Squashed all up." }, { "LOW CUT", "The lows out, until you let go." } };
+    const auto i = S.find(n);
+    return i == S.end() ? juce::String("An effect over everything, as long as it is held.") : juce::String(i->second);
+}
+
 // ================ a tile: a drop, an effect
 class Drops::Tile : public Touch, public Target
 {
@@ -184,19 +195,9 @@ public:
             dd->bank->take(to, [dd, me] { if (me != nullptr) dd->c.proc.hand("DROP COPIED", [](Core& k) { return k.viewEdit(8, 2, 4, 0, 0) != 0; }); });
         });
     }
-    static juce::String fxSays(const juce::String& n)
-    {
-        static const std::map<juce::String, const char*> S {
-            { "DIVE", "The sound falls, further and further, until you let go." }, { "RISE", "The sound climbs until you let go." }, { "RADIO", "As from a small radio." },
-            { "CRUSH", "Fewer bits: rough, broken." }, { "LO-FI", "Fewer samples: dull, old." }, { "DIST", "Distorted." }, { "RING", "Rung by a tone: metal." },
-            { "CHOP", "Chopped in time." }, { "GATE", "Opened and shut in time." }, { "DUCK", "Pushed down at every beat." }, { "PAN", "From one side to the other, in time." },
-            { "BOOM", "A deep note under it." }, { "JET", "A plane goes by: a flanger." }, { "OCTAVE", "An octave lower, at the same speed." }, { "SMASH", "Squashed all up." }, { "LOW CUT", "The lows out, until you let go." } };
-        const auto i = S.find(n);
-        return i == S.end() ? juce::String("An effect over everything, as long as it is held.") : juce::String(i->second);
-    }
     Help helpNow() override
     {
-        if (fx) return { s.name, fxSays(s.name), juce::String(s.amt) + "%", { "CLICK", "ITS SETTINGS", "RIGHT CLICK, HELD", "HEAR IT" }, {} };
+        if (fx) return { s.name, arpSays(s.name), juce::String(s.amt) + "%", { "CLICK", "ITS SETTINGS", "RIGHT CLICK, HELD", "HEAR IT" }, {} };
         const int b = s.l.bars.getIntValue();
         juce::String t;
         if (b == 0) t = "No build: the next bar drops.";
@@ -272,7 +273,7 @@ juce::Component& Drops::tile(int i) const { return *tiles[at][(size_t) juce::jli
 juce::Component* Drops::named(const juce::String& n) const { for (auto& q : names) if (q.first == n) return q.second; return nullptr; }
 void Drops::tab(int i) { at = juce::jlimit(0, 1, i); tabs->show(at); resized(); look(); board.fresh(); repaint(); }
 void Drops::part(int i) { side = juce::jlimit(0, 1, i); parts->show(side); resized(); board.fresh(); repaint(); }
-void Drops::take(int n) { bank->take(n); c.go.take({ Hand::Drops, n }); look(); }
+void Drops::take(int n) { bank->take(n); c.go.take({ Hand::Drops, n, 0, {} }); look(); }
 void Drops::handMoved()
 {
     const auto h = c.go.hand();

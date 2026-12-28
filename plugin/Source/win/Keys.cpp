@@ -439,7 +439,7 @@ public:
         const bool two = cut > 0 && width(s.name, 14.0f, Bold) + 24.0f > w;
         const auto l1 = two ? s.name.substring(0, cut) : s.name, l2 = two ? s.name.substring(cut + 1) : juce::String();
         if (juce::jmax(width(l1, z, Bold), l2.isEmpty() ? 0.0f : width(l2, z, Bold) + ck) > w - pd - 1.0f) z = 13.0f;
-        text(g, l1, top, z, Bold, ink);
+        text(g, fit({ l1, l1.replace("TRIPLETS", "TRIPL.") }, top.getWidth(), z, Bold), top, z, Bold, ink);
         if (two) text(g, l2, bot, z, Bold, ink);
         text(g, s.says, at(w - (sm ? 11.0f : 14.0f), std::round(half) - 1.0f, sm ? 9.0f : 10.0f, half - 1.0f), 13.0f, Medium, low, juce::Justification::centredRight);
     }

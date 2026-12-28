@@ -93,9 +93,36 @@ int go(const juce::StringArray& args)
       check(r.until(1000.0, [&] { return juce::String::fromUTF8(r.x.key.val[line]) == l[at0 + d]; }), "a detent: the list's next one");
       msg([&] { r.p.keyKnobTurn(1, 5, line, -d); r.p.viewEdit(1, 2, 5, 0, f0); }); }
     r.until(1000.0, [&] { return fnOf(r.x, 5, 0) == was; });
+    // the ARP key: its own effect
+    { const int arp = p.number("ARP"); int at = -1; msg([&] { for (int i = 0; i < 11; ++i) if (fnOf(r.x, i, 0) == arp) at = i; });
+      check(at >= 0, "a key has ARP");
+      p.hand(keyNo(true, at));
+      const auto a = XModel::ad(3, 9, 1, at);
+      r.until(1000.0, [&] { return r.x.name(a, 3) == "EFFECT"; });
+      juce::String e; msg([&] { e = r.x.val(a, 3); });
+      check(p.seen("ROLLS") && e.isNotEmpty(), "ARP in hand: its effect is shown, " + e);
+      r.png("live_arp");
+      msg([&] { r.x.turn(a, 3, 1); });
+      check(r.until(1000.0, [&] { return r.x.val(a, 3) != e; }), "another effect on it");
+      r.run(500.0);
+      r.undo();
+      check(r.until(1000.0, [&] { return r.x.val(a, 3) == e; }), "UNDO");
+      p.hand(keyNo(true, 5)); }
     // LAYOUT, K1's dial
-    { const auto lay = XModel::ad(3, 9, 1, 0); juce::String l0; msg([&] { l0 = r.x.val(lay, 0); r.x.whenListed(lay, 0, [&] { r.x.set(lay, 0, r.x.val(lay, 0).startsWith("YOURS") ? 0 : 1); }); });
-      check(r.until(1000.0, [&] { return r.x.val(lay, 0) != l0; }), "LAYOUT moves"); r.run(100.0); r.png("live_layout"); r.run(500.0); msg([&] { r.x.set(lay, 0, r.x.list(lay, 0)->v.indexOf(l0)); }); check(r.until(1000.0, [&] { return r.x.val(lay, 0) == l0; }), ".. and back"); }
+    { const auto lay = XModel::ad(3, 9, 1, 0);
+      std::array<int, 11> k0 {}, k1 {};
+      const auto keys = [&] { std::array<int, 11> q {}; msg([&] { for (int i = 0; i < 11; ++i) q[(size_t) i] = fnOf(r.x, i, 0); }); return q; };
+      juce::String l0;
+      k0 = keys();
+      msg([&] { l0 = r.x.val(lay, 0); r.x.whenListed(lay, 0, [&] { r.x.set(lay, 0, r.x.val(lay, 0) == "FLEXOR" ? 0 : 1); }); });
+      check(r.until(1000.0, [&] { return r.x.val(lay, 0) != l0; }), "LAYOUT moves");
+      r.run(800.0);
+      k1 = keys();
+      check(k1 != k0, ".. another layout's keys");
+      r.png("live_layout");
+      r.undo();
+      r.run(300.0);
+      check(keys() == k0, "UNDO: the keys as they were, " + l0); }
     { juce::String a; const auto home = XModel::ad(3, 0, 0); msg([&] { a = r.x.val(home, 1); }); r.pull(p.named("K2"), { 20.0f, 20.0f }, { 0.0f, -40.0f }); check(r.until(1000.0, [&] { return r.x.val(home, 1) != a; }), "K2 turned: BRK FLT moves"); r.undo(); check(r.until(1000.0, [&] { return r.x.val(home, 1) == a; }), "one UNDO: as it was"); }
 
     // ---- KICK KEYS
@@ -163,6 +190,7 @@ int go(const juce::StringArray& args)
     r.png("live_small");
     p.hand(keyNo(false, 2));
     r.png("live_small_kk");
+    check(p.seen("WHITE 3"), "small: a white key's four settings are all there");
     p.hand(keyNo(true, 5));
     msg([&] { both.low = 84; row->left = both.left = 300; });
     r.show(both, 1584, 484 + 90);

@@ -13,6 +13,7 @@ enum { PgHome = 0, PgTrack = 8, PgOvl = 9 };
 static const XModel::Ad HOME = XModel::ad(3, PgHome, 0), ARPFX = XModel::ad(3, PgOvl, 0), ARPFX2 = XModel::ad(3, PgOvl, 9),
                         BUILD = XModel::ad(3, PgTrack, 4), LANDS = XModel::ad(3, PgTrack, 2), SOUND = XModel::ad(3, PgTrack, 6);
 static XModel::Ad keyAd(int layer, int key) { return XModel::ad(3, PgOvl, 1 + juce::jlimit(0, 2, layer), key); }
+static bool chooses(const juce::String& fn) { return fn == "ARP" || fn == "NOTE"; }
 static juce::String keyName(int b) { return b == 11 ? "OCT-" : b == 12 ? "OCT+" : "KEY " + juce::String(b + 1); }
 
 // ================ a key's own settings: the machine turns them by detents and shows one key at a time; their values are read in the silent core
@@ -85,6 +86,14 @@ struct KeyKnob : Value
     void step(int n) override { read(); set(juce::jlimit(0, juce::jmax(0, l.size() - 1), index() + n)); }
     bool concerns(const XModel::Moved& m) override { return m.has(P::PcKey); }
 };
+}
+
+// a sentence in a picture's place, three lines at most: what comes after its last full stop that fits is left out
+static void words(juce::Graphics& g, R r, juce::String s)
+{
+    auto L = lines(s, r.getWidth(), 13.0f, Medium, 3);
+    while (L.size() == 3 && width(L[2], 13.0f, Medium) > r.getWidth() && s.dropLastCharacters(1).containsChar('.')) s = s.dropLastCharacters(1).upToLastOccurrenceOf(".", true, false), L = lines(s, r.getWidth(), 13.0f, Medium, 3);
+    for (int i = 0; i < L.size(); ++i) text(g, L[i], at(r.getX(), r.getY() + 15.0f * (float) i, r.getWidth(), 15.0f), 13.0f, Medium, Role::mid);
 }
 
 // ================ small pictures of what a function does, on the break playing
@@ -312,7 +321,7 @@ public:
         lastKey = underKey, lastStep = -1;
         Touch::mouseDown(e);
         if (! down || underKey < 0) return;
-        c.go.take({ Hand::Keys, keyNo(false, underKey) });
+        c.go.take({ Hand::Keys, keyNo(false, underKey), 0, {} });
         p.setKey(p.black, underKey, p.lay);
         if (underStep < 0) return;
         if (fixed()) { ask(); lastKey = -1; return; }
@@ -377,7 +386,7 @@ public:
         for (int k = 0; k < 15; ++k) {
             const auto r = row(k);
             const bool hand = k == p.white, held = q.held == k || q.latched == k, tr = q.tri >> k & 1;
-            box(g, f(r), hand ? Role::held : k == underKey ? Role::field : Role::card, hand ? Role::accent : Role::N, 3.0f, hand ? 2.0f : 1.0f);
+            box(g, f(r), k == underKey ? Role::field : Role::card, hand ? Role::accent : Role::N, 3.0f, hand ? 2.0f : 1.0f);
             text(g, juce::String(k + 1), at((float) r.getX() + 5.0f, (float) r.getY(), 20.0f, (float) r.getHeight()), 14.0f, Bold, held ? Role::accent : Role::ink);
             const auto on = fx ? mix(col(Role::panel), col(Role::kick), 0.78f) : col(Role::kick);
             if (tr) {
@@ -439,7 +448,7 @@ KeysPage::KeysPage(Ctx& cc) : c(cc), job(WhiteJob::of(cc.x)), play(cc), board(cc
     static const char* const SHORT[4] = { "ALONE", "+ SEL", "+ REC", "+ BOTH" };
     static const char* const SAYS[4] = { "What the key does when it is pressed alone.", "What it does while SEL is held.", "What it does while REC is held.", "What it does while SEL and REC are held together." };
     for (int i = 0; i < 4; ++i) {
-        layerB[i] = &board.add<Button>(layerName(i), [this, i] { c.go.take({ Hand::Keys, black < 11 ? keyNo(true, black) : keyNo(true, 0), i }); setKey(black, white, i); });
+        layerB[i] = &board.add<Button>(layerName(i), [this, i] { c.go.take({ Hand::Keys, black < 11 ? keyNo(true, black) : keyNo(true, 0), i, {} }); setKey(black, white, i); });
         layerB[i]->words.add(SHORT[i]);
         layerB[i]->help = { layerName(i), SAYS[i], {}, {}, {} };
         put(layerName(i), *layerB[i]);
@@ -465,6 +474,7 @@ KeysPage::KeysPage(Ctx& cc) : c(cc), job(WhiteJob::of(cc.x)), play(cc), board(cc
             keyPick[b][k] = &board.add<Pick>(v);
             col_[b ? ColKey : ColSlice].rows.push_back(keyLine[b][k]);   // (a number is a line, words a list: look())
             put((b ? "BLACK " : "WHITE ") + juce::String(k), *keyLine[b][k]);
+            put((b ? "BLACK " : "WHITE ") + juce::String(k), *keyPick[b][k]);
         }
     col_[ColKey].w = 1.25f, col_[ColKey].pic = [this](juce::Graphics& g, R r) { picture(g, r); };
     col_[ColSlice].w = 1.25f, col_[ColSlice].pic = [this](juce::Graphics& g, R r) { g.setColour(col(Role::well)); g.fillRect(r); slicePicture(g, r.reduced(2.0f), c.x, white); };
@@ -472,6 +482,10 @@ KeysPage::KeysPage(Ctx& cc) : c(cc), job(WhiteJob::of(cc.x)), play(cc), board(cc
     put("ROLLS", *rolls);
     col_[ColRoll].title = "A ROLL TAKES", col_[ColRoll].w = 1.15f, col_[ColRoll].rows = { rolls };
     col_[ColRoll].pic = [this](juce::Graphics& g, R r) {
+        if (const auto* a = rolls->v->address(); a != nullptr && lay == 1 && chooses(title()) && a->c == black) {   // (ARP's effect, the note: in words)
+            words(g, r, title() == "ARP" ? arpSays(c.x.val(*a, 3)) : fnSentence("NOTE"));
+            return;
+        }
         const auto t = c.x.val(keyAd(0, rollKey()), 3);
         const bool k = t.contains("KICK") || t == "ALL", b = t.contains("BR") || t == "ALL", d = t.contains("DRUMS") || t == "ALL";
         std::vector<Role> w;
@@ -552,13 +566,15 @@ juce::Component* KeysPage::named(const juce::String& n) const
 {
     if (n == "TABLE") return table.get();
     if (n == "EDITOR") return editor.get();
-    for (auto& q : names) if (q.first == n) return q.second;
-    return nullptr;
+    juce::Component* any = nullptr;      // (a line and a list may have one name: the one shown)
+    for (auto& q : names) if (q.first == n) { if (q.second->isVisible()) return q.second; any = q.second; }
+    return any;
 }
 juce::Rectangle<int> KeysPage::cellOf(int fn) const { for (int i = 0; i < 50; ++i) if (table->fnAt(i) == fn && fn != Table::NONE) return table->cell(i) + table->getPosition(); return {}; }
 juce::Rectangle<int> KeysPage::stepOf(int k, int s) const { return (s < 0 ? editor->row(k) : s > 15 ? editor->tri(k) : editor->step(k, s)) + editor->getPosition(); }
 int KeysPage::rollKey() const
 {
+    if (black < 11 && lay == 1 && fnOf(c.x, black, lay) >= 0 && chooses(fnName(c.x, fnOf(c.x, black, lay)))) return black;
     if (black < 11 && lay == 0 && rollFn(fnOf(c.x, black, 0))) return black;
     for (int b = 0; b < 11; ++b) if (rollFn(fnOf(c.x, b, 0))) return b;
     return -1;
@@ -574,7 +590,7 @@ void KeysPage::show(View v)
 {
     if (v == view && ! (v == Functions && ! keyAt(c.go.hand().n).black)) return;
     view = v;
-    c.go.take({ Hand::Keys, v == Functions ? keyNo(true, juce::jmin(10, black)) : keyNo(false, white), v == Functions ? lay : 0 });
+    c.go.take({ Hand::Keys, v == Functions ? keyNo(true, juce::jmin(10, black)) : keyNo(false, white), v == Functions ? lay : 0, {} });
     look();
 }
 void KeysPage::setKey(int b, int w, int l)
@@ -593,7 +609,10 @@ void KeysPage::setMode(int m)
 }
 juce::String KeysPage::title() const
 {
-    if (view == Rhythms) return white == 15 ? "THE KICK, ONCE" : juce::String::fromUTF8(c.x.kkeys.name[white]).trim();
+    if (view == Rhythms) {
+        const auto n = juce::String::fromUTF8(c.x.kkeys.name[white]).trim();
+        return white == 15 ? juce::String("THE KICK, ONCE") : n.isNotEmpty() && n.containsOnly("0123456789 ") ? "KICKS ON " + n : n;
+    }
     const int fn = fnOf(c.x, black, lay);
     return fn < 0 ? juce::String("ITS OWN") : fnName(c.x, fn);
 }
@@ -609,6 +628,7 @@ void KeysPage::told(const XModel::Moved& m)
         }
     look();
     // (what isn't a setting of an address: said again here)
+    if (m.has(P::PcKey) && view == Functions && title() == "ARP") repaint(col_[ColKey].r);
     if (m.has(P::PcKey)) for (int b = 0; b < 2; ++b) for (int k = 0; k < 4; ++k) for (Control* q : { keyLine[b][k], keyPick[b][k] }) if (q->isVisible()) q->refresh(), q->tell();
     if (m.has(P::PcKKeys)) for (int co : { ColKicks, ColK16 }) for (auto* q : col_[co].rows) static_cast<Control*>(q)->refresh();
     if (m.has(P::PcWave)) repaint(0, sheetY, getWidth(), getHeight() - sheetY);
@@ -651,16 +671,18 @@ void KeysPage::look()
     if (kicks && k.chn > 0 && s.startsWith("UP TO")) { s = "KEYS "; for (int i = 0; i < juce::jmin(4, k.chn); ++i) s += (i ? ", THEN " : "") + juce::String(k.chain[i] + 1); }
     // ---- the columns
     const int rk = rollKey();
-    if (rk >= 0 && (rolls->v->address() == nullptr || rolls->v->address()->c != rk)) rolls->turns(knob(c, keyAd(0, rk), 3)), board.fresh();
+    const bool one = lay == 1 && rk == black && chooses(title());   // (alone, they are among its settings)
+    const auto ra = keyAd(one ? lay : 0, juce::jmax(0, rk));
+    if (rk >= 0 && (rolls->v->address() == nullptr || ! (XModel::adKey(*rolls->v->address()) == XModel::adKey(ra)))) rolls->turns(knob(c, ra, 3)), board.fresh();
     const auto shown = [&](int co, bool b) { if (col_[co].shown != b) { col_[co].shown = b; lay2 = true; } };
-    shown(ColKey, fn), shown(ColSlice, ! fn && ! kicks), shown(ColRoll, fn && rk >= 0 && ! small), shown(ColArp, fn), shown(ColK16, ! fn);
+    shown(ColKey, fn), shown(ColSlice, ! fn && ! kicks), shown(ColRoll, fn && rk >= 0 && (! small || one)), shown(ColArp, fn), shown(ColK16, ! fn);
     const auto t1 = (black > 10 ? keyName(black) : "KEY " + juce::String(black + 1)) + " " + title();
     const auto t2 = job->shown() == WhiteJob::Effects ? "ARP: " + juce::String::fromUTF8(x.page[1].ar_name[white]).trim() : "SLICE " + juce::String(white + 1);
     const auto t3 = "ARP: " + juce::String::fromUTF8(x.page[1].ar_name[juce::jlimit(0, 15, x.page[1].ar_last)]).trim();
     const auto t4 = "KEY " + juce::String(white + 1) + ", KICKS";
     bool words = false;
     const auto put = [&](int co, const juce::String& t) { if (col_[co].title != t) { col_[co].title = t; words = true; } };
-    put(ColKey, t1), put(ColSlice, t2), put(ColArp, t3), put(ColKicks, t4);
+    put(ColKey, t1), put(ColSlice, t2), put(ColArp, t3), put(ColRoll, ! one ? juce::String("A ROLL TAKES") : "KEY " + juce::String(black + 1) + (title() == "ARP" ? " HOLDS" : " PLAYS")), put(ColKicks, t4);
     // a key's settings are the machine's only where it has the function alone: elsewhere they are said to be
     for (int b = 0; b < 2; ++b) {
         const bool here = (b == 1) == fn && (b == 0 || (lay == 0 && black < 11));
@@ -685,7 +707,7 @@ void KeysPage::look()
     table->show();
     editor->show();
     if (kkSeen != std::make_pair(white < 15 ? k.m[white] : (uint16_t) 1, (int) (k.tri >> white & 1))) { kkSeen = { white < 15 ? k.m[white] : (uint16_t) 1, (int) (k.tri >> white & 1) }; repaint(col_[ColKicks].r); }
-    if (rk >= 0) if (const auto t = c.x.val(keyAd(0, rk), 3); t != rollSeen) { rollSeen = t; repaint(col_[ColRoll].r); }
+    if (rk >= 0) if (const auto t = c.x.val(ra, 3); t != rollSeen) { rollSeen = t; repaint(col_[ColRoll].r); }
 }
 void KeysPage::resized()
 {
@@ -703,7 +725,7 @@ void KeysPage::resized()
     for (int i = 4; --i >= 0;) if (layerB[i]->isVisible()) {
         const int lw = small ? (i == 3 ? 52 : 46) : i == 0 ? 100 : i == 1 ? 66 : i == 2 ? 68 : 76;
         x -= lw; layerB[i]->setBounds(x, by, lw, bh); x -= 2;
-        if (layerB[i]->size != (small ? 13.0f : 14.0f)) layerB[i]->size = small ? 13.0f : 14.0f;
+        layerB[i]->size = small ? 13.0f : 14.0f;
     }
     if (layerB[0]->isVisible()) x -= 6;
     kkB->setBounds(x -= 74, by, 74, bh);
@@ -725,7 +747,7 @@ void KeysPage::resized()
 }
 void KeysPage::lay_()
 {
-    col_[ColRoll].shown = view == Functions && ! small && rollKey() >= 0;
+    col_[ColRoll].shown = view == Functions && rollKey() >= 0 && (! small || (lay == 1 && chooses(title())));
     float sum = 0.0f, a = 0.0f;
     for (auto& k : col_) if (k.shown) sum += k.w;
     const int w = getWidth(), h = getHeight() - sheetY, pw0 = small ? 6 : 8;
@@ -740,16 +762,20 @@ void KeysPage::lay_()
         // (a small window has room for one line under a picture: the settings take the picture's place)
         const bool over = small && k.dial == nullptr;
         int y = over ? dy : dy + dl + 4;
-        const int most = over ? 3 : nl;
-        int n = 0;
+        int most = over ? 3 : nl, n = 0, lh = lnh;
+        if (over && (i == ColKey || i == ColSlice)) {   // (four settings: closer, all of them there)
+            int have = 0;
+            for (int j = 0; j < 4; ++j) have += keyLine[i == ColKey ? 1 : 0][j]->isVisible() || keyPick[i == ColKey ? 1 : 0][j]->isVisible() ? 1 : 0;
+            if (have > 3) most = 4, lh = 16;
+        }
         for (size_t j = 0; j < k.rows.size(); ++j) {
             const int kn = (int) j;
             std::vector<juce::Component*> both { k.rows[j] };
             if (i == ColKey || i == ColSlice) both.push_back(keyPick[i == ColKey ? 1 : 0][kn]);
             const bool mine = i == ColKey || i == ColSlice;
             bool any = false;
-            for (auto* q : both) { if (! mine) q->setVisible(n < most); if (q->isVisible() || ! mine) any = true; q->setBounds(px, y, pw, lnh); if (mine && n >= most) q->setBounds(-500, 0, pw, lnh); }
-            if (any) y += lnh, ++n;
+            for (auto* q : both) { if (! mine) q->setVisible(n < most); if (q->isVisible() || ! mine) any = true; q->setBounds(px, y, pw, lh); if (mine && n >= most) q->setBounds(-500, 0, pw, lh); }
+            if (any) y += lh, ++n;
         }
     }
 }
@@ -757,9 +783,7 @@ void KeysPage::picture(juce::Graphics& g, R r) const
 {
     const auto n = title();
     if (lay == 0 && black < 11 && fnPicture(g, r, c.x, n)) return;
-    const auto s = lay > 0 && fnOf(c.x, black, lay) < 0 ? juce::String("The same as when it is pressed alone.") : fnSentence(n);
-    const auto L = lines(s, r.getWidth(), 13.0f, Medium, 3);
-    for (int i = 0; i < L.size(); ++i) text(g, L[i], at(r.getX(), r.getY() + 15.0f * (float) i, r.getWidth(), 15.0f), 13.0f, Medium, Role::mid);
+    words(g, r, lay > 0 && fnOf(c.x, black, lay) < 0 ? juce::String("The same as when it is pressed alone.") : lay == 0 && n == "ARP" ? arpSays(juce::String::fromUTF8(c.x.key.val[0])) : fnSentence(n));
 }
 void KeysPage::paint(juce::Graphics& g)
 {

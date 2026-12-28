@@ -37,7 +37,7 @@ private:
     void lay_();
     void setKey(int black, int white, int layer);
     void setMode(int);
-    int rollKey() const;
+    int rollKey() const;                 // the key whose own choice is shown: what a roll takes, ARP's effect, the note
     void picture(juce::Graphics&, juce::Rectangle<float>) const;
     juce::String title() const;
     Ctx& c;
@@ -115,6 +115,7 @@ private:
     WhiteJob::Job back = WhiteJob::Slices;
     std::function<void()> then;
 };
+juce::String arpSays(const juce::String& effect);   // one of ARP's effects, in a sentence
 // a drop's build drawn: what rolls, thicker and thicker, the silence before it, the drop
 void buildPicture(juce::Graphics&, juce::Rectangle<float>, const DropBank::Look&);
 } // namespace win
