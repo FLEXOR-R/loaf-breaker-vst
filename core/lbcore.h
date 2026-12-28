@@ -419,14 +419,18 @@ LB_API int lb_x_fx_list(lb_xaddr_t ad, char (*names)[16], int max, int *cur);
  * 20 kHz, in dB, from the engine's own filters; 1 it does something, 0 flat or off */
 LB_API int lb_x_curve(int what, float *db, int n);
 /* READ: the break as it will be heard, a 16th a step, and who decided each: 0 the break as it is, 1 the pattern's steps, 2 BRK SEQ, 3 SPLIT (its
- * other break), 4 CHAOS, 5 a FILL */
+ * other break), 4 CHAOS, 5 a FILL (the last of them that had its say). What a hand holds (a white key, a roll, RANDOM), the GENERATOR's dice
+ * (one loop in four while its FILL is up) and, until it has begun, a FILL that takes its bar from the first 16th aren't in it. The steps behind
+ * the one playing are as they have just been. 1; 0 no break in */
 typedef struct {
     int n, head;                         /* its steps (32); the one playing, -1 stopped */
-    struct { int8_t slice, pitch; uint8_t rev, reps, roll, cut, stop, who; } s[32];   /* slice -1: silence; pitch in semitones; reps 1.. */
+    struct { int8_t slice, pitch; uint8_t rev, reps, roll, cut, stop, who, b; } s[32];   /* slice -1: silence, -2: no hit there, what plays rings
+                                          * on; pitch in semitones; reps 1..; roll lb_view 7's; stop: a tape stop from there; b: SPLIT's other break */
 } lb_look_t;
 LB_API int lb_look(lb_look_t *o);
-/* HAND: what lb_look says written into the steps of the pattern playing (BRK SEQ, CHAOS and SPLIT as they were: the window says which it put out);
- * how many steps a pattern can't say as they are, -1 nothing done */
+/* HAND: what lb_look says written into the steps of the pattern playing (BRK SEQ, CHAOS and SPLIT as they were: the window puts out BRK SEQ and CHAOS, and
+ * says so. SPLIT is the break's, not the pattern's: left on, its steps come back too; put out, those with b play the pattern's break). How many steps
+ * a pattern can't say as they are (a silence, a cut, a tape stop, a roll that climbs or falls), -1 nothing done: the pattern says it all already */
 LB_API int lb_look_keep(void);
 /* READ: the drop as it will be if it is asked now */
 typedef struct {
