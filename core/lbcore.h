@@ -212,7 +212,10 @@ LB_API int lb_fm1_import(const uint8_t *img, uint32_t n, char *report, uint32_t 
 LB_API void lb_sync(int on);
 /* the pick (FLEXOR: "exporter ou importer des choses, patterns ou tracks ou kicks"): some kicks (0..19), patterns
  * (0..63), tracks (0..7) between the VST and an FM-1 backup, the rest of the other side as it was */
-enum { LB_PICK_KICK, LB_PICK_PATTERN, LB_PICK_TRACK };
+enum { LB_PICK_KICK, LB_PICK_PATTERN, LB_PICK_TRACK, LB_PICK_PIECE };
+/* (28 Dec 2026) the rest of a save in pieces, LB_PICK_PIECE's `from` (and a bit each in lb_diff_t's rest): SETTINGS the tempo, which kick and pattern play,
+ * the lights, MIDI and what is no other's; BREAK which one plays, its keys, splits, CHAOS and SHRED; KEYS the black keys, their settings, KICK KEYS, MY KEYS */
+enum { LB_PIECE_SETTINGS, LB_PIECE_MIX, LB_PIECE_DRUMS, LB_PIECE_BREAK, LB_PIECE_BRKSEQ, LB_PIECE_CHAINS, LB_PIECE_DROPS, LB_PIECE_KEYS, LB_PIECES };
 typedef struct { uint8_t kind, from, to, rsv; } lb_pick_t;
 typedef struct {
     char kick[20][20];                   /* each kick memory's PRESET name */
@@ -225,10 +228,12 @@ LB_API uint32_t lb_fm1_put(const uint8_t *fm1, uint32_t n, const lb_pick_t *p, i
                            char *report, uint32_t rcap);   /* VST -> the FM-1's backup: the new image's length */
 LB_API int lb_fm1_take(const uint8_t *fm1, uint32_t n, const lb_pick_t *p, int np, char *report, uint32_t rcap);
                                          /* the FM-1's backup -> the VST's store (then a fresh core): the picks taken */
-/* (ABI 36, 28 Dec 2026) two backups of an FM-1 piece by piece: what is not the same (lbitem.c): a bit a kick, a bit a pattern, a bit an object of
- * the save its kicks and patterns aside (the settings, the mix, the keys ..); 0 done, 1 not a backup, 2 damaged */
+/* (ABI 36, 28 Dec 2026) two backups of an FM-1 piece by piece: what is not the same (lbitem.c): a bit a kick, a bit a pattern, a bit a piece of
+ * the rest (LB_PIECE_*); 0 done, 1 not a backup, 2 damaged */
 typedef struct { uint32_t kick, pat[2], rest; } lb_diff_t;
 LB_API int lb_fm1_diff(const uint8_t *a, uint32_t na, const uint8_t *b, uint32_t nb, lb_diff_t *o);
+/* (28 Dec 2026) the FM-1's backup a with the pieces of `mask` as its backup b has them: the new image's length, 0 failed */
+LB_API uint32_t lb_fm1_mix(const uint8_t *a, uint32_t na, const uint8_t *b, uint32_t nb, uint32_t mask, uint8_t *out, uint32_t cap);
 /* one kick whole as a blob (the plugin's library: each a file, named, in folders): its size; read from kick memory k of
  * an FM-1 backup (img) or the VST's (img 0); heard alone (stereo 44.1 kHz frames, the core as it was after); put into
  * an FM-1 backup's memories (the new image) or the VST's (its store, then a fresh core) */
@@ -542,6 +547,17 @@ LB_API int lb_heard_out(lb_hit_t *o, int max);   /* the next ones, in the order 
 /* READ: the pattern in hand once round, its longest lane's or the break's loop, in 16ths of the tempo; the tempo itself, as the engine has it */
 LB_API int lb_loop16(float *bpm);
 LB_API void lb_heard_play(int on);       /* PLAY from the first step, or stop: no clock followed, whatever page it is on */
+
+/* ---- a real FM-1 beside it (lbfm1.c) ---- */
+/* HAND: the detents lb_x_turn, step, put and pick have really turned since it was last asked, in their order, as runs of one knob one way: what an FM-1
+ * whose kick is the same has to be turned by to stay the same. Up to `max` runs, 0 none; more: *lost 1, some were not written down (256 wait at most) */
+typedef struct { lb_xaddr_t ad; int8_t knob; uint8_t kick; int16_t n; } lb_xrun_t;   /* kick: 1 + the one in hand; an EQ's c: 1 + its band */
+LB_API int lb_x_runs(lb_xrun_t *out, int max, int *lost);
+/* READ, on the audio thread between two lb_audio_ex: a 16th begun in the engine's last block: its number since PLAY, and how many frames ago it was (< 0: still
+ * to come, in the frames handed out next); 0 none in that block (at most one a block, a block 256 frames) */
+LB_API int lb_step_at(uint32_t *step, int *ago);
+/* a test: this core as the FM-1 at the other end of the cable: a SysEx to it (F0 and F7 off), what it sends back, whole messages one after another; their length */
+LB_API uint32_t lb_fm1_says(const uint8_t *in, uint32_t n, uint8_t *out, uint32_t cap);
 #ifdef __cplusplus
 }
 #endif

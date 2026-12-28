@@ -12,6 +12,15 @@ typedef struct {
     sy_pat_t p[NPAT_ALL];
 } it_side_t;
 static it_side_t it_pair[2];
+static struct {                          /* (lbfm1.c's: a side's pieces on their way into the other's) */
+    uint8_t b[SY_N][PLAT_STORE_MAX];
+    int32_t n[SY_N];
+    kx2_t kx, kx0;
+    kfxm_t kf, kf0;
+    sy_pat_t pat[NPAT_ALL];
+} pz_[1];
+#define pz pz_[0]
+static uint32_t pz_apart(uint32_t obj, const uint8_t *a, const uint8_t *b, uint32_t n);   /* (lbfm1.c) */
 
 static int it_load(const uint8_t *img, uint32_t n, it_side_t *o)   /* its kicks and patterns taken out into o, the rest left in sy_buf */
 {
@@ -53,7 +62,7 @@ static int it_load(const uint8_t *img, uint32_t n, it_side_t *o)   /* its kicks 
             memset(s2->uname, 0, sizeof s2->uname);
             memset(s2->ltok, 0, sizeof s2->ltok);
             s2->lgrp = s2->news = 0u;
-            s2->chp &= (uint8_t)~UN_SIX;
+            s2->chp &= 0x0Fu;
         }
     }
     return 0;
@@ -88,7 +97,7 @@ int lb_fm1_diff(const uint8_t *a, uint32_t na, const uint8_t *b, uint32_t nb, lb
     for (i = 0; i < SY_N; i++) {
         int32_t n = sy_len[i] < sy_vlen[i] ? sy_len[i] : sy_vlen[i];
         if (n > 0 && memcmp(sy_buf[i], sy_vbuf[i], (size_t)n))
-            o->rest |= 1u << i;
+            o->rest |= pz_apart(SY_OBJS[i], sy_buf[i], sy_vbuf[i], (uint32_t)n);
     }
     return 0;
 }

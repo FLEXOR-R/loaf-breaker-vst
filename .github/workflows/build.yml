@@ -72,12 +72,12 @@ jobs:
           x86_64-w64-mingw32-gcc -O1 -Icore -o build/coretest.exe core/coretest.c build/lbcore.dll
           gcc -O1 -Icore -o build/twintest core/twintest.c -ldl -lm
           x86_64-w64-mingw32-gcc -O1 -Icore -o build/twintest.exe core/twintest.c
-          for t in wintest piecetest; do gcc -O1 -Icore -o build/$t core/$t.c -ldl -lm; x86_64-w64-mingw32-gcc -O1 -Icore -o build/$t.exe core/$t.c; done
+          for t in wintest piecetest livetest; do gcc -O1 -Icore -o build/$t core/$t.c -ldl -lm; x86_64-w64-mingw32-gcc -O1 -Icore -o build/$t.exe core/$t.c; done
       - name: The break bank (every break, 44.1 kHz 16-bit)
         run: |
           core/build_bank.sh build/breaks.bank
           for s in 1 2; do build/twintest build/liblbcore.so build/breaks.bank $s & P="$P $!"; done; for p in $P; do wait $p; done   # (the silent core as the one that plays; a step undone)
-          for t in wintest piecetest; do build/$t build/liblbcore.so build/breaks.bank; done   # (what the one window asks of the core: settings; sounds, patterns, chains)
+          for t in wintest piecetest livetest; do build/$t build/liblbcore.so build/breaks.bank; done   # (what the one window asks of the core: settings; sounds, patterns, chains)
       - uses: actions/upload-artifact@v4
         with:
           name: core
@@ -90,6 +90,7 @@ jobs:
             build/twintest.exe
             build/wintest.exe
             build/piecetest.exe
+            build/livetest.exe
       - uses: actions/upload-artifact@v4
         with:
           name: gen
@@ -141,7 +142,7 @@ jobs:
           Q=build/cmake/lbparts_artefacts/Release; cp build/liblbcore.so build/breaks.bank build/breaks.index "$Q/"
           (cd "$Q" && xvfb-run -a ./lbparts all)   # (what the window is served, the DAW's settings and transport, the library, what is dragged out, own breaks)
           L=build/cmake/lblink_artefacts/Release; cp build/liblbcore.so build/breaks.bank build/breaks.index "$L/"
-          (cd "$L" && xvfb-run -a ./lblink "$GITHUB_WORKSPACE/core/fm1_full.bak")   # (the USB exchange, with the FM-1's own transfer code at the other end)
+          (cd "$L" && xvfb-run -a ./lblink "$GITHUB_WORKSPACE/core/fm1_full.bak" && xvfb-run -a ./lblink "$GITHUB_WORKSPACE/core/fm1_full.bak" live)   # (the USB exchange, with the FM-1's own transfer code at the other end)
           curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Linux.zip
           unzip -q pv.zip && chmod +x pluginval
           # its window opened and shut too (28 Dec 2026). pluginval itself falls about once in thirty on Linux as a window shuts (a handler of
@@ -189,6 +190,7 @@ jobs:
           PATH="$PWD/build:$PATH" build/coretest.exe core/fm1_own.bak
           build/twintest.exe build/lbcore.dll build/breaks.bank 3
           build/wintest.exe build/lbcore.dll build/breaks.bank && build/piecetest.exe build/lbcore.dll build/breaks.bank
+          build/livetest.exe build/lbcore.dll build/breaks.bank
           T=build/cmake/lbsafe_artefacts/Release; cp build/lbcore.dll build/breaks.bank build/breaks.index "$T/"
           (cd "$T" && ./lbsafe.exe 2 14)   # (UNDO, REDO, A | B, projects opened, the FM-1 in and out, the pictures: while it plays)
           Q=build/cmake/lbparts_artefacts/Release; cp build/lbcore.dll build/breaks.bank build/breaks.index "$Q/"
@@ -262,7 +264,7 @@ jobs:
           build/coretest core/fm1_full.bak && build/coretest core/fm1_own.bak   # (an FM-1's whole backup in and out: nothing lost)
           clang -O1 -Icore -arch arm64 -mmacosx-version-min=11.0 -o build/twintest core/twintest.c
           build/twintest build/liblbcore.dylib build/breaks.bank 4
-          for t in wintest piecetest; do clang -O1 -Icore -arch arm64 -mmacosx-version-min=11.0 -o build/$t core/$t.c && build/$t build/liblbcore.dylib build/breaks.bank; done
+          for t in wintest piecetest livetest; do clang -O1 -Icore -arch arm64 -mmacosx-version-min=11.0 -o build/$t core/$t.c && build/$t build/liblbcore.dylib build/breaks.bank; done
       - name: The plugin (JUCE, VST3 AU Standalone, universal)
         run: |
           command -v ninja > /dev/null || brew install ninja
@@ -298,7 +300,7 @@ jobs:
         run: cd build/cmake/lbparts_artefacts/Release && "$GITHUB_WORKSPACE/.github/within.sh" 400 ./lbparts all
       - name: "Check: the USB exchange, with the FM-1's own transfer code at the other end"
         if: ${{ !cancelled() && steps.bundles.outcome == 'success' }}
-        run: cd build/cmake/lblink_artefacts/Release && "$GITHUB_WORKSPACE/.github/within.sh" 400 ./lblink "$GITHUB_WORKSPACE/core/fm1_full.bak"
+        run: cd build/cmake/lblink_artefacts/Release && "$GITHUB_WORKSPACE/.github/within.sh" 400 ./lblink "$GITHUB_WORKSPACE/core/fm1_full.bak" && "$GITHUB_WORKSPACE/.github/within.sh" 400 ./lblink "$GITHUB_WORKSPACE/core/fm1_full.bak" live
       - name: "Check: pluginval, its window opened and shut too"
         if: ${{ !cancelled() && steps.bundles.outcome == 'success' }}
         run: |

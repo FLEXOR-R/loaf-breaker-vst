@@ -63,7 +63,7 @@ juce_add_binary_data(LoafAssets SOURCES Resources/BarlowCondensed-Medium.ttf Res
 target_sources(LoafBreaker PRIVATE Source/Core.cpp Source/Fm1Link.cpp Source/Fm1Desk.cpp Source/Fm1Ctl.cpp Source/PluginProcessor.cpp Source/Silent.cpp Source/PluginEditor.cpp Source/XMode.cpp
     Source/Ui.cpp Source/KeyMap.cpp
         Source/Exchange.cpp
-    Source/HostSide.cpp Source/Library.cpp Source/Hear.cpp Source/Exporter.cpp Source/Fm1State.cpp Source/OwnBreaks.cpp Source/BreakCut.cpp Source/XModel.cpp)
+    Source/HostSide.cpp Source/Library.cpp Source/Hear.cpp Source/Exporter.cpp Source/Fm1State.cpp Source/Fm1Ear.cpp Source/Fm1Live.cpp Source/OwnBreaks.cpp Source/BreakCut.cpp Source/XModel.cpp)
 # the one window's parts (28 Dec 2026), a file each: taken by themselves
 file(GLOB WIN_PARTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Source/win/*.cpp")
 target_sources(LoafBreaker PRIVATE ${WIN_PARTS})

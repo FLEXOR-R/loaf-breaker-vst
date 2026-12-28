@@ -1,4 +1,5 @@
 #include "Fm1Ctl.h"
+#include "Fm1Cable.h"
 
 namespace {
 bool isFm1(const juce::String& n) { return n.containsIgnoreCase("FM-1") || n.containsIgnoreCase("LOAF BREAKER"); }
@@ -51,6 +52,7 @@ void Fm1Ctl::handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage
 
 void Fm1Ctl::openPorts()
 {
+    if (! Fm1Port::take(this)) return;   // (another LOAF BREAKER of this program has them)
     if (in == nullptr)
         for (auto& dv : juce::MidiInput::getAvailableDevices())
             if (isFm1(dv.name)) {
@@ -65,6 +67,7 @@ void Fm1Ctl::openPorts()
                 outOpen = out != nullptr;
                 break;
             }
+    if (in == nullptr && out == nullptr) Fm1Port::leave(this);
 }
 
 bool Fm1Ctl::plugged() const
@@ -79,6 +82,7 @@ void Fm1Ctl::closePorts()
     inOpen = outOpen = false;
     if (in != nullptr) { in->stop(); in.reset(); }
     out.reset();
+    Fm1Port::leave(this);
 }
 
 void Fm1Ctl::run()
