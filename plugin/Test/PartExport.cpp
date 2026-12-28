@@ -588,13 +588,24 @@ void ownBreak()                                   // a break of the player's own
     check(*n >= 0, "it is the project's");
     if (*n < 0) return;
     done(r.p, {});                                 // (the exporter awake on the plugin's own breaks first)
-    r.p.silent(false, [](Core&) {});
+    // kept by P2 as its own, another one in hand: the exporter's engine has to read it itself
+    r.p.hand("ITS OWN", [&](Core& c) { c.patPut(0, nullptr); c.patPut(1, nullptr); return c.patOwn(1, 1, *n + 1) != 0; });
+    r.run(40);
+    What w2;
+    w2.at = 1;
+    auto j2 = done(r.p, w2);
     r.p.breakGo(*n);
     r.run(200);
     int is = -1;
     r.p.silent(false, [&](Core& c) { is = c.get(0); });
     check(is == *n, "it is in hand");
     loop(r);
+    auto j1 = done(r.p, {});
+    if (j1->files.isEmpty() || j2->files.isEmpty()) return;
+    const auto f1 = read(j1->files[0]), f2 = read(j2->files[0]);
+    double most = 0.0;
+    for (int c = 0; c < 2 && f1.n() == f2.n(); ++c) for (int i = 0; i < f1.n(); ++i) most = std::max(most, (double) std::abs(f1.b.getSample(c, i) - f2.b.getSample(c, i)));
+    check(f1.n() == f2.n() && most < 1.0e-3, "a pattern's own break, another one in hand, is the same sound (" + juce::String(most, 5) + ")");
 }
 void asleep(Rig& r)
 {
