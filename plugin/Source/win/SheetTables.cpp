@@ -102,15 +102,15 @@ enum { DST = 13, DRV = 15, XSB = 27, HRM = 38, SCR = 39, WRK = 42 };
 Table dirtTable()                        // the stages, in the order the sound goes through them
 {
     return {
-        { .title = "DRIVE", .w = 1.06f, .head = dial(K(80), 0), .lines = { line(K(80), 2), line(K(76), 2, "TO THE TAIL|TAIL"), line(K(69), 3, "TO THE PUNCH|PUNCH") }, .fn = DRV },
+        { .title = "DRIVE", .w = 1.08f, .head = dial(K(80), 0), .lines = { line(K(80), 2), line(K(76), 2, "TO THE TAIL|TAIL"), line(K(69), 3, "TO THE PUNCH|PUNCH") }, .fn = DRV },
         { .title = "ENV", .w = 0.92f, .head = dial(K(88), 0), .lines = { line(K(88), 1), line(K(88), 2), pick(K(88), 3, "ON") } },
-        { .title = "DISTO", .w = 0.98f, .head = dial(K(80), 3), .lines = { line(K(81), 0), line(K(81), 1), line(K(81), 2), line(K(81), 3), line(K(105), 1), line(K(105), 2) }, .fn = DST },
-        { .title = "TABLE", .w = 1.24f, .head = pick(K(80), 1), .lines = { line(K(87), 0, "PLACE"), pick(K(87), 3), line(K(87), 2) }, .pic = "WAVE" },
+        { .title = "DISTO", .w = 1.06f, .head = dial(K(80), 3), .lines = { line(K(81), 0), line(K(81), 1, "KEEP SUB|SUB"), line(K(81), 2), line(K(81), 3), line(K(105), 1), line(K(105), 2) }, .fn = DST },
+        { .title = "TABLE", .w = 1.18f, .head = pick(K(80), 1), .lines = { line(K(87), 0, "PLACE"), pick(K(87), 3), line(K(87), 2) }, .pic = "WAVE" },
         { .title = "SCREAM", .w = 1.12f, .head = dial(K(82), 0), .lines = { line(K(111), 2), line(K(82), 1, "TO THE HIT|HIT"), line(K(111), 1), line(K(82), 2), line(K(82), 3), line(K(111), 3) }, .fn = SCR },
-        { .title = "HARM", .w = 1.0f, .lines = { line(K(83), 0), line(K(83), 1), line(K(83), 2), line(K(83), 3) }, .pic = "HARM", .fn = HRM },
+        { .title = "HARM", .w = 0.96f, .lines = { line(K(83), 0), line(K(83), 1), line(K(83), 2), line(K(83), 3) }, .pic = "HARM", .fn = HRM },
         { .title = "WRECK", .w = 1.0f, .head = dial(K(84), 0), .lines = { line(K(84), 1), line(K(84), 2), line(K(84), 3) }, .fn = WRK },
         { .title = "XSUB", .w = 0.98f, .head = dial(K(85), 1), .lines = { line(K(85), 0, "UNDER"), line(K(85), 2), line(K(85), 3) }, .fn = XSB },
-        { .title = "LAST", .w = 1.02f, .head = dial(K(86), 0), .lines = { pick(K(86), 1), line(K(86), 2), pick(K(86), 3), line(K(110), 2), line(K(110), 3) } },
+        { .title = "LAST", .w = 1.0f, .head = dial(K(86), 0), .lines = { pick(K(86), 1), line(K(86), 2), pick(K(86), 3), line(K(110), 2), line(K(110), 3), pick(K(113), 1, "HQ 2X") } },   // (HQ 2X: FLEXOR's edition alone; elsewhere no line)
     };
 }
 Table eqTable()
@@ -285,6 +285,9 @@ const std::vector<Left>& leftOut()
         for (int b = 0; b <= 6; ++b) if (b != 1 && b != 3 && b != 5) add(G(8, b), -1, "DROP and the chains: the drops' page, the patterns' row");
         add(G(8, 8), -1, "DROP and the chains: the drops' page, the patterns' row");
         for (int b = 0; b <= 3; ++b) add(G(9, b), -1, "the keys: the keys' page");
+        add(G(9, 9), -1, "the keys: the keys' page");
+        add(K(113), 0, own), add(K(113), 2, "a stage put out to hear the CPU it takes: the FM-1's CPU page"), add(K(113), 3, "a stage put out to hear the CPU it takes: the FM-1's CPU page");
+        add(K(114), -1, "the machine's own (METER, 2ND CORE): the FM-1's CPU page");
         add(O(1), 1, "SWING, of older saves: MENU, OLD SAVES"), add(O(1), 2, "KICK SWITCH, of older saves: MENU, OLD SAVES");
         return l;
     }();
