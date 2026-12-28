@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "Exporter.h"
 #include "HistBar.h"
 #include "MsgBar.h"
 #include "Ui.h"
@@ -1953,50 +1954,14 @@ static juce::Colour headOver(const ui::Skin& sk, juce::Colour under)
     return under.getPerceivedBrightness() > 0.5f ? under.darker(1.2f) : under.brighter(1.0f);
 }
 
-// (3 Dec 2026, FLEXOR: "met tout") the pattern as a MIDI clip for the DAW: the drums on channel 10 (36 KICK, 38 SNARE, 42 /
-// 46 HAT closed / open, 39 CLAP, each step's HITS as its ratchet), the break's steps as the slices' notes (48.., the white
-// keys, as the VST plays them from MIDI), over the longest lane (2 or 4 bars), at the tempo shown
-static juce::File patternMidi(const lb_seq_t& q, double bpm)
+// (3 Dec 2026, FLEXOR: "met tout") the pattern as a MIDI clip for the DAW: the drums on channel 10 (36 KICK, 38 SNARE, 42 / 46 HAT closed / open, 39 CLAP), the
+// break's slices as notes (48.., the white keys). (28 Dec 2026) What it really plays, CHANCE, NUDGE and rolls included (Exporter.h), begun as the handle is pressed;
+// empty while it isn't ready
+static juce::StringArray patternMidi(LoafBreakerProcessor& p, int ms)
 {
-    const int ppq = 96, s16 = ppq / 4;
-    int bars = 2;
-    for (int d = 0; d < 4; ++d) bars = juce::jmax(bars, juce::jlimit(1, 4, q.bars[d]));
-    const int steps = bars * 16;
-    juce::MidiMessageSequence mt;
-    mt.addEvent(juce::MidiMessage::tempoMetaEvent((int) std::lround(60000000.0 / juce::jlimit(40.0, 300.0, bpm))), 0.0);
-    mt.addEvent(juce::MidiMessage::timeSignatureMetaEvent(4, 4), 0.0);
-    static const int DRUM[4] = { 36, 38, 42, 39 };
-    for (int d = 0; d < 4; ++d) {
-        const int len = 16 * juce::jlimit(1, 4, q.bars[d]);
-        for (int st = 0; st < steps; ++st) {
-            const int i = st % len;
-            if (! ((q.mask[d][(i >> 4) & 3] >> (i & 15)) & 1)) continue;
-            const int hits = (q.sb[d][i & 63] & 3) + 1;
-            const int note = d == 2 && q.hopen[i & 31] ? 46 : DRUM[d];
-            for (int h = 0; h < hits; ++h) {
-                const int t = st * s16 + h * s16 / hits;
-                mt.addEvent(juce::MidiMessage::noteOn(10, note, (juce::uint8) 110), t);
-                mt.addEvent(juce::MidiMessage::noteOff(10, note), t + s16 / hits - 1);
-            }
-        }
-    }
-    const int bl = juce::jmax(1, q.blen);
-    for (int st = 0; st < steps; ++st) {
-        const int i = st % bl, sl = q.brk[i][0];
-        if (sl == 0) continue;
-        const int slice = sl == 1 ? i * juce::jmax(1, q.slices) / bl : sl - 2;
-        if (slice < 0 || slice > 15) continue;
-        mt.addEvent(juce::MidiMessage::noteOn(1, 48 + slice, (juce::uint8) 100), st * s16);
-        mt.addEvent(juce::MidiMessage::noteOff(1, 48 + slice), st * s16 + s16 - 1);
-    }
-    mt.updateMatchedPairs();
-    juce::MidiFile mf;
-    mf.setTicksPerQuarterNote(ppq);
-    mf.addTrack(mt);
-    auto f = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("LOAF BREAKER P" + juce::String(q.pat + 1) + ".mid");
-    f.deleteFile();
-    if (auto os = f.createOutputStream()) mf.writeTo(*os);
-    return f;
+    Exporter::What w;
+    w.kind = Exporter::Notes;
+    return p.exporter->take(w, ms);
 }
 
 struct SeqPanel : Part
@@ -2329,7 +2294,7 @@ struct SeqPanel : Part
         const auto p = e.position;
         downAt = p;
         midiDrag = midiChip().contains(p);   // (the MIDI clip: dragged out, below)
-        if (midiDrag) { repaint(); return; }
+        if (midiDrag) { Exporter::What w; w.kind = Exporter::Notes; ed.proc.exporter->ready(w); repaint(); return; }
         // bank, tools
         for (int n = 0; n < 64; ++n) if (patBtn(n).contains(p)) { ed.proc.step(5, n, 0, 0, 0); return; }
         for (int i = 0; i < 3; ++i)
@@ -2406,11 +2371,11 @@ struct SeqPanel : Part
     {
         if (midiDrag) {                  // the pattern as a .mid, dropped where the DAW takes it
             if (e.getDistanceFromDragStart() < 6) return;
+            const auto f = patternMidi(ed.proc, 300);
+            if (f.isEmpty()) return;     // (not ready yet: at the hand's next move)
             midiDrag = false;
             repaint();
-            const auto f = patternMidi(ed.seq, (double) ed.m.bpm);
-            if (f.existsAsFile())
-                juce::DragAndDropContainer::performExternalDragDropOfFiles({ f.getFullPathName() }, false, this);
+            juce::DragAndDropContainer::performExternalDragDropOfFiles(f, false, this);
             return;
         }
         if (sliderCtl >= 0 && sliderCtl < (int) ctls.size()) {

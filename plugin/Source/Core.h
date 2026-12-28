@@ -146,6 +146,10 @@ public:
     int (*kickPut)(int k, const uint8_t* blob) = nullptr;
     int (*kickMix)(const uint8_t* from, const uint8_t* keep, uint32_t parts, uint8_t* out) = nullptr;
     int (*bankSwap)(const uint8_t* p, uint32_t n) = nullptr;
+    void (*heard)(int on) = nullptr;     // what is played, hit by hit (core/lbheard.c), and the loop's length: a core of the asker's own
+    int (*heardOut)(lb_hit_t* o, int max) = nullptr;
+    int (*loop16)(float* bpm) = nullptr;
+    void (*heardPlay)(int on) = nullptr;
     // the break bank beside the library (breaks.bank: every break, 44.1 kHz 16-bit), read once, shared by every instance
     static const juce::MemoryBlock& bankFile();
     static const std::map<juce::String, std::pair<juce::String, juce::String>>& breakIndex();

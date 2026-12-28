@@ -1300,6 +1300,7 @@ LoafBreakerProcessor::~LoafBreakerProcessor()
     if (worker) worker->stopThread(4000);
     dirtyMark.cancelPendingUpdate();
     library.reset();                     // (its threads ask this plugin)
+    exporter.reset();                    // (so does its)
     const juce::ScopedLock tl(twinLock);
     twin.unload();
     const juce::ScopedLock sl(lock);

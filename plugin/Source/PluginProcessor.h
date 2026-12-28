@@ -203,6 +203,7 @@ public:
     // plays for what it starts from
     AheadBox ahead;
     bool aheadSeed(AheadSeed& s);
+    uint64_t madeOf() const { return (uint64_t) coreGen.load() << 32 | ahead.epoch.load(); }   // (moves with whatever a hand, the DAW or a project changed)
     bool corePlays() const { return playingNow.load() != 0; }
     std::unique_ptr<HostSide> hostSide;          // the DAW: its named settings, its transport
     std::unique_ptr<OwnBreaks> ownBreaks;        // breaks made from sound files
