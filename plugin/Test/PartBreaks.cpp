@@ -408,10 +408,140 @@ void kept(const Home& h)                          // into the project and the co
     fresh.load(later);
     check(fresh.save() == later, "a later version's own breaks: written again as they came");
 }
+
+// ---- the plugin's own bank, written to files and dropped back ----
+struct Slot { juce::String name; double bpm = 0.0; int bars = 0; std::vector<float> x; };
+Slot slotOf(int i)
+{
+    const auto* b = static_cast<const char*>(Core::bankFile().getData());
+    const auto* s = b + 16 + 168 * i;
+    auto u = [&](int at) { return (int) juce::ByteOrder::littleEndianInt(s + at); };
+    Slot o { juce::String(s, (size_t) 12).trim(), u(12) / 100.0, (int) s[32], {} };
+    for (int k = 0; k < u(20); ++k) o.x.push_back((float) (int16_t) juce::ByteOrder::littleEndianShort(b + u(24) + 2 * k) / 32768.0f);
+    return o;
+}
+// its loop from `lead` seconds before its bar 1 (0: from bar 1) to `more` seconds after its end, at another rate, as a sampler would play it
+std::vector<float> resampled(const Slot& s, double rate, double lead, double more)
+{
+    const double n = (double) s.x.size();
+    std::vector<float> y((size_t) ((n / 44100.0 + lead + more) * rate));
+    const double c = juce::jmin(1.0, rate / 44100.0);
+    for (size_t i = 0; i < y.size(); ++i) {
+        const double t = ((double) i / rate - lead) * 44100.0;
+        double a = 0.0;
+        for (int k = (int) std::floor(t) - 23; k <= (int) std::floor(t) + 24; ++k) {
+            const double d = (t - k) * c, w = std::abs(d) < 24.0 * c ? 0.5 + 0.5 * std::cos(PI2 / 2.0 * (t - k) / 24.0) : 0.0;
+            a += c * w * (std::abs(d) < 1e-9 ? 1.0 : std::sin(PI2 / 2.0 * d) / (PI2 / 2.0 * d)) * s.x[(size_t) (((k % (int) n) + (int) n) % (int) n)];
+        }
+        y[i] = (float) a;
+    }
+    return y;
+}
+double heardAs(double bpm) { return bpm < 119.95 ? 2.0 * bpm : bpm; }   // (a loop at 95 is 190)
+
+void table(int rate)                              // by hand: lbparts breaks table [48000]
+{
+    const int n = Core::slots(Core::plugins());
+    int right = 0, first = 0, said = 0;
+    double ms = 0.0;
+    for (int i = 0; i < n; ++i) {
+        const auto s = slotOf(i);
+        const auto x = resampled(s, rate, 0.0, 0.0);
+        const double t0 = nowMs();
+        const auto g = heard(x, rate);
+        ms += nowMs() - t0;
+        const bool ok = std::abs(g.bpm - heardAs(s.bpm)) <= 0.1, one = g.start <= 0.002;
+        right += ok, first += one, said += ! ok && (g.what != breakcut::Guess::Found || g.sure < 0.4f);
+        std::printf("%-12s %6.2f  found %6.2f  bar 1 %.3f  %d bars  sure %.2f%s\n", s.name.toRawUTF8(), s.bpm, g.bpm, g.start, g.barsThere, g.sure, ok ? one ? "" : "  BAR 1" : "  TEMPO");
+    }
+    std::printf("%d breaks at %d Hz: tempo right %d, bar 1 right %d, %d of the wrong ones said not sure; %.1f ms each\n", n, rate, right, first, said, ms / n);
 }
 
-int partBreaks(const juce::StringArray&)
+void theirs(const Home& h)                        // two of them dropped back; what the FM-1 and an older plugin make of a project with breaks of its own
 {
+    Rig r;
+    auto& o = *r.p.ownBreaks;
+    const int BANK = (int) r.p.breaks().size();
+    const int two[] = { BANK / 3, BANK - 2 };
+    int got[2] {};
+    for (int k = 0; k < 2; ++k) {
+        const auto s = slotOf(two[k]);
+        const double rate = k ? 48000.0 : 32000.0;
+        const int id = o.drop(sound(h.dir.getChildFile("dropped/" + s.name + ".wav"), resampled(s, rate, 0.0, 0.0), rate, 1, 24));
+        const auto d = drafted(r.p, id);
+        check(std::abs(d.bpm - s.bpm) <= 0.1 && d.start <= 0.002 && d.barsThere == s.bars, s.name + " dropped back: " + juce::String(d.bpm, 2) + " for " + juce::String(s.bpm, 2) + ", bar 1 at " + juce::String(d.start, 4));
+        const auto a = added(r.p, id);
+        got[k] = a->number;
+        check(a->ok && a->number == BANK + k && r.p.breaks().back().name != s.name && a->say.contains(" is in the project."), a->say);
+        // the same sound as the plugin's, but for the way there and back
+        const auto& c = o.now()->v[(size_t) k].b->pcm;
+        double ab = 0, aa = 0, bb = 0;
+        for (size_t i = 0; i < juce::jmin(c.size(), s.x.size()); ++i) ab += c[i] * (double) s.x[i], aa += c[i] * (double) c[i], bb += s.x[i] * (double) s.x[i];
+        check(ab / std::sqrt(aa * bb) > 0.95, s.name + ": its sound, " + juce::String(ab / std::sqrt(aa * bb), 4));
+    }
+    r.press(LB_PLAY);
+    r.p.breakGo(got[1]);
+    r.run(900);
+    check(inHand(r.p) == got[1] && r.p.hand("P2'S BREAK", [&](Core& c) { return c.patOwn(1, 1, got[0] + 1) != 0; }), "both used");
+    // the exchange: each named, the FM-1's nearest in its place
+    juce::MemoryBlock img;
+    juce::String rep;
+    check(r.p.exportFm1(img, rep) && rep.contains("BREAKS NOT ON THE FM-1: ") && rep.contains(o.list()[0].name + " -> ") && rep.contains(o.list()[1].name + " -> "), "the report names them: " + rep);
+    // a pattern given to another pattern finds its break by its name
+    std::vector<uint8_t> blob;
+    r.p.silent(false, [&](Core& c) { blob.resize(c.patSize()); c.patRead(nullptr, 0, 1, blob.data()); });
+    check(r.p.hand("PASTE", [&](Core& c) { return c.patPut(6, blob.data()) != 0; }) && o.usedBy(got[0]).joinIntoString(",") == "PATTERN 2,PATTERN 7", "a pattern pasted: " + o.usedBy(got[0]).joinIntoString(","));
+    // the plugin of before, that knows nothing of them: the project opens, plays, and is kept as it was
+    auto all = project(r.p);
+    const uint32_t tag = fourLetters('L', 'B', 'W', '1');
+    const auto* b = static_cast<const char*>(all.getData());
+    size_t at = 0;
+    for (size_t i = 0; i + 8 < all.getSize() && at == 0; ++i) if (juce::ByteOrder::littleEndianInt(b + i) == tag) at = i;
+    check(at > 0, "its piece is in the project");
+    const size_t len = 8 + juce::ByteOrder::littleEndianInt(b + at + 4);
+    all.removeSection(at, len);
+    Rig old(44100.0, 256, &all);
+    old.press(LB_PLAY);
+    old.run(300);
+    const auto v = played(old, 300);
+    const int now = inHand(old.p);
+    check((int) old.p.breaks().size() == BANK && now >= 0 && now < BANK && loud(v) > 0.01, "without its breaks: opened, playing break " + juce::String(now));
+}
+
+void fm1(const Home& h, const juce::File& bak)    // by hand: lbparts breaks fm1 /.../core/fm1_own.bak: an FM-1 that has breaks of its own, the plugin given the same ones
+{
+    Rig r;
+    juce::MemoryBlock img;
+    juce::String rep;
+    bool ok = bak.loadFileAsData(img);
+    msg([&] { ok = ok && r.p.importFm1(img, rep); });
+    const auto names = juce::StringArray::fromTokens(rep.fromFirstOccurrenceOf("PLACE): ", false, false), ",", "");
+    check(ok && names.size() > 0 && names[0].isNotEmpty(), "its own breaks named: " + rep);
+    for (auto& n : names) {
+        const int id = r.p.ownBreaks->drop(sound(h.dir.getChildFile("dropped/" + n.trim() + ".wav"), loop({ 160.0 + 7.0 * names.indexOf(n) }), 44100.0));
+        drafted(r.p, id);
+        r.p.ownBreaks->setName(id, n.trim());
+        const auto a = added(r.p, id);
+        check(a->ok && r.p.breaks().back().name == n.trim(), a->say);
+    }
+    msg([&] { ok = r.p.importFm1(img, rep); });
+    check(ok && rep.contains("YOUR OWN BREAKS FOUND BY NAME."), rep);
+    std::printf("%s\n", rep.toRawUTF8());
+    // a pattern of the plugin's on one of them, sent to that FM-1 and fetched again: on the same
+    const int own = r.p.ownBreaks->list()[0].number;
+    check(r.p.hand("P4'S BREAK", [&](Core& c) { return c.patOwn(3, 1, own + 1) != 0; }), "a pattern's own break");
+    juce::MemoryBlock back;
+    check(r.p.exportFm1(back, rep, &img) && ! rep.contains("BREAKS NOT ON"), "to that FM-1: " + rep);
+    check(r.p.hand("P4'S BREAK", [&](Core& c) { return c.patOwn(3, 1, 0) != 0; }) && r.p.ownBreaks->usedBy(own).isEmpty(), "taken off it");
+    msg([&] { ok = r.p.importFm1(back, rep); });
+    check(ok && r.p.ownBreaks->usedBy(own).joinIntoString(",") == "PATTERN 4", "and back: " + r.p.ownBreaks->usedBy(own).joinIntoString(","));
+}
+}
+
+int partBreaks(const juce::StringArray& args)
+{
+    if (args.size() > 1 && args[0] == "fm1") { Home h; fm1(h, juce::File(args[1])); return 0; }
+    if (args.size() > 0 && args[0] == "table") { table(args.size() > 1 ? args[1].getIntValue() : 48000); return 0; }
     tempos();
     others();
     cuts();
@@ -421,6 +551,7 @@ int partBreaks(const juce::StringArray&)
         files(h, r.p);
     }
     kept(h);
+    theirs(h);
     return 0;
 }
 }

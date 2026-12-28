@@ -376,7 +376,7 @@ Guess guess(const float* x, size_t n, double rate, double hint, const std::atomi
         auto S = [&](int k) { return sh[1][(p + k) & 15]; };
         double s = L(0) + 0.35 * L(8) + 0.25 * L(2) + 0.25 * L(10) - 0.6 * L(4) - 0.6 * L(12) + 0.8 * S(4) + 0.8 * S(12) - 0.6 * S(0) - 0.4 * S(8);
         if (((slot0 - p) & 15) == 0 && onGrid) s += g.trimmed ? 6.0 : 0.5;
-        if (((firstHit - p) & 15) == 0) s += 1.6;
+        if (((firstHit - p) & 15) == 0) s += 3.0;
         if (s > top) top = s, one = p;
     }
     // its first bar: the one that the first hit is in, or the next when that one has but a pick-up in it
@@ -411,6 +411,11 @@ Guess guess(const float* x, size_t n, double rate, double hint, const std::atomi
                 if (g.what == Guess::Found) g.what = Guess::Moves;
             }
         }
+    }
+    // (its first hit whole: a drummer's comes a little before or after the beat they all lie about)
+    if (const Hit* by = nullptr; ! g.trimmed) {
+        for (auto& q : hits) if (std::abs(q.t - t0) < std::min(0.016, 0.25 * g16) && (by == nullptr || q.w > by->w)) by = &q;
+        if (by != nullptr && by->w > 0.25f * big) t0 = by->t;
     }
     if (g.trimmed && g.what != Guess::Long && (edges || (onGrid && ((slot0 - one) & 15) == 0))) t0 = 0.0;
     else {                                // (its attack whole, when it comes a little before the grid)
