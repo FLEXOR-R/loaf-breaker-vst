@@ -390,7 +390,9 @@ LB_API int lb_roles_now(void);
 
 /* ---- a setting (lbwin.c) ---- */
 /* An address's EQ band: on the KICK's PRE EQ, MID EQ, MID TYPE and KICK EQ (kind 1, a their page) c is 0 the BAND in hand, or 1 + a band: its DB,
- * FREQ, Q (or TYPE) read, listed, turned there, the BAND in hand left as it was. In every lb_x_* call. */
+ * FREQ, Q read, listed, turned there, the BAND in hand left as it was; a band of MID TYPE is one knob, 0, its TYPE. In every lb_x_* call. A
+ * knob that only says which one the address is (such a band's BAND, SETTING of MORE's by their number, KEY of a black key's page) reads, and
+ * stays. More than c's bands: the address isn't there. */
 /* READ: what the FM-1 says of n addresses: the page's sentence, and why a knob isn't heard now or can't turn ("" it is heard) */
 typedef struct {
     char part[48];
@@ -398,17 +400,20 @@ typedef struct {
     uint8_t st[4];                       /* 0 it turns and is heard, 1 it turns and isn't heard now, 2 it can't turn, 3 no such knob */
 } lb_xsay_t;
 LB_API int lb_x_say(const lb_xaddr_t *ad, int n, lb_xsay_t *out);
-/* READ: the sentence of the VALUE knob k has in place (a SUB's, a TAIL's MODE ...), its length; 0 none */
+/* READ: the sentence of the VALUE knob k has in place (a SUB's, a TAIL's MODE ...), 4: of the effect in the address's slot; its length; 0 none */
 LB_API int lb_x_vsay(lb_xaddr_t ad, int knob, char *out, int cap);
-/* READ: every value knob k can take, in order, and where its gauge is on each (-1: it has none); as lb_x_options, whole from any place */
+/* READ: every value knob k can take, in order, and where its gauge is on each (-1: it has none); as lb_x_options, whole from any place
+ * (o.more: longer than LB_OPT_MAX, from the value in place on, the BPM). Two values in a row may have one gauge place, an OFF be in the middle */
 typedef struct { lb_opts_t o; float at[LB_OPT_MAX]; } lb_xlist_t;
 LB_API int lb_x_list(lb_xaddr_t ad, int knob, lb_xlist_t *l);
 /* HAND: knob k turned until its gauge is as near `to` (0..1) as it goes, `most` detents at the most; the value after. 1 it is there, 0 not yet
- * (asked again it goes on), -1 it has no gauge */
+ * (asked again it goes on), -1 it has no gauge. The same settings as so many detents of lb_x_turn, one now and then (the FM-1's own rests, X FREQ's
+ * on its 40 HZ, a band's Q on SHELF, are for a hand on a knob: put, pick, step and the lists go on without them, lb_x_turn keeps them) */
 LB_API int lb_x_put(lb_xaddr_t ad, int knob, float to, int most, lb_xknob_t *after);
 /* HAND: knob k turned until its text is `val` (one of its list's), by the shorter way; 1 it is there, 0 no such value (left where it was) */
 LB_API int lb_x_pick(lb_xaddr_t ad, int knob, const char *val, lb_xknob_t *after);
-/* READ: the effects an address's slot goes through (an FX slot, a kick's FX1 / FX2), in the order knob 4 turns them, the one in use at cur */
+/* READ: the effects an address's slot goes through (an FX slot, a kick's FX1 / FX2, SPACE), in the order knob 4 turns them, the one in use at cur;
+ * knob 4 of lb_x_turn / step / pick is the effect, 5 its ON, SPACE's as well since 28 Dec 2026 */
 LB_API int lb_x_fx_list(lb_xaddr_t ad, char (*names)[16], int max, int *cur);
 /* READ: an EQ of the kick playing as the sound goes through it: what 0 PRE EQ, 1 MID EQ, 2 KICK EQ; n points even in octaves from 20 Hz to
  * 20 kHz, in dB, from the engine's own filters; 1 it does something, 0 flat or off */
