@@ -22,6 +22,8 @@ class HostSide;
 class Library;
 class Exporter;
 class Fm1State;
+class Fm1Ear;
+class Fm1Live;
 class OwnBreaks;
 
 class LoafBreakerProcessor : public juce::AudioProcessor
@@ -83,6 +85,7 @@ public:
     std::atomic<bool> bseqWanted { false };
     // the window: open or not (the editor's own count); nothing is worked out for it while it is shut
     void windowOpen(bool on) { windows += on ? 1 : -1; if (worker) worker->notify(); }
+    int windowsOpen() const { return windows.load(); }
     // UNDO, REDO, A | B (28 Dec 2026, FLEXOR: "undo / redo global, A/B"): everything a SAVE keeps, a hand's gesture a step, done while the
     // music goes on (Silent.cpp). Asked here, done a moment later by the worker; histIfNew says where it stands
     enum Hist { HistUndo = 1, HistRedo, HistAB, HistCopy };
@@ -202,6 +205,7 @@ public:
     // a hand's edit in the core that plays, between two blocks, a step of UNDO called `step`; what f answered; any thread but the audio's. f runs on
     // the audio thread: short, nothing allocated, no lock
     bool hand(const juce::String& step, const std::function<bool(Core&)>& f);
+    bool hearing() { const juce::SpinLock::ScopedLockType pl(previewLock); return previewN > 0 && previewAt < (double) previewN; }   // (one is being heard)
     void hearOver(std::vector<float>&& lr);      // a sound (44.1 kHz stereo) heard over the output, in place of the one heard before (none: silence)
     // the loop with a sound of the library in it, worked out ahead and heard in place of the loop that plays (Ahead.h, Hear.cpp); a job in the core that
     // plays for what it starts from
@@ -215,11 +219,18 @@ public:
     std::unique_ptr<Exporter> exporter;          // sound and notes dragged out
     ChainMarks chainMarks;                       // which places of the pattern chains a hand wrote
     std::unique_ptr<Fm1State> fm1State;          // where the FM-1 is, what differs from it
+    std::unique_ptr<Fm1Ear> fm1Ear;              // AS ON THE FM-1: what would be sent, heard before it is
+    std::unique_ptr<Fm1Live> fm1Live;            // LIVE: a knob of the kick turned here turns there
+    // what the kick's knobs are really turned by, whoever turns them, while wanted: the audio thread notes it, the message thread reads it (gone: more than it holds)
+    std::atomic<bool> turnsWanted { false };
+    int turnsRead(lb_xrun_t* out, int max, bool& gone);
+    void turnsClear() { lb_xrun_t r[64]; bool g; while (turnsRead(r, 64, g) > 0) {} }
+    float tempoNow();                            // the one it plays at: the DAW's to the last digit, or its own
 
     // the FM-1 (FLEXOR: "envoyer ce que j'ai fait sur le VST sur la machine"): the state as an FM-1 backup image
     // (the breaks translated, core/fm1sync.c) and back; the USB link
     bool exportFm1(juce::MemoryBlock& image, juce::String& report, const juce::MemoryBlock* fm1 = nullptr);   // (fm1: the machine it goes to, just read)
-    bool importFm1(const juce::MemoryBlock& image, juce::String& report);
+    bool importFm1(const juce::MemoryBlock& image, juce::String& report, bool only = false);   // (only: what it would say, nothing taken)
     // the pick (FLEXOR: "exporter ou importer des choses, patterns ou tracks ou kicks"): some kicks, patterns, tracks
     bool listFm1(const juce::MemoryBlock* image, lb_list_t& out);   // nullptr: the VST's own
     bool fm1Diff(const juce::MemoryBlock& a, const juce::MemoryBlock& b, lb_diff_t& d);   // what is not the same in two backups (false: not told, d as it was)
@@ -249,6 +260,9 @@ public:
     // the kicks as blobs (the library: FLEXOR, "importer des kicks de la machine, les nommer et les ranger")
     juce::MemoryBlock kickRead(const juce::MemoryBlock* fm1, int k);     // empty: none (fm1 nullptr: the VST's)
     void kickHear(const juce::MemoryBlock& blob);                        // rendered alone, played over the output
+    juce::MemoryBlock patRead(const juce::MemoryBlock* fm1, int p);      // (the same for a pattern, lb_pat_read)
+    bool mixFm1(juce::MemoryBlock& fm1, const juce::MemoryBlock& from, uint32_t pieces);   // (a bit each, LB_PIECE_*: as another save of the same FM-1 has them)
+    bool putPatsFm1(juce::MemoryBlock& fm1, const std::vector<juce::MemoryBlock>& blobs, const std::vector<uint8_t>& to);
     bool putKicksFm1(juce::MemoryBlock& fm1, const std::vector<juce::MemoryBlock>& blobs, const std::vector<uint8_t>& to);
     bool putKicksVst(const std::vector<juce::MemoryBlock>& blobs, const std::vector<uint8_t>& to);
     Fm1Link link;
@@ -344,6 +358,11 @@ private:
     std::vector<ProjectPart*> projectParts();    // those with something of their own in a project
     struct Strange { uint32_t tag; juce::MemoryBlock b; };
     std::vector<Strange> strange;                // a project's pieces this version doesn't know, written again as they were
+    juce::AbstractFifo turnFifo { 1024 };
+    std::array<lb_xrun_t, 1024> turnBuf {};
+    std::atomic<bool> turnsGone { false };
+    bool turnsOn = false;                // (the audio thread's)
+    void turnsOut();
     juce::CriticalSection strangeLock;
     void partsOut(juce::OutputStream& out);
     void partsIn(const std::vector<Strange>& pieces);
@@ -447,6 +466,7 @@ public:
     std::atomic<float> lufsM { -100.0f }, lufsS { -100.0f }, lufsI { -100.0f }, tpDb { -100.0f };
     std::atomic<bool> loudResetWanted { false };
 private:
+    std::atomic<float> hostBpm { 0.0f };         // the DAW's tempo as the core has it (0: its own)
     double hostRate = 44100.0;
     std::vector<float> tmpL, tmpR, chunk;
 

@@ -1,0 +1,4 @@
+#!/bin/bash
+# After @NAME@'s @KIND@ is in: macOS keeps a list of the Audio Units, made again when this is stopped (Logic Pro sees the new one without a restart)
+[ "@KIND@" != au ] || killall -9 AudioComponentRegistrar 2> /dev/null
+exit 0

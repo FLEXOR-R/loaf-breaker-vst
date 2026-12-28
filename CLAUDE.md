@@ -47,8 +47,32 @@ sound; the TRACKS arranger out of the window (lot B; what a saved project holds 
 - **`lblink FM1.bak`** (plugin/Test/LinkTest.cpp; not on Windows: gcc's C): the plugin's own link and desk against a pretended FM-1 made of the machine's real transfer code (storage.c, ota.c, backup.c, Fm1Pretend.c), cable
   pulled out, pieces lost, port taken, power gone, HOME, nobody, playing, changed since; `lblink FM1.bak pics DIR`: the windows during it. **Never tried on a real FM-1**: the first thing to do, with a backup made on the site first.
 
+**Working with the real FM-1** (28 Dec 2026; no window yet: the one window shows them; all the message thread's but where said):
+- `Fm1State` (`proc.fm1State`, "LBF1" in a project): where it is, what differs from it since the last exchange, the one useful thing to do; asked for when it appears, never read by itself (a stopped one saves when it is read).
+- `Fm1Desk::prepare` then `go`: the shortest ways, their lists first; `sides`, `chosen`, `hear`: kick by kick, pattern by pattern, piece by piece (LB_PIECE_*), here, the last exchange, there. Only what is picked goes; EFFECTS 2's settings
+  go with the KEYS piece (they live in kx2.wk).
+- `Fm1Ear` (`proc.fm1Ear`): AS ON THE FM-1: a third core with the FM-1's own breaks alone, made and played ahead on a thread, put in at the loop's start, crossed at the half loops in 2 ms; never in a bounce.
+- `Fm1Live` (`proc.fm1Live`): LIVE: the detents the core counts (`lb_x_runs`, core/lbfm1.c, said as ED_KNOB can: a band of MID TYPE is a knob of its page, an EQ's c its band, K4 BAND left out) go to the same knob there, one question
+  at a time, added up; a hand at rest, names and values compared; what the FM-1 held back (0.3 s at OFF, at 40 HZ) gets there by the list of its values. Knobs go by steps: a value between two of them (a preset's) is not reached: said.
+  UNDO and REDO follow; MAKE, DICE, presets don't. It starts only on the same version's knobs and the same kick to the byte. An EQ's BAND, an effect's wheel, MID TYPE's bands: a message a detent, never added up.
+- Tests: `lblink BAK` (all but LIVE), `lblink BAK live` (a thousand turns, then the kick to the byte), `lblink BAK ears`; core/livetest.c the same in C on two cores (seconds; Windows too).
+
 *Two rules it cost a day to learn*: a function of lbcore.h must be DEFINED after `#include "lbcore.h"` (clang keeps it hidden otherwise, and the Mac's plugin has no core at all: build_core.sh now looks for every name); and a
 save of before 1.0.0 comes out as 1.0.0 makes it (ARP's three old effects), so byte for byte is only for today's (core/fm1_full.bak).
+
+**Installed like a product** (28 Dec 2026, lot F; `dist/`; FLEXOR: "Non, sans signature", "Gratuit, avec un soutien libre"):
+- *Its number, said once*: `-DLB_VERSION=0.9.139` or `0.9.139-test175` (CMakeLists.txt; by hand, VERSION's and DEV): the bundles, what a DAW shows, the installers, ABOUT (it was 0.1.0 everywhere before).
+  ABOUT's texts, links and licences are data (`Source/About.h`); the support link shows nothing while `support` is empty: FLEXOR gives the address.
+- *Licences*: `dist/third_party.py JUCE_DIR` makes THIRD-PARTY.txt from the texts JUCE, the firmware and MinGW ship; `--check` in the Linux job: JUCE or the firmware changed, make it again.
+- *Windows* (`dist/windows/setup.iss`, Inno Setup 6.7): never change its two GUIDs (an update finds the older one by them). For everybody by default: a DAW may not read the per-user folder. An older copy, in the VST3
+  folder or one folder down, is renamed, then deleted once the new one is in, or put back. A DAW is never closed. `try.sh` is the workflow's check; it ran whole under wine 9 with the real Inno (40 checks).
+- *Mac* (`dist/mac/make_pkg.sh`): never change the package ids. `try.sh` without a word tries its scripts on a folder that plays the disk, anywhere; with a package, for real, on the workflow's Mac.
+- The scripts that delete can only name our own bundles (`older`, `off`): keep it so, they run as an administrator on players' machines.
+- *Nothing asked for beside it*: MSVC's runtime is inside (`CMAKE_MSVC_RUNTIME_LIBRARY`), `dist/windows/needs.py` reads each binary's imports.
+- *A CLAP*: `-DLB_CLAP=ON`, off, in no package (clap-juce-extensions, MIT, pinned; JUCE 9.0.6 as it is). `lbclap VST3 CLAP`: the same 71 settings (a VST3 id is the CLAP's without its top bit), one's project opened
+  by the other. To ship it: its own folder in CLAP/ with the core and the bank beside the .clap, its licences in third_party.py, a line in both installers. clap-validator 0.4.1: 30 passed, 3 failed for
+  settings that no project keeps (FX n AMOUNT of an empty slot, DROP): the processor's own, not the CLAP's.
+- *Never run yet*: the installer steps on GitHub's Windows and Mac, a real PC, a real Mac.
 
 **The net** (build.yml; all of it stops the build): coretest; `lblink` (above); `twintest` (core/twintest.c: the silent core against the playing one, a thousand comparisons a seed); lbtest; `lbsafe SEED GESTURES` (plugin/Test/SafeTest.cpp:
 random gestures undone and done again byte for byte, projects saved and opened as it plays, two instances, both windows); pluginval at level 10 with the window (5 without it before); Steinberg's validator, `-e` (Linux).

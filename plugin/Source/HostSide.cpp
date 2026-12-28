@@ -100,7 +100,7 @@ void HostSide::clock(Core& core, bool sync, juce::MidiBuffer& out)
 {
     const bool daw = how.load() == DawPlays;
     if (! sync || ! here) {
-        core.hostTempo(0.0f);            // (its own tempo)
+        core.hostTempo(0.0f), proc.hostBpm = 0.0f;   // (its own tempo)
         if (sync && ran && daw && (ticking || waiting)) out.addEvent(juce::MidiMessage::midiStop(), 0);   // (a DAW gone while it played)
         ticking = waiting = false;
         unheard = ! sync;
@@ -109,7 +109,7 @@ void HostSide::clock(Core& core, bool sync, juce::MidiBuffer& out)
     }
     // (the core plays from 40 to 300 BPM: a DAW past that is followed at half its tempo, one under it at twice, two of the DAW's bars or half of one a bar)
     const double k = bpm > 300.0 ? 0.5 : bpm < 40.0 ? 2.0 : 1.0, tk = 24.0 * k;
-    core.hostTempo(tempoTold ? (float) (bpm * k) : 0.0f);
+    core.hostTempo(tempoTold ? (float) (bpm * k) : 0.0f), proc.hostBpm = tempoTold ? (float) (bpm * k) : 0.0f;
     bool playing = core.playing() != 0;
     if (! runs) {
         if (ran && daw) { out.addEvent(juce::MidiMessage::midiStop(), 0); playing = false; }

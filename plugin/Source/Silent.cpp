@@ -3,6 +3,8 @@
 #include "Served.h"
 #include "Exporter.h"
 #include "Fm1State.h"
+#include "Fm1Ear.h"
+#include "Fm1Live.h"
 #include "HostSide.h"
 #include "Library.h"
 #include "OwnBreaks.h"
@@ -908,6 +910,7 @@ void LoafBreakerProcessor::history(Hist h)
         if (h == HistUndo) step(6, 0, 0, 0, 0);
         return;
     }
+    if (fm1Live) fm1Live->undone();
     histAsk[h - 1]++;
     if (worker) worker->notify();
 }
@@ -1218,18 +1221,30 @@ bool LoafBreakerProcessor::exportFm1(juce::MemoryBlock& image, juce::String& rep
     return n > 0;
 }
 
-bool LoafBreakerProcessor::importFm1(const juce::MemoryBlock& image, juce::String& report)
+float LoafBreakerProcessor::tempoNow()
+{
+    float b = hostBpm.load();
+    if (b >= 40.0f && b <= 300.0f) return b;
+    lb_model_t m {};
+    onSilent(false, [&](Core& c) { c.model(&m); });
+    return m.bpm > 0.0f ? m.bpm : 170.0f;
+}
+
+bool LoafBreakerProcessor::importFm1(const juce::MemoryBlock& image, juce::String& report, bool only)
 {
     juce::MemoryBlock flash;
     int r = -1;
     char rep[1024] = {};
     if (! onSilent(true, [&](Core& c) {
+            if (only && &c != &twin) return;   // (no silent core: nothing is tried in the one that plays)
             r = c.fm1Import(static_cast<const uint8_t*>(image.getData()), (uint32_t) image.getSize(), rep, sizeof rep);
             if (r != 0) return;
             flash.setSize(c.flashSize());
-            c.flashGet(static_cast<uint8_t*>(flash.getData()), (uint32_t) flash.getSize()); }))
+            c.flashGet(static_cast<uint8_t*>(flash.getData()), (uint32_t) flash.getSize());
+            if (only) twinImage = 0; }))   // (the silent core's store is another's now: the project's put back in it the next time)
         return false;
     report = r == 0 ? juce::String(rep) : r == 1 ? juce::String("This is not a LOAF BREAKER backup.") : juce::String("Damaged backup.");
+    if (only) return r == 0;
     return r == 0 && placeImage(flash, 1, false, "MY FM-1 IN", {}, {});   // (its slices told as it tells them)
 }
 
@@ -1336,6 +1351,44 @@ bool LoafBreakerProcessor::putKicksFm1(juce::MemoryBlock& fm1, const std::vector
     return true;
 }
 
+juce::MemoryBlock LoafBreakerProcessor::patRead(const juce::MemoryBlock* fm1, int p)
+{
+    juce::MemoryBlock b;
+    int ok = 0;
+    onSilent(fm1 == nullptr, [&](Core& c) {
+        b.setSize(c.patSize());
+        ok = c.patRead(fm1 ? static_cast<const uint8_t*>(fm1->getData()) : nullptr, fm1 ? (uint32_t) fm1->getSize() : 0u, p, static_cast<uint8_t*>(b.getData())); });
+    return ok ? b : juce::MemoryBlock();
+}
+
+bool LoafBreakerProcessor::mixFm1(juce::MemoryBlock& fm1, const juce::MemoryBlock& from, uint32_t pieces)
+{
+    juce::MemoryBlock out(200000);
+    uint32_t n = 0;
+    onSilent(false, [&](Core& c) {
+        n = c.fm1Mix(static_cast<const uint8_t*>(fm1.getData()), (uint32_t) fm1.getSize(), static_cast<const uint8_t*>(from.getData()), (uint32_t) from.getSize(), pieces,
+                     static_cast<uint8_t*>(out.getData()), (uint32_t) out.getSize()); });
+    if (! n) return false;
+    out.setSize(n);
+    fm1 = out;
+    return true;
+}
+
+bool LoafBreakerProcessor::putPatsFm1(juce::MemoryBlock& fm1, const std::vector<juce::MemoryBlock>& blobs, const std::vector<uint8_t>& to)
+{
+    juce::MemoryBlock out(200000), all;
+    uint32_t n = 0;
+    onSilent(false, [&](Core& c) {
+        for (auto& b : blobs) if (b.getSize() == c.patSize()) all.append(b.getData(), b.getSize());
+        if (! blobs.empty() && all.getSize() == blobs.size() * c.patSize())
+            n = c.fm1PutPats(static_cast<const uint8_t*>(fm1.getData()), (uint32_t) fm1.getSize(), static_cast<const uint8_t*>(all.getData()), to.data(),
+                             (int) blobs.size(), static_cast<uint8_t*>(out.getData()), (uint32_t) out.getSize()); });
+    if (! n) return false;
+    out.setSize(n);
+    fm1 = out;
+    return true;
+}
+
 bool LoafBreakerProcessor::putKicksVst(const std::vector<juce::MemoryBlock>& blobs, const std::vector<uint8_t>& to)
 {
     if (blobs.empty()) return false;
@@ -1361,8 +1414,11 @@ void LoafBreakerProcessor::startWorker()
 LoafBreakerProcessor::~LoafBreakerProcessor()
 {
     ctlWant = false;
+    fm1Live->stop();
+    fm1State->stop();
     ctl.stop();
     if (worker) worker->stopThread(4000);
+    fm1Ear->stop();                      // (after whoever plays the core)
     dirtyMark.cancelPendingUpdate();
     ownBreaks->stop();                   // (its thread, the library's and the exporter's ask this plugin)
     library.reset();

@@ -1265,6 +1265,12 @@ static int sy_trk_len(const sy_trk_t *c)
 }
 
 /* one pick: from one side to the other (fm1: 1 into the FM-1's, 0 into the VST's) */
+/* (28 Dec 2026: the rest of a save by its pieces, lbfm1.c) */
+static uint32_t pz_mask(const lb_pick_t *p, int np);
+static void pz_keep(void);
+static int pz_into(int fm1, uint32_t mask);
+static void pz_take(uint32_t mask);
+static void pz_said(uint32_t mask);
 static int sy_pick(const lb_pick_t *p, int fm1)
 {
     if (p->kind == LB_PICK_KICK) {
@@ -1291,7 +1297,7 @@ static int sy_pick(const lb_pick_t *p, int fm1)
         sy_trk_put(fm1, p->to, &c);
         return 1;
     }
-    return 0;
+    return p->kind == LB_PICK_PIECE && p->from < LB_PIECES;   /* (done before the others, or after: pz_into) */
 }
 
 /* what a side holds, for choosing: img an FM-1 backup, or 0 the VST's own */
@@ -1332,6 +1338,12 @@ uint32_t lb_fm1_put(const uint8_t *fm1, uint32_t n, const lb_pick_t *p, int np, 
 {
     int i, done = 0;
     char t[48];
+    const uint32_t mask = pz_mask(p, np);
+    if (mask) {                          /* (its pieces: out of the whole save made for that FM-1) */
+        if (!lb_fm1_export_for(fm1, n, out, cap, report, rcap))
+            return 0;
+        pz_keep();
+    }
     sy_rep = report, sy_repn = rcap, report[0] = 0;
     if (sy_parse(fm1, n)) {
         sy_say("THE FM-1'S BACKUP: DAMAGED OR NOT ONE.");
@@ -1341,8 +1353,14 @@ uint32_t lb_fm1_put(const uint8_t *fm1, uint32_t n, const lb_pick_t *p, int np, 
     sy_who(1);
     for (i = 0; i < np; i++)
         done += sy_pick(&p[i], 1);
+    if (mask && !pz_into(1, mask)) {
+        sy_say("THE FM-1'S FIRMWARE IS TOO OLD FOR THESE PIECES: SEND EVERYTHING, OR UPDATE IT.");
+        return 0;
+    }
     snprintf(t, sizeof t, "%d SENT, THE REST OF THE FM-1 AS IT WAS.", done);
     sy_say(t);
+    if (mask)
+        pz_said(mask);
     return sy_build(out, cap);
 }
 
@@ -1358,6 +1376,12 @@ int lb_fm1_take(const uint8_t *fm1, uint32_t n, const lb_pick_t *p, int np, char
         return -1;
     sy_vload();
     sy_who(1);
+    if (pz_mask(p, np)) {                /* (its pieces first: they need its save as the VST numbers its breaks) */
+        pz_take(pz_mask(p, np));
+        if (sy_parse(fm1, n))
+            return -1;
+        sy_who(1);
+    }
     for (i = 0; i < np; i++)
         done += sy_pick(&p[i], 0);
     for (k = 0; k < SY_N; k++) {

@@ -70,6 +70,7 @@ public:
     int (*fm1Import)(const uint8_t* img, uint32_t n, char* report, uint32_t rcap) = nullptr;
     int (*fm1List)(const uint8_t* img, uint32_t n, lb_list_t* o) = nullptr;
     int (*fm1Diff)(const uint8_t* a, uint32_t na, const uint8_t* b, uint32_t nb, lb_diff_t* o) = nullptr;   // what differs between two backups
+    uint32_t (*fm1Mix)(const uint8_t* a, uint32_t na, const uint8_t* b, uint32_t nb, uint32_t mask, uint8_t* out, uint32_t cap) = nullptr;
     uint32_t (*fm1Put)(const uint8_t* fm1, uint32_t n, const lb_pick_t* p, int np, uint8_t* out, uint32_t cap, char* rep, uint32_t rcap) = nullptr;
     uint32_t (*kickSize)() = nullptr;
     int (*kickRead)(const uint8_t* img, uint32_t n, int k, uint8_t* blob) = nullptr;
@@ -151,6 +152,9 @@ public:
     int (*heardOut)(lb_hit_t* o, int max) = nullptr;
     int (*loop16)(float* bpm) = nullptr;
     void (*heardPlay)(int on) = nullptr;
+    int (*stepAt)(uint32_t* step, int* ago) = nullptr;            // a 16th begun: to put two cores in step
+    int (*xRuns)(lb_xrun_t* out, int max, int* lost) = nullptr;   // what its knobs were turned by: for a real FM-1 that follows
+    uint32_t (*fm1Says)(const uint8_t* in, uint32_t n, uint8_t* out, uint32_t cap) = nullptr;   // (the tests': this core as the FM-1)
     // the break bank beside the library (breaks.bank: every break, 44.1 kHz 16-bit), read once, shared by every instance
     static const juce::MemoryBlock& bankFile();
     // (28 Dec 2026, OwnBreaks.h) a core holds the bank it reads for as long as it reads it: the plugin's, or that one and the project's own breaks after it
