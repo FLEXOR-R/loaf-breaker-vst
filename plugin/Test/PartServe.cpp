@@ -184,8 +184,8 @@ void pieces()
         [&](Core& c) { uint32_t s = 0; l.p.kkeysIfNew(s, kk); c.kkeys(&wk); return std::memcmp(&kk, &wk, sizeof wk) == 0; });
     static P::EqCurve eq;
     static float db[P::EQ_N];
-    one("eq2", [](Core& c) { c.xCurve(2, db, P::EQ_N); for (float x : db) if (x != 0.0f) return true; lb_xknob_t k; c.xTurn(ad(1, 92), 1, 3, &k); return c.xCurve(2, db, P::EQ_N) != 0; },
-        [](Core& c) { return c.xTurn(ad(1, 92), 1, 5, nullptr) == 1; },
+    one("eq2", [](Core& c) { c.xCurve(2, db, P::EQ_N); for (float x : db) if (x != 0.0f) return true; c.xTurn(ad(1, 92), 0, 3, nullptr); return c.xCurve(2, db, P::EQ_N) != 0; },
+        [](Core& c) { return c.xTurn(ad(1, 92), 0, 5, nullptr) == 1; },
         [&](Core& c) { uint32_t s = 0; l.p.eqIfNew(2, s, eq); c.xCurve(2, db, P::EQ_N); return std::memcmp(eq.db, db, sizeof db) == 0; });
     static lb_look_t lk, wl;
     one("look", [](Core& c) { return c.look(&wl) == 1 || wl.n > 0; }, [](Core& c) { return c.step(4, 0, 3, 0, 1) == 1; },
