@@ -1404,6 +1404,7 @@ int lb_kick_read(const uint8_t *img, uint32_t n, int k, uint8_t *blob)
         return 0;
     if (!sy_kobjs(side, &o))
         return 0;
+    memset(&c, 0, sizeof c);             /* (28 Dec 2026: the bytes past its last field, never set: two equal kicks, two equal blobs) */
     sy_kick_get(&o, (uint32_t)k, &c);
     sy_w32(blob, SY_KBLOB_MAGIC);
     sy_w32(blob + 4, sizeof c);
