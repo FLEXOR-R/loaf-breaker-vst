@@ -649,7 +649,7 @@ int lb_fm1_import(const uint8_t *img, uint32_t n, char *report, uint32_t rcap)
     sy_say("FROM THE FM-1: EVERYTHING IN.");
     {
         uint32_t i, miss = 0;
-        char t[48];
+        char t[80];                       /* (28 Dec 2026: 48 cut the sentence before the first name) */
         for (i = 0; i < sy_unn; i++)
             if (sy_unv[i] == 0xFFu) {
                 snprintf(t, sizeof t, "%s%s", miss++ ? ", " : " YOUR BREAKS NOT IN THE VST (ITS FIRST IN THEIR PLACE): ",

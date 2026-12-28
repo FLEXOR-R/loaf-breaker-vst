@@ -10,6 +10,7 @@
 #include "Fm1Ctl.h"
 #include "Fm1Desk.h"
 #include "History.h"
+#include "ChainMarks.h"
 #include "Parts.h"
 #include <array>
 #include <map>
@@ -205,11 +206,13 @@ public:
     // plays for what it starts from
     AheadBox ahead;
     bool aheadSeed(AheadSeed& s);
+    uint64_t madeOf() const { return (uint64_t) coreGen.load() << 32 | ahead.epoch.load(); }   // (moves with whatever a hand, the DAW or a project changed)
     bool corePlays() const { return playingNow.load() != 0; }
     std::unique_ptr<HostSide> hostSide;          // the DAW: its named settings, its transport
     std::unique_ptr<OwnBreaks> ownBreaks;        // breaks made from sound files
     std::unique_ptr<Library> library;            // kicks, patterns, drums, presets, breaks: kept, found, heard, loaded
     std::unique_ptr<Exporter> exporter;          // sound and notes dragged out
+    ChainMarks chainMarks;                       // which places of the pattern chains a hand wrote
     std::unique_ptr<Fm1State> fm1State;          // where the FM-1 is, what differs from it
 
     // the FM-1 (FLEXOR: "envoyer ce que j'ai fait sur le VST sur la machine"): the state as an FM-1 backup image
@@ -225,7 +228,13 @@ public:
     // une liste déroulante digeste avec des sous-menus"): each its name (the core's order), its category and title
     // (breaks.index), the one playing; the project's playlist (names, in its order: saved with the project)
     struct BreakInfo { juce::String name, cat, title; };
-    std::vector<BreakInfo> breaks();
+    std::vector<BreakInfo> breaks();             // (a break's number is its place; one taken out: no name, no category, not to be shown)
+    // (28 Dec 2026, OwnBreaks.cpp's) the breaks of `next` in both cores with the music going on, then f, before anything else can change them: those
+    // there are, the same at the same numbers, and more after them. false: it can't be, nothing changed
+    bool swapBreaks(const Core::Bank& next, const std::function<void()>& f);
+    juce::CriticalSection& breaksLock() { return twinLock; }
+    Core::Bank breaksBank() const { return bankNow; }   // (breaksLock held)
+    void breaksChanged();                        // the library's list made again, the project to be saved
     int breakNow();
     void breakGo(int i);
     void breakStep(int dir);                     // the playlist's next / previous (none: every break, in order)
@@ -284,6 +293,8 @@ private:
     juce::CriticalSection lock;
     bool own = false;
     std::vector<BreakInfo> brkList;      // the breaks there are (read once a core is up)
+    void readBreaks(Core& c);
+    Core::Bank bankNow, bankWas;         // what both cores read (twinLock); the one of before, while the silent core may still
     juce::CriticalSection brkLock;
     std::atomic<int> brkNow { -1 };
     juce::MidiBuffer events;             // (the block's, its room kept: nothing allocated in it)

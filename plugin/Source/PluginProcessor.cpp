@@ -73,6 +73,7 @@ bool LoafBreakerProcessor::picIfNew(uint32_t& serial, PicView& out)
 
 bool LoafBreakerProcessor::boot()
 {
+    const juce::ScopedLock tl(twinLock);  // (the bank's: before the core's own)
     const juce::ScopedLock sl(lock);
     ready = false;
     ++coreGen;                           // (what was taken from the core of before is nothing any more)
@@ -82,28 +83,15 @@ bool LoafBreakerProcessor::boot()
         return false;
     if (pendingFlash.getSize() > 0)
         core.flashSet(static_cast<const uint8_t*>(pendingFlash.getData()), (uint32_t) pendingFlash.getSize());
-    const auto& bank = Core::bankFile();     // (every break, HD: the FM-1's eight compressed ones without it)
-    core.bank(static_cast<const uint8_t*>(bank.getData()), (uint32_t) bank.getSize());
+    bankNow = ownBreaks->bankAtStart();  // (every break, HD, and the project's own: the FM-1's eight compressed ones without it)
+    core.give(bankNow);
+    if (twin.loaded()) twin.give(bankNow);
     core.roles(rolesWant);
     core.init(BOOT_MS);                  // the start screen run through silently (5 s of the core's time)
     core.master(1023);
-    nBreaks = core.breaks();
     own = core.edition() != 0;
     brkNow = core.get(0);
-    {                                    // the breaks there are: their list, read once
-        std::vector<BreakInfo> v;
-        const auto& idx = Core::breakIndex();
-        for (int i = 0; i < nBreaks.load(); ++i) {
-            char t[32] = {};
-            core.breakName(i, t, sizeof t);
-            BreakInfo b { juce::String(t).trim(), "MY BREAKS", {} };   // (not in the index: the player's own)
-            auto it = idx.find(b.name);
-            if (it != idx.end()) { b.cat = it->second.first; b.title = it->second.second; }
-            v.push_back(b);
-        }
-        const juce::ScopedLock bl(brkLock);
-        brkList.swap(v);
-    }
+    readBreaks(core);
     for (int i = 0; i < 16; ++i) whiteKey[i] = core.keyIndex(0, i);
     for (int i = 0; i < 11; ++i) blackKey[i] = core.keyIndex(1, i);
     core.sync(1);
@@ -809,6 +797,7 @@ void LoafBreakerProcessor::idlePump()
         fifoN = 0;
     }
     drainCommands();
+    ahead.epoch = aheadEpoch();
     ctlServe();
     const int frames = juce::jlimit(0, 44100 / 4, (int) ((now - idleFrom) * CORE_RATE / 1000.0));
     idleFrom += frames * 1000.0 / CORE_RATE;
@@ -1026,6 +1015,25 @@ std::vector<LoafBreakerProcessor::BreakInfo> LoafBreakerProcessor::breaks()
     return brkList;
 }
 
+void LoafBreakerProcessor::readBreaks(Core& c)
+{
+    std::vector<BreakInfo> v;
+    const auto& idx = Core::breakIndex();
+    const int n = c.breaks();
+    for (int i = 0; i < n; ++i) {
+        char t[32] = {};
+        c.breakName(i, t, sizeof t);
+        BreakInfo b { juce::String(t).trim(), "MY BREAKS", {} };   // (not in the index: the player's own)
+        auto it = idx.find(b.name);
+        if (it != idx.end()) { b.cat = it->second.first; b.title = it->second.second; }
+        ownBreaks->tell(i, b.name, b.cat, b.title);
+        v.push_back(b);
+    }
+    nBreaks = n;
+    const juce::ScopedLock bl(brkLock);
+    brkList.swap(v);
+}
+
 int LoafBreakerProcessor::breakNow() { return ready ? brkNow.load() : -1; }
 
 void LoafBreakerProcessor::breakGo(int i) { send(CmdBreak, 0, i); }
@@ -1051,7 +1059,8 @@ void LoafBreakerProcessor::breakStep(int dir)
         for (int i = 0; i < (int) all.size(); ++i)
             if (all[(size_t) i].name == n) { order.push_back(i); break; }
     if (order.empty())
-        for (int i = 0; i < (int) all.size(); ++i) order.push_back(i);
+        for (int i = 0; i < (int) all.size(); ++i) if (all[(size_t) i].name.isNotEmpty()) order.push_back(i);
+    if (order.empty()) return;
     int at = -1;
     for (int k = 0; k < (int) order.size(); ++k) if (order[(size_t) k] == now) at = k;
     const int m = (int) order.size();

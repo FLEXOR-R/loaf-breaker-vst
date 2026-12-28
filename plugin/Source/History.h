@@ -35,9 +35,11 @@ struct StateBlob
 
 struct StateFull { StateBlob raw, plain; };
 
+struct OwnSet;                           // (OwnBreaks.h) the project's own breaks
 struct HistoryStep
 {
     StateFull from, to;
+    std::shared_ptr<const OwnSet> ownFrom, ownTo;   // another project: its own breaks and those of the one before (none: not touched)
     juce::String what;                   // what it changed, as the window says it ("KICK: DRIVE")
     // a project or an FM-1 whose own breaks came with it: the whole image, the core started again on it
     bool whole = false;

@@ -25,6 +25,7 @@ struct Ahead
 struct AheadSeed
 {
     std::vector<uint8_t> state, sound, image;
+    std::shared_ptr<const juce::MemoryBlock> bank;   // the breaks it reads (Core::Bank): given to the core the copies go in, first, if it hasn't it
     uint64_t soundId = 0, imageId = 0;            // (those the copies have; taken again only when they have changed)
     uint64_t frames = 0, ms = 0, tick = 0;        // its count, its milliseconds; the last clock tick given to it (AheadBox::tick)
     uint32_t gen = 0, epoch = 0;
