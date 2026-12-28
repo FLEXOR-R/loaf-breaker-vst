@@ -439,6 +439,28 @@ juce::StringArray Library::tags(const LibList& l)
     return t;
 }
 
+// ---- a kick's picture: 35 ms of work each, on its thread, the one asked last first ----
+
+bool Library::picture(const LibEntry& e, std::vector<float>& cols)
+{
+    if (e.kind != LibSound::Kick || e.block == nullptr) return false;
+    const juce::ScopedLock sl(picLock);
+    if (auto it = pics.find(e.pic); it != pics.end()) { cols = it->second; return ! cols.empty(); }
+    for (auto& w : picAsk) if (w.first == e.pic) return false;
+    picAsk.push_back({ e.pic, e.block });
+    if (picAsk.size() > 64) picAsk.erase(picAsk.begin());   // (gone by: asked again when it is seen again)
+    post([this] {
+        std::pair<juce::uint64, std::shared_ptr<const juce::MemoryBlock>> w;
+        { const juce::ScopedLock pl(picLock); if (picAsk.empty()) return; w = picAsk.back(); picAsk.pop_back(); }
+        std::vector<float> c((size_t) PIC * 5);
+        if (! benchUp() || bench.kickPicOf(bytes(*w.second), PIC, 1000, c.data()) <= 0) c.clear();
+        const juce::ScopedLock pl(picLock);
+        if (pics.size() > 4000) pics.clear();
+        pics[w.first] = std::move(c);
+    });
+    return false;
+}
+
 // ---- the index: a line a sound, its fields apart by tabs: key, star, last used, name, tags; what a later version adds behind is kept ----
 
 static constexpr const char* HEAD = "LOAF BREAKER library";
@@ -680,6 +702,7 @@ juce::MemoryBlock Library::save()
 
 void Library::load(const juce::MemoryBlock& b)
 {
+    if (hear->state() != Hear::Nothing) hear->leave(Hear::AtOnce);   // (another project: heard as it is)
     const juce::ScopedLock sl(dataLock);
     for (auto& n : names) n = {};
     loadedAt = nowMs();

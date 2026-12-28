@@ -42,11 +42,11 @@ public:
     {
         n->st = Ahead::Given;
         goAt = NEVER;
-        if (auto* was = next.exchange(n)) was->st = Ahead::Free;
+        if (auto* old = next.exchange(n)) old->st = Ahead::Free;
     }
     void letGo(int64_t since)                      // back to the loop that plays, from that frame on
     {
-        if (auto* was = next.exchange(nullptr)) was->st = Ahead::Free;
+        if (auto* old = next.exchange(nullptr)) old->st = Ahead::Free;
         goAt = since;
     }
     int64_t now() const { return frame.load(); }  // the core's next frame
@@ -60,7 +60,7 @@ public:
     void stop() { if (goAt.load() == NEVER && (a != nullptr || next.load() != nullptr)) goAt = frame.load(); }   // (the music stopped)
     void mix(uint32_t gen, int64_t at, float* lr, float* st, int n)   // n frames just made, from frame `at` on
     {
-        frame = at + n;
+        const bool jumped = frame.exchange(at + n) != at;
         if (a == nullptr && b == nullptr && next.load(std::memory_order_relaxed) == nullptr) return;
         if ((a != nullptr && a->gen != gen) || (b != nullptr && b->gen != gen) || ! live.load()) { drop(); return; }   // (another core plays, or a file is written)
         if (! crossing) {
@@ -76,17 +76,22 @@ public:
         }
         if (a == nullptr && b == nullptr) return;
         for (int i = 0; i < n; ++i) {
+            const bool cut = i == 0 && jumped && on.load();   // (some of the core's frames were never given out: what was heard last dies away over what comes)
             const float w = ! crossing ? 0.0f : juce::jlimit(0.0f, 1.0f, (float) (at + i - from + 1) * (1.0f / (float) FADE));
             const float *pa = a != nullptr ? a->at(at + i) : nullptr, *pb = crossing && b != nullptr ? b->at(at + i) : nullptr;
             for (int k = 0; k < Ahead::W; ++k) {
                 float& x = k < 2 ? lr[2 * i + k] : st[3 * i + k - 2];
                 const float real = x, u = pa != nullptr ? pa[k] : real, v = pb != nullptr ? pb[k] : real;
                 x = w <= 0.0f ? u : w >= 1.0f ? v : u + (v - u) * w;
+                if (cut) ease[k] = was[k] - x;
+                was[k] = x += ease[k];
+                ease[k] = std::abs(ease[k]) < 1.0e-5f ? 0.0f : ease[k] * 0.975f;
             }
         }
         if (crossing && at + n - from >= FADE) {
             if (a != nullptr) a->st = Ahead::Free;
             a = b, b = nullptr, crossing = false;
+            if (a == nullptr) for (auto& e : ease) e = 0.0f;
         }
         on = a != nullptr || (b != nullptr && at + n > from);
     }
@@ -98,6 +103,7 @@ private:
         if (auto* x = next.exchange(nullptr)) x->st = Ahead::Free;
         a = b = nullptr;
         crossing = false;
+        for (auto& e : ease) e = 0.0f;
         on = false;
     }
     std::atomic<Ahead*> next { nullptr };
@@ -106,4 +112,5 @@ private:
     Ahead *a = nullptr, *b = nullptr;             // heard; coming (none: the loop that plays)
     bool crossing = false;
     int64_t from = 0;
+    float was[Ahead::W] {}, ease[Ahead::W] {};
 };

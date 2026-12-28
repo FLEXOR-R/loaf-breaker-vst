@@ -314,7 +314,7 @@ void LoafBreakerProcessor::sendMidi(uint32_t pkt)
 {
     const uint32_t b = pkt >> 8 & 0xFFu;
     if (b == 0xF8u) ahead.tick = (uint64_t) ++tickN << 44 | (coreFrames & 0xFFFFFFFFFFFull);
-    else if (b >= 0xFAu) aheadRt++;
+    else if (b >= 0xFAu) { aheadRt++; ahead.stop(); }   // (it starts again, elsewhere: the loop that plays, until the next beat)
     core.midiIn(pkt);
 }
 

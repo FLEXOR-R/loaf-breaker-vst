@@ -598,7 +598,7 @@ void LoafBreakerProcessor::histDo(int what)
     histLate = false;
     auto put = [this](int how) {         // (stOut into the core that plays)
         int r = 0;
-        auto f = [&](Core& c) { r = c.statePut(stOut.data(), how); };
+        auto f = [&](Core& c) { r = c.statePut(stOut.data(), how); aheadRt++; };
         return onCore(f) && r != 0;
     };
     juce::String said;
@@ -693,7 +693,7 @@ bool LoafBreakerProcessor::placeImage(const juce::MemoryBlock& image, int roles,
                 histNow();
                 twin.stateWhole(stOut.data(), stRaw.data(), stC.data(), keep ? 1 : 0);
                 int r = 0;
-                auto f = [&](Core& c) { r = c.statePut(stOut.data(), k < 5 ? 1 : 2); };
+                auto f = [&](Core& c) { r = c.statePut(stOut.data(), k < 5 ? 1 : 2); aheadRt++; };
                 placed = onCore(f) && r != 0;
             }
             if (placed) rolesWant = roles;

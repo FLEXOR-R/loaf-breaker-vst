@@ -66,6 +66,9 @@ public:
     std::shared_ptr<const LibList> list() const;
     static std::vector<int> find(const LibList& l, const LibAsk& a);   // the places in l.all, in order
     static juce::StringArray tags(const LibList& l);                   // the player's words, once each
+    // a kick's picture, PIC columns over a second (lbcore.h lb_pic: five numbers a column: the wave, lows, mids, highs, peak): false: not yet, asked for now. (A pattern's: LibEntry::look)
+    static constexpr int PIC = 64;
+    bool picture(const LibEntry& e, std::vector<float>& cols);
     juce::String said() const;                    // what went wrong with the disk last, "" nothing
     bool busy() const { return todo.load() > 0; } // (its thread has something to do still)
 
@@ -153,6 +156,10 @@ private:
     juce::uint64 shownSum = 0;                    // (its thread's: what publish last said)
     juce::CriticalSection patchLock;              // (one maker of a list at a time)
     static void hayOf(LibEntry& e);
+
+    juce::CriticalSection picLock;
+    std::map<juce::uint64, std::vector<float>> pics;
+    std::vector<std::pair<juce::uint64, std::shared_ptr<const juce::MemoryBlock>>> picAsk;
 
     // the index (dataLock)
     struct Line { bool star = false; juce::int64 used = 0; juce::String name, tags, rest; };

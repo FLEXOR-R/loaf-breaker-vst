@@ -422,7 +422,7 @@ private:
     double previewAt = 0.0;
     float previewWas[2] {}, previewEase[2] {};   // (its last value; one cut short dies away in a few ms: no click)
     void heardOver(float* l, float* r, int n, float gain);
-    uint32_t aheadRt = 0, tickN = 0;     // (the transport's starts and stops, its clock's ticks)
+    uint32_t aheadRt = 0, tickN = 0;     // (the transport's starts and stops, an UNDO; its clock's ticks)
     float aheadBpm = 0.0f;
     uint32_t aheadEpoch() const { return cmdsDone + extDone + aheadRt; }
     void aheadWatch();                   // each block, its commands in: what was worked out ahead may not be so any more

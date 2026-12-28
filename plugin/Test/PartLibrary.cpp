@@ -71,6 +71,14 @@ void listed(Rig& r)                               // what the plugin comes with,
     check(t != nullptr && t->autoTags.contains("TUNED TO F#") && t->facts.contains("TUNED TO F#1"), "MILLENNIUM says its note" + (t != nullptr ? ": " + t->facts : juce::String()));
     auto* b = one(*l, BREAK, "AMEN20 164");
     check(b != nullptr && b->autoTags.contains("164 BPM"), "a break says its tempo");
+    std::vector<float> pic;
+    const double t0 = nowMs();
+    for (auto& e : l->all) if (e->kind == LibSound::Kick) r.p.library->picture(*e, pic);
+    done(r.p);
+    int seen = 0;
+    for (auto& e : l->all) if (e->kind == LibSound::Kick && r.p.library->picture(*e, pic) && pic.size() == 5 * Library::PIC && *std::max_element(pic.begin(), pic.end()) > 0.0f) ++seen;
+    check(seen == count(*l, KICK), "every kick has its picture (" + juce::String(seen) + ")");
+    std::printf("  %d kicks' pictures in %.0f ms\n", seen, nowMs() - t0);
     if (b != nullptr) check(r.p.breaks()[(size_t) b->sub].name == b->name, "a break's number is the core's");
 }
 
@@ -381,6 +389,18 @@ double steepest(const std::vector<float>& a, int64_t from, int64_t to)
     for (auto i = juce::jmax((int64_t) 1, from); i < to && 2 * i < (int64_t) a.size(); ++i) m = juce::jmax(m, std::abs((double) a[(size_t) (2 * i)] - a[(size_t) (2 * i - 2)]));
     return m;
 }
+// how far `a` is from going evenly out of x into y in AheadBox::FADE frames from `from` on
+double fade(const std::vector<float>& a, const std::vector<float>& x, const std::vector<float>& y, int64_t from)
+{
+    double m = 0.0;
+    for (int i = 0; i < AheadBox::FADE; ++i)
+        for (int c = 0; c < 2; ++c) {
+            const auto k = (size_t) (2 * (from + i) + c);
+            const double w = (i + 1.0) / AheadBox::FADE;
+            m = juce::jmax(m, std::abs(a[k] - (x[k] + (y[k] - x[k]) * w)));
+        }
+    return m;
+}
 // one sound heard in the beat and let go: `in` puts it in the core for real, in another run of the same music (exact: to the sample; else as an ear has it)
 void beat(const juce::String& what, const LibSound& s, const std::function<bool(Core&)>& in, const juce::MemoryBlock& pr, bool exact, double bpm = 150.0)
 {
@@ -407,7 +427,7 @@ void beat(const juce::String& what, const LibSound& s, const std::function<bool(
     check(f0 % 256 == 0 && b.p.hand("IN", in), what + ": put in the other run");
     // (a break lands at the loop's end in the other run, and its first round isn't quite its second: heard here, the second)
     const int64_t round = s.kind == LibSound::Break ? 141120 : 0;
-    b.to(L + (int) (round / 256) + 1);
+    b.to(L + (int) (round / 256) + 210);
     b.out.erase(b.out.begin(), b.out.begin() + (std::ptrdiff_t) (2 * round));
     const double before = apart(a.out, c.out, 0, f1 - AheadBox::FADE), after = apart(a.out, c.out, (L + 200) * 256, E * 256),
                  with = exact ? apart(a.out, b.out, f1, L * 256) : unlike(a.out, b.out, f1, L * 256), other = unlike(a.out, c.out, f1, L * 256);
@@ -415,6 +435,14 @@ void beat(const juce::String& what, const LibSound& s, const std::function<bool(
     check(exact ? with <= 0.0 : with < 0.05, what + ": what is heard is the loop with it in (" + juce::String(with, 6) + ")");
     check(other > (exact ? 0.001 : 2.0 * with), what + ": and not the loop as it was (" + juce::String(other, 4) + ")");
     check(after <= 0.0, what + ": back, sample for sample (" + juce::String(after, 6) + ")");
+    if (exact) {
+        const double in5 = fade(a.out, c.out, b.out, f1 - AheadBox::FADE);
+        double out5 = 9.0;                        // (it goes back from a beat or from where it was: found, the first frame that isn't the sound's)
+        int64_t f2 = L * 256;
+        while (f2 < (L + 200) * 256 && std::abs(a.out[(size_t) (2 * f2)] - b.out[(size_t) (2 * f2)]) <= 0.0f && std::abs(a.out[(size_t) (2 * f2 + 1)] - b.out[(size_t) (2 * f2 + 1)]) <= 0.0f) ++f2;
+        for (int k = 0; k < 64; ++k) out5 = juce::jmin(out5, fade(a.out, b.out, c.out, f2 - k));
+        check(in5 < 1.0e-4 && out5 < 1.0e-4, what + ": in and out in 5 ms, evenly (" + juce::String(in5, 6) + ", " + juce::String(out5, 6) + ")");
+    }
     check(steepest(a.out, f1 - AheadBox::FADE, f1 + 8) <= 1.2 * juce::jmax(steepest(b.out, 0, L * 256), steepest(c.out, 0, E * 256)), what + ": no click");
     check(was == now, what + ": the project isn't touched");
     std::printf("  %s: ready in %.0f ms, heard %.0f ms after; the longest block %.2f ms (without: %.2f); unlike %.4f, without it %.4f\n", what.toRawUTF8(), ready,
@@ -427,7 +455,7 @@ double loud(const std::vector<float>& a, int64_t from, int64_t to) { double m = 
 void browsing(const std::vector<LibSound>& v, const juce::MemoryBlock& pr)
 {
     {
-        Play a(&pr, 172.3), c(&pr, 172.3);
+        Play a(&pr, 172.3);
         a.starts();
         a.to(300);
         double most = 0.0;
@@ -448,12 +476,9 @@ void browsing(const std::vector<LibSound>& v, const juce::MemoryBlock& pr)
         while (ear.loops() == was && nowMs() - t0 < 5000) { a.run(1); wait(2); }
         check(ear.loops() == was + 1, "a setting turned meanwhile: worked out again with it");
         a.run(200);
-        const int back = a.at();
         msg([&] { a.p.library->leave(); });
         a.run(300);
         check(waits(a.p, Hear::Nothing), "let go");
-        c.starts();
-        c.to(back - 500);
         check(finite(a.out), "no wild number");
         std::printf("  %d sounds gone through: the last ready in %.0f ms\n", (int) v.size(), most);
     }
@@ -480,8 +505,16 @@ void browsing(const std::vector<LibSound>& v, const juce::MemoryBlock& pr)
         LoafBreakerProcessor::HistView h;
         uint32_t serial = 0;
         for (int i = 0; i < 200 && ! h.undo; ++i) { a.run(4); wait(5); a.p.histIfNew(serial, h); }
-        a.p.windowOpen(false);
         check(h.undo && h.undoWhat.contains(v[0].name), "one step of UNDO, by its name: " + h.undoWhat);
+        a.listens(v[1]);                          // UNDO while another is heard: it is heard in the loop as it is now
+        check(waits(a.p, Hear::InTheBeat), "another heard after it");
+        a.run(100);
+        const int was = a.p.library->ear().loops();
+        a.p.history(LoafBreakerProcessor::HistUndo);
+        const double t0 = nowMs();
+        while (a.p.library->ear().loops() == was && nowMs() - t0 < 5000) { a.run(1); wait(2); }
+        check(a.p.library->ear().loops() > was, "UNDO meanwhile: worked out again");
+        a.p.windowOpen(false);
     }
     {                                             // the DAW stopped while it is heard, then on again; then let go of while stopped
         Play a(&pr, 150.0);
