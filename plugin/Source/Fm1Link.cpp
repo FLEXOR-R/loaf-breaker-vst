@@ -344,6 +344,7 @@ void Fm1Link::doFetch()
         if ((uint8_t) (~sum & 0xFF) != u[6 + n]) continue;
         const uint8_t cmd = u[2];
         const uint8_t* body = u.data() + 6;
+        if (first && (cmd == BU_END || (cmd == BU_REQ && n >= 4 && rd32(body) != 0))) continue;   // (the end of a reading given up just before: ours begins at 0)
         if (cmd == BU_REQ && n >= 4) {
             first = false;
             if (rd32(body) == 0) img.clear();        // (asked twice, it starts again)
