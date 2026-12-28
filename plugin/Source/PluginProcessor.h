@@ -103,9 +103,10 @@ public:
     // the Master's waveform (FLEXOR: "une waveform intégrée dans la partie supérieure droite ... la waveform du Master ...
     // l'agrandir ou la faire flotter"): a column every ~2.7 ms of the output (its min, max and three bands' energy),
     // the newest last; n columns at most MW_N
-    struct MwCol { float mn = 0, mx = 0, lo = 0, mi = 0, hi = 0; };
+    struct MwCol { float mn = 0, mx = 0, lo = 0, mi = 0, hi = 0; float who[3] = {}; };   // (who, 28 Dec 2026: KICK, DRUMS, BREAK, each one's peak then, as it goes into the effects)
     static constexpr int MW_N = 8192;
     int masterCols(MwCol* out, int n) const;
+    int masterAt() const { return mwAt.load(); }   // how many there have been
     double masterColsPerSec() const { return hostRate / (double) mwLen; }
     int keyIndex(bool black, int i) const { return black ? blackKey[i % 11] : whiteKey[i % 16]; }
     void idlePump();                     // the editor's timer: the core run silently while no audio runs
@@ -563,6 +564,8 @@ private:
     MwCol mwAcc;
     float mwLp1 = 0.0f, mwLp2 = 0.0f;
     void mwFeed(float x);
+    std::array<std::array<float, 3>, 256> mwWho {};   // (the audio thread's: each stem's peak, a millisecond each, by the core's frames)
+    double mwPos = 0.0, mwFrom = 0.0, mwStep = 1.0;   // (the core's frame the sample in hand came from, the column's first)
     int whiteKey[16] {}, blackKey[11] {};
     std::atomic<double> lastAudioMs { 0.0 };
     double idleFrom = 0.0;

@@ -294,6 +294,7 @@ void LoafBreakerProcessor::produceCore(int n)
             for (int c = 0; c < 3; ++c) pk[c] = juce::jmax(pk[c], std::abs(schunk[(size_t) (3 * i + c)]));
         for (int c = 0; c < 3; ++c)
             if (float was = peakStem[c].load(); pk[c] > was && ! peakStem[c].compare_exchange_strong(was, pk[c])) peakStem[c] = pk[c];   // (it looked just now)
+        mwWho[(size_t) (coreFrames / 44u) & 255u] = { pk[0], pk[1], pk[2] };
         std::copy(chunk.begin(), chunk.begin() + 2 * m, fifo.begin() + 2 * fifoN);
         std::copy(schunk.begin(), schunk.begin() + 3 * m, sfifo.begin() + 3 * fifoN);
         for (int i = 0; tailAt < tailN && i < m; ++i, ++tailAt) {   // (startHere)
@@ -756,6 +757,7 @@ void LoafBreakerProcessor::block(juce::AudioBuffer<float>& buffer, juce::MidiBuf
     {                                    // the meters and the scope
         float pl = 0.0f, pr = 0.0f;
         int at = scopeAt.load();
+        mwStep = CORE_RATE / hostRate, mwPos = (double) coreFrames - mwStep * n;
         for (int i = 0; i < n; ++i) {
             const float a = outL[i], b = outR ? outR[i] : a;
             pl = juce::jmax(pl, std::abs(a));
@@ -816,6 +818,7 @@ void LoafBreakerProcessor::idlePump()
         const int m = juce::jmin(left, 256);
         produceCore(m);
         const float g = params.getRawParameterValue("volume")->load();
+        mwStep = 1.0, mwPos = (double) coreFrames - m;
         for (int i = 0; i < m; ++i)      // (no audio running: the Master's waveform all the same, as the core plays)
             mwFeed(0.5f * (fifo[(size_t) (2 * i)] + fifo[(size_t) (2 * i + 1)]) * g);
         fifoN = 0;
@@ -961,7 +964,11 @@ void LoafBreakerProcessor::mwFeed(float x)   // (a column every mwLen samples: i
     mwAcc.lo += mwLp1 * mwLp1;
     mwAcc.mi += (mwLp2 - mwLp1) * (mwLp2 - mwLp1);
     mwAcc.hi += (x - mwLp2) * (x - mwLp2);
+    mwPos += mwStep;
     if (++mwN >= mwLen) {
+        for (int64_t q = (int64_t) (juce::jmax(mwFrom, mwPos - 44.0 * 200.0) / 44.0), e = (int64_t) (mwPos / 44.0); q <= e; ++q)   // (what sounded in it: a few milliseconds)
+            for (int c = 0; q >= 0 && c < 3; ++c) mwAcc.who[c] = juce::jmax(mwAcc.who[c], mwWho[(size_t) q & 255u][(size_t) c]);
+        mwFrom = mwPos;
         const float k = 1.0f / (float) mwN;
         MwCol c = mwAcc;
         c.lo = std::sqrt(c.lo * k), c.mi = std::sqrt(c.mi * k), c.hi = std::sqrt(c.hi * k);

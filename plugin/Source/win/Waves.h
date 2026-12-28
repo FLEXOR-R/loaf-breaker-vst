@@ -167,4 +167,104 @@ private:
     int nBars = 2, fixedBars = 0, h0 = -1, h1 = -1;
     bool names = false;
 };
+
+// ---- the snare, the hat, the clap as heard (28 Dec 2026): 1 SNARE, 2 HAT, 3 CLAP ----
+class DrumView : public Touch
+{
+public:
+    DrumView(Ctx&, int drum = 1);
+    static constexpr int leastWidth = 300, leastHeight = 70;
+    static int wantedHeight(int width) { return KickView::wantedHeight(width); }
+    void show(int drum);
+    int drum() const { return d; }
+    float xAt(double ms) const { return x0 + (float) ms * px; }
+    double msAt(float x) const { return (double) (x - x0) / px; }
+    std::shared_ptr<const Pics::Pic> picture() const { return pic; }
+    int drawn() const { return still.made(); }
+    Handle *snap = nullptr, *drop = nullptr, *lift = nullptr, *decay = nullptr;
+    void paint(juce::Graphics&) override;
+    void resized() override;
+protected:
+    void click(const juce::MouseEvent&) override { c.proc.hear(d); }
+    juce::String said() override { return help.name; }
+private:
+    void build();
+    void told(const XModel::Moved&);
+    void lay();
+    void waves(juce::Graphics&);
+    static constexpr float x0 = 14.0f, TOP = 20.0f, FOOT = 18.0f;
+    float cy() const { return TOP + ((float) getHeight() - TOP - FOOT) * 0.5f; }
+    float amp() const { return juce::jmax(4.0f, ((float) getHeight() - TOP - FOOT) * 0.5f - 2.0f); }
+    std::unique_ptr<Board> board;
+    Still still;
+    std::shared_ptr<const Pics::Pic> pic;
+    Pics::PicAsk asked;
+    uint64_t rev = 1;
+    uint32_t looks = 0;
+    int d = 1, span = 400;
+    float px = 2.0f;
+
+};
+
+// ---- any sound, small: 40 to 120 wide. The one before stays until the new one is there ----
+class Thumb : public juce::Component
+{
+public:
+    explicit Thumb(Ctx&);
+    void kick(int memory);               // KICK 0..19 (-1: the one in hand)
+    void drum(int d);                    // 1 SNARE, 2 HAT, 3 CLAP
+    void kick(std::shared_ptr<const juce::MemoryBlock>);   // one of the library's (lb_kick_read's bytes)
+    void brk(const juce::String& name);  // a break of the bank
+    void slice(int s);                   // of the break in hand
+    void nothing();
+    void dim(bool);                      // off, at half strength
+    juce::Image picture(float scale = 2.0f);   // for what is carried
+    int drawn() const { return still.made(); }
+    void paint(juce::Graphics&) override;
+private:
+    enum What : uint8_t { Nothing, Sound, Bank, Slice } what = Nothing;
+    void set(What, Pics::PicAsk, const juce::String&, int);
+    void told(const XModel::Moved&);
+    void wave(juce::Graphics&, juce::Rectangle<float>);
+    Ctx& c;
+    XModel::View view;
+    Still still;
+    Pics::PicAsk ask;
+    juce::String name;
+    int index = -1;
+    std::shared_ptr<const Pics::Pic> pic;
+    std::shared_ptr<const wave::Cols> cols;
+    BreakPics hand;
+    uint64_t rev = 1;
+    uint32_t looks = 0;
+    bool faint = false, waits = false;
+};
+
+// ---- what goes out, scrolling: the newest at the right; a kick, a drum, a break told by its colour; its loudness, its peak. It rests on what was heard last when all is silent ----
+class OutStrip : public juce::Component
+{
+public:
+    explicit OutStrip(Ctx&);
+    void seconds(double s);              // how long it is from edge to edge (0: two bars at the tempo)
+    void figures(bool b) { told_ = b; repaint(); }   // LUFS and the peak written on it, when there is room
+    void paint(juce::Graphics&) override;
+    void resized() override { fit(); }
+    int columns() const { return made; } // (tests: how many were drawn since it is there)
+private:
+    struct Col { float pk = -1.0f, who[3] = {}; };   // (-1: nothing was heard yet)
+    void told(const XModel::Moved&);
+    void take();
+    void fit();
+    void line(juce::Image::BitmapData&, int x, const Col&) const;
+    Ctx& c;
+    XModel::View view;
+    juce::Image ring;
+    std::vector<Col> kept;               // (a pixel each, oldest first from `at`)
+    int at = 0, made = 0, quiet = 0;
+    double next = -1.0, wide = 0.0;
+    float px = 1.0f, held = 0.0f;
+    uint32_t skin = 0;
+    bool told_ = true;
+    juce::String said;
+};
 }

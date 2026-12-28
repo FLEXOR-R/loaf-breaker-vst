@@ -328,6 +328,180 @@ void breakPart(Rig& r)
     msg([&] { own2.reset(); wave::pick(wave::Breaks, ui::WAVE_RGB); });
 }
 
+// how many different colours a thumbnail is made of (none: nothing is drawn)
+int seen(const juce::Image& im)
+{
+    std::set<juce::uint32> v;
+    for (int y = 0; y < im.getHeight(); y += 2) for (int x = 0; x < im.getWidth(); x += 2) v.insert(im.getPixelAt(x, y).getARGB());
+    return (int) v.size();
+}
+
+void smallPart(Rig& r)
+{
+    msg([&] { wave::pick(wave::Sounds, ui::WAVE_ACTUEL); wave::pick(wave::Breaks, ui::WAVE_ACTUEL); });
+    struct Wall : juce::Component
+    {
+        std::vector<std::unique_ptr<Thumb>> t;
+        void resized() override { for (int i = 0; i < (int) t.size(); ++i) t[(size_t) i]->setBounds(4 + i % 8 * 80, 4 + i / 8 * 26, i / 8 == 7 ? 40 : 72, 22); }
+    };
+    Wall* w = nullptr;
+    juce::StringArray br;
+    msg([&] {
+        w = new Wall;
+        for (auto& b : r.p.breaks()) br.add(b.name);
+        for (int i = 0; i < 64; ++i) {
+            auto q = std::make_unique<Thumb>(r.c);
+            if (i < 20) q->kick(i); else if (i < 23) q->drum(i - 19); else if (i == 23) q->kick(-1); else if (i < 40) q->slice(i - 24); else q->brk(br[(i * 5) % juce::jmax(1, br.size())]);
+            w->addAndMakeVisible(*q);
+            w->t.push_back(std::move(q));
+        }
+    });
+    std::unique_ptr<Wall> own(w);
+    r.count();
+    const double t0 = nowMs();
+    r.show(*w, 648, 216);
+    auto drawn = [&] { int n = 0; for (auto& t : w->t) n += seen(t->picture(1.0f)) > 2; return n; };
+    check(r.until(20000.0, [&] { return drawn() == 64; }), "64 small ones, all drawn");
+    std::printf("  64 small ones the first time: %.0f ms\n", nowMs() - t0);
+    r.run(200.0);
+    r.png("waves_small", 2.0f);
+    r.count();
+    r.run(500.0);
+    check(r.paints("thumb") == 0, "at rest: not one painted");
+    // another sound: the one before stays until it is there
+    int empty = 0, looks = 0;
+    msg([&] { w->t[3]->kick(11); });
+    for (int i = 0; i < 12; ++i) { msg([&] { ++looks; empty += seen(w->t[3]->picture(1.0f)) <= 2; }); r.run(10.0); }
+    msg([&] { w->t[41]->brk(br[1]); });
+    for (int i = 0; i < 12; ++i) { msg([&] { ++looks; empty += seen(w->t[41]->picture(1.0f)) <= 2; }); r.run(10.0); }
+    check(empty == 0, "never empty in between, of " + juce::String(looks) + " looks");
+    msg([&] { own.reset(); });
+    // all 134 of the bank: how long each takes
+    double most = 0.0, all = 0.0;
+    int none = 0;
+    msg([&] { for (auto& n : br) { const double a = nowMs(); if (breakCols(n) == nullptr) ++none; const double d = nowMs() - a; most = juce::jmax(most, d), all += d; } });
+    std::printf("  %d breaks' waves: %.0f ms in all, %.1f at most for one, %d without\n", br.size(), all, most, none);
+    check(br.size() > 100 && none == 0, "every break of the bank has its wave");
+}
+
+void drumPart(Rig& r)
+{
+    msg([&] { wave::pick(wave::Sounds, ui::WAVE_ACTUEL); });
+    DrumView* v = nullptr;
+    msg([&] { v = new DrumView(r.c, 1); });
+    std::unique_ptr<DrumView> own(v);
+    r.show(*v, 932, 118);
+    check(r.until(6000.0, [&] { return v->picture() != nullptr && r.x.list(ad(2, 11, 1), 2) != nullptr && r.x.list(ad(2, 2, 1), 1) != nullptr; }), "the snare's picture and its lists come");
+    r.run(150.0);
+    r.png("waves_snare", 2.0f);
+    struct T { int h, pg, n; Pt by; const char* what; };
+    for (const T& t : { T { 0, 12, 2, { 0.0f, -14.0f }, "SNAP" }, T { 1, 2, 0, { 0.0f, -16.0f }, "PITCH DROP from higher" }, T { 1, 2, 1, { 40.0f, 0.0f }, "PITCH DROP longer" }, T { 2, 2, 2, { 0.0f, -16.0f }, "LIFT" },
+                        T { 3, 11, 2, { 60.0f, 0.0f }, "DECAY longer" }, T { 3, 11, 3, { 0.0f, 10.0f }, "LEVEL down" } }) {
+        Handle* h = nullptr;
+        msg([&] { Handle* q[] = { v->snap, v->drop, v->lift, v->decay }; h = q[t.h]; });
+        const auto a0 = ad(2, t.pg, 1);
+        const auto v0 = val(r, a0, t.n);
+        const auto a = mid(r, *h);
+        r.down(*v, a);
+        r.drag(*v, a + t.by, 8);
+        r.run(30.0);
+        const auto b = mid(r, *h);
+        if (t.h == 3 && t.n == 2) r.png("waves_snare_decay", 2.0f);
+        r.up();
+        r.run(250.0);
+        const auto v1 = val(r, a0, t.n);
+        check(v0 != v1, juce::String(t.what) + ": " + v0 + " to " + v1);
+        check(b.getDistanceFrom(a + t.by) < 12.0f, juce::String(t.what) + ": under the hand, " + juce::String(b.getDistanceFrom(a + t.by), 1) + " px");
+        r.undo();
+        same(val(r, a0, t.n), v0, juce::String(t.what) + ": UNDO");
+    }
+    // the hand to the new wave
+    double sum = 0.0, most = 0.0;
+    int n = 0;
+    Pt p = mid(r, *v->decay);
+    r.down(*v, p);
+    for (int i = 1; i <= 8; ++i) {
+        const void* was = nullptr;
+        msg([&] { was = v->picture().get(); });
+        const double t0 = nowMs();
+        r.drag(*v, p + Pt(18.0f * (float) i, 0.0f), 1);
+        if (r.until(1000.0, [&] { return v->picture().get() != was; })) { const double d = nowMs() - t0; sum += d, most = juce::jmax(most, d), ++n; }
+    }
+    r.up();
+    r.undo();
+    std::printf("  hand to the new wave: %.0f ms on average, %.0f at worst, %d of 8\n", sum / juce::jmax(1, n), most, n);
+    check(n >= 4 && sum / n < 600.0, "a new wave for each new value (its list goes by some 13 MS)");
+    for (int d = 2; d <= 3; ++d) {
+        msg([&] { v->show(d); });
+        r.until(3000.0, [&] { return v->picture() != nullptr; });
+        r.run(200.0);
+        r.png(d == 2 ? "waves_hat" : "waves_clap");
+    }
+    r.show(*v, 420, 84, 1.5f);
+    r.skin(5);
+    r.run(100.0);
+    r.png("waves_clap_paper_150");
+    r.skin(0);
+    msg([&] { own.reset(); });
+}
+
+void outPart(Rig& r)
+{
+    OutStrip* o = nullptr;
+    msg([&] { o = new OutStrip(r.c); });
+    std::unique_ptr<OutStrip> own(o);
+    r.show(*o, 932, 18);
+    r.run(300.0);
+    int rest = 0;
+    msg([&] { rest = o->columns(); });
+    r.png("waves_out_before", 2.0f);
+    written(r, true);
+    r.p.hand("", [](Core& c) { c.step(1, 1, 4, 0, 0); c.step(1, 1, 12, 0, 0); return true; });
+    auto play = [&] { r.p.send(P::CmdButton, LB_PLAY, 1); r.run(30.0); r.p.send(P::CmdButton, LB_PLAY, 0); };
+    play();
+    r.run(1500.0);
+    int n0 = 0, n1 = 0;
+    msg([&] { n0 = o->columns(); });
+    r.count();
+    const double c0 = r.cpu(), t0 = nowMs();
+    r.run(2000.0);
+    const double dt = nowMs() - t0;
+    double ms = r.cpu() - c0;
+    msg([&] { n1 = o->columns(); });
+    const int seenPaints = r.paints("out");
+    r.png("waves_out", 2.0f);
+    const double want = dt / 1000.0 * 932.0 / (8.0 * 60.0 / 170.0);
+    msg([&] { o->setVisible(false); });   // (the same two seconds without it: what the model costs by itself)
+    const double c1 = r.cpu();
+    r.run(2000.0);
+    const double base = r.cpu() - c1;
+    msg([&] { o->setVisible(true); });
+    std::printf("  without it: %.1f ms\n", base);
+    ms -= base;
+    std::printf("  what goes out: %d columns in %.0f ms (%.0f at the tempo), %d paints, %.1f ms of the message thread: %.2f %% of a core\n", n1 - n0, dt, want, seenPaints, ms, 100.0 * ms / dt);
+    check(n1 - n0 > want * 0.7 && n1 - n0 < want * 1.3, "it runs at the tempo, two bars wide");
+    check(ms / dt < 0.1, "it costs little");
+    // who sounds is told: the kick, the break
+    float k = 0.0f, b = 0.0f;
+    msg([&] { std::vector<P::MwCol> m(700); const int n = r.p.masterCols(m.data(), 700); for (int i = 0; i < n; ++i) k = juce::jmax(k, m[(size_t) i].who[0]), b = juce::jmax(b, m[(size_t) i].who[2]); });
+    check(k > 0.05f && b > 0.05f, "a kick's and a break's share in what goes out: " + juce::String(k, 2) + ", " + juce::String(b, 2));
+    play();
+    r.run(2500.0);
+    msg([&] { n0 = o->columns(); });
+    r.count();
+    r.run(700.0);
+    msg([&] { n1 = o->columns(); });
+    check(n1 == n0 && r.paints("out") == 0, "silent: it rests on what was heard, nothing painted (" + juce::String(n1 - n0) + ", " + juce::String(r.paints("out")) + ")");
+    r.show(*o, 500, 30, 1.5f);
+    r.skin(5);
+    r.run(60.0);
+    r.png("waves_out_paper_150");
+    r.skin(0);
+    written(r, false);
+    juce::ignoreUnused(rest);
+    msg([&] { own.reset(); });
+}
+
 int go(const juce::StringArray& args)
 {
     Rig r(args.isEmpty() ? juce::File() : juce::File::getCurrentWorkingDirectory().getChildFile(args[0]));
@@ -336,6 +510,9 @@ int go(const juce::StringArray& args)
     const auto on = [&](const char* s) { return args.size() < 2 || args[1] == s; };
     if (on("kick")) kickPart(r);
     if (on("break")) breakPart(r);
+    if (on("small")) smallPart(r);
+    if (on("drum")) drumPart(r);
+    if (on("out")) outPart(r);
     Control::hidesMouse = hid;
     return 0;
 }
