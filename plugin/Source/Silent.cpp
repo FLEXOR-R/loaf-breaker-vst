@@ -1046,6 +1046,7 @@ void LoafBreakerProcessor::getStateInformation(juce::MemoryBlock& dest)
 {
     juce::MemoryBlock flash;
     int roles = rolesWant;
+    hostSide->settle();                  // (a value the DAW has just set, heard by no block yet, is in it)
     auto take = [&](Core& c) { flash = silentImage(c); roles = c.rolesNow(); };
     if (lastAudioMs.load() == 0.0 && twinState.load() != 1) {   // (nothing heard yet, no window: no need of a second core)
         const juce::ScopedLock sl(lock);
@@ -1111,6 +1112,7 @@ void LoafBreakerProcessor::setStateInformation(const void* data, int size)
     pendingFlash = flash;
     rolesWant = roles;
     boot();                              // a fresh core with this project's image
+    hostSide->heldBack();
     histReset();
 }
 
