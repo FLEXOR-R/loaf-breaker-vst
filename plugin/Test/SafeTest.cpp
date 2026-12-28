@@ -1,6 +1,7 @@
 // lbsafe: the plugin's own processor, played by a thread as a DAW does, while UNDO, REDO, A | B, projects opened, the FM-1's
 // backups and the library's kicks go through it (28 Dec 2026). Every state is compared by a core of the test's own. lbsafe [seed] [gestures] [OUT]: the
 // project of the gestures kept too, as a plugin of before the 28th wrote it (for lbrender)
+#include "Loop.h"
 #include "../Source/PluginProcessor.h"
 #include <cstdio>
 #include <random>
@@ -360,14 +361,7 @@ static int run(uint32_t seed, int G, const char* keep)
 
 int main(int argc, char** argv)
 {
-    juce::ScopedJuceInitialiser_GUI gui;
-    juce::ScopedLowPowerModeDisabler awake;   // (a Mac puts a program without a window to sleep: a wait of 20 ms then lasts seconds)
     const uint32_t seed = argc > 1 ? (uint32_t) std::atoi(argv[1]) : 1u;
     const int G = argc > 2 ? std::atoi(argv[2]) : 24;
-    std::setvbuf(stdout, nullptr, _IOLBF, 1024);
-    int out = 1;
-    std::thread t([&] { out = run(seed, G, argc > 3 ? argv[3] : nullptr); juce::MessageManager::getInstance()->stopDispatchLoop(); });
-    juce::MessageManager::getInstance()->runDispatchLoop();
-    t.join();
-    return out;
+    return besideTheLoop([&] { return run(seed, G, argc > 3 ? argv[3] : nullptr); });
 }

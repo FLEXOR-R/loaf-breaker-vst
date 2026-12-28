@@ -1,6 +1,7 @@
 // lblink: the exchange with an FM-1 (Fm1Link, Fm1Desk), the processor's own, against a pretended one: the machine's transfer code itself (Fm1Pretend.c) on
 // a thread of its own, its cable two queues, its hands and its bad luck this test's (28 Dec 2026). lblink FM1.bak: what that FM-1 holds. Time runs FAST
 // times faster on both sides. lblink FM1.bak pics DIR: the windows as they look during an exchange, as pictures there.
+#include "Loop.h"
 #include "../Source/PluginProcessor.h"
 #include "../Source/PluginEditor.h"
 #include "../Source/Exchange.h"
@@ -419,13 +420,6 @@ static int run(const char* bakPath, const char* keep, const char* picsTo)
 
 int main(int argc, char** argv)
 {
-    juce::ScopedJuceInitialiser_GUI gui;
-    juce::ScopedLowPowerModeDisabler awake;   // (a Mac puts a program without a window to sleep: a wait of 20 ms then lasts seconds)
-    std::setvbuf(stdout, nullptr, _IOLBF, 1024);
     if (argc < 2) { std::printf("lblink FM1.bak\n"); return 2; }
-    int out = 1;
-    std::thread t([&] { out = run(argv[1], argc > 2 ? argv[2] : nullptr, argc > 3 ? argv[3] : "pics"); juce::MessageManager::getInstance()->stopDispatchLoop(); });
-    juce::MessageManager::getInstance()->runDispatchLoop();
-    t.join();
-    return out;
+    return besideTheLoop([&] { return run(argv[1], argc > 2 ? argv[2] : nullptr, argc > 3 ? argv[3] : "pics"); });
 }
