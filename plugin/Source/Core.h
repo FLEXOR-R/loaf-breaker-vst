@@ -138,6 +138,8 @@ public:
     uint32_t (*drumSize)() = nullptr;
     int (*drumRead)(int v, int k, uint8_t* blob) = nullptr;
     int (*drumPut)(int v, int k, const uint8_t* blob) = nullptr;
+    int (*drumName)(const uint8_t* blob, char* out, int cap) = nullptr;
+    uint32_t (*pieceCrc)(const uint8_t* blob) = nullptr;   // the same sound or pattern, the same number
     uint32_t (*drumRender)(int v, const uint8_t* blob, float* lr, uint32_t frames) = nullptr;
     int (*kickPicOf)(const uint8_t* blob, int n, int ms, float* out) = nullptr;
     int (*kickName)(const uint8_t* blob, char* out, int cap) = nullptr;
