@@ -91,6 +91,7 @@ public:
     bool histIfNew(uint32_t& serial, HistView& out);
     std::atomic<int> handsOn { 0 };              // hands of the window that hold something (XModel's begin, end): their step isn't over before they let go
     void editName(const juce::String& s);        // what the hand is on, for the step's name (the window, as it turns something)
+    void editStep(const juce::String& s);        // .. several settings in one hand (a mix pasted): the whole step is called so (28 Dec 2026)
     // a project opened from the window (a preset, a .lbpreset): put in place while it plays when it can be, a step for UNDO
     bool openProject(const juce::MemoryBlock& b, const juce::String& name);
     bool viewIfNew(uint32_t& serial, lb_view_t& out);   // (ABI 23) the page's own view (lb_view), 30 a second while shown
@@ -392,6 +393,7 @@ private:
     juce::SpinLock nameLock;
     struct Named { char t[40]; double at; } names[8] {};   // (what the hand turned last, when)
     int nNames = 0;
+    Named whole {};
     juce::String histCall(double from, uint32_t d);
     struct DirtyMark : juce::AsyncUpdater {
         explicit DirtyMark(LoafBreakerProcessor& p) : proc(p) {}
