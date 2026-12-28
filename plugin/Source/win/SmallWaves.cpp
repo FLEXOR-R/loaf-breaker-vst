@@ -207,7 +207,7 @@ void Thumb::told(const XModel::Moved& m)
 {
     bool n = m.has(Pics::PcModel) && looks != wave::stamp();
     if (what == Sound) if (auto p = c.x.pic(ask); p != nullptr && p != pic) pic = std::move(p), n = true;
-    if (what == Slice && (m.has(Pics::PcWave) || hand.a == nullptr)) n |= hand.take(c.x);
+    if (what == Slice && (m.has(Pics::PcWave) || hand.a == nullptr)) n |= hand.take(c);
     if (n) { ++rev; repaint(); }
 }
 void Thumb::wave(juce::Graphics& g, juce::Rectangle<float> r)
@@ -234,7 +234,7 @@ void Thumb::paint(juce::Graphics& g)
         static double lastMade = 0.0;
         const double now = juce::Time::getMillisecondCounterHiRes();
         if (now - lastMade < 10.0) juce::Timer::callAfterDelay(12, [me = juce::Component::SafePointer<Thumb>(this)] { if (me != nullptr) me->repaint(); });
-        else { if (auto p = breakCols(name); p != nullptr) cols = p; else cols = nullptr; waits = false, ++rev; lastMade = juce::Time::getMillisecondCounterHiRes(); }
+        else { if (auto p = breakCols(c, name); p != nullptr) cols = p; else cols = nullptr; waits = false, ++rev; lastMade = juce::Time::getMillisecondCounterHiRes(); }
     }
     if (looks != wave::stamp()) looks = wave::stamp(), ++rev;
     if (what == Nothing) return;

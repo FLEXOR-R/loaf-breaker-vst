@@ -76,14 +76,14 @@ private:
 };
 
 // ---- the break in hand: its two bars, its slices (28 Dec 2026) ----
-// Any break's columns, from the bank's own file (134 of them) or from the core (the one in hand): made once, kept by its name. Null: there is none of that name
-std::shared_ptr<const wave::Cols> breakCols(const juce::String& name);
+// Any break's columns, from the bank's own file (134 of them), from the player's own (OwnBreaks) or from the core (the one in hand): made once, kept by its name. Null: there is none of that name
+std::shared_ptr<const wave::Cols> breakCols(Ctx&, const juce::String& name);
 struct BreakPics                         // what is drawn of a break: the one in hand, SPLIT's other one
 {
     std::shared_ptr<const wave::Cols> a, b;
     std::vector<float> cuts;             // its slices' starts, 0..1, then 1
     uint32_t serial = 0;
-    bool take(XModel&);                  // (true: another one)
+    bool take(Ctx&);                     // (true: another one)
     float gainA = 1.0f, gainB = 1.0f;
 };
 Role roleOf(uint8_t bits);               // a slice's roles (K 1, S 2, H 4, P 8): the one it is drawn as, a snare's first, as the firmware
@@ -136,6 +136,43 @@ private:
     float markTo = 0.0f;
     bool roles = false, marked = false;
     static constexpr float TOP = 20.0f, FOOT = 20.0f;
+};
+
+// ---- a sound file dropped in, before it is a break (OwnBreaks' draft): the whole of it, the two bars taken, BAR 1 pulled where it begins ----
+class DraftView : public Touch
+{
+public:
+    explicit DraftView(Ctx&);
+    static constexpr int leastWidth = 300, leastHeight = 60;
+    static int wantedHeight(int width) { return BreakView::wantedHeight(width); }
+    void show(int draft);                            // (0: none)
+    void again();                                    // its tempo or its bars were changed beside it (while it is being read it looks by itself)
+    std::function<void()> onChange;                  // it is read, or its BAR 1 was moved
+    float xAt(double seconds) const;
+    double secondsAt(float x) const;
+    void paint(juce::Graphics&) override;
+    void resized() override { ++rev; }
+    void mouseMove(const juce::MouseEvent&) override;
+    void mouseDown(const juce::MouseEvent&) override;
+protected:
+    void click(const juce::MouseEvent&) override;    // heard as it would be cut
+    void pull(const juce::MouseEvent&) override;
+    void letGo(const juce::MouseEvent&) override;
+    bool pulls() const override { return mine; }
+    juce::String said() override { return "THE FILE, ITS BAR 1"; }
+private:
+    void waves(juce::Graphics&);
+    double start() const;
+    double taken() const;                            // how long, seconds
+    Still still;
+    int id = 0;
+    uint32_t serial = 0;
+    uint64_t rev = 1;
+    bool ready = false, bad = false, mine = false, looks = false;
+    double bpm = 0.0, at = 0.0, len = 0.0, to = -1.0;
+    int bars = 2;
+    juce::String say;
+    std::vector<float> cols;
 };
 
 // ---- a lane's wave: the kick under its hits, or the pieces of the break as they will be heard (lb_look), along the pattern's bars. It never takes the mouse: the grid's hands are ----

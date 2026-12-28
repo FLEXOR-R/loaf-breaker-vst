@@ -3,6 +3,9 @@
 #include "Win.h"
 #include "../Source/win/Waves.h"
 #include "../Source/win/Carry.h"
+#include "../Source/OwnBreaks.h"
+#include "../Source/Fm1Desk.h"
+#include <juce_audio_formats/juce_audio_formats.h>
 
 namespace
 {
@@ -290,7 +293,7 @@ void breakPart(Rig& r)
     bool on = false;
     juce::String bn;
     msg([&] { on = r.x.page[4].sp_on != 0; bn = r.x.page[4].sp_b; });
-    check(on && breakCols(bn) != nullptr, "SPLIT on, its other break read: " + bn);
+    check(on && breakCols(r.c, bn) != nullptr, "SPLIT on, its other break read: " + bn);
     r.png("waves_break_split");
     r.p.hand("", [](Core& c) { c.viewEdit(5, 1, 0, -1, 0); return true; });
     r.run(200.0);
@@ -406,7 +409,7 @@ void smallPart(Rig& r)
     // all 134 of the bank: how long each takes
     double most = 0.0, all = 0.0;
     int none = 0;
-    msg([&] { for (auto& n : br) { const double a = nowMs(); if (breakCols(n) == nullptr) ++none; const double d = nowMs() - a; most = juce::jmax(most, d), all += d; } });
+    msg([&] { for (auto& n : br) { const double a = nowMs(); if (breakCols(r.c, n) == nullptr) ++none; const double d = nowMs() - a; most = juce::jmax(most, d), all += d; } });
     std::printf("  %d breaks' waves: %.0f ms in all, %.1f at most for one, %d without\n", br.size(), all, most, none);
     check(br.size() > 100 && none == 0, "every break of the bank has its wave");
 }
@@ -534,6 +537,54 @@ void outPart(Rig& r)
     msg([&] { own.reset(); });
 }
 
+// a sound file of the player's: BAR 1 pulled, added, its wave everywhere a break's is
+void draftPart(Rig& r)
+{
+    // (two bars of short knocks at 150, half a second of nothing before them)
+    const auto f = juce::File::createTempFile(".wav");
+    {
+        juce::AudioBuffer<float> b(1, (int) (44100 * 4.2));
+        b.clear();
+        for (int i = 0; i < 16; ++i) for (int k = 0; k < 6000; ++k) if (const int at = 22050 + (int) (i * 8820.0) + k; at < b.getNumSamples()) b.setSample(0, at, (i % 2 ? 0.4f : 0.8f) * std::exp(-(float) k / 900.0f) * std::sin((float) k * (i % 4 == 2 ? 0.35f : 0.03f)));
+        std::unique_ptr<juce::OutputStream> o = f.createOutputStream();
+        if (auto w = juce::WavAudioFormat().createWriterFor(o, juce::AudioFormatWriterOptions().withSampleRate(44100.0).withNumChannels(1).withBitsPerSample(16))) w->writeFromAudioSampleBuffer(b, 0, b.getNumSamples());
+    }
+    DraftView* v = nullptr;
+    int id = 0, told = 0;
+    auto& own = *r.p.ownBreaks;
+    msg([&] { v = new DraftView(r.c); v->onChange = [&] { ++told; }; id = own.drop(f); v->show(id); });
+    std::unique_ptr<DraftView> keep(v);
+    r.show(*v, 700, 90);
+    OwnBreaks::Draft d;
+    uint32_t s = 0;
+    check(r.until(8000.0, [&] { own.draftIfNew(id, s, d); return d.state == OwnBreaks::Draft::Ready; }), "the file is read: " + d.say);
+    r.until(1000.0, [&] { return told > 0; });
+    r.run(100.0);
+    r.png("waves_draft", 2.0f);
+    const double was = d.start;
+    float x = 0.0f, per = 0.0f;
+    msg([&] { x = v->xAt(was); per = v->xAt(1.0) - v->xAt(0.0); });
+    r.pull(*v, { x, 50.0f }, { per * 0.4f, 0.0f }, juce::ModifierKeys::commandModifier);   // (a beat later)
+    r.run(300.0);
+    own.draftIfNew(id, s, d);
+    check(std::abs(d.start - was - 0.4) < 0.02, "BAR 1 pulled 0.4 s later: " + juce::String(was, 3) + " to " + juce::String(d.start, 3));
+    // taken: a break like the others, its wave in the lists
+    const auto home = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("lbwin-waves-" + juce::Uuid().toString());
+    home.createDirectory();
+    const auto before = std::exchange(Fm1Desk::homeAt, home);   // (never in the Documents of who runs the test)
+    int number = -1;
+    msg([&] { own.setName(id, "KNOCKS"); own.add(id, [&](bool ok, int n, const juce::String&) { number = ok ? n : -2; }); });
+    r.until(8000.0, [&] { return number != -1; });
+    juce::String nm;
+    int cols = 0;
+    msg([&] { if (number >= 0 && number < (int) r.p.breaks().size()) nm = r.p.breaks()[(size_t) number].name; if (auto p = breakCols(r.c, nm); p != nullptr) cols = p->n(); });
+    check(number >= 0 && cols > 1000, "added: break " + juce::String(number + 1) + ", " + nm + ", with its wave");
+    msg([&] { own.close(id); keep.reset(); });
+    Fm1Desk::homeAt = before;
+    home.deleteRecursively();
+    f.deleteFile();
+}
+
 int go(const juce::StringArray& args)
 {
     Rig r(args.isEmpty() ? juce::File() : juce::File::getCurrentWorkingDirectory().getChildFile(args[0]));
@@ -542,6 +593,7 @@ int go(const juce::StringArray& args)
     const auto on = [&](const char* s) { return args.size() < 2 || args[1].contains(s); };
     if (on("kick")) kickPart(r);
     if (on("break")) breakPart(r);
+    if (on("draft")) draftPart(r);
     if (on("small")) smallPart(r);
     if (on("drum")) drumPart(r);
     if (on("out")) outPart(r);

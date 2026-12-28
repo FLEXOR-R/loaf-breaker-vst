@@ -1,5 +1,6 @@
 #include "Waves.h"
 #include "Carry.h"
+#include "../OwnBreaks.h"
 
 namespace win
 {
@@ -9,6 +10,7 @@ namespace
 struct Slot { char name[12]; uint32_t bpm, rate, len, off, bytes; uint8_t bars, nslices; uint16_t rsv; uint32_t slice[33]; };   // (tools/prep_breaks.py's: 168 bytes)
 static_assert(sizeof(Slot) == 168);
 std::map<juce::String, std::shared_ptr<const wave::Cols>>& shelf() { static std::map<juce::String, std::shared_ptr<const wave::Cols>> s; return s; }
+std::map<std::weak_ptr<const OwnBreak>, std::shared_ptr<const wave::Cols>, std::owner_less<>>& owns() { static std::map<std::weak_ptr<const OwnBreak>, std::shared_ptr<const wave::Cols>, std::owner_less<>> s; return s; }
 const Slot* slotOf(const juce::String& name, const juce::MemoryBlock& f)
 {
     if (f.getSize() < 16 + sizeof(Slot)) return nullptr;
@@ -21,19 +23,31 @@ const Slot* slotOf(const juce::String& name, const juce::MemoryBlock& f)
     return nullptr;
 }
 }
-std::shared_ptr<const wave::Cols> breakCols(const juce::String& name)
+std::shared_ptr<const wave::Cols> breakCols(Ctx& c, const juce::String& name)
 {
     const auto k = name.trim().toUpperCase();
     if (k.isEmpty()) return nullptr;
+    // the player's own first (its name may have been another one's before: kept by the sound itself, those gone let go)
+    if (c.proc.ownBreaks != nullptr)
+        if (const auto set = c.proc.ownBreaks->now(); set != nullptr)
+            for (auto& a : set->v)
+                if (a.s == OwnSet::Here && a.b != nullptr && a.b->kind == OwnBreak::Own && a.b->name.trim().equalsIgnoreCase(k) && ! a.b->pcm.empty()) {
+                    auto& o = owns();
+                    for (auto i = o.begin(); i != o.end();) i = i->first.expired() ? o.erase(i) : std::next(i);
+                    if (auto i = o.find(a.b); i != o.end()) return i->second;
+                    atEnd([] { shelf().clear(), owns().clear(); });
+                    return o[a.b] = std::make_shared<wave::Cols>(wave::ofSamples(a.b->pcm.data(), (int) a.b->pcm.size(), 1408, 44100.0f));
+                }
     if (auto i = shelf().find(k); i != shelf().end()) return i->second;
     std::shared_ptr<const wave::Cols> p;
     const auto& f = Core::bankFile();
     if (const auto* s = slotOf(k, f)) p = std::make_shared<wave::Cols>(wave::ofSamples(reinterpret_cast<const int16_t*>(static_cast<const uint8_t*>(f.getData()) + s->off), (int) s->len, 1408, (float) s->rate));
-    atEnd([] { shelf().clear(); });
+    atEnd([] { shelf().clear(), owns().clear(); });
     return shelf()[k] = p;
 }
-bool BreakPics::take(XModel& x)
+bool BreakPics::take(Ctx& c)
 {
+    auto& x = c.x;
     bool n = false;
     if (x.wave.serial != serial || (a == nullptr && ! x.wave.cols.empty())) {
         serial = x.wave.serial;
@@ -45,7 +59,7 @@ bool BreakPics::take(XModel& x)
         n = true;
     }
     const auto& sp = x.page[4];
-    auto o = sp.sp_on != 0 ? breakCols(juce::String(sp.sp_b)) : nullptr;
+    auto o = sp.sp_on != 0 ? breakCols(c, juce::String(sp.sp_b)) : nullptr;
     if (o != b) { b = std::move(o); gainB = b != nullptr ? 1.0f / juce::jmax(0.05f, b->peak()) : 1.0f; n = true; }
     return n;
 }
@@ -99,7 +113,7 @@ BreakView::BreakView(Ctx& cc) : Touch(cc)
 void BreakView::told(const XModel::Moved& m)
 {
     bool n = false;
-    if (m.has(Pics::PcWave | (Pics::PcView << 4))) { if (pics.take(c.x)) n = true, pick.clear(); }
+    if (m.has(Pics::PcWave | (Pics::PcView << 4))) { if (pics.take(c)) n = true, pick.clear(); }
     if (m.has(Pics::PcView << 3 | Pics::PcView << 4)) n = true;
     if (m.has(Pics::PcModel) && looks != wave::stamp()) n = true;
     if (roles && (m.settings || m.all)) n = true;
@@ -264,6 +278,99 @@ void BreakView::waves(juce::Graphics& g)
     }
 }
 
+// ---- a file dropped in ----
+DraftView::DraftView(Ctx& cc) : Touch(cc)
+{
+    setName("draft");
+    setOpaque(true);
+    help = { "THE FILE", "Pull BAR 1 to where the first bar begins. A click plays what would be cut.", {}, { "SHIFT", "FINER", "CTRL", "NOT ONTO A HIT" }, {} };
+}
+void DraftView::show(int d) { id = d, serial = 0, ready = bad = false, to = -1.0; cols.clear(); say = {}; ++rev; again(); repaint(); }
+void DraftView::again()
+{
+    if (id == 0 || c.proc.ownBreaks == nullptr) return;
+    OwnBreaks::Draft d;
+    if (c.proc.ownBreaks->draftIfNew(id, serial, d)) {
+        const bool was = ready;
+        ready = d.state == OwnBreaks::Draft::Ready || d.state == OwnBreaks::Draft::Adding || d.state == OwnBreaks::Draft::Added;
+        bad = d.state == OwnBreaks::Draft::Refused;
+        const bool moved = std::abs(at - d.start) > 1.0e-6;
+        bpm = d.bpm, at = d.start, len = d.seconds, bars = d.bars, say = d.say, cols = std::move(d.pic);
+        if (! mine) to = -1.0;
+        ++rev;
+        repaint();
+        if (onChange && (ready != was || moved || bad)) onChange();
+    }
+    if (! ready && ! bad && ! std::exchange(looks, true)) juce::Timer::callAfterDelay(60, [me = juce::Component::SafePointer<DraftView>(this)] { if (me != nullptr) me->looks = false, me->again(); });
+}
+double DraftView::start() const { return to >= 0.0 ? to : at; }
+double DraftView::taken() const { return bpm > 0.0 ? bars * 240.0 / bpm : 0.0; }
+float DraftView::xAt(double s) const { return 8.0f + (float) (s / juce::jmax(0.01, len)) * ((float) getWidth() - 16.0f); }
+double DraftView::secondsAt(float x) const { return (double) (x - 8.0f) / juce::jmax(1.0, (double) getWidth() - 16.0) * len; }
+void DraftView::mouseMove(const juce::MouseEvent& e) { setMouseCursor(ready && std::abs(e.position.x - xAt(start())) <= 7.0f ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::NormalCursor); }
+void DraftView::mouseDown(const juce::MouseEvent& e)
+{
+    const float x = xAt(start());            // (its line, or its flag beside it)
+    mine = ready && ! e.mods.isPopupMenu() && (std::abs(e.position.x - x) <= 7.0f || (e.position.y < 20.0f && e.position.x > x && e.position.x < x + 48.0f));
+    to = -1.0;
+    Touch::mouseDown(e);
+}
+void DraftView::pull(const juce::MouseEvent& e)
+{
+    if (! mine) return;
+    to = juce::jlimit(0.0, juce::jmax(0.0, len - 0.05), at + (double) e.getDistanceFromDragStartX() / juce::jmax(1.0, (double) getWidth() - 16.0) * len * (e.mods.isShiftDown() ? 0.1 : 1.0));
+    ++rev;
+    repaint();
+}
+void DraftView::letGo(const juce::MouseEvent& e)
+{
+    if (! std::exchange(mine, false) || to < 0.0) return;
+    if (c.proc.ownBreaks != nullptr) { at = to; c.proc.ownBreaks->setStart(id, to, ! e.mods.isCommandDown()); }
+    again();
+    juce::Timer::callAfterDelay(120, [me = juce::Component::SafePointer<DraftView>(this)] { if (me != nullptr) me->again(); });   // (onto the hit beside it)
+    if (onChange) onChange();
+}
+void DraftView::click(const juce::MouseEvent&) { if (ready && c.proc.ownBreaks != nullptr) c.proc.ownBreaks->hear(id); }
+void DraftView::paint(juce::Graphics& g) { painted(*this); still.draw(g, getLocalBounds(), rev, [this](juce::Graphics& q) { waves(q); }, true); }
+void DraftView::waves(juce::Graphics& g)
+{
+    const auto well = col(Role::well), ink = col(Role::ink);
+    const float w = (float) getWidth(), h = (float) getHeight(), top = 20.0f, mid = top + (h - top - 4.0f) * 0.5f, amp = (h - top - 4.0f) * 0.5f;
+    g.fillAll(well);
+    if (cols.size() < 4 || len <= 0.0) { if (id != 0) text(g, win::fit({ bad ? say : "THE FILE IS BEING READ", "NOT READ" }, w - 20.0f, 13.0f, Medium), { 10.0f, mid - 9.0f, w - 20.0f, 18.0f }, 13.0f, Medium, Role::value); return; }
+    const float x0 = xAt(start()), x1 = juce::jmin(w - 8.0f, xAt(start() + taken()));
+    if (ready) {
+        g.setColour(mix(well, ink, 0.13f));
+        g.fillRect(x0, top, x1 - x0, h - top);
+        // its beats, its bars
+        const double beat = 60.0 / juce::jmax(1.0, bpm);
+        if (xAt(beat) - xAt(0.0) >= 4.0f)
+            for (int i = 1; i < bars * 4; ++i) { const float x = std::round(xAt(start() + i * beat)); if (x < w - 8.0f) { g.setColour(mix(well, ink, i % 4 ? 0.28f : 0.55f)); g.fillRect(x, top, 1.0f, h - top); } }
+    }
+    const int n = (int) cols.size() / 2;
+    float pk = 0.01f;
+    for (float v : cols) pk = juce::jmax(pk, std::abs(v));
+    juce::RectangleList<float> in, out;
+    for (float x = 8.0f; x < w - 8.0f; x += 1.0f) {
+        const int a = juce::jlimit(0, n - 1, (int) ((x - 8.0f) / (w - 16.0f) * (float) n)), b = juce::jlimit(a + 1, n, (int) std::ceil((x - 7.0f) / (w - 16.0f) * (float) n));
+        float lo = 0.0f, hi = 0.0f;
+        for (int i = a; i < b; ++i) lo = juce::jmin(lo, cols[(size_t) i * 2]), hi = juce::jmax(hi, cols[(size_t) i * 2 + 1]);
+        const float y0 = mid - hi / pk * amp, y1 = mid - lo / pk * amp;
+        (ready && x >= x0 && x < x1 ? in : out).addWithoutMerging({ x, y0, 1.0f, juce::jmax(1.0f, y1 - y0) });
+    }
+    g.setColour(mix(well, ink, 0.4f)); g.fillRectList(out);
+    g.setColour(col(Role::brk)); g.fillRectList(in);
+    if (! ready) return;
+    g.setColour(ink);
+    g.fillRect(x0 - 1.0f, 2.0f, 2.0f, h - 2.0f);
+    const float fw = width("BAR 1", 13.0f, Bold) + 10.0f, fx = juce::jmin(x0 - 1.0f, w - fw);
+    g.fillRect(fx, 2.0f, fw, 16.0f);
+    text(g, "BAR 1", { fx + 5.0f, 2.0f, fw, 16.0f }, 13.0f, Bold, well);
+    const auto t = juce::String(bars) + (bars > 1 ? " BARS, " : " BAR, ") + juce::String(bpm, 1) + " BPM";
+    const float tw = width(t, 13.0f, Semi);
+    if (tw + fw + 20.0f < w) text(g, t, { fx + fw + 8.0f + tw < w ? fx + fw + 8.0f : fx - tw - 8.0f, 2.0f, tw + 2.0f, 16.0f }, 13.0f, Semi, Role::value);
+}
+
 // ---- a lane's wave ----
 LaneWave::LaneWave(Ctx& cc, Lane l) : c(cc), lane(l), view(cc.x, [this](const XModel::Moved& m) { told(m); })
 {
@@ -295,7 +402,7 @@ void LaneWave::told(const XModel::Moved& m)
         const auto* p = pic.get();
         add(&p, sizeof p);
     } else {
-        pics.take(c.x);
+        pics.take(c);
         add(c.x.look.s, sizeof c.x.look.s), add(c.x.page[3].role, sizeof c.x.page[3].role), add(&pics.serial, sizeof pics.serial);
         for (int s = 0; s < 32; ++s) add(q.brk[s], 3);
         const auto* p = pics.b.get();
