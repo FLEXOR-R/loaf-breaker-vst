@@ -10,6 +10,11 @@ using P = LoafBreakerProcessor;
 static int oks = 0, fails = 0;
 static void check(bool ok, const char* what) { if (ok) ++oks; else { ++fails; std::printf("FAIL: %s\n", what); } }
 static double nowMs() { return juce::Time::getMillisecondCounterHiRes(); }
+static void at(const juce::String& what)   // (where it is and since when: a check that hangs elsewhere than here says it by its last line)
+{
+    static const double t0 = nowMs();
+    std::printf("%6.1f s  %s\n", (nowMs() - t0) / 1000.0, what.toRawUTF8());
+}
 static void wait(int ms) { juce::Thread::sleep(ms); }   // (the test has a thread of its own, the window's messages run on the main one)
 template <class F> static void msg(F f)  // done on the message thread, as the window does
 {
@@ -138,8 +143,10 @@ static int run(uint32_t seed, int G, const char* keep)
     std::mt19937 rnd(seed);
     auto r = [&](int n) { return (int) (rnd() % (uint32_t) n); };
     std::unique_ptr<P> pp;
+    at("a new plugin");
     msg([&] { pp = std::make_unique<P>(); });
     P& p = *pp;
+    at("made");
     Judge J;
     if (! J.ok || p.breaks().empty()) { std::printf("FAIL: no core: %s\n", p.status().toRawUTF8()); return 1; }
     p.windowOpen(true);
@@ -151,6 +158,7 @@ static int run(uint32_t seed, int G, const char* keep)
     check(J.diff(im0, image(project(p))) == 0, "a project saved twice is the same");
     press(p, LB_PLAY);
     wait(600);
+    at("it plays: gestures, each undone and done again");
 
     // gestures, each undone and done again
     static const int PAGES[] = { LB_HOME, LB_FX, LB_ENV, LB_LFO, LB_EDIT, LB_ARP, LB_SEQ, LB_GLO };
@@ -158,6 +166,7 @@ static int run(uint32_t seed, int G, const char* keep)
     std::vector<juce::String> names;
     int moved = 0, same = 0;
     for (int g = 0; g < G; ++g) {
+        if (g > 0 && g % 5 == 0) at(juce::String(g) + " gestures");
         if (r(3) == 0) press(p, PAGES[r(7)], 20);
         if (r(4) == 0) { p.send(P::CmdTurn, LB_SELECT, r(5) - 2); wait(30); }
         wait(550);
@@ -205,6 +214,7 @@ static int run(uint32_t seed, int G, const char* keep)
         const auto pr = project(p);
         juce::File::getCurrentWorkingDirectory().getChildFile(keep).replaceWithData(pr.getData(), pr.getSize() - 12);
     }
+    at("A | B");
     // A | B
     {
         const auto a = image(project(p));
@@ -223,6 +233,7 @@ static int run(uint32_t seed, int G, const char* keep)
         check(ask(p, P::HistRedo) && view(p).ab == 1, "REDO to B");
         check(ask(p, P::HistCopy) && ask(p, P::HistAB) && view(p).ab == 0 && J.diff(b, image(project(p))) == 0, "COPY: A as B");
     }
+    at("a project opened, undone");
     // a project opened (a preset), undone
     {
         const auto b = image(project(p));
@@ -236,6 +247,7 @@ static int run(uint32_t seed, int G, const char* keep)
         check(view(p).undoWhat == "PRESET" && ask(p, P::HistUndo) && J.diff(b, image(project(p))) == 0, "UNDO of a preset opened");
         std::printf("a preset opened in %.0f ms, longest silence %.0f ms (before %.0f)\n", took, (double) pl->longest * 256.0 / 44.1, (double) s0 * 256.0 / 44.1);
     }
+    at("the pictures");
     // the sound's big picture while everything goes on (28 Dec 2026: drawn with holes 6 openings of 13): the right one, soon (0.4 s when only a second
     // look tells, more on a machine that has much to do)
     {
@@ -267,6 +279,7 @@ static int run(uint32_t seed, int G, const char* keep)
         }
         check(good == all, ("the picture is the sound's: " + juce::String(good) + " of " + juce::String(all) + ", the slowest " + juce::String((int) slow) + " ms").toRawUTF8());
     }
+    at("the FM-1 out and in");
     // the FM-1: out, in, the same, to the byte: stopped, then as it plays (a kick then writes down by itself how loud AUTO GAIN hears it, here and
     // on an FM-1, set2.kps old[3] and old[5]: the FM-1's own are kept for a kick that is still its)
     {
@@ -303,6 +316,7 @@ static int run(uint32_t seed, int G, const char* keep)
         p.kickHear(k);
         wait(300);
     }
+    at("the project shut and opened again");
     // the project shut and opened again; one of before the 28th (no word on its slices)
     {
         const auto pr = project(p);
@@ -317,6 +331,7 @@ static int run(uint32_t seed, int G, const char* keep)
         check(ro == (p.ownEdition() ? 1 : 0), "a project of before: its slices as then");
         msg([&] { q.reset(); });
     }
+    at("several at once");
     // several at once, opened and shut while the first plays
     {
         std::vector<std::unique_ptr<P>> v;
@@ -346,6 +361,7 @@ static int run(uint32_t seed, int G, const char* keep)
 int main(int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
+    juce::ScopedLowPowerModeDisabler awake;   // (a Mac puts a program without a window to sleep: a wait of 20 ms then lasts seconds)
     const uint32_t seed = argc > 1 ? (uint32_t) std::atoi(argv[1]) : 1u;
     const int G = argc > 2 ? std::atoi(argv[2]) : 24;
     std::setvbuf(stdout, nullptr, _IOLBF, 1024);
