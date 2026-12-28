@@ -439,7 +439,9 @@ typedef struct {
 } lb_drop_t;
 LB_API void lb_drop(lb_drop_t *o);
 /* A black key's function f (BKF_*, lb_view 1's fname order) by itself, whatever key it is on, or none. HAND: pressed (down 1) and let go (0), as its key
- * would (held or latched, its own settings); 1 done. READ: the functions heard now, a byte each; how many there are */
+ * would (held or latched, its own settings), at the next millisecond; two down at once, ARP and NTE beside them; 1 done. 0: it isn't in this
+ * edition; the FM-1 hears it only where a key has it, and none does (DST, DRV, SUB, HRM to CLK, MEQ, MOD, RSB, the drums' switches latched, ARP
+ * and NTE, which are a key's own: the one touched last). READ: the functions heard now, a byte each; how many bytes */
 LB_API int lb_fn(int f, int down);
 LB_API int lb_fn_on(uint8_t *on, int max);
 

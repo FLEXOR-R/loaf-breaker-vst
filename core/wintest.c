@@ -3,7 +3,7 @@
 #define ALL(X) X(lb_bank) X(lb_init) X(lb_ms) X(lb_audio_ex) X(lb_abi) X(lb_key) X(lb_button) X(lb_turn) X(lb_step) X(lb_set) X(lb_tempo) X(lb_break_go) \
     X(lb_breaks) X(lb_bseq_edit) X(lb_sk_n) X(lb_sk_set) X(lb_x_parts) X(lb_x_read) X(lb_x_turn) X(lb_x_step) X(lb_x_options) X(lb_x_say) X(lb_x_vsay) \
     X(lb_x_list) X(lb_x_put) X(lb_x_pick) X(lb_x_fx_list) X(lb_pic) X(lb_pic_sig) X(lb_twin_size) X(lb_twin_take) X(lb_twin_put) X(lb_twin_serial) \
-    X(lb_state_size) X(lb_state_get) X(lb_state_at) X(lb_state_diff) X(lb_look) X(lb_look_keep) X(lb_drop) X(lb_model) X(lb_view) X(lb_view_edit) X(lb_seq) X(lb_state_step) X(lb_state_put) X(lb_roles)
+    X(lb_state_size) X(lb_state_get) X(lb_state_at) X(lb_state_diff) X(lb_look) X(lb_look_keep) X(lb_drop) X(lb_model) X(lb_view) X(lb_view_edit) X(lb_fn) X(lb_fn_on) X(lb_key_index) X(lb_flash_get) X(lb_flash_size) X(lb_seq) X(lb_state_step) X(lb_state_put) X(lb_roles)
 #include "testcore.h"
 #include <stddef.h>
 static core_t C, S;                      /* the one that plays; the silent one, which says what a SAVE keeps */
@@ -185,6 +185,11 @@ static void reads(void)
         same("lb_look", "it");
         C.lb_drop_(&dr);
         same("lb_drop", "it");
+        {
+            uint8_t on[128];
+            ok(C.lb_fn_on_(on, 128) > 40, "the functions there are", "lb_fn_on");
+            same("lb_fn_on", "it");
+        }
         ok(dr.to >= 0 && dr.to < 64 && dr.sel >= 0 && dr.sel < 8, "a drop lands on a pattern", "lb_drop");
     }
 }
@@ -630,6 +635,127 @@ static void drops(void)
     C.lb_twin_put_(LB_TWIN_STATE, NEW);
 }
 
+/* ---- lb_fn: a function by itself is its key pressed, whatever key it is on ---- */
+#define FN_BUF 16384
+static float *fn_out[2];                 /* (32 times 512 frames) */
+static uint8_t *fn_fl[2], fn_heard[2][128];
+static uint32_t fn_nfl;
+static core_t fn_c;                      /* (the clock at D, the core's functions with it) */
+static void rec(int frames, float *o)    /* (testcore.h's run, its sound kept) */
+{
+    while (frames > 0) {
+        const uint64_t nx = (uint64_t)(C.ms + 1u) * 441u / 10u;
+        int m = C.fr >= nx ? 0 : (int)(nx - C.fr);
+        m = m > frames ? frames : m;
+        run(&C, m ? m : 1);              /* (never across a millisecond: what lr has is all of it) */
+        m = m ? m : 1;
+        memcpy(o, lr, 2 * (size_t)m * sizeof(float));
+        o += 2 * m, frames -= m;
+    }
+}
+static int fn_go(int how, int f, int w)  /* from D: 0 nobody, 1 black key 3, 2 lb_fn; held 0.2 s, let go; with a SAVE and OCT + in it */
+{
+    const int k = C.lb_key_index_(1, 3);
+    int r = 1, i, n = 0;
+    C.lb_twin_put_(LB_TWIN_STATE, D), C = fn_c;
+    for (i = 0; i < 32; i++) {
+        if (i == 2) {
+            if (how == 1) C.lb_key_(k, 1, 100);
+            if (how == 2) r = C.lb_fn_(f, 1);
+        }
+        if (i == 6 || i == 7) C.lb_button_(LB_OCTUP, i == 6);
+        if (i == 9 || i == 10) C.lb_button_(LB_OCTDN, i == 9);
+        if (i == 12) memset(fn_heard[w], 0, 128), C.lb_fn_on_(fn_heard[w], 128);
+        if (i == 13 || i == 14) C.lb_button_(LB_SAVE, i == 13);
+        if (i == 20) {
+            if (how == 1) C.lb_key_(k, 0, 0);
+            if (how == 2 && r) ok(C.lb_fn_(f, 0), "let go", "lb_fn");
+        }
+        rec(512, fn_out[w] + n), n += 1024;
+    }
+    C.lb_flash_get_(fn_fl[w], fn_nfl);
+    return r;
+}
+static void functions(void)
+{
+    static lb_view_t v;
+    int f, k, n, r, no = 0, none = 0, heard = 0, nf;
+    char w[64];
+    fn_nfl = C.lb_flash_size_();
+    for (k = 0; k < 2; k++)
+        fn_out[k] = malloc(2 * FN_BUF * sizeof(float)), fn_fl[k] = malloc(fn_nfl);
+    C.lb_view_(1, &v), nf = v.nf;
+    for (f = 0; f < nf; f++) {
+        const int other = f ? 0 : 1;
+        C.lb_twin_put_(LB_TWIN_STATE, NEW);
+        for (k = 0; k < 11; k++)
+            C.lb_view_edit_(1, 2, k, 0, other);
+        for (k = 0; k < 11; k++)
+            C.lb_view_edit_(1, 2, k, 1, -1), C.lb_view_edit_(1, 2, k, 2, -1);
+        C.lb_view_edit_(1, 2, 11, 1, other), C.lb_view_edit_(1, 2, 12, 1, other);   /* (the player's own under SEL + OCT) */
+        C.lb_view_edit_(1, 2, 3, 0, f);
+        C.lb_button_(LB_PLAY, 1), C.lb_button_(LB_PLAY, 0), run(&C, 22050);
+        C.lb_view_(1, &v);
+        snprintf(w, sizeof w, "%.16s", f < 96 ? v.flong[f] : "");
+        take(D), fn_c = C;
+        if (v.bk_fn[0][3] != f) {        /* (not one of this edition's: no key takes it) */
+            ok(!C.lb_fn_(f, 1), "no such function here, nothing done", w);
+            none++;
+            continue;
+        }
+        fn_go(1, f, 0), kept(0);
+        r = fn_go(2, f, 1), kept(1);
+        if (!r) {                        /* (a key that does nothing in this edition) */
+            fn_go(0, f, 1);
+            ok(!memcmp(fn_out[0], fn_out[1], 32 * 1024 * sizeof(float)), "0, and its key does nothing either", w);
+            none++;
+            continue;
+        }
+        ok(!memcmp(fn_out[0], fn_out[1], 32 * 1024 * sizeof(float)), "the sound of its key, to the bit", w);
+        ok(!memcmp(raw[0], raw[1], C.lb_state_size_()), "what a SAVE keeps, as by its key", w);
+        ok(!memcmp(fn_fl[0], fn_fl[1], fn_nfl), "what was saved while it was down, as by its key", w);
+        ok(fn_heard[0][f] == fn_heard[1][f], "heard now, as by its key", w);
+        if (verb && memcmp(fn_out[0], fn_out[1], 32 * 1024 * sizeof(float)))
+            for (n = 0; n < 32 * 1024; n++)
+                if (fn_out[0][n] != fn_out[1][n]) { printf("   from %d (%d)\n", n / 1024, n); break; }
+        fn_go(0, f, 0);
+        heard += memcmp(fn_out[0], fn_out[1], 32 * 1024 * sizeof(float)) != 0;
+        /* on no key at all: the same, or 0 and nothing done */
+        C.lb_twin_put_(LB_TWIN_STATE, D), C = fn_c;
+        C.lb_view_edit_(1, 2, 3, 0, other), C.lb_view_edit_(1, 2, 3, 0, f), take(A);
+        memcpy(B, D, nst), memcpy(D, A, nst), fn_go(1, f, 0), memcpy(D, B, nst);   /* (the layout touched in both, or neither) */
+        C.lb_twin_put_(LB_TWIN_STATE, D), C = fn_c;
+        C.lb_view_edit_(1, 2, 3, 0, other), take(D), fn_c = C;
+        take(A);
+        if (!C.lb_fn_(f, 1)) {
+            same("0 changes nothing", w);
+            if (no < 40)
+                printf(no++ % 10 ? ", %.12s" : no == 1 ? "  only where a key has it: %.12s" : ",\n    %.12s", w);
+        } else {
+            fn_go(2, f, 1);
+            ok(!memcmp(fn_out[0], fn_out[1], 32 * 1024 * sizeof(float)), "the same with no key for it", w);
+            C.lb_twin_put_(LB_TWIN_STATE, NEW);
+        }
+    }
+    printf("\n  functions: %d checks, %d bad; %d of them, %d not in this edition, %d heard here, %d asleep without a key\n", checks, bad, nf, none, heard, no);
+    /* two at once, a third refused, each let go by itself */
+    C.lb_twin_put_(LB_TWIN_STATE, NEW), run(&C, 4410);
+    ok(C.lb_fn_(3, 1) && C.lb_fn_(4, 1) && !C.lb_fn_(6, 1), "two at once, no more", "lb_fn");
+    run(&C, 2000), C.lb_fn_on_(fn_heard[0], 128);
+    ok(fn_heard[0][3] && fn_heard[0][4], "both heard", "lb_fn");
+    ok(C.lb_fn_(3, 0) && !C.lb_fn_(3, 0), "let go once", "lb_fn"), run(&C, 2000), C.lb_fn_on_(fn_heard[0], 128);
+    ok(!fn_heard[0][3] && fn_heard[0][4] && C.lb_fn_(6, 1), "the other still down, room for one", "lb_fn");
+    C.lb_fn_(4, 0), C.lb_fn_(6, 0), run(&C, 2000), C.lb_fn_on_(fn_heard[0], 128);
+    ok(!fn_heard[0][4] && !fn_heard[0][6], "all let go", "lb_fn");
+    for (f = 0; f < nf && strcmp(v.flong[f], "SUB DRIVE"); f++)
+        ;
+    ok(C.lb_fn_(f, 1) && C.lb_fn_(f, 0), "a tap between two milliseconds", "lb_fn"), run(&C, 2000), C.lb_fn_on_(fn_heard[0], 128);
+    ok(fn_heard[0][f], "is a press, the switch on", "lb_fn");
+    C.lb_fn_(f, 1), C.lb_fn_(f, 0), run(&C, 2000), C.lb_fn_on_(fn_heard[0], 128);
+    ok(!fn_heard[0][f], "and again, out", "lb_fn");
+    C.lb_twin_put_(LB_TWIN_STATE, NEW);
+}
+
 int main(int argc, char **argv)
 {
     static uint8_t *bank;
@@ -687,6 +813,7 @@ int main(int argc, char **argv)
     printf("  looks: %d checks, %d bad, %.1f s; %ld steps heard as said (the break %ld, the pattern %ld, BRK SEQ %ld, SPLIT %ld, CHAOS %ld, FILL %ld, %ld of them as it began); %ld patterns written, "
            "%ld steps they can't say\n", checks, bad, (ms_now() - t0) * 1e-3, nstep, nwho[0], nwho[1], nwho[2], nwho[3], nwho[4], nwho[5], nlate, nkept, ncant);
     drops();
+    functions();
     pictures();
     printf("  pictures: %d checks, %d bad, %.1f s; %ld of %ld moved\n", checks, bad, (ms_now() - t0) * 1e-3, nmoved, npic);
     printf("lb_x_list %.3f ms, worst %.2f (%s); lb_x_put %.2f us a detent\n", t_list / (double)n_list, t_worst, w_worst, 1e3 * t_put / (double)detents);
