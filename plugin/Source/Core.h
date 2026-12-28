@@ -119,6 +119,7 @@ public:
     int (*xPick)(lb_xaddr_t ad, int knob, const char* val, lb_xknob_t* after) = nullptr;
     int (*xFxList)(lb_xaddr_t ad, char (*names)[16], int max, int* cur) = nullptr;
     int (*xCurve)(int what, float* db, int n) = nullptr;
+    int (*wtShapes)(float* y, int n) = nullptr;   // (its table's nine curves)
     int (*look)(lb_look_t* o) = nullptr;
     int (*lookKeep)() = nullptr;
     void (*drop)(lb_drop_t* o) = nullptr;
