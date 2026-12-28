@@ -154,10 +154,23 @@ void orders()
     std::vector<lb_xknob_t> v;
     uint32_t s = 0;
     check(l.until(3000.0, [&] { l.p.xIfNew(s, v); return v.size() == a.size() * 4 && v[0].name[0] != 0; }), "the settings are read");
-    // which knobs have a gauge, and turn
+    // which knobs have a gauge, turn, and move no other
     std::vector<int> ks;
-    for (int i = 0; i < 12 * 4; ++i) if (v[(size_t) i].norm >= 0.0f && v[(size_t) i].name[0] != 0) ks.push_back(i);
-    check(ks.size() >= 20, "twenty knobs of the kick with a gauge (" + juce::String((int) ks.size()) + ")");
+    l.p.silent(false, [&](Core& c) {
+        std::vector<lb_xknob_t> n(v.size()), z(v.size());
+        for (int i = 0; i < (int) v.size(); ++i) {
+            const auto x = a[(size_t) i / 4];
+            bool alone = v[(size_t) i].norm >= 0.0f && v[(size_t) i].name[0] != 0 && (x.kind & 0x80) == 0;
+            for (int to = 0; alone && to < 2; ++to) {
+                c.xRead(a.data(), (int) a.size(), z.data());
+                c.xTurn(x, i & 3, to ? 200 : -200, nullptr);
+                c.xRead(a.data(), (int) a.size(), n.data());
+                for (int j = 0; j < (int) v.size(); ++j) if (j != i && std::memcmp(&n[(size_t) j], &z[(size_t) j], sizeof n[0]) != 0) alone = false;
+            }
+            if (alone) ks.push_back(i);
+        }
+    });
+    check(ks.size() >= 20, "twenty knobs with a gauge (" + juce::String((int) ks.size()) + ")");
     const auto low = [&] { for (int i : ks) l.p.xTurn(a[(size_t) i / 4], i & 3, -1500); l.go(1500.0); };
     l.p.xPut(a[0], 0, 0.9f);
     l.go(300.0);
@@ -187,14 +200,15 @@ void orders()
     std::printf("%d orders in a second: the block, median %.2f ms, longest %.2f\n", sent, l.took[l.took.size() / 2], l.worst);
     check(l.took[l.took.size() * 99 / 100] < 5.8, "the audio thread waits for nothing (99 blocks of 100 under " + juce::String(l.took[l.took.size() * 99 / 100], 2) + " ms)");
     l.p.xIfNew(s, v);
+    const auto storm = v;                // (put there again in the calm: it is where it was)
+    for (auto& [i, to] : last) l.p.xPut(a[(size_t) i / 4], i & 3, to);
+    l.go(800.0);
+    l.p.xIfNew(s, v);
     int far = 0;
     juce::String which;
-    for (auto& [i, to] : last) {
-        // as near as it goes: put there again by itself, it stays where it is
-        const float was = v[(size_t) i].norm;
-        if (std::abs(was - to) > 0.12f) { ++far; which << v[(size_t) i].name << " " << was << " for " << to << ", "; }
-    }
-    check(far <= (int) last.size() / 5, "the storm ends where it was last asked (" + which + ")");
+    for (auto& [i, to] : last)
+        if (std::abs(v[(size_t) i].norm - storm[(size_t) i].norm) > 0.02f) { ++far; which << v[(size_t) i].name << " " << storm[(size_t) i].norm << " for " << to << " (" << v[(size_t) i].norm << "), "; }
+    check(far == 0, "the storm ends where it was last asked (" + which + ")");
     // 100 detents one by one, on a hundred knobs at once: each is counted
     low();
     for (int n = 0; n < 10; ++n) for (int i : ks) l.p.xTurn(a[(size_t) i / 4], i & 3, 1);   // (between two blocks: over 64, some were lost)
@@ -244,7 +258,7 @@ void model()
                     const auto& q = w.v[i * 4 + (size_t) k];
                     named += q.name[0] != 0;
                     if (m->name(a[i], k) != juce::String::fromUTF8(q.name) || m->val(a[i], k) != text(q.val) || (q.norm >= 0.0f && std::abs(m->norm(a[i], k) - q.norm) > 1e-6f)) ++bad;
-                    if (m->why(a[i], k) != text(w.s[i].why[k]) || (q.name[0] != 0 && m->state(a[i], k) != w.s[i].st[k])) ++why;
+                    if (m->why(a[i], k) != text(w.s[i].why[k]) || (q.name[0] != 0 && m->state(a[i], k) != (m->label(a[i], k) ? 2 : (int) w.s[i].st[k]))) ++why;
                 }
         });
         check(named > 60 && bad == 0 && why == 0, when + ": the model says what the core does (" + juce::String(named) + " knobs, " + juce::String(bad) + " wrong, "
@@ -272,7 +286,28 @@ void model()
             wrong += ok ? 0 : 1;
         });
     }
+    // the sentences of the values
+    int said = 0, unlike = 0;
+    msg([&] { for (auto& [x, k] : ks) m->valueSentence(x, k); });
+    l.go(1500.0);
+    for (auto& [x, k] : ks) {
+        char t[128] {};
+        l.p.silent(false, [&, x = x, k = k](Core& c) { if (c.xVsay(x, k, t, (int) sizeof t) <= 0) t[0] = 0; });
+        msg([&, x = x, k = k] { said += t[0] != 0; unlike += m->valueSentence(x, k) != text(t); });
+    }
+    check(unlike == 0, "the values' sentences are the core's (" + juce::String(said) + " of them, " + juce::String(unlike) + " not)");
     check(wrong == 0, "every list is the core's (" + juce::String(wrong) + " not, of " + juce::String((int) ks.size()) + ")");
+    if (juce::SystemStats::getEnvironmentVariable("LB_TIMES", {}).isNotEmpty())   // (by hand: what each order costs the audio thread)
+        l.p.silent(false, [&](Core& c) {
+            auto w = std::make_unique<lb_xlist_t>();
+            for (auto& [x, k] : ks) {
+                if (c.xList(x, k, w.get()) < 2) continue;
+                double pick = 0.0, put = 0.0;
+                for (int i = 0; i < w->o.n; i += 1 + w->o.n / 9) { const double t = parts::nowMs(); c.xPick(x, k, w->o.v[i], nullptr); pick = juce::jmax(pick, parts::nowMs() - t); }
+                for (int i = 0; i < 9; ++i) { const double t = parts::nowMs(); c.xPut(x, k, (float) (i * 5 % 9) / 8.0f, 32, nullptr); put = juce::jmax(put, parts::nowMs() - t); }
+                std::printf("%d.%d.%d.%d %d: %d values, gauge %s, pick %.3f ms, put (32) %.3f\n", x.kind, x.a, x.b, x.c, k, w->o.n, w->at[0] < 0 ? "none" : "yes", pick, put);
+            }
+        });
     // a hand: seen at once, then the core's; another panel not told of it
     int moved = 0, late = 0;
     for (auto& [x, k] : ks) {

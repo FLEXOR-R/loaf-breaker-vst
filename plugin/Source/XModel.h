@@ -83,6 +83,7 @@ public:
     float norm(Ad a, int k);             // its gauge 0..1; no gauge: its place in its list; -1 neither
     double number(Ad a, int k);          // its value as a number (NaN: a word)
     int state(Ad a, int k);              // 0 it is heard, 1 it turns and isn't heard now, 2 it can't turn, 3 no such knob
+    bool label(Ad a, int k);             // it only says which one the address is (MORE's SETTING by its number, a band's BAND): nothing to turn
     juce::String why(Ad a, int k);       // ("": it is heard)
     juce::String sentence(Ad a);         // the page's
     juce::String valueSentence(Ad a, int k);   // of the value it has ("" none, or not there yet)

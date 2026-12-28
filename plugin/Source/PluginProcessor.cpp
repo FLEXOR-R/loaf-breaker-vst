@@ -1064,7 +1064,7 @@ void LoafBreakerProcessor::drainX()
     while (done < xRun.n && juce::Time::getHighResolutionTicks() < until) {
         XOp& o = xRun.o[(size_t) done];
         if (o.abs == 1) {
-            if (core.xPut(o.a, o.knob, o.to, MOST, nullptr) != 0) o.abs = 0;   // (0: not there yet)
+            if (core.xPut(o.a, o.knob, o.to, MOST, nullptr) != 0 || ++o.turns > 60) o.abs = 0;   // (0: not there yet; never there: the others' turn)
         } else if (o.abs == 2) {
             if (core.xPick(o.a, o.knob, o.val, nullptr) == 1) o.steps = 0;
             o.abs = 0;

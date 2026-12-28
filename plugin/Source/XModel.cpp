@@ -40,9 +40,9 @@ void XModel::View::pictures(const std::vector<P::PicAsk>& p)
     m.awake();
 }
 
-bool XModel::slotOf(Ad a, Ad& slot)      // (FX's four; the kick's FX1, FX2, under their old and new numbers)
+bool XModel::slotOf(Ad a, Ad& slot)      // (FX's four, SPACE; the kick's FX1, FX2, under their old and new numbers)
 {
-    if (a.kind == 3 && a.a == 2 && a.b < 4) { slot = ad(3 | 0x80, 2, a.b); return true; }
+    if (a.kind == 3 && a.a == 2 && (a.b < 4 || a.b == 6)) { slot = ad(3 | 0x80, 2, a.b); return true; }
     if (a.kind == 1 && (a.a == 13 || a.a == 14 || a.a == 92 || a.a == 93)) { slot = ad(1 | 0x80, a.a); return true; }
     return false;
 }
@@ -269,7 +269,12 @@ float XModel::norm(Ad a, int k)
     return i < 0 ? -1.0f : (float) i / (float) (n - 1);
 }
 double XModel::number(Ad a, int k) { const auto r = read(val(a, k)); return r.ok ? r.v : std::nan(""); }
-int XModel::state(Ad a, int k) { const Knob& q = kn(a, k); return q.v.name[0] == 0 ? 3 : q.st; }
+int XModel::state(Ad a, int k) { const Knob& q = kn(a, k); return q.v.name[0] == 0 ? 3 : label(a, k) ? 2 : q.st; }
+bool XModel::label(Ad a, int k)
+{
+    const auto& n = kn(a, k).v.name;
+    return a.kind == 1 && (std::strcmp(n, "SETTING") == 0 || (a.c > 0 && std::strcmp(n, "BAND") == 0));
+}
 juce::String XModel::why(Ad a, int k) { return kn(a, k).why; }
 juce::String XModel::sentence(Ad a) { auto it = says.find(adKey(a)); return it != says.end() ? it->second : juce::String(); }
 juce::String XModel::valueSentence(Ad a, int k)
@@ -387,14 +392,14 @@ void XModel::hold(Ad a, int k, const juce::String& t, float nm, int i)
 }
 void XModel::turn(Ad a, int k, int n)
 {
-    if (n == 0) return;
+    if (n == 0 || label(a, k)) return;
     named(a, k);
     proc.xTurn(a, k, n);
     awake();
 }
 void XModel::step(Ad a, int k, int n)
 {
-    if (n == 0) return;
+    if (n == 0 || label(a, k)) return;
     const auto* l = list(a, k);
     if (l != nullptr && l->v.size() < 2) { turn(a, k, n); return; }
     if (const int i = l != nullptr ? index(a, k) : -1; i >= 0) {
@@ -409,7 +414,7 @@ void XModel::step(Ad a, int k, int n)
 void XModel::set(Ad a, int k, int i)
 {
     const auto* l = list(a, k);
-    if (l == nullptr || l->v.isEmpty()) return;
+    if (l == nullptr || l->v.isEmpty() || label(a, k)) return;
     i = juce::jlimit(0, l->v.size() - 1, i);
     const int from = index(a, k);
     if (i == from) { if (kn(a, k).held) kn(a, k).hAt = nowMs(); return; }
@@ -422,6 +427,7 @@ void XModel::set(Ad a, int k, int i)
 }
 void XModel::put(Ad a, int k, float to)
 {
+    if (label(a, k)) return;
     to = juce::jlimit(0.0f, 1.0f, to);
     const auto* l = list(a, k);
     int i = -1;
@@ -438,6 +444,7 @@ void XModel::put(Ad a, int k, float to)
 void XModel::setText(Ad a, int k, const juce::String& v)
 {
     if (const auto* l = list(a, k); l != nullptr && l->v.contains(v.trim())) { set(a, k, l->v.indexOf(v.trim())); return; }
+    if (label(a, k)) return;
     named(a, k);
     proc.xPick(a, k, v.trim());
     awake();

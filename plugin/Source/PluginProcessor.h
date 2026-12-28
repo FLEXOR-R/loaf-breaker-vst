@@ -500,7 +500,7 @@ private:
     std::unique_ptr<OptAnswer[]> answers { new OptAnswer[16] };
     // the settings by address
     // an order for one knob: a place of its gauge or a value of its list first, then values, then detents
-    struct XOp { lb_xaddr_t a; int8_t knob; uint8_t abs; float to; char val[20]; int32_t steps, dets; };   // (abs 0 none, 1 `to`, 2 `val`)
+    struct XOp { lb_xaddr_t a; int8_t knob; uint8_t abs; float to; char val[20]; int32_t steps, dets; uint8_t turns = 0; };   // (abs 0 none, 1 `to`, 2 `val`; turns: the goes at `to`)
     struct XOrders {
         std::array<XOp, XMAX> o {};
         int n = 0;
