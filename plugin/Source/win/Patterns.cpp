@@ -48,7 +48,7 @@ public:
         add(s, 4);
         if (h != seen) { seen = h; repaint(); }
     }
-    juce::Rectangle<int> track() const { return { 5, getHeight() - 7, getWidth() - 10, 3 }; }
+    juce::Rectangle<int> track() const { return { 4, getHeight() - 4, getWidth() - 8, 2 }; }
     void paint(juce::Graphics& g) override
     {
         painted(*this);
@@ -56,9 +56,9 @@ public:
         const bool cur = c.x.seq.pat == p(), next = all.asked() == p() && ! cur, wr = written();
         box(g, r, cur ? Role::raised : wr || over ? Role::field : Role::card, cur ? Role::accent : next ? (all.blink ? Role::accent : Role::faint) : aim ? Role::value : wr ? Role::line : Role::N, 3.0f, cur || aim ? 2.0f : 1.0f, next || (aim && ! cur));
         const bool low = getHeight() < 30;
-        text(g, P_(p()), wr ? r.withHeight(low ? 16.0f : 20.0f) : r, 14.0f, Bold, cur ? Role::accent : wr ? Role::ink : Role::dim, juce::Justification::centred);
-        if (wr && ! cur) {               // its first bar: the kick's hits, the snare's under them
-            const float mx = std::round((r.getWidth() - 30.0f) * 0.5f), my = r.getBottom() - 8.0f;
+        text(g, P_(p()), wr ? r.withHeight(low ? 15.0f : 21.0f) : r, 14.0f, Bold, cur ? Role::accent : wr ? Role::ink : Role::dim, juce::Justification::centred);
+        if (wr) {                        // its first bar: the kick's hits, the snare's under them
+            const float mx = std::round((r.getWidth() - 30.0f) * 0.5f), my = r.getBottom() - (low ? 10.0f : 12.0f);
             const int k = pic()[4] | pic()[5] << 8, s = pic()[12] | pic()[13] << 8;
             for (int i = 0; i < 16; ++i) {
                 const float x = mx + std::round((float) i * 28.0f / 15.0f);
@@ -453,7 +453,7 @@ void Patterns::lay()
     nameX = 8, x = 34;
     if (small) x = 38;
     auto put = [&](juce::Component& k, int ww) { k.setBounds(x, ownY, ww, h2); x += ww + 4; };
-    put(*kick, small ? 86 : big ? 192 : 158), put(*brk, small ? 112 : big ? 130 : 116), put(*seq, small ? 86 : big ? 116 : 104);
+    put(*kick, small ? 86 : big ? 192 : 158), put(*brk, small ? 112 : big ? 130 : 128), put(*seq, small ? 86 : big ? 116 : 104);
     steps->setVisible(big), motion->setVisible(! small);
     if (big) put(*steps, 168);
     if (! small) put(*motion, big ? 132 : 102);

@@ -278,6 +278,11 @@ public:
                 q.setColour(on ? win::mix(col(Role::well), full, st >= len ? 0.5f : 1.0f) : win::mix(col(Role::panel), col(Role::ink), st % 16 < 8 ? 0.065f : 0.03f));
                 q.fillRect(x, a, cw, e - a);
             }
+            if (e - a >= 12.0f) {        // (its name, over the first step in sight)
+                q.setColour(col(Role::panel).withAlpha(0.8f));
+                q.fillRect(0.0f, a, width(BSEQ[r], 12.0f, Bold) + 6.0f, e - a);
+                text(q, BSEQ[r], R(3.0f, a, 60.0f, e - a), 12.0f, Bold, bseqRole(r));
+            }
         }
     }
     // over a lane: what is chosen, the step a thing would go to, the keyboard's step
@@ -425,8 +430,10 @@ public:
     void mouseMove(const juce::MouseEvent& e) override
     {
         const juce::Point<int> p { e.y < g.y[0] - g.ry ? -1 : laneAt(e.y), stepAt(e.x) };
-        if (p != at) { at = p; tell(); }
+        const int r = p.x == Steps::Break && g.bseqRows ? modeRow(e.y) : 0;
+        if (p != at || r != overRow) { at = p, overRow = r; tell(); }
     }
+    int overRow = 0;                     // (of BRK SEQ's)
     void mouseEnter(const juce::MouseEvent& e) override { over = true; mouseMove(e); c.help.over(*this, helpNow()); }
     void mouseExit(const juce::MouseEvent&) override { over = false; at = { -1, -1 }; if (! keys) c.help.gone(*this); }
     void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& d) override   // (never a value: the bars in sight, when some are out of it)
@@ -453,7 +460,7 @@ public:
         }
         const auto step = ", STEP " + juce::String(st + 1);
         if (l == Steps::Break && g.bseqRows) {
-            const int r = modeRow(keys ? top(l) : getMouseXYRelative().y), k = st % juce::jlimit(1, 64, c.x.bseq.n[r]);
+            const int r = keys ? 0 : overRow, k = st % juce::jlimit(1, 64, c.x.bseq.n[r]);
             h.name = juce::String("BRK SEQ, ") + BSEQ[r] + ", " + juce::String(k + 1);
             h.sentence = "A click puts it or takes it; a ready one goes on as your first empty BP.";
             h.value = c.x.bseq.st[r][k] ? "ON" : "OFF";
@@ -984,10 +991,10 @@ public:
         MenuAsk a;
         a.title = "KIT: SNARE, HAT, CLAP";
         juce::StringArray n[3];
-        g.c.proc.silent(false, [&](Core& k) {
-            std::vector<uint8_t> b(k.drumSize != nullptr ? k.drumSize() : 0);
+        g.c.proc.silent(false, [&](Core& q) {
+            std::vector<uint8_t> b(q.drumSize != nullptr ? q.drumSize() : 0);
             char t[32];
-            for (int v = 0; v < 3 && ! b.empty(); ++v) for (int i = 0; i < 10; ++i) { t[0] = 0; n[v].add(k.drumRead(v, i, b.data()) && k.drumName(b.data(), t, sizeof t) ? juce::String(t) : juce::String("-")); }
+            for (int v = 0; v < 3 && ! b.empty(); ++v) for (int i = 0; i < 10; ++i) { t[0] = 0; n[v].add(q.drumRead(v, i, b.data()) && q.drumName(b.data(), t, sizeof t) ? juce::String(t) : juce::String("-")); }
         });
         for (int i = 0; i < 10; ++i) a.items.push_back({ .text = juce::String(i + 1), .right = n[0][i] + ", " + n[1][i] + ", " + n[2][i], .act = [this, i] { go(i); }, .on = at() == i });
         return a;

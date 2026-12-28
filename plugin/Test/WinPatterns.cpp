@@ -53,6 +53,7 @@ int go(const juce::StringArray& args)
     r.run(500.0);
     h.press("COPY");
     h.click(h.tile(2));
+    r.until(2000.0, [&] { return r.x.seq.pat == 2; });
     msg([&] { check(r.x.seq.pat == 2, "a click, stopped: P3 is in hand"); });
     h.press("PASTE");
     check(h.pat(2) == one, "COPY, PASTE: P1 in P3");
@@ -95,6 +96,7 @@ int go(const juce::StringArray& args)
     msg([&] { check(g->place(3).isEmpty() == false && g->place(4).isEmpty(), "three of the hand and one AUTO"); });
     r.run(500.0);
     h.click(h.tile(3));
+    r.until(2000.0, [&] { return r.x.seq.pat == 3; });
     r.run(500.0);
     h.click(h.place(3));                 // (a click on AUTO: the one in hand)
     same(h.chain(), "1 2 3 4", "the fourth takes AUTO's place");
@@ -130,6 +132,7 @@ int go(const juce::StringArray& args)
     r.until(4000.0, [&] { return r.x.beat.playing != 0 && r.x.beat.chain == 0; });
     msg([&] { check(r.x.beat.playing != 0 && r.x.beat.chain == 0, "PLAY: the chain plays, from a stopped machine"); });
     h.press("STOP");
+    r.until(2000.0, [&] { return r.x.beat.chain != 0; });
     msg([&] { check(r.x.beat.chain != 0, "STOP: the chain is let go"); });
     h.click(h.tile(4));
     msg([&] { check(g->asked() == 4 && r.x.seq.pat != 4, "a click while it plays: P5 waits for the loop's end"); });
@@ -150,6 +153,7 @@ int go(const juce::StringArray& args)
     r.run(60.0);
     check(h.pat(1) == h.pat(40), "CLEAR: as an empty one");
     h.click(h.tile(2));
+    r.until(2000.0, [&] { return r.x.seq.pat == 2; });
     r.show(*g, 760, Patterns::wantedHeight(false));
     r.run(100.0);
     r.png("patterns_9_small");

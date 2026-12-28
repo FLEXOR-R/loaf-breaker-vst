@@ -125,6 +125,9 @@ void lanes(Hand1& h)
     h.choose("HITS IN THE STEP", 2);
     q = h.core();
     check(q.mask[0][3] == 0xF111 && (q.sb[0][63] & 3) == 2, "four bars and a roll at the end");
+    if (auto* k = h.tool("NUDGE")) { r.pull(*k, { 10.0f, 8.0f }, { 0.0f, -30.0f }); r.run(60.0); }
+    q = h.core();
+    check((q.sb[0][60] >> 5 & 7) != 0 && (q.sb[0][60] & 3) == 2, "NUDGE pulled: " + juce::String(q.sb[0][60] >> 5 & 7) + ", its hits kept");
     h.press("COPY STEPS");
     h.esc();
     h.frame(0, 28, 0, 28);
@@ -216,6 +219,43 @@ void breaks(Hand1& h)
     check(all, "the break's lane cleared: as the loop");
     r.run(500.0);
 }
+// the break's lane as BRK SEQ's rows: drawn along one, each its own length
+void rows(Hand1& h)
+{
+    auto& r = h.r;
+    msg([&] { h.g.steps.none(); h.g.steps.take(4); h.g.bseqRows = true; h.g.raise(4); });
+    r.run(60.0);
+    auto st = [&](int i) { int v = 0; r.run(60.0); msg([&] { v = r.x.bseq.st[2][i]; }); return v; };
+    const int was = st(3);
+    h.click(4, 3);
+    check((st(3) != 0) != (was != 0), "a click in the HAT row puts it or takes it");
+    r.png("grid_rows");
+    r.undo();
+    check((st(3) != 0) == (was != 0), "UNDO: as before");
+    r.run(500.0);
+    msg([&] { h.g.bseqRows = false; h.g.raise(-1); });
+}
+// how a step shows what it has: its hits, its chance's height, its nudge's shift, its note; three lanes, and the keyboard's own step
+void shown(Hand1& h)
+{
+    msg([&] {
+        auto& s = h.g.steps;
+        for (int l = 0; l < 4; ++l) { s.take(l); s.none(); s.clear(); }
+        Plan p;
+        for (int i = 0; i < 8; ++i) {
+            StepVal v;
+            v.on = true;
+            v.hits = (uint8_t) (i < 4 ? i : 0), v.cond = (uint8_t) (i > 2 && i < 8 ? i - 2 : 0), v.nudge = (uint8_t) (i == 1 ? 3 : i == 6 ? 7 : 0), v.note = (int8_t) (i == 2 ? 7 : i == 5 ? -5 : 0);
+            p.put(0, i * 2, v), p.put(1, i * 2, v), v.open = i % 2 == 1, p.put(2, i * 2, v);
+        }
+        s.write("STEPS", p);
+        h.g.raise(1);
+    });
+    h.r.run(300.0);
+    h.r.png("grid_steps");
+    msg([&] { h.g.raise(-1); for (int l = 0; l < 3; ++l) { h.g.steps.take(l); h.g.steps.clear(); } });
+    h.r.run(500.0);
+}
 void keys(Hand1& h)
 {
     auto& r = h.r;
@@ -272,11 +312,12 @@ void any(Hand1& h)
         ++done;
         // what the hand has is what the core has
         if (i % 20 == 19) {
-            r.run(500.0);
+            r.run(60.0);                 // (at once: what is drawn is still the hand's own, not read back)
             const auto a = state(h.core());
             juce::MemoryBlock b;
             msg([&] { b = state(h.g.steps.q); });
-            if (a != b) { check(false, "gesture " + juce::String(i) + ": the window and the core don't have the same pattern"); return; }
+            if (a != b) { check(false, "gesture " + juce::String(i) + ": what the hand did isn't what the core has"); return; }
+            r.run(450.0);
         }
     }
     check(done == 200, "200 gestures, the window and the core the same after each twenty");
@@ -298,6 +339,8 @@ int go(const juce::StringArray& args)
     drums(h);
     lanes(h);
     breaks(h);
+    rows(h);
+    shown(h);
     keys(h);
     // the drawing 4: four bars, a roll framed, written slices
     msg([&] {
@@ -315,9 +358,10 @@ int go(const juce::StringArray& args)
     r.until(3000.0, [&] { return r.x.beat.bar64 >= 21 && r.x.beat.bar64 < 24; });
     r.png("grid_4");
     r.count();
+    const double p0 = r.cpu();
     r.run(1000.0);
     const auto painted = r.painted();
-    std::printf("grid: painted in a second of playing: %s\n", painted.toRawUTF8());
+    std::printf("grid: painted in a second of playing: %s; %.1f ms of the message thread\n", painted.toRawUTF8(), r.cpu() - p0);
     play(r);
     msg([&] { g->steps.none(); });
     r.run(1600.0);
@@ -340,9 +384,21 @@ int go(const juce::StringArray& args)
     r.run(200.0);
     r.png("grid_paper");
     r.skin(0);
+    msg([&] { g.reset(); });
+    return 0;
+}
+int goAny(const juce::StringArray& args)
+{
+    Rig r(dirOf(args));
+    std::unique_ptr<Grid> g;
+    msg([&] { g = std::make_unique<Grid>(r.c); });
+    r.show(*g, 1184, Grid::wantedHeight(false));
+    r.run(400.0);
+    Hand1 h { r, *g };
+    msg([&] { for (int l = 0; l < 4; ++l) { g->steps.take(l); g->steps.length(4); g->steps.rhythm(l == 0 ? 0x1111 : l == 1 ? 0x1010 : 0x4444, "RHYTHM"); } });
     any(h);
     msg([&] { g.reset(); });
     return 0;
 }
-wins::Test t { "grid", go };
+wins::Test t { "grid", go }, u { "gridany", goAny };
 }
