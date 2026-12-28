@@ -49,6 +49,7 @@ public:
     void toast(const juce::String& t, double seconds = 6.0);   // (said under the name; too long for there: on the bar across the foot, MsgBar.h)
     juce::String toastText;
     double toastUntil = 0.0;
+    int headerSaid = -1;
     bool showMachine = true;
     void menu();
     juce::Array<juce::File> presetList;   // (the presets the MENU listed, by its ids)
@@ -58,6 +59,8 @@ public:
     void machineSeparate(bool separate);         // the FM-1's screen in a window of its own
     void machineShow();
     bool machineSep = false;
+    bool xMachine = false;                       // (mode X: the FM-1's screen asked for, F9)
+    void skinned();                              // the skin changed: all drawn in it
     std::unique_ptr<struct MachineWindow> machineWin;
     // the Master's waveform (FLEXOR: "une waveform intégrée dans la partie supérieure droite ... la waveform du Master ...
     // l'agrandir ou la faire flotter pour la mettre sur n'importe quel écran et la superposer"): in the header always,
