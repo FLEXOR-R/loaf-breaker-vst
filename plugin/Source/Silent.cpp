@@ -1070,7 +1070,7 @@ void LoafBreakerProcessor::getStateInformation(juce::MemoryBlock& dest)
 
 std::vector<ProjectPart*> LoafBreakerProcessor::projectParts()
 {
-    return { hostSide.get(), ownBreaks.get(), library.get(), exporter.get(), fm1State.get() };
+    return { hostSide.get(), ownBreaks.get(), library.get(), exporter.get(), fm1State.get(), &chainMarks };
 }
 
 void LoafBreakerProcessor::partsOut(juce::OutputStream& out)

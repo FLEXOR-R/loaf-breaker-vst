@@ -1,0 +1,63 @@
+// The patterns (28 Dec 2026): sixteen in sight, each with its picture; under them what the one in hand brings with it (its kick, its break, its BRK SEQ, its MOTION) and
+// the chain. A click: it plays next (at once when stopped); one carried onto another is copied there; carried into the chain, it is played after the others.
+#pragma once
+#include "Controls.h"
+
+namespace win
+{
+class Patterns : public juce::Component
+{
+public:
+    explicit Patterns(Ctx&);
+    ~Patterns() override;
+    static int wantedHeight(bool tall) { return tall ? 36 + 2 + 28 : 28 + 2 + 24; }
+    std::function<juce::StringArray(int pattern, bool midi)> files;   // AUDIO and MIDI pulled out of the window: their files (none: not made yet)
+    int page() const { return first; }   // the first one in sight
+    int inSight() const { return count; }
+    int chain() const { return ch; }     // the chain in hand, 0..7
+    juce::Rectangle<int> tile(int p) const;    // where a pattern's is ({}: on another page)
+    juce::Rectangle<int> place(int i) const;   // where a place of the chain is
+    juce::Component* named(const juce::String&) const;   // a button or a field by its name (tests)
+    // ---- acts, for a menu or a key of the window too ----
+    int inHand() const;                  // the pattern that plays, or is played next
+    void go(int p);
+    void copy(int p);
+    void paste(int p);
+    void clear(int p);
+    void onto(int from, int to);         // a copy of it, whatever plays
+    void own(int p, int what, int v);    // 0 its kick (1 + the memory), 1 its break (1 + its number), 2 its BRK SEQ (1 + its number, 255 THE BREAK); 0 none: what plays goes on
+    int asked() const;                   // the one that waits for the loop's end (-1: none)
+    void playChain();
+    void link(int at, int p);            // the pattern put at that place of the chain (at its end: after the others)
+    void unlink(int at);
+    void resized() override;
+    void paint(juce::Graphics&) override;
+private:
+    class Tile;
+    class Place;
+    class Motion;
+    void told(const XModel::Moved&);
+    void lay();
+    void show();
+    juce::StringArray kicks(), breaks(), seqs();
+    void write(const juce::String& name, const std::vector<uint8_t>& byHand);
+    std::vector<uint8_t> byHand() const;
+    juce::String seqName(int v), kickName(int v), breakName(int v), brings(int p);
+    void thenNames(Own&);
+    Ctx& c;
+    Board board;
+    std::vector<std::unique_ptr<Tile>> tiles;
+    std::vector<std::unique_ptr<Place>> places;
+    Pick *pages, *kick, *brk, *seq, *steps, *motion, *chainP, *then;
+    Button *copyB, *pasteB, *audio, *midi, *playB;
+    int first = 0, count = 16, ch = 0, shown = -1, want = -1, chOn = -1, chPos = -1;
+    double wantAt = 0.0;
+    int nameX = 0, ownY = 0, dropW = 0, dropX = 0;
+    bool blink = false;
+    juce::StringArray kickNames, brkNames, seqNames;
+    juce::String kickOf;
+    friend class Tile;
+    friend class Place;
+    JUCE_DECLARE_NON_COPYABLE(Patterns)
+};
+} // namespace win

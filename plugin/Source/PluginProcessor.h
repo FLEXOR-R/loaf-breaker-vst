@@ -10,6 +10,7 @@
 #include "Fm1Ctl.h"
 #include "Fm1Desk.h"
 #include "History.h"
+#include "ChainMarks.h"
 #include "Parts.h"
 #include <array>
 #include <map>
@@ -208,6 +209,7 @@ public:
     std::unique_ptr<OwnBreaks> ownBreaks;        // breaks made from sound files
     std::unique_ptr<Library> library;            // kicks, patterns, drums, presets, breaks: kept, found, heard, loaded
     std::unique_ptr<Exporter> exporter;          // sound and notes dragged out
+    ChainMarks chainMarks;                       // which places of the pattern chains a hand wrote
     std::unique_ptr<Fm1State> fm1State;          // where the FM-1 is, what differs from it
 
     // the FM-1 (FLEXOR: "envoyer ce que j'ai fait sur le VST sur la machine"): the state as an FM-1 backup image
