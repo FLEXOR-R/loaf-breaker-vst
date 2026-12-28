@@ -1,15 +1,29 @@
 // LOAF BREAKER VST (28 Dec 2026): the DAW's side: its transport followed (loops, jumps, bars, bypass), the settings it can automate under their own names
 #pragma once
 #include "Parts.h"
-#include <juce_audio_basics/juce_audio_basics.h>
+#include <juce_audio_processors/juce_audio_processors.h>
+#include "../../core/lbcore.h"
 #include <atomic>
 
 class Core;
 
+// a macro says in the DAW what it moves: "MACRO 3: DRIVE"
+class MacroParam : public juce::AudioParameterFloat
+{
+public:
+    using juce::AudioParameterFloat::AudioParameterFloat;
+    juce::String getName(int most) const override;
+    bool moves(const juce::String& what);        // true: another function than before
+private:
+    juce::SpinLock l;
+    juce::String fn;
+};
+
 class HostSide : public ProjectPart
 {
 public:
-    explicit HostSide(LoafBreakerProcessor& p) : proc(p) {}
+    explicit HostSide(LoafBreakerProcessor& p);  // (its settings are added to the plugin's here, after the eleven of before)
+    ~HostSide() override;
     uint32_t tag() const override { return fourLetters('L', 'B', 'H', '1'); }
     juce::MemoryBlock save() override;
     void load(const juce::MemoryBlock& b) override;
@@ -38,7 +52,23 @@ public:
     // the DAW's notes: the ones held let go when it says ALL NOTES OFF (the FM-1 knows notes alone)
     void note(const uint8_t* d, int len, int at, juce::MidiBuffer& out);
 
+    // ---- the settings the DAW automates (HostTable.h: the list, fixed for ever). Any thread ----
+    // The core is the truth: each says what the FM-1 has, whoever moved it; what the DAW sets goes to the core at the next block.
+    static int count();
+    bool movedByHost(int i) const;               // the DAW moves it now (a light for the window)
+    static int named(lb_xaddr_t a, int knob);    // the DAW's setting that this knob is, -1 none (for "automate this one")
+    juce::AudioProcessorParameter* setting(int i) const;
+    void settle();                               // (not the audio thread) what the DAW has set and no block has taken yet, taken: before a project is saved
+    void heldBack();                             // .. a project opened by the DAW: KICKS OFF, KILL BREAK, a ROLL it held, held again
+    void opened(Core& core);                     // (the core's lock held) a core just started
+    void settings(Core& core, double ms);        // the audio thread's, each block: what the DAW set, then what the core has
+
 private:
+    struct Named;
+    struct Settings;
+    std::unique_ptr<Settings> set;
+    uint8_t heldIn[3] {};
+    void heldNow(uint8_t* b) const;
     enum How { AsBefore, DawPlays, OwnPlay };
     LoafBreakerProcessor& proc;
     std::atomic<int> how { DawPlays }, state { Own };

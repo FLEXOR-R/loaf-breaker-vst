@@ -24,8 +24,8 @@ static juce::AudioProcessorValueTreeState::ParameterLayout layout()
     // (3 Dec 2026, FLEXOR: "met tout") eight macros the DAW automates, each given a knob function of the firmware (MENU ›
     // Macros): the setting moved as SEL + K or a motion moves it, nothing else of the sound changed
     for (int i = 0; i < LoafBreakerProcessor::NMACRO; ++i)
-        l.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID { "macro" + juce::String(i + 1), 1 },
-                                                          "MACRO " + juce::String(i + 1), juce::NormalisableRange<float>(0.0f, 1.0f), 0.0f));
+        l.add(std::make_unique<MacroParam>(juce::ParameterID { "macro" + juce::String(i + 1), 1 }, "MACRO " + juce::String(i + 1),
+                                           juce::NormalisableRange<float>(0.0f, 1.0f), 0.0f));
     return l;
 }
 
@@ -120,6 +120,7 @@ bool LoafBreakerProcessor::boot()
             skNames.add(core.skName(f, nm, (int) sizeof nm) ? juce::String(nm) : juce::String());
     }
     parseMacros();
+    hostSide->opened(core);
     error.clear();
     ready = true;
     return true;
@@ -567,6 +568,7 @@ void LoafBreakerProcessor::block(juce::AudioBuffer<float>& buffer, juce::MidiBuf
                 extDone++;
             }
         }
+    hostSide->settings(core, n * 1000.0 / hostRate);
     const bool ctlOn = ctlWant.load();
     float dawTo = 1.0f;                  // (DAW mode: the gate, worked out before the host's MIDI is taken)
     if (params.getRawParameterValue("daw")->load() > 0.5f) {
@@ -793,6 +795,7 @@ void LoafBreakerProcessor::idlePump()
     ctlServe();
     const int frames = juce::jlimit(0, 44100 / 4, (int) ((now - idleFrom) * CORE_RATE / 1000.0));
     idleFrom += frames * 1000.0 / CORE_RATE;
+    hostSide->settings(core, frames * 1000.0 / CORE_RATE);
     int left = frames;
     while (left > 0) {                   // (the sound drawn and dropped, in pieces the FIFO holds)
         const int m = juce::jmin(left, 256);

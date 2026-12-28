@@ -191,6 +191,7 @@ public:
     int bufferSize() const { return blockSize.load(); }
 
 private:
+    friend class HostSide;               // (the settings the DAW automates: the hand's gesture, the silent core)
     bool boot();                         // the core loaded and booted (with the saved image, if any)
     void coreMs();                       // one core millisecond
     void produceCore(int n);             // n more 44.1 kHz frames into the core FIFO

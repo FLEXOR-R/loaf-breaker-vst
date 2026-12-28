@@ -121,7 +121,7 @@ typedef struct {
 LB_API void lb_track(int t, lb_track_t *o);
 LB_API void lb_track_write(const lb_track_t *t);
 LB_API void lb_track_play(int op, int t);                       /* break i, as ALGORITHM asks for one */
-LB_API int lb_get(int what);                     /* 0 break, 1 breaks, 2 per-break bytes saved, 3 length, 4 rate */                      /* how many breaks there are */
+LB_API int lb_get(int what);                     /* 0 break, 1 breaks, 2 per-break bytes saved, 3 length, 4 rate, 5 .. 10: lbcore.c */                      /* how many breaks there are */
 LB_API void lb_model(lb_model_t *m);
 /* the break playing: its waveform in n columns (peak 0..1, then low / mid / high energy 0..1, 4 floats a column), its
  * slices' starts in 0..1 (up to 32), their count; its serial (moves when another break comes in) */
@@ -335,7 +335,7 @@ LB_API int lb_view_edit(int kind, int op, int a, int b, int c);
  * of before. 3 page a (PG_*) with b its number, whatever tab it is under now (EDX_DOOR: MIX 0 LEVELS 2 MASTER 3 DUCK 5 BRK MIX 6
  * CROSS; TRACK 2 AFTER 4 BUILD 6 SOUND, 8 CHAIN; GLOBAL 0 SYNC 1 BREAK 2 SETUP 3 SCREEN; CHAOS 1 HOW MUCH 2 WHERE 3 FILL; GEN 0
  * GENERATOR; FX 0..3 the slots, 6 SPACE; OVL 0 EFFECTS 1 KEYS) and c (ARP's key, an FX slot's page). 4: seven settings no FM-1 page
- * turns, a 0 RATIO ATTACK RELEASE DUCK ATT, a 1 DRUMS SWING KICK SWITCH */
+ * turns, a 0 RATIO ATTACK RELEASE DUCK ATT, a 1 DRUMS SWING KICK SWITCH, and the breaks' PITCH (28 Dec 2026: OCT- and OCT+) */
 typedef struct { uint8_t kind, a, b, c; } lb_xaddr_t;
 typedef struct { char name[16]; char val[20]; float norm; } lb_xknob_t;   /* norm 0..1, or -1: no gauge */
 /* n addresses' four knobs each (out: 4 x n); the addresses not reachable read ""; kind | 0x80 an effect's slot (the FX

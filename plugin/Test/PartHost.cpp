@@ -1,6 +1,7 @@
 // lbparts host: the DAW's named settings and its transport
 #include "Parts.h"
 #include "../Source/HostSide.h"
+#include "../Source/HostTable.h"
 #include <cmath>
 
 namespace
@@ -387,11 +388,243 @@ void hanging()
     d.go(2.0);
     check(Daw::onset(d.out, d.now() - 4410, 1.0e-3f) == d.now(), "ALL NOTES OFF lets a slice go");
 }
+
+// ---- the settings the DAW automates ----
+// the list as it is released: a DAW's projects are made of it. A line of this may never change: new settings are added after it, here and in HostTable.h
+const char* const FROZEN =
+    "kick:0:0:1.68.0.0:6:1.0 pattern:1:0:0.0.0.0:-1:1.0 break:2:0:0.0.0.0:-1:1.0 drop:3:0:0.0.0.0:-1:1.0 fill:4:34:0.0.0.0:-1:1.0 "
+    "roll:5:0:0.0.0.0:-1:1.0 kicks_off:6:12:0.0.0.0:-1:1.0 kill_break:6:20:0.0.0.0:-1:1.0 mix_kick:10:0:3.5.0.0:1:1.0 "
+    "mix_break:10:0:3.5.0.0:0:1.0 mix_drums:10:0:3.5.0.0:2:1.0 mix_fx:10:0:3.5.0.0:3:1.0 max_out:10:0:3.5.2.0:1:1.0 comp:9:2:3.5.2.0:0:1.0 "
+    "duck:9:0:3.5.3.0:0:1.0 duck_release:10:0:3.5.3.0:1:1.0 filter_break:9:28:3.0.0.0:1:1.0 filter_drums:9:18:3.0.0.0:2:1.0 "
+    "cross:10:0:3.5.6.0:0:1.0 hit:10:0:1.68.0.0:0:1.0 punch:10:0:1.69.0.0:0:1.0 sub:10:0:1.71.0.0:0:1.0 grit:10:0:1.75.0.0:0:1.0 "
+    "sub_pitch:10:0:1.71.0.0:1:1.0 sub_decay:9:10:1.71.0.0:2:1.0 tune:9:9:1.72.0.0:3:1.0 pitch_drop:9:15:1.72.0.0:0:1.0 hold:9:19:1.73.0.0:1:1.0 "
+    "glide:9:12:1.106.0.0:2:1.0 tail_drive:10:0:1.76.0.0:2:1.0 tail_filter:10:0:1.77.0.0:1:1.0 drive:9:5:1.80.0.0:0:1.0 "
+    "drive_type:9:6:1.80.0.0:1:1.0 disto:9:3:1.80.0.0:3:1.0 gain:9:4:1.81.0.0:0:1.0 screech:9:7:1.81.0.0:3:0.6 scream:9:1:1.82.0.0:0:0.6 "
+    "tone:9:34:1.65.0.0:2:1.0 rumble:9:16:1.74.0.0:0:1.0 rev_bass:9:11:1.74.0.0:2:1.0 clean_sub:9:13:1.109.0.0:1:1.0 morph:9:14:1.109.0.0:2:1.0 "
+    "pre_low:9:22:1.89.0.1:0:1.0 pre_mid:9:23:1.89.0.2:0:1.0 pre_high:9:24:1.89.0.3:0:1.0 break_pitch:10:0:4.1.0.0:3:1.0 gate:9:30:3.0.0.0:0:1.0 "
+    "stretch:10:0:3.3.1.0:0:1.0 chaos:10:0:3.13.1.0:0:1.0 split:7:0:3.12.1.0:0:1.0 brk_seq:8:0:0.0.0.0:-1:1.0 break_kicks:10:0:3.5.5.0:0:1.0 "
+    "break_snares:10:0:3.5.5.0:1:1.0 break_hats:10:0:3.5.5.0:2:1.0 fx1:10:0:3.2.0.0:3:1.0 fx2:10:0:3.2.1.0:3:1.0 fx3:10:0:3.2.2.0:3:1.0 "
+    "fx4:10:0:3.2.3.0:3:1.0 echo:10:0:3.2.6.0:0:1.0 reverb:10:0:3.2.6.0:2:1.0 ";
+juce::AudioProcessorParameter* named(P& p, const char* id)
+{
+    for (int i = 0; i < host::N; ++i) if (std::strcmp(host::TABLE[i].id, id) == 0) return p.hostSide->setting(i);
+    return nullptr;
+}
+void frozen()
+{
+    juce::String s;
+    for (const auto& d : host::TABLE)
+        s << d.id << ":" << (int) d.how << ":" << d.f << ":" << d.a.kind << "." << d.a.a << "." << d.a.b << "." << d.a.c << ":" << d.knob << ":" << juce::String(d.top, 1) << " ";
+    if (loud && ! s.startsWith(FROZEN)) for (int i = 0; i < s.length(); ++i) if (s[i] != FROZEN[i]) { std::printf("%s\n", s.substring(i - 20, i + 60).toRawUTF8()); break; }
+    check(s.startsWith(FROZEN), "HostTable.h: a line of the list was changed, moved or taken out");
+    Rig r;
+    static const char* const FIRST[] = { "volume", "sync", "daw", "macro1", "macro2", "macro3", "macro4", "macro5", "macro6", "macro7", "macro8" };
+    juce::StringArray ids, names;
+    for (auto* q : r.p.getParameters()) {
+        auto* w = dynamic_cast<juce::AudioProcessorParameterWithID*>(q);
+        ids.add(w != nullptr ? w->paramID : "?");
+        names.addIfNotAlreadyThere(q->getName(100));
+    }
+    bool ok = ids.size() == 11 + host::N && names.size() == ids.size();
+    for (int i = 0; i < 11 && ok; ++i) ok = ids[i] == FIRST[i];
+    for (int i = 0; i < host::N && ok; ++i) ok = ids[11 + i] == host::TABLE[i].id;
+    check(ok, "the DAW's list: the eleven of before, then HostTable.h's, no name twice");
+    r.run(20);
+    for (int i = 0; i < host::N; ++i) {          // a new FM-1's values, and each one's text to a value and back
+        auto* q = r.p.hostSide->setting(i);
+        const juce::String who(host::TABLE[i].name);
+        check(std::abs(q->getValue() - q->getDefaultValue()) < 0.004f, who + ": " + juce::String(q->getValue(), 3) + " on a new one, " + juce::String(q->getDefaultValue(), 3) + " by the list");
+        for (float x : { 0.0f, 0.3f, 0.52f, 0.9f, 1.0f }) {
+            const auto t = q->getText(x, 100);
+            check(t.isNotEmpty() && q->getText(q->getValueForText(t), 100) == t, who + ": " + t + " typed in gives " + q->getText(q->getValueForText(t), 100));
+        }
+    }
+    check(named(r.p, "sub_decay")->getCurrentValueAsText() == "578 MS" && named(r.p, "drive_type")->getText(0.0f, 100) == "FOLD"
+              && named(r.p, "filter_break")->getCurrentValueAsText() == "OFF", "as the FM-1 writes them");
+    check(std::abs(named(r.p, "sub_decay")->getValueForText("580") - 0.6f) < 0.011f, "a number typed in: the nearest");
+    check(HostSide::named({ 1, 71, 0, 0 }, 2) == 24 && HostSide::named({ 1, 80, 0, 0 }, 6) == 0 && HostSide::named({ 1, 71, 0, 0 }, 3) == -1, "the DAW's setting that a knob is");
+}
+
+// what the DAW is told: the values, the gestures
+struct Ear : juce::AudioProcessorListener
+{
+    P& p;
+    std::atomic<int> told { 0 }, begun { 0 }, ended { 0 }, last { -1 };
+    explicit Ear(P& q) : p(q) { p.addListener(this); }
+    ~Ear() override { p.removeListener(this); }
+    void audioProcessorParameterChanged(juce::AudioProcessor*, int i, float) override { ++told; last = i; if (loud) std::printf("  told: %s %s\n", p.getParameters()[i]->getName(40).toRawUTF8(), p.getParameters()[i]->getCurrentValueAsText().toRawUTF8()); }
+    void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override {}
+    void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor*, int) override { ++begun; }
+    void audioProcessorParameterChangeGestureEnd(juce::AudioProcessor*, int) override { ++ended; }
+};
+// blocks as they come in a DAW, in real time, until `done` or that long
+template <class F> bool live(Rig& r, double most, F done)
+{
+    const double t0 = nowMs();
+    while (nowMs() - t0 < most) {
+        r.run(2);
+        wait(8);
+        if (done()) return true;
+    }
+    return done();
+}
+lb_xknob_t knob(P& p, const lb_xaddr_t& a, int k)
+{
+    lb_xknob_t v[4] {};
+    p.silent(false, [&](Core& c) { c.xRead(&a, 1, v); });
+    return v[k & 3];
+}
+
+// each one set by the DAW: the FM-1 has it, and writes it as the DAW reads it
+void thereAndBack()
+{
+    Rig r;
+    r.p.setNonRealtime(true);                    // (faster than real time here: every block waits for the core, as in a render)
+    for (int s = 0; s < 4; ++s) r.p.xTurn({ 3, 2, (uint8_t) s, 0 }, 4, 1 + s);   // (an effect in each slot)
+    r.run(100);
+    for (int i = 0; i < host::N; ++i) {
+        const auto& d = host::TABLE[i];
+        if (d.how != host::Fn && d.how != host::Put) continue;
+        auto* q = r.p.hostSide->setting(i);
+        for (float x : { 0.9f, 0.1f, 0.62f, 1.0f, 0.0f, d.def }) {
+            q->setValue(x);
+            r.run(4);
+            const auto k = knob(r.p, d.a, d.knob);
+            const float is = juce::jlimit(0.0f, 1.0f, k.norm / d.top);
+            const juce::String who = juce::String(d.name) + " set to " + juce::String(x, 2) + ": ";
+            check(k.norm > -0.5f && std::abs(is - x) < 0.075f, who + "the FM-1 has " + juce::String(is, 3) + " " + k.val);
+            r.run(12);
+            check(std::abs(q->getValue() - is) < 1e-4f && q->getCurrentValueAsText() == juce::String::fromUTF8(k.val), who + "the DAW reads " + juce::String(q->getValue(), 3) + " " + q->getCurrentValueAsText() + ", not " + k.val);
+        }
+    }
+    auto put = [&](const char* id, float x) { named(r.p, id)->setValue(x); r.run(20); return named(r.p, id)->getValue(); };
+    auto get = [&](int what) { int v = 0; r.p.silent(false, [&](Core& c) { v = c.get(what); }); return v; };
+    for (int k : { 19, 0, 7 }) check(std::abs(put("kick", (float) k / 19.0f) - (float) k / 19.0f) < 1e-4f && get(6) == k, "KICK " + juce::String(k + 1));
+    for (int k : { 63, 0, 17 }) check(std::abs(put("pattern", (float) k / 63.0f) - (float) k / 63.0f) < 1e-4f && get(7) == k, "PATTERN " + juce::String(k + 1));
+    for (int k : { 100, 0, 4 }) check(std::abs(put("break", (float) k / 255.0f) - (float) k / 255.0f) < 1e-4f && get(0) == k, "BREAK " + juce::String(k + 1));
+    check(put("break", 1.0f) < 1.0f && get(0) == get(1) - 1, "BREAK past the last one: the last one");
+    check(named(r.p, "break")->getText(put("break", 0.0f), 100) == r.p.breaks()[0].name, "BREAK, by its name");
+    for (float x : { 1.0f, 0.0f, 1.0f, 0.0f })
+        for (const char* id : { "split", "brk_seq", "kicks_off", "kill_break" }) check(put(id, x) == x, juce::String(id) + (x > 0.5f ? " on" : " off"));
+    check(put("kicks_off", 1.0f) == 1.0f && put("kill_break", 1.0f) == 1.0f && put("roll", 1.0f / 3.0f) > 0.3f && (get(10) & 7) == 7, "KICKS OFF, KILL BREAK and a ROLL at once");
+    check(std::abs(put("roll", 1.0f) - 1.0f) < 1e-4f && (get(10) & 28) == 16, "a ROLL to another");
+    juce::MemoryBlock b = project(r.p);
+    Rig o(44100.0, 256, &b);                     // (a project saved while the DAW holds them)
+    o.run(20);
+    int on = 0;
+    o.p.silent(false, [&](Core& c) { on = c.get(10); });
+    check((on & 31) == 19 && named(o.p, "roll")->getValue() > 0.99f, "held by the DAW, held again when its project is opened");
+    for (const char* id : { "kicks_off", "kill_break", "roll" }) { named(o.p, id)->setValue(0.0f); o.run(20); }
+    o.p.silent(false, [&](Core& c) { on = c.get(10); });
+    check((on & 31) == 0, "and let go");
+}
+
+// what they cost a block of 5.8 ms (lbparts host v: a figure, no bound)
+void cost()
+{
+    if (! loud) return;
+    Rig r;
+    r.run(50);
+    juce::Random rnd(7);
+    r.p.silent(false, [&](Core& c) {             // (in the silent core: the same work)
+        for (int all = 0; all < 2; ++all) {
+            double sum = 0.0, most = 0.0;
+            for (int k = 0; k < 800; ++k) {
+                if (all) for (int i = 6; i < host::N; ++i) r.p.hostSide->setting(i)->setValue(rnd.nextFloat());
+                const double t0 = nowMs();
+                r.p.hostSide->settings(c, 5.8);
+                const double us = (nowMs() - t0) * 1000.0;
+                sum += us, most = juce::jmax(most, us);
+                for (int m = 0; m < 6; ++m) c.ms(0);
+            }
+            std::printf("  %s: %.1f us a block, %.1f at the most\n", all ? "54 settings moved by the DAW at every block" : "nothing moves", sum / 800.0, most);
+        }
+    });
+}
+
+// heard: at the next block; a value no block has taken yet is in the project all the same; nothing for UNDO
+void heardAndKept()
+{
+    Daw d(44100.0, 256);
+    d.p.setNonRealtime(true);
+    d.p.step(1, 0, 0, 0, 0);
+    d.play(0.0, 2.0);
+    auto loudest = [&](int blocks) {
+        float m = 0.0f;
+        for (int k = 0; k < blocks; ++k) { d.go((double) d.block / d.rate * 0.9); m = juce::jmax(m, d.buf.getMagnitude(6, 0, d.block)); }   // (the BREAK output)
+        return m;
+    };
+    check(loudest(60) > 0.01f, "the break is heard");
+    named(d.p, "mix_break")->setValue(0.0f);
+    loudest(40);                                 // (its fade, and the break's own ring)
+    const float quiet = loudest(60);
+    check(quiet < 1.0e-4f, "BREAK LEVEL at 0 by the DAW: silent; " + juce::String(quiet, 5));
+    named(d.p, "mix_break")->setValue(0.8f);
+    loudest(8);
+    check(loudest(60) > 0.01f, "and back");
+    named(d.p, "kill_break")->setValue(1.0f);
+    loudest(260);                                // (at its place in the bar, as its key's)
+    const float killed = loudest(60);
+    check(killed < 1.0e-3f, "KILL BREAK by the DAW; " + juce::String(killed, 5));
+    named(d.p, "kill_break")->setValue(0.0f);
+    named(d.p, "drop")->setValue(1.0f);
+    d.go(0.5);
+    check(named(d.p, "drop")->getValue() > 0.5f, "DROP: on while it builds");
+    d.go(12.0);
+    check(named(d.p, "drop")->getValue() < 0.5f && plays(d.p), "DROP: off by itself once it has landed");
+    for (const char* id : { "disto", "sub_pitch", "echo", "split" }) named(d.p, id)->setValue(1.0f);
+    const auto pr = project(d.p);
+    Rig o(44100.0, 256, &pr);
+    for (const char* id : { "disto", "sub_pitch", "echo", "split" }) check(named(o.p, id)->getValue() > 0.999f, juce::String(id) + ": set, then saved with no block between: in the project; " + named(o.p, id)->getCurrentValueAsText());
+    P::HistView h;
+    uint32_t ser = 0;
+    d.p.histIfNew(ser, h);
+    check(! h.undo, "nothing the DAW moves is a step for UNDO");
+}
+
+// the core is the truth: told once when a hand moved it, in a gesture; not a word when nothing did
+void told()
+{
+    juce::MemoryBlock pr;
+    { Daw d; d.p.xTurn({ 1, 80, 0, 0 }, 3, 10); d.p.xTurn({ 1, 71, 0, 0 }, 0, -5); d.hats(4, 16); pr = cutOld(d.p); }
+    Rig r(44100.0, 256, &pr);
+    check(cutOld(r.p) == pr, "an older project: the same image to the byte");
+    live(r, 200.0, [] { return false; });        // (its values told, once open)
+    Ear e(r.p);
+    r.playing = true;
+    live(r, 700.0, [] { return false; });
+    check(e.told == 0 && e.begun == 0, "nothing moved: the DAW isn't told anything, " + juce::String(e.told.load()) + " told");
+    check(cutOld(r.p) == pr, "an older project played: the same image to the byte");
+    auto* sub = named(r.p, "sub");
+    const float was = sub->getValue();
+    check(std::abs(was - 0.8f) < 1e-4f, "an older project: its own values, " + juce::String(was, 3));
+    r.p.xTurn({ 1, 71, 0, 0 }, 0, -2);            // (a hand, two detents)
+    check(live(r, 3000.0, [&] { return e.ended.load() == 1; }), "a hand's turn: its gesture ends");
+    check(e.told == 1 && e.begun == 1 && e.last == sub->getParameterIndex() && std::abs(sub->getValue() - was + 0.04f) < 1e-4f, "a hand's turn: told once, in its gesture; " + juce::String(e.told.load()) + " told");
+    e.told = e.begun = e.ended = 0;
+    r.p.xTurn({ 1, 68, 0, 0 }, 6, 1);             // (another kick: the KICK in a gesture, what else it changes just told)
+    check(live(r, 3000.0, [&] { return e.ended.load() == 1; }) && e.begun == 1, "another kick by hand: one gesture, the KICK's; " + juce::String(e.begun.load()));
+    e.told = e.begun = e.ended = 0;
+    sub->setValue(0.5f);
+    live(r, 500.0, [] { return false; });
+    check(e.told == 0 && e.begun == 0 && std::abs(sub->getValue() - 0.5f) < 1e-4f, "what the DAW sets isn't told back to it");
+    named(r.p, "fx1")->setValue(0.7f);            // (no effect in that slot)
+    check(live(r, 1500.0, [&] { return e.told.load() == 1; }) && named(r.p, "fx1")->getValue() == 0.0f, "refused: the DAW is told what it is");
+    r.p.setMacro(2, 5);
+    live(r, 1500.0, [&] { return r.p.getParameters()[5]->getName(100) != "MACRO 3"; });
+    check(r.p.getParameters()[5]->getName(100) == "MACRO 3: " + r.p.skNames[5] && r.p.getParameters()[4]->getName(100) == "MACRO 2", "a macro named after what it moves: " + r.p.getParameters()[5]->getName(100));
+}
 }
 
 int parts::partHost(const juce::StringArray& args)
 {
     loud = args.contains("v");
+    frozen();
+    thereAndBack();
+    heardAndKept();
+    told();
+    cost();
+    if (args.contains("s")) return 0;
     transport();
     loops();
     jumps();
