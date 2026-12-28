@@ -496,7 +496,8 @@ typedef struct {
     uint8_t x[PX_N], lab[PL_N];
 } pc_drum_t;
 #define PC_DRUM "LBD1"
-_Static_assert(sizeof(perc_voice_t) == 24u && sizeof(pc_drum_t) == sizeof(pc_head_t) + 40u + PX_N + PL_N && !(sizeof(pc_drum_t) & 3u), "a drum's block: the same on every machine");
+_Static_assert(sizeof(perc_voice_t) == 24u && sizeof(pc_drum_t) == sizeof(pc_head_t) + 40u + PX_N + PL_N && !(sizeof(pc_drum_t) & 3u),
+               "a drum's block: the same on every machine");
 /* the same sound or pattern, wherever it comes from: what a block says without what only its place says (a break's number, a BRK SEQ's; how loud AUTO GAIN
  * heard the kick, the volume of the mix it was taken from); 0 not a block */
 LB_API uint32_t lb_piece_crc(const uint8_t *blob)
@@ -679,7 +680,8 @@ static int pc_bank_ok(const uint8_t *p, uint32_t n)   /* every slot read before 
         return 0;
     for (i = 0; i < h->nslots; i++) {
         const bank_slot_t *s = bank_check(p, n, i), *w = sy_vslot(i);
-        if (!s || s->data_off < 16u + 168u * h->nslots || (s->data_off & 3u) || s->rate < 4000u || s->rate > 192000u || !s->bars || s->bars > 4u || !s->nslices || !s->name[0])
+        if (!s || s->data_off < 16u + 168u * h->nslots || (s->data_off & 3u) || s->rate < 4000u || s->rate > 192000u ||
+            !s->bars || s->bars > 4u || !s->nslices || !s->name[0])
             return 0;
         for (j = 0; j < s->nslices; j++)
             if (s->slice[j] > s->slice[j + 1u])

@@ -763,7 +763,7 @@ static void banks(uint8_t *was, uint32_t n)   /* a longer one under the music, t
 
 int main(int argc, char **argv)
 {
-    static uint8_t *bank;
+    static uint8_t *bank, *raw0, *pln0;   /* (.. and the state it starts with) */
     long n = 0;
     int i, k, rounds = 9;
     setvbuf(stdout, 0, _IONBF, 0);
@@ -789,6 +789,9 @@ int main(int argc, char **argv)
     ok(L.lb_pat_size_() <= 512u && L.lb_kick_size_() <= 1024u, "a block's size", "the start");
     xn = L.lb_x_parts_(0, xp, 128);
     run(&L, 900);
+    give(&L, &S);
+    raw0 = malloc(L.lb_state_size_()), pln0 = malloc(L.lb_state_size_());
+    S.lb_state_get_(raw0, pln0);
     for (i = 0; i < rounds; i++) {
         snprintf(what, sizeof what, "round %d", i);
         for (k = 20 + R(30); k > 0; k--) {
@@ -809,6 +812,15 @@ int main(int argc, char **argv)
     ok(dr_loud > 4, "the drums heard alone", "the rounds");
     ok(dr_hits >= 4, "a hit out of a break in a block", "the rounds");
     snprintf(what, sizeof what, "the keys");
+    give(&L, &S);
+    S.lb_state_get_(raw[1], pln[1]);
+    S.lb_state_step_(out, raw[1], pln[1], raw[1], pln[1], raw0, pln0);
+    ok(L.lb_state_put_(out, 1) == 1, "as at the start: nothing out, every level up", what);
+    for (i = 0; i < xn; i++)              /* (STACK's SOLO isn't in a save, as on the FM-1: ATTACK alone of a kick with none is silence) */
+        for (k = 0; k < 4; k++)
+            if (!strcmp(xp[i].kname[k], "SOLO"))
+                L.lb_x_step_(xp[i].ad, k, -4, 0);
+    run(&L, SEC);
     for (i = 0; i < 3; i++)
         kicks_keys();
     parts();
