@@ -510,9 +510,11 @@ void thereAndBack()
     check(std::abs(put("roll", 1.0f) - 1.0f) < 1e-4f && (get(10) & 28) == 16, "a ROLL to another");
     juce::MemoryBlock b = project(r.p);
     Rig o(44100.0, 256, &b);                     // (a project saved while the DAW holds them)
-    o.run(20);
     int on = 0;
-    o.p.silent(false, [&](Core& c) { on = c.get(10); });
+    for (int i = 0; i < 40 && (on & 31) != 19; ++i) {   // (a block that finds the core busy asks at the next one: on a loaded machine it takes more of them)
+        o.run(20);
+        o.p.silent(false, [&](Core& c) { on = c.get(10); });
+    }
     check((on & 31) == 19 && named(o.p, "roll")->getValue() > 0.99f, "held by the DAW, held again when its project is opened");
     for (const char* id : { "kicks_off", "kill_break", "roll" }) { named(o.p, id)->setValue(0.0f); o.run(20); }
     o.p.silent(false, [&](Core& c) { on = c.get(10); });
