@@ -2,6 +2,7 @@
 #include "Parts.h"
 #include "../Source/BreakCut.h"
 #include "../Source/OwnBreaks.h"
+#include "../Source/Hear.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <cmath>
 
@@ -305,7 +306,9 @@ void kept(const Home& h)                          // into the project and the co
     auto& o = *r.p.ownBreaks;
     const int id = o.drop(sound(dir.getChildFile("Mine 185bpm.wav"), loop({ 185.0, 48000.0, 0.2 }), 48000.0));
     auto d = drafted(r.p, id);
+    double t0 = nowMs();
     const auto in = added(r.p, id);
+    std::printf("cut, coded, put in the core and its file kept in %.0f ms\n", nowMs() - t0);
     check(in->ok && in->number == BANK && in->say == "MINE 185 is in the project.", in->say);
     same(500, "a break added while it plays");
     check((int) r.p.breaks().size() == BANK + 1 && r.p.breaks().back().name == "MINE 185" && r.p.breaks().back().cat == "MY BREAKS" && nameAt(r.p, BANK) == "MINE 185" && nameAt(r.p, BANK - 1) == a.p.breaks().back().name,
@@ -314,6 +317,8 @@ void kept(const Home& h)                          // into the project and the co
     std::printf("a break of 2 bars at 185 BPM: %d KB in a project, %.0f KB as it is\n", (int) o.list()[0].bytes / 1024, 2 * 240.0 / 185.0 * 88.2 / 1.024);
     d = drafted(r.p, id);
     check(d.state == OwnBreaks::Draft::Added && d.number == BANK, "its draft says so");
+    std::weak_ptr<const juce::MemoryBlock> bank;
+    { const juce::ScopedLock sl(r.p.breaksLock()); bank = r.p.breaksBank(); }
     {   // the same file again: the same break
         const int again = o.drop(h.dir.getChildFile("dropped/Mine 185bpm.wav"));
         d = drafted(r.p, again);
@@ -324,6 +329,21 @@ void kept(const Home& h)                          // into the project and the co
         const auto k = o.kept();
         check(k.size() == 1 && k[0].bpm == 185.0 && k[0].bars == 1 && k[0].name == "MINE2 185", "one file in the folder");
         o.close(again), o.close(id);
+    }
+    check(bank.expired(), "the bank of before is let go of");
+    r.p.hand({}, [&](Core& c) { auto b = c.held(); t0 = nowMs(); const bool ok = c.swapTo(b); t0 = nowMs() - t0; return ok; });
+    std::printf("a bank given to the core that plays: %.0f us of its thread\n", 1000.0 * t0);
+    {   // heard in the beat before it is taken, by the library's own core
+        LibSound s;
+        s.kind = LibSound::Break, s.sub = BANK, s.name = "MINE 185";
+        bool ok = false;
+        msg([&] { ok = r.p.library->listen(s); });
+        t0 = nowMs();
+        while (r.p.library->ear().state() != Hear::InTheBeat && nowMs() - t0 < 20000.0) r.run(1), wait(1);
+        check(ok && r.p.library->ear().state() == Hear::InTheBeat && inHand(r.p) != BANK, "heard in the beat, not taken");
+        r.run(100);
+        r.p.library->leave();
+        r.run(200);
     }
     // played
     r.p.breakGo(BANK);
@@ -360,6 +380,7 @@ void kept(const Home& h)                          // into the project and the co
         const auto n = drafted(s.p, nid);
         const auto w3 = added(s.p, nid);
         check(w3->ok && w3->number == BANK + 2 && s.p.breaks().back().name == "OTHER 200", "a number is given once: " + juce::String(w3->number) + " " + w3->say);
+        check(loud(played(s, 400)) > 0.01 && inHand(s.p) == BANK, "its own break plays on, out of the new bank");
         // the numbers given last time come with the file
         const int kid = s.p.ownBreaks->drop(h.dir.getChildFile("dropped/Mine 185bpm.wav"));
         check(drafted(s.p, kid).number == BANK, "known again");
@@ -536,10 +557,40 @@ void fm1(const Home& h, const juce::File& bak)    // by hand: lbparts breaks fm1
     msg([&] { ok = r.p.importFm1(back, rep); });
     check(ok && r.p.ownBreaks->usedBy(own).joinIntoString(",") == "PATTERN 4", "and back: " + r.p.ownBreaks->usedBy(own).joinIntoString(","));
 }
+
+void full(const Home& h)                          // by hand: lbparts breaks full: as many as a project can hold, and one more; saved, opened
+{
+    Rig r;
+    int n = (int) r.p.breaks().size();
+    juce::String said;
+    const double t0 = nowMs();
+    for (int k = 0; k < 80; ++k) {
+        const int id = r.p.ownBreaks->drop(sound(h.dir.getChildFile("dropped/F" + juce::String(k) + ".wav"), loop({ 150.0 + 0.5 * k }), 44100.0));
+        drafted(r.p, id);
+        const auto a = added(r.p, id);
+        r.p.ownBreaks->close(id);
+        said = a->say;
+        if (! a->ok) break;
+        check(a->number == n, "number " + juce::String(a->number));
+        ++n;
+    }
+    check(n == OwnBreaks::MOST && said.startsWith("This project holds 192 breaks"), juce::String(n) + ": " + said);
+    r.p.breakGo(n - 1);
+    r.press(LB_PLAY);
+    r.run(600);
+    check(inHand(r.p) == n - 1 && loud(played(r, 200)) > 0.01, "the last one plays");
+    const auto b = project(r.p);
+    std::printf("%d of the player's own in %.1f s; the project: %.1f MB\n", (int) r.p.ownBreaks->list().size(), (nowMs() - t0) / 1000.0, (double) b.getSize() / 1048576.0);
+    const double t1 = nowMs();
+    Rig s(44100.0, 256, &b);
+    std::printf("opened in %.0f ms\n", nowMs() - t1);
+    check((int) s.p.breaks().size() == n && s.p.breaks().back().name == r.p.breaks().back().name && inHand(s.p) == n - 1, "opened again");
+}
 }
 
 int partBreaks(const juce::StringArray& args)
 {
+    if (args.size() > 0 && args[0] == "full") { Home h; full(h); return 0; }
     if (args.size() > 1 && args[0] == "fm1") { Home h; fm1(h, juce::File(args[1])); return 0; }
     if (args.size() > 0 && args[0] == "table") { table(args.size() > 1 ? args[1].getIntValue() : 48000); return 0; }
     tempos();
