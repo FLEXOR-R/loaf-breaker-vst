@@ -27,4 +27,14 @@ $CC $FLAGS $PIC $INC -c core/lbcore.c -o "$TMP/lbcore.o"
 wait
 $CC $SHARED $GC -o "$OUT" "$TMP/ends/lb_lo.o" "$TMP"/*.o "$TMP/ends/lb_hi.o" $LIBS
 rm -rf "$TMP"
+# Every function of lbcore.h must be found in it by its name, as the plugin does (28 Dec 2026: one written before its header was read stayed inside
+# the Mac's library, clang's way: the plugin had no core at all there, and no check of the core's own saw it)
+case "$OUT" in
+    *.dll) GOT="$("${CC%gcc}objdump" -p "$OUT")" ;;
+    *.dylib) GOT="$(nm -gU "$OUT" | sed 's/ _lb_/ lb_/')" ;;
+    *) GOT="$(nm -D --defined-only "$OUT")" ;;
+esac
+for f in $(grep -o '^LB_API [^(]*' core/lbcore.h | awk '{ print $NF }' | tr -d '*'); do
+    printf '%s\n' "$GOT" | grep -q "[ 	]$f\$" || { echo "core: $f is not in $OUT"; exit 1; }
+done
 echo "core: $OUT"

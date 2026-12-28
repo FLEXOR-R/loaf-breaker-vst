@@ -90,17 +90,6 @@ static void lb_pic_go(int frame)
     lb_pj = 0u;
     ui.redraw |= RG_BLOCKS;
 }
-void lb_eyes(int on)
-{
-    if (lb_blind == !on)
-        return;
-    lb_blind = !on;
-    if (on) {                            /* (looked at again: the picture of the page in hand worked out) */
-        kv_job = pw_job = lb_pj = 0u;
-        kv_sig = pw_sig = 0u;
-        ui.redraw |= RG_BLOCKS;
-    }
-}
 void brk_key(int slice, int down);
 void kick_hit(void);
 void perc_hit(uint32_t voice);
@@ -113,6 +102,17 @@ int plat_cpu2_set(int on) { (void)on; return -1; }
 #include "lbsnap.c"
 static uint8_t tw_stale;                 /* (the flash image is older than the store: written out again when it is asked for, lb_flash_get) */
 extern uint8_t brk_roles_half;           /* (dsp/brk.c) */
+void lb_eyes(int on)
+{
+    if (lb_blind == !on)
+        return;
+    lb_blind = !on;
+    if (on) {                            /* (looked at again: the picture of the page in hand worked out) */
+        kv_job = pw_job = lb_pj = 0u;
+        kv_sig = pw_sig = 0u;
+        ui.redraw |= RG_BLOCKS;
+    }
+}
 void lb_bank(const uint8_t *p, uint32_t n) { lb_bank_ptr = n >= 16u ? p : 0; lb_bank_len = n; }
 int lb_abi(void) { return LB_ABI; }
 static uint32_t lb_now;
