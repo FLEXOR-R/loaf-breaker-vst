@@ -41,7 +41,8 @@ juce_add_binary_data(LoafAssets SOURCES Resources/BarlowCondensed-Medium.ttf Res
     Resources/BarlowCondensed-Bold.ttf Resources/loaflord_face.png Resources/loafbreaker_name.png)
 target_sources(LoafBreaker PRIVATE Source/Core.cpp Source/Fm1Link.cpp Source/Fm1Desk.cpp Source/Fm1Ctl.cpp Source/PluginProcessor.cpp Source/Silent.cpp Source/PluginEditor.cpp Source/XMode.cpp
     Source/Ui.cpp Source/KeyMap.cpp
-        Source/Exchange.cpp)
+        Source/Exchange.cpp
+    Source/HostSide.cpp Source/Library.cpp Source/Exporter.cpp Source/Fm1State.cpp Source/OwnBreaks.cpp Source/XModel.cpp)
 target_include_directories(LoafBreaker PRIVATE ../core)
 target_compile_definitions(LoafBreaker PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0)
@@ -67,6 +68,13 @@ target_sources(lbsafe PRIVATE Test/SafeTest.cpp)
 target_include_directories(lbsafe PRIVATE ../core $<TARGET_PROPERTY:LoafBreaker,INCLUDE_DIRECTORIES>)
 target_compile_definitions(lbsafe PRIVATE $<TARGET_PROPERTY:LoafBreaker,COMPILE_DEFINITIONS>)
 target_link_libraries(lbsafe PRIVATE LoafBreaker)
+
+# the plugin's parts one by one (Test/Parts.h): lbparts [all | serve | host | library | export | breaks], the core and the bank beside it
+juce_add_console_app(lbparts PRODUCT_NAME "lbparts")
+target_sources(lbparts PRIVATE Test/PartsMain.cpp Test/PartServe.cpp Test/PartHost.cpp Test/PartLibrary.cpp Test/PartExport.cpp Test/PartBreaks.cpp)
+target_include_directories(lbparts PRIVATE ../core $<TARGET_PROPERTY:LoafBreaker,INCLUDE_DIRECTORIES>)
+target_compile_definitions(lbparts PRIVATE $<TARGET_PROPERTY:LoafBreaker,COMPILE_DEFINITIONS>)
+target_link_libraries(lbparts PRIVATE LoafBreaker)
 
 # the exchange with an FM-1, against a pretended one that runs the machine's own transfer code (Test/LinkTest.cpp, Fm1Pretend.c): lblink FM1.bak, the
 # core beside it (that code is for gcc and clang)

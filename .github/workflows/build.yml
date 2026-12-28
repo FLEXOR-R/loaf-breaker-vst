@@ -60,10 +60,12 @@ jobs:
           x86_64-w64-mingw32-gcc -O1 -Icore -o build/coretest.exe core/coretest.c build/lbcore.dll
           gcc -O1 -Icore -o build/twintest core/twintest.c -ldl -lm
           x86_64-w64-mingw32-gcc -O1 -Icore -o build/twintest.exe core/twintest.c
+          for t in wintest piecetest; do gcc -O1 -Icore -o build/$t core/$t.c -ldl -lm; x86_64-w64-mingw32-gcc -O1 -Icore -o build/$t.exe core/$t.c; done
       - name: The break bank (every break, 44.1 kHz 16-bit)
         run: |
           core/build_bank.sh build/breaks.bank
           for s in 1 2; do build/twintest build/liblbcore.so build/breaks.bank $s & P="$P $!"; done; for p in $P; do wait $p; done   # (the silent core as the one that plays; a step undone)
+          for t in wintest piecetest; do build/$t build/liblbcore.so build/breaks.bank; done   # (what the one window asks of the core: settings; sounds, patterns, chains)
       - uses: actions/upload-artifact@v4
         with:
           name: core
@@ -73,6 +75,8 @@ jobs:
             build/breaks.index
             build/coretest.exe
             build/twintest.exe
+            build/wintest.exe
+            build/piecetest.exe
       - uses: actions/upload-artifact@v4
         with:
           name: gen
@@ -85,7 +89,7 @@ jobs:
             libxinerama-dev libxcursor-dev libxext-dev libxi-dev libxcomposite-dev libxrender-dev libgl1-mesa-dev \
             libglu1-mesa-dev xvfb ninja-build
           cmake -S plugin -B build/cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DLB_OWN=$LB_OWN
-          cmake --build build/cmake --target LoafBreaker_VST3 lbtest lbsafe lblink -j4
+          cmake --build build/cmake --target LoafBreaker_VST3 lbtest lbsafe lbparts lblink -j4
           A=build/cmake/LoafBreaker_artefacts/Release; T=build/cmake/lbsafe_artefacts/Release
           cp build/liblbcore.so "$A/VST3/$NAME.vst3/Contents/x86_64-linux/"
           mkdir -p "$A/VST3/$NAME.vst3/Contents/Resources"
@@ -93,6 +97,8 @@ jobs:
           xvfb-run -a build/cmake/lbtest_artefacts/Release/lbtest "$PWD/$A/VST3/$NAME.vst3" linux.wav
           cp build/liblbcore.so build/breaks.bank build/breaks.index "$T/"
           (cd "$T" && xvfb-run -a ./lbsafe 1 14)   # (UNDO, REDO, A | B, projects opened, the FM-1 in and out, the pictures: while it plays)
+          Q=build/cmake/lbparts_artefacts/Release; cp build/liblbcore.so build/breaks.bank build/breaks.index "$Q/"
+          (cd "$Q" && xvfb-run -a ./lbparts all)   # (what the window is served, the DAW's settings and transport, the library, what is dragged out, own breaks)
           L=build/cmake/lblink_artefacts/Release; cp build/liblbcore.so build/breaks.bank build/breaks.index "$L/"
           (cd "$L" && xvfb-run -a ./lblink "$GITHUB_WORKSPACE/core/fm1_full.bak")   # (the USB exchange, with the FM-1's own transfer code at the other end)
           curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Linux.zip
@@ -123,7 +129,7 @@ jobs:
       - name: The plugin (JUCE, MSVC)
         run: |
           cmake -S plugin -B build/cmake -A x64 "-DLB_OWN=$env:LB_OWN"   # (the Visual Studio the runner has: 2026 on windows-latest)
-          cmake --build build/cmake --config Release --target LoafBreaker_VST3 LoafBreaker_Standalone lbtest lbsafe -- /m
+          cmake --build build/cmake --config Release --target LoafBreaker_VST3 LoafBreaker_Standalone lbtest lbsafe lbparts -- /m
       - name: The core beside the plugin; the checks
         shell: bash
         run: |
@@ -136,8 +142,11 @@ jobs:
           PATH="$PWD/build:$PATH" build/coretest.exe core/fm1_full.bak   # (an FM-1's whole backup in and out: nothing lost)
           PATH="$PWD/build:$PATH" build/coretest.exe core/fm1_own.bak
           build/twintest.exe build/lbcore.dll build/breaks.bank 3
+          build/wintest.exe build/lbcore.dll build/breaks.bank && build/piecetest.exe build/lbcore.dll build/breaks.bank
           T=build/cmake/lbsafe_artefacts/Release; cp build/lbcore.dll build/breaks.bank build/breaks.index "$T/"
           (cd "$T" && ./lbsafe.exe 2 14)   # (UNDO, REDO, A | B, projects opened, the FM-1 in and out, the pictures: while it plays)
+          Q=build/cmake/lbparts_artefacts/Release; cp build/lbcore.dll build/breaks.bank build/breaks.index "$Q/"
+          (cd "$Q" && ./lbparts.exe all)
           "build/cmake/lbtest_artefacts/Release/lbtest.exe" "$PWD/$A/VST3/$NAME.vst3" windows.wav
           curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip
           (command -v unzip >/dev/null && unzip -q pv.zip) || 7z x -y pv.zip >/dev/null || tar -xf pv.zip   # (the runner image lost unzip on 9 Dec 2026)
@@ -227,12 +236,13 @@ jobs:
           build/coretest core/fm1_full.bak && build/coretest core/fm1_own.bak   # (an FM-1's whole backup in and out: nothing lost)
           clang -O1 -Icore -arch arm64 -mmacosx-version-min=11.0 -o build/twintest core/twintest.c
           build/twintest build/liblbcore.dylib build/breaks.bank 4
+          for t in wintest piecetest; do clang -O1 -Icore -arch arm64 -mmacosx-version-min=11.0 -o build/$t core/$t.c && build/$t build/liblbcore.dylib build/breaks.bank; done
       - name: The plugin (JUCE, VST3 AU Standalone, universal)
         run: |
           command -v ninja > /dev/null || brew install ninja
           cmake -S plugin -B build/cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DLB_OWN=$LB_OWN -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
-          cmake --build build/cmake --target LoafBreaker_VST3 LoafBreaker_AU LoafBreaker_Standalone lbtest lbsafe lblink -j4
+          cmake --build build/cmake --target LoafBreaker_VST3 LoafBreaker_AU LoafBreaker_Standalone lbtest lbsafe lbparts lblink -j4
       - name: The core and the breaks inside each bundle, signed (ad hoc); the checks
         run: |
           A="build/cmake/LoafBreaker_artefacts/Release"
@@ -247,6 +257,8 @@ jobs:
           "build/cmake/lbtest_artefacts/Release/lbtest" "$PWD/$A/VST3/$NAME.vst3" mac.wav
           T=build/cmake/lbsafe_artefacts/Release; cp build/liblbcore.dylib build/breaks.bank build/breaks.index "$T/"
           (cd "$T" && ./lbsafe 3 14)
+          Q=build/cmake/lbparts_artefacts/Release; cp build/liblbcore.dylib build/breaks.bank build/breaks.index "$Q/"
+          (cd "$Q" && ./lbparts all)
           L=build/cmake/lblink_artefacts/Release; cp build/liblbcore.dylib build/breaks.bank build/breaks.index "$L/"
           (cd "$L" && ./lblink "$GITHUB_WORKSPACE/core/fm1_full.bak")   # (the USB exchange, with the FM-1's own transfer code at the other end)
           curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip

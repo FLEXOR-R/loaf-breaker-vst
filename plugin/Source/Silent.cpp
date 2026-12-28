@@ -1,6 +1,11 @@
 // LOAF BREAKER VST (28 Dec 2026): the silent core, the worker and the history (PluginProcessor.h says what each is).
 // Whoever holds two locks takes them in this order: twinLock, histLock, jobLock, lock; dataLock, menuLock, xLock for a copy only.
 #include "Served.h"
+#include "Exporter.h"
+#include "Fm1State.h"
+#include "HostSide.h"
+#include "Library.h"
+#include "OwnBreaks.h"
 
 static double nowMs() { return juce::Time::getMillisecondCounterHiRes(); }
 
@@ -170,6 +175,16 @@ template <class F> bool LoafBreakerProcessor::onSilent(bool image, F f)
     if (! ready || ! core.loaded()) return false;
     f(core);
     return true;
+}
+
+bool LoafBreakerProcessor::silent(bool image, const std::function<void(Core&)>& f) { return onSilent(image, f); }
+
+bool LoafBreakerProcessor::hand(const juce::String& step, const std::function<bool(Core&)>& f)
+{
+    if (step.isNotEmpty()) editName(step);
+    bool ok = false;
+    auto g = [&](Core& c) { gesture(2); ok = f(c); };
+    return onCore(g) && ok;
 }
 
 juce::MemoryBlock LoafBreakerProcessor::silentImage(Core& c)
@@ -684,8 +699,9 @@ bool LoafBreakerProcessor::placeImage(const juce::MemoryBlock& image, int roles,
     return true;
 }
 
-// a project's block: "LBRK", 1, the parameters, the image deflated; since 28 Dec 2026 then "LBX1", its bytes, how its slices are told
-static bool readProject(const void* data, int size, juce::String& par, juce::MemoryBlock& flash, int& roles)
+// a project's block: "LBRK", 1, the parameters, the image deflated; since 28 Dec 2026 then "LBX1", its bytes, how its slices are told; then a piece
+// for each part of the plugin that has one: its four letters, its bytes (Parts.h)
+template <class V> static bool readProject(const void* data, int size, juce::String& par, juce::MemoryBlock& flash, int& roles, V& pieces)
 {
     juce::MemoryInputStream in(data, (size_t) size, false);
     if (in.readInt() != 0x4C42524B || in.readInt() != 1)
@@ -699,6 +715,14 @@ static bool readProject(const void* data, int size, juce::String& par, juce::Mem
     roles = 0;                           // (a project of 0.9.138 or before: its slices told as then)
     if (in.getNumBytesRemaining() >= 12 && in.readInt() == 0x4C425831 && in.readInt() >= 4)
         roles = in.readInt() != 0 ? 1 : 0;
+    while (in.getNumBytesRemaining() >= 8) {
+        const auto tag = (uint32_t) in.readInt();
+        const int n = in.readInt();
+        if (n < 0 || n > in.getNumBytesRemaining()) break;
+        juce::MemoryBlock b;
+        in.readIntoMemoryBlock(b, n);
+        pieces.push_back({ tag, b });
+    }
     return true;
 }
 
@@ -724,6 +748,38 @@ void LoafBreakerProcessor::getStateInformation(juce::MemoryBlock& dest)
     out.writeInt(0x4C425831);            // "LBX1"
     out.writeInt(4);
     out.writeInt(roles);
+    partsOut(out);
+}
+
+std::vector<ProjectPart*> LoafBreakerProcessor::projectParts()
+{
+    return { hostSide.get(), ownBreaks.get(), library.get(), exporter.get(), fm1State.get() };
+}
+
+void LoafBreakerProcessor::partsOut(juce::OutputStream& out)
+{
+    auto put = [&](uint32_t tag, const juce::MemoryBlock& b) {
+        if (b.isEmpty()) return;
+        out.writeInt((int) tag);
+        out.writeInt((int) b.getSize());
+        out.write(b.getData(), b.getSize());
+    };
+    for (auto* q : projectParts()) put(q->tag(), q->save());
+    const juce::ScopedLock sl(strangeLock);
+    for (auto& s : strange) put(s.tag, s.b);
+}
+
+void LoafBreakerProcessor::partsIn(const std::vector<Strange>& pieces)
+{
+    std::vector<Strange> left = pieces;
+    for (auto* q : projectParts()) {
+        juce::MemoryBlock b;
+        for (auto it = left.begin(); it != left.end();)
+            if (it->tag == q->tag()) { b = it->b; it = left.erase(it); } else ++it;
+        q->load(b);
+    }
+    const juce::ScopedLock sl(strangeLock);
+    strange.swap(left);
 }
 
 void LoafBreakerProcessor::setStateInformation(const void* data, int size)
@@ -731,7 +787,9 @@ void LoafBreakerProcessor::setStateInformation(const void* data, int size)
     juce::String par;
     juce::MemoryBlock flash;
     int roles = 0;
-    if (! readProject(data, size, par, flash, roles)) return;
+    std::vector<Strange> pieces;
+    if (! readProject(data, size, par, flash, roles, pieces)) return;
+    partsIn(pieces);
     if (auto x = juce::parseXML(par))
         params.replaceState(juce::ValueTree::fromXml(*x));
     pendingFlash = flash;
@@ -745,7 +803,9 @@ bool LoafBreakerProcessor::openProject(const juce::MemoryBlock& b, const juce::S
     juce::String par;
     juce::MemoryBlock flash;
     int roles = 0;
-    if (! readProject(b.getData(), (int) b.getSize(), par, flash, roles)) return false;
+    std::vector<Strange> pieces;
+    if (! readProject(b.getData(), (int) b.getSize(), par, flash, roles, pieces)) return false;
+    partsIn(pieces);
     juce::String was;
     if (auto x = params.copyState().createXml()) was = x->toString();
     const bool ok = placeImage(flash, roles, false, name, was, par);
@@ -865,7 +925,11 @@ void LoafBreakerProcessor::kickHear(const juce::MemoryBlock& blob0)
         if (blob0.getSize() < 8 || blob0.getSize() > c.kickSize()) return;
         const juce::MemoryBlock blob = kickPadded(blob0, c.kickSize());
         ok = c.kickRender(static_cast<const uint8_t*>(blob.getData()), lr.data(), 66150) != 0; });
-    if (! ok) return;
+    if (ok) hearOver(std::move(lr));
+}
+
+void LoafBreakerProcessor::hearOver(std::vector<float>&& lr)
+{
     const juce::SpinLock::ScopedLockType pl(previewLock);
     std::swap(preview, lr);
     previewN = preview.size() / 2;

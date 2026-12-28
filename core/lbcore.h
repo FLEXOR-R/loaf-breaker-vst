@@ -57,7 +57,7 @@ typedef struct {
 } lb_model_t;
 enum { LB_FX, LB_SEL, LB_ENV, LB_LFO, LB_EDIT, LB_GLO, LB_HOME, LB_SAVE, LB_ARP, LB_SEQ, LB_PLAY, LB_REC, LB_OCTDN, LB_OCTUP };
 enum { LB_SELECT, LB_ALGO, LB_PRESET, LB_K1, LB_K2, LB_K3, LB_K4 };
-#define LB_ABI 36
+#define LB_ABI 37
 LB_API int lb_abi(void);
 /* boot (with the saved flash image given before, or a new FM-1's), then run up to `ms` simulated milliseconds silently
  * (the start screen; the mode question answered EXPERT) */
@@ -381,6 +381,121 @@ LB_API int lb_state_put(const uint8_t *b, int how);
  * until 0.9.138 (a project of then sounds as it did). Before lb_init; an own edition is always 1 */
 LB_API void lb_roles(int as_fm1);
 LB_API int lb_roles_now(void);
+
+/* ------------------------------------------------------------------------------------------------------------------------------------
+ * (ABI 37, 28 Dec 2026, FLEXOR: "une VST pro et pensée intelligemment ... juste la VST principale") what the one window asks and neither
+ * window of before did. READ: nothing heard nor saved changes, the page in hand left as it is (the silent core's). HAND: through the firmware's
+ * own turn, key or list, in the core that plays, while the music goes on; nothing is written by a second way. An address, a memory or a pattern
+ * that isn't there: 0 (or as said), nothing touched. core/lbwin.c: a setting; core/lbpiece.c: a sound, a pattern, a chain, the breaks. */
+
+/* ---- a setting (lbwin.c) ---- */
+/* An address's EQ band: on the KICK's PRE EQ, MID EQ, MID TYPE and KICK EQ (kind 1, a their page) c is 0 the BAND in hand, or 1 + a band: its DB,
+ * FREQ, Q (or TYPE) read, listed, turned there, the BAND in hand left as it was. In every lb_x_* call. */
+/* READ: what the FM-1 says of n addresses: the page's sentence, and why a knob isn't heard now or can't turn ("" it is heard) */
+typedef struct {
+    char part[48];
+    char why[4][48];
+    uint8_t st[4];                       /* 0 it turns and is heard, 1 it turns and isn't heard now, 2 it can't turn, 3 no such knob */
+} lb_xsay_t;
+LB_API int lb_x_say(const lb_xaddr_t *ad, int n, lb_xsay_t *out);
+/* READ: the sentence of the VALUE knob k has in place (a SUB's, a TAIL's MODE ...), its length; 0 none */
+LB_API int lb_x_vsay(lb_xaddr_t ad, int knob, char *out, int cap);
+/* READ: every value knob k can take, in order, and where its gauge is on each (-1: it has none); as lb_x_options, whole from any place */
+typedef struct { lb_opts_t o; float at[LB_OPT_MAX]; } lb_xlist_t;
+LB_API int lb_x_list(lb_xaddr_t ad, int knob, lb_xlist_t *l);
+/* HAND: knob k turned until its gauge is as near `to` (0..1) as it goes, `most` detents at the most; the value after. 1 it is there, 0 not yet
+ * (asked again it goes on), -1 it has no gauge */
+LB_API int lb_x_put(lb_xaddr_t ad, int knob, float to, int most, lb_xknob_t *after);
+/* HAND: knob k turned until its text is `val` (one of its list's), by the shorter way; 1 it is there, 0 no such value (left where it was) */
+LB_API int lb_x_pick(lb_xaddr_t ad, int knob, const char *val, lb_xknob_t *after);
+/* READ: the effects an address's slot goes through (an FX slot, a kick's FX1 / FX2), in the order knob 4 turns them, the one in use at cur */
+LB_API int lb_x_fx_list(lb_xaddr_t ad, char (*names)[16], int max, int *cur);
+/* READ: an EQ of the kick playing as the sound goes through it: what 0 PRE EQ, 1 MID EQ, 2 KICK EQ; n points even in octaves from 20 Hz to
+ * 20 kHz, in dB, from the engine's own filters; 1 it does something, 0 flat or off */
+LB_API int lb_x_curve(int what, float *db, int n);
+/* READ: the break as it will be heard, a 16th a step, and who decided each: 0 the break as it is, 1 the pattern's steps, 2 BRK SEQ, 3 SPLIT (its
+ * other break), 4 CHAOS, 5 a FILL */
+typedef struct {
+    int n, head;                         /* its steps (32); the one playing, -1 stopped */
+    struct { int8_t slice, pitch; uint8_t rev, reps, roll, cut, stop, who; } s[32];   /* slice -1: silence; pitch in semitones; reps 1.. */
+} lb_look_t;
+LB_API int lb_look(lb_look_t *o);
+/* HAND: what lb_look says written into the steps of the pattern playing (BRK SEQ, CHAOS and SPLIT as they were: the window says which it put out);
+ * how many steps a pattern can't say as they are, -1 nothing done */
+LB_API int lb_look_keep(void);
+/* READ: the drop as it will be if it is asked now */
+typedef struct {
+    int sel, to, empty;                  /* the drop in hand (0..7), the pattern it lands on (0..63), 1: nobody wrote anything there */
+    int bars, state; float prog;         /* its build in bars; 0 nothing, 1 asked, 2 building; how far (0..1) */
+} lb_drop_t;
+LB_API void lb_drop(lb_drop_t *o);
+/* A black key's function f (BKF_*, lb_view 1's fname order) by itself, whatever key it is on, or none. HAND: pressed (down 1) and let go (0), as its key
+ * would (held or latched, its own settings); 1 done. READ: the functions heard now, a byte each; how many there are */
+LB_API int lb_fn(int f, int down);
+LB_API int lb_fn_on(uint8_t *on, int max);
+
+/* ---- a sound, a pattern, a chain, the breaks (lbpiece.c) ---- */
+/* A pattern whole as a block (its steps, notes, step settings, bars, its own KICK, BREAK and BRK SEQ, the names of its break and its BRK SEQ): a
+ * file, a tile dragged, a version to compare. READ: pattern p (0..63) of an FM-1's backup, or of this core as it is in hand (img 0); 1 done */
+LB_API uint32_t lb_pat_size(void);
+LB_API int lb_pat_read(const uint8_t *img, uint32_t n, int p, uint8_t *blob);
+typedef struct {
+    int bars;                            /* 1, 2 or 4 */
+    int hits[5];                         /* KICK SN HH CP: their notes; the break's steps */
+    int kick, brk, bseq;                 /* its own: 0 none; 1 + the kick 0..19; 1 + the break (this core's number for its name); 1 + BRK SEQ's */
+    char brkname[16], bseqname[16];
+    uint8_t pic[40];                     /* its picture, as lb_patterns' */
+} lb_patinfo_t;
+LB_API int lb_pat_info(const uint8_t *blob, lb_patinfo_t *o);          /* READ; 0 not one */
+/* HAND: the block in pattern p's place, whatever plays (p playing: heard from its next step, as a PASTE); blob 0: the pattern cleared */
+LB_API int lb_pat_put(int p, const uint8_t *blob);
+LB_API uint32_t lb_fm1_put_pats(const uint8_t *fm1, uint32_t n, const uint8_t *blobs, const uint8_t *to, int np, uint8_t *out, uint32_t cap);
+/* READ: the block played once from its first step with this core's sounds and mix, stereo 44.1 kHz; the frames written */
+LB_API uint32_t lb_pat_render(const uint8_t *blob, float *lr, uint32_t frames);
+/* READ: the 64 patterns' own KICK, BREAK, BRK SEQ as in lb_patinfo_t (64 x 3); HAND: pattern p's own what (0, 1, 2) put to v */
+LB_API void lb_pat_owns(uint8_t *out);
+LB_API int lb_pat_own(int p, int what, int v);
+/* READ: the eight chains of patterns and the one playing */
+typedef struct {
+    uint8_t it[8][8];                    /* each place: 0 nothing, 1 + the pattern */
+    uint8_t then[8];                     /* after its last place (thenname) */
+    char thenname[12][12]; int nthen;
+    int run, pos, round, ask;            /* the one playing (-1 none), its place, the times it has gone round; the one asked (-1 none) */
+} lb_chains_t;
+LB_API void lb_chains(lb_chains_t *o);
+/* HAND: op 0 place b of chain a: pattern c (0..63), or taken out (-1: those after it move up), 1 pattern c put in before place b, 2 chain a's THEN
+ * is c, 3 chain a played (from the loop's end; stopped: at PLAY), 4 no chain any more (the pattern playing goes on), 5 chain a cleared; 1 done */
+LB_API int lb_chain_do(int op, int a, int b, int c);
+/* READ: HOME › KICKS: the white keys as kick rhythms */
+typedef struct {
+    int mode, nmode; char modename[6][12];   /* OFF, REPLACE ..: in the FM-1's order */
+    int bank;                            /* 0 the FM-1's own rhythms, 1..4 the player's */
+    uint16_t m[15], tri;                 /* keys 1-15: a bit a 16th of the bar; a bit a key: its 8th triplets instead */
+    char name[16][20];
+    int held, latched, lat;              /* the key heard (-1 none), the one kept (-1), LATCH on */
+    int chn, chain[4];                   /* CHAIN: how many keys, which */
+    char k16[3][2][16];                  /* the 16th's TIMING, REPEAT, PITCH: name and value */
+} lb_kkeys_t;
+LB_API void lb_kkeys(lb_kkeys_t *o);
+/* HAND: op 0 key a's step b on / off, 1 key a's rhythm whole (b its bits), 2 key a's triplets b, 3 the bank is a, 4 the mode is a, 5 key a as the
+ * FM-1's own, 6 LATCH a, 7 the 16th's setting a turned b; 1 done, 0 refused (bank 0's rhythms are fixed) */
+LB_API int lb_kkeys_do(int op, int a, int b);
+/* a drum's sound whole as a block (v 0 SN, 1 HH, 2 CP). READ: its memory k (0..), -1 the one playing; heard alone. HAND: put there */
+LB_API uint32_t lb_drum_size(void);
+LB_API int lb_drum_read(int v, int k, uint8_t *blob);
+LB_API int lb_drum_put(int v, int k, const uint8_t *blob);
+LB_API uint32_t lb_drum_render(int v, const uint8_t *blob, float *lr, uint32_t frames);
+/* a kick's block (lb_kick_read's). READ: its picture, as lb_pic's 0 of the kick in hand; the name the FM-1 gives it. HAND: put in memory k at once
+ * (-1: the kick in hand), the music going on */
+LB_API int lb_kick_pic_of(const uint8_t *blob, int n, int ms, float *out);
+LB_API int lb_kick_name(const uint8_t *blob, char *out, int cap);
+LB_API int lb_kick_put(int k, const uint8_t *blob);
+/* READ: a kick made of two: everything `from`'s but the parts kept, `keep`'s (LB_KP_*, or-ed) */
+enum { LB_KP_HIT = 1, LB_KP_PUNCH = 2, LB_KP_SUB = 4, LB_KP_TAIL = 8, LB_KP_DIRT = 16, LB_KP_EQ = 32, LB_KP_LEVEL = 64 };
+LB_API int lb_kick_mix(const uint8_t *from, const uint8_t *keep, uint32_t parts, uint8_t *out);
+/* HAND: another bank of breaks (the one there is and the project's own after its last: the numbers of before keep theirs) with the music going
+ * on; p stays alive until another is given or the core is gone */
+LB_API int lb_bank_swap(const uint8_t *p, uint32_t n);
 #ifdef __cplusplus
 }
 #endif

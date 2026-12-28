@@ -10,6 +10,13 @@
 #include "Fm1Ctl.h"
 #include "Fm1Desk.h"
 #include "History.h"
+#include "Parts.h"
+
+class HostSide;
+class Library;
+class Exporter;
+class Fm1State;
+class OwnBreaks;
 
 class LoafBreakerProcessor : public juce::AudioProcessor
 {
@@ -111,6 +118,19 @@ public:
     bool xRolesIfNew(uint32_t& serial, lb_view_t& out);    // CHAOS's view (the slices' roles), read in mode X
 
     juce::AudioProcessorValueTreeState params;
+
+    // ---- the parts beside the processor (28 Dec 2026, Parts.h) ----
+    // f(core) in the silent core, just made the same as the one that plays (image: its saved objects too); any thread but the audio's; false: no core
+    bool silent(bool image, const std::function<void(Core&)>& f);
+    // a hand's edit in the core that plays, between two blocks, a step of UNDO called `step`; what f answered; any thread but the audio's. f runs on
+    // the audio thread: short, nothing allocated, no lock
+    bool hand(const juce::String& step, const std::function<bool(Core&)>& f);
+    void hearOver(std::vector<float>&& lr);      // a sound (44.1 kHz stereo) heard over the output, in place of the one heard before
+    std::unique_ptr<HostSide> hostSide;          // the DAW: its named settings, its transport
+    std::unique_ptr<OwnBreaks> ownBreaks;        // breaks made from sound files
+    std::unique_ptr<Library> library;            // kicks, patterns, drums, presets, breaks: kept, found, heard, loaded
+    std::unique_ptr<Exporter> exporter;          // sound and notes dragged out
+    std::unique_ptr<Fm1State> fm1State;          // where the FM-1 is, what differs from it
 
     // the FM-1 (FLEXOR: "envoyer ce que j'ai fait sur le VST sur la machine"): the state as an FM-1 backup image
     // (the breaks translated, core/fm1sync.c) and back; the USB link
@@ -226,6 +246,12 @@ private:
     bool placeImage(const juce::MemoryBlock& image, int roles, bool keep, const juce::String& what, const juce::String& parFrom, const juce::String& parTo);
     void parseMacros();
     void startWorker();
+    std::vector<ProjectPart*> projectParts();    // those with something of their own in a project
+    struct Strange { uint32_t tag; juce::MemoryBlock b; };
+    std::vector<Strange> strange;                // a project's pieces this version doesn't know, written again as they were
+    juce::CriticalSection strangeLock;
+    void partsOut(juce::OutputStream& out);
+    void partsIn(const std::vector<Strange>& pieces);
     // the worker: what the window shows, and the history
     struct Worker : juce::Thread {
         explicit Worker(LoafBreakerProcessor& p) : juce::Thread("LOAF BREAKER"), proc(p) {}

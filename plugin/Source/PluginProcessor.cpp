@@ -1,6 +1,11 @@
 #include "Served.h"
 #include "Ui.h"
 #include "PluginEditor.h"
+#include "Exporter.h"
+#include "Fm1State.h"
+#include "HostSide.h"
+#include "Library.h"
+#include "OwnBreaks.h"
 
 static constexpr double CORE_RATE = 44100.0;
 static uint32_t pktRT(uint8_t b) { return 0x0Fu | (uint32_t) b << 8; }
@@ -40,6 +45,11 @@ LoafBreakerProcessor::LoafBreakerProcessor()
     chunk.assign(2 * 256, 0.0f);
     events.ensureSize(8192);
     perfMidi.ensureSize(4096);
+    hostSide = std::make_unique<HostSide>(*this);
+    ownBreaks = std::make_unique<OwnBreaks>(*this);
+    library = std::make_unique<Library>(*this);
+    exporter = std::make_unique<Exporter>(*this);
+    fm1State = std::make_unique<Fm1State>(*this);
     boot();
     startWorker();
     ctl.paused = [this] { return link.busy(); };

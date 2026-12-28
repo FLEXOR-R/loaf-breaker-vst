@@ -1048,6 +1048,8 @@ void lb_patterns(uint8_t *out)
 static uint8_t *lb_snapbuf;
 #include "lbtwin.c"
 #include "lbstate.c"
+#include "lbwin.c"
+#include "lbpiece.c"
 static void lb_tick1(void)               /* one millisecond, its input read, no frame */
 {
     rf_tick(++lb_now);
