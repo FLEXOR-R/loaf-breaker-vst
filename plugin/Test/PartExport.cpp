@@ -1,6 +1,7 @@
 // lbparts export: what is dragged out: the WAVs against the plugin's own sound, the notes against the steps and played back into the plugin
 #include "Parts.h"
 #include "../Source/Exporter.h"
+#include "../Source/OwnBreaks.h"
 #include "../Source/Fm1Desk.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 
@@ -562,6 +563,50 @@ double memory()                                   // MB held by the process, whe
     const auto t = juce::StringArray::fromTokens(juce::File("/proc/self/statm").loadFileAsString(), false);
     return t.size() > 1 ? t[1].getDoubleValue() * 4096.0 / 1048576.0 : 0.0;
 }
+void ownBreak()                                   // a break of the player's own: the exporter's engine has it too, and what is exported is what is heard
+{
+    Rig r(44100.0, 441);
+    r.run(64);
+    const auto f = Fm1Desk::homeAt.getChildFile("own.wav");
+    juce::AudioBuffer<float> x(1, (int) std::llround(32 * 44100.0 * 15.0 / 170.0));
+    for (int i = 0, st = -1, at = 0; i < x.getNumSamples(); ++i, ++at) {   // (a note of its own on every eighth)
+        if (const int e = (int) (i / (2 * 44100.0 * 15.0 / 170.0)); e != st) { st = e; at = 0; }
+        x.setSample(0, i, 0.8f * std::exp(-(float) at / 3000.0f) * std::sin((float) at * 0.0142f * (float) (2 + st)));
+    }
+    {
+        std::unique_ptr<juce::OutputStream> o = f.createOutputStream();
+        auto w = juce::WavAudioFormat().createWriterFor(o, juce::AudioFormatWriterOptions().withSampleRate(44100.0).withNumChannels(1).withBitsPerSample(24));
+        check(w != nullptr && w->writeFromAudioSampleBuffer(x, 0, x.getNumSamples()), "a break of one's own, written");
+    }
+    const int id = r.p.ownBreaks->drop(f);
+    OwnBreaks::Draft d;
+    for (const double t0 = nowMs(); nowMs() - t0 < 30000.0; wait(2)) { uint32_t n = 0; if (r.p.ownBreaks->draftIfNew(id, n, d) && d.state != OwnBreaks::Draft::Reading) break; }
+    r.p.ownBreaks->setBpm(id, 170.0);
+    auto n = std::make_shared<std::atomic<int>>(-2);
+    r.p.ownBreaks->add(id, [n](bool ok, int k, const juce::String&) { *n = ok ? k : -1; });
+    for (const double t0 = nowMs(); *n == -2 && nowMs() - t0 < 30000.0;) { r.run(1); wait(2); }
+    check(*n >= 0, "it is the project's");
+    if (*n < 0) return;
+    done(r.p, {});                                 // (the exporter awake on the plugin's own breaks first)
+    // kept by P2 as its own, another one in hand: the exporter's engine has to read it itself
+    r.p.hand("ITS OWN", [&](Core& c) { c.patPut(0, nullptr); c.patPut(1, nullptr); return c.patOwn(1, 1, *n + 1) != 0; });
+    r.run(40);
+    What w2;
+    w2.at = 1;
+    auto j2 = done(r.p, w2);
+    r.p.breakGo(*n);
+    r.run(200);
+    int is = -1;
+    r.p.silent(false, [&](Core& c) { is = c.get(0); });
+    check(is == *n, "it is in hand");
+    loop(r);
+    auto j1 = done(r.p, {});
+    if (j1->files.isEmpty() || j2->files.isEmpty()) return;
+    const auto f1 = read(j1->files[0]), f2 = read(j2->files[0]);
+    double most = 0.0;
+    for (int c = 0; c < 2 && f1.n() == f2.n(); ++c) for (int i = 0; i < f1.n(); ++i) most = std::max(most, (double) std::abs(f1.b.getSample(c, i) - f2.b.getSample(c, i)));
+    check(f1.n() == f2.n() && most < 1.0e-3, "a pattern's own break, another one in hand, is the same sound (" + juce::String(most, 5) + ")");
+}
 void asleep(Rig& r)
 {
     Exporter::keepMs = 20;
@@ -628,6 +673,7 @@ int parts::partExport(const juce::StringArray&)
     oneInTwo(r);
     rates(r);
     files(r);
+    ownBreak();
     playing(r);
     std::shared_ptr<Exporter::Job> j;             // (a plugin taken away in the middle of an export)
     {

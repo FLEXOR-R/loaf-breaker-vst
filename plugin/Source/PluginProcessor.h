@@ -91,6 +91,7 @@ public:
     bool histIfNew(uint32_t& serial, HistView& out);
     std::atomic<int> handsOn { 0 };              // hands of the window that hold something (XModel's begin, end): their step isn't over before they let go
     void editName(const juce::String& s);        // what the hand is on, for the step's name (the window, as it turns something)
+    void editStep(const juce::String& s);        // .. several settings in one hand (a mix pasted): the whole step is called so (28 Dec 2026)
     // a project opened from the window (a preset, a .lbpreset): put in place while it plays when it can be, a step for UNDO
     bool openProject(const juce::MemoryBlock& b, const juce::String& name);
     bool viewIfNew(uint32_t& serial, lb_view_t& out);   // (ABI 23) the page's own view (lb_view), 30 a second while shown
@@ -104,9 +105,10 @@ public:
     // the Master's waveform (FLEXOR: "une waveform intégrée dans la partie supérieure droite ... la waveform du Master ...
     // l'agrandir ou la faire flotter"): a column every ~2.7 ms of the output (its min, max and three bands' energy),
     // the newest last; n columns at most MW_N
-    struct MwCol { float mn = 0, mx = 0, lo = 0, mi = 0, hi = 0; };
+    struct MwCol { float mn = 0, mx = 0, lo = 0, mi = 0, hi = 0; float who[3] = {}; };   // (who, 28 Dec 2026: KICK, DRUMS, BREAK, each one's peak then, as it goes into the effects)
     static constexpr int MW_N = 8192;
     int masterCols(MwCol* out, int n) const;
+    int masterAt() const { return mwAt.load(); }   // how many there have been
     double masterColsPerSec() const { return hostRate / (double) mwLen; }
     int keyIndex(bool black, int i) const { return black ? blackKey[i % 11] : whiteKey[i % 16]; }
     void idlePump();                     // the editor's timer: the core run silently while no audio runs
@@ -153,6 +155,7 @@ public:
         enum Of : uint8_t { InHand, Drum, Memory, Block } of = InHand;   // the kick in hand as it is heard; i 1..3 SN HH CP; a kick's memory i 0..19; `block`
         int i = 0, ms = 400, n = 200;    // how long, in how many columns
         std::shared_ptr<const juce::MemoryBlock> block;   // (Block: a kick as lb_kick_read gives it: the browser's)
+        uint8_t part = 0;                // (InHand) 0 the whole kick; one of its layers as it is heard alone, through the same drive: 1 HIT (its TOK with it), 2 PUNCH, 3 SUB, 4 GRIT
         uint64_t key() const;
     };
     struct Pic {
@@ -390,6 +393,7 @@ private:
     juce::SpinLock nameLock;
     struct Named { char t[40]; double at; } names[8] {};   // (what the hand turned last, when)
     int nNames = 0;
+    Named whole {};
     juce::String histCall(double from, uint32_t d);
     struct DirtyMark : juce::AsyncUpdater {
         explicit DirtyMark(LoafBreakerProcessor& p) : proc(p) {}
@@ -573,6 +577,8 @@ private:
     MwCol mwAcc;
     float mwLp1 = 0.0f, mwLp2 = 0.0f;
     void mwFeed(float x);
+    std::array<std::array<float, 3>, 256> mwWho {};   // (the audio thread's: each stem's peak, a millisecond each, by the core's frames)
+    double mwPos = 0.0, mwFrom = 0.0, mwStep = 1.0;   // (the core's frame the sample in hand came from, the column's first)
     int whiteKey[16] {}, blackKey[11] {};
     std::atomic<double> lastAudioMs { 0.0 };
     double idleFrom = 0.0;
