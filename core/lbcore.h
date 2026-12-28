@@ -57,7 +57,7 @@ typedef struct {
 } lb_model_t;
 enum { LB_FX, LB_SEL, LB_ENV, LB_LFO, LB_EDIT, LB_GLO, LB_HOME, LB_SAVE, LB_ARP, LB_SEQ, LB_PLAY, LB_REC, LB_OCTDN, LB_OCTUP };
 enum { LB_SELECT, LB_ALGO, LB_PRESET, LB_K1, LB_K2, LB_K3, LB_K4 };
-#define LB_ABI 33
+#define LB_ABI 34
 LB_API int lb_abi(void);
 /* boot (with the saved flash image given before, or a new FM-1's), then run up to `ms` simulated milliseconds silently
  * (the start screen; the mode question answered EXPERT) */
@@ -346,6 +346,34 @@ LB_API int lb_x_options(lb_xaddr_t ad, int knob, lb_opts_t *o);
  * SHAPE, ROOM, their LAB); their section, name, address and knobs' names */
 typedef struct { char sect[12]; char part[16]; lb_xaddr_t ad; char kname[4][16]; } lb_xpart_t;
 LB_API int lb_x_parts(int what, lb_xpart_t *out, int max);
+/* (ABI 34, 28 Dec 2026) a second core, never heard, made the same as the one that plays (core/lbtwin.c): lb_twin_take copies this
+ * core's state into b (lb_twin_size bytes; 0: this library can't), lb_twin_put makes another copy of the same library that state.
+ * LB_TWIN_STATE every variable; LB_TWIN_SOUND the break playing, LB_TWIN_IMAGE the flash image, each when its lb_twin_serial moves */
+enum { LB_TWIN_STATE, LB_TWIN_SOUND, LB_TWIN_IMAGE };
+LB_API uint32_t lb_twin_size(int what);
+LB_API uint32_t lb_twin_serial(int what);
+LB_API void lb_twin_take(int what, uint8_t *b);
+LB_API int lb_twin_put(int what, const uint8_t *b);
+/* (ABI 34) everything a SAVE keeps as one block of lb_state_size bytes (core/lbstate.c). In the silent core, just made the same as the
+ * one that plays: lb_state_get its state, as it is (raw) and with KICK 1, the first break, pattern 1 in hand (plain, what states are compared
+ * by; either 0); lb_state_diff the kinds of settings two plain ones differ by; lb_state_step the state there is now with a step (from .. to)
+ * done to it, the rest left; lb_state_whole another state in its place, the pattern kept (keep 1). Their result, `out`, goes into the
+ * core that plays by lb_state_put(out, 1): 1 done, the music going on; 0 it stands elsewhere since: made again; 2 whatever. (0: the
+ * silent core.) */
+enum { LB_ST_0, LB_ST_KICK, LB_ST_BREAK, LB_ST_DRUMS, LB_ST_FX, LB_ST_PATTERN, LB_ST_BRKSEQ, LB_ST_KEYS, LB_ST_MIX, LB_ST_DROP, LB_ST_TEMPO,
+       LB_ST_SETUP, LB_ST_KICKSEL, LB_ST_BRKSEL, LB_ST_N };
+LB_API uint32_t lb_state_size(void);
+LB_API void lb_state_get(uint8_t *raw, uint8_t *plain);
+LB_API void lb_state_at(const uint8_t *b, int32_t *kick, int32_t *brk, int32_t *pat);
+LB_API uint32_t lb_state_diff(const uint8_t *a, const uint8_t *b);
+LB_API void lb_state_step(uint8_t *out, const uint8_t *now_raw, const uint8_t *now_plain, const uint8_t *from_raw, const uint8_t *from_plain,
+                          const uint8_t *to_raw, const uint8_t *to_plain);
+LB_API void lb_state_whole(uint8_t *out, const uint8_t *now_raw, const uint8_t *to_raw, int keep);
+LB_API int lb_state_put(const uint8_t *b, int how);
+/* (ABI 34) how a break's slices are told kick, snare or hat (CHAOS, BRK MIX, BRK SEQ's PICK, SPLIT): 1 as the FM-1 does, 0 as the public plugin did
+ * until 0.9.138 (a project of then sounds as it did). Before lb_init; an own edition is always 1 */
+LB_API void lb_roles(int as_fm1);
+LB_API int lb_roles_now(void);
 #ifdef __cplusplus
 }
 #endif

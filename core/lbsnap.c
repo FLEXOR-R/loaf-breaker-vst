@@ -19,6 +19,7 @@ static struct { uint8_t *at; size_t n; } snap_seg[SNAP_MAX];
 static int snap_nseg = -1;
 static size_t snap_total;
 static uint8_t snap_mark;                /* (an address inside the module's own writable memory) */
+static uintptr_t snap_lo, snap_hi;       /* (the whole module as loaded, its code and constants too: lbtwin.c) */
 
 #ifdef _WIN32
 static void snap_find(void)
@@ -35,6 +36,7 @@ static void snap_find(void)
     dos = (IMAGE_DOS_HEADER *)h;
     nt = (IMAGE_NT_HEADERS *)((uint8_t *)h + dos->e_lfanew);
     s = IMAGE_FIRST_SECTION(nt);
+    snap_lo = (uintptr_t)h, snap_hi = (uintptr_t)h + nt->OptionalHeader.SizeOfImage;
     for (i = 0; i < nt->FileHeader.NumberOfSections && snap_nseg < SNAP_MAX; i++, s++)
         if ((s->Characteristics & IMAGE_SCN_MEM_WRITE) && s->Misc.VirtualSize) {
             snap_seg[snap_nseg].at = (uint8_t *)h + s->VirtualAddress;
@@ -58,6 +60,7 @@ static void snap_find(void)
     h = (const struct mach_header_64 *)di.dli_fbase;
     if (h->magic != MH_MAGIC_64)
         return;
+    snap_lo = snap_hi = (uintptr_t)h;
     for (pass = 0; pass < 2; pass++) {
         lc = (const struct load_command *)(h + 1);
         for (i = 0; i < h->ncmds; i++, lc = (const struct load_command *)((const uint8_t *)lc + lc->cmdsize)) {
@@ -70,6 +73,8 @@ static void snap_find(void)
                     slide = (uintptr_t)h - (uintptr_t)sg->vmaddr;
                 continue;
             }
+            if ((uintptr_t)sg->vmaddr + (uintptr_t)sg->vmsize + slide > snap_hi)
+                snap_hi = (uintptr_t)sg->vmaddr + (uintptr_t)sg->vmsize + slide;
             nl = strnlen(sg->segname, 16);
             if (!(sg->initprot & VM_PROT_WRITE) || !sg->vmsize || snap_nseg >= SNAP_MAX)
                 continue;
@@ -98,6 +103,13 @@ static int snap_cb(struct dl_phdr_info *in, size_t sz, void *u)
     }
     if (!mine)
         return 0;
+    for (i = 0, snap_lo = ~(uintptr_t)0, snap_hi = 0; i < in->dlpi_phnum; i++) {
+        const ElfW(Phdr) *p = &in->dlpi_phdr[i];
+        if (p->p_type == PT_LOAD && in->dlpi_addr + p->p_vaddr < snap_lo)
+            snap_lo = in->dlpi_addr + p->p_vaddr;
+        if (p->p_type == PT_LOAD && in->dlpi_addr + p->p_vaddr + p->p_memsz > snap_hi)
+            snap_hi = in->dlpi_addr + p->p_vaddr + p->p_memsz;
+    }
     for (i = 0; i < in->dlpi_phnum && snap_nseg < SNAP_MAX; i++) {
         const ElfW(Phdr) *p = &in->dlpi_phdr[i];
         uintptr_t a = in->dlpi_addr + p->p_vaddr, e = a + p->p_memsz;

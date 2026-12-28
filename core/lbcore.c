@@ -39,6 +39,8 @@ int plat_cpu2_set(int on) { (void)on; return -1; }
 #include "lbcore.h"
 #include "fm1sync.c"
 #include "lbsnap.c"
+static uint8_t tw_stale;
+extern uint8_t brk_roles_half;            /* (dsp/brk.c) */                 /* (the flash image is older than the store: written out again when it is asked for, lb_flash_get) */
 void lb_bank(const uint8_t *p, uint32_t n) { lb_bank_ptr = n >= 16u ? p : 0; lb_bank_len = n; }
 int lb_abi(void) { return LB_ABI; }
 static uint32_t lb_now;
@@ -58,6 +60,9 @@ void lb_ms(int frame)
             rf_panel.enc[rf_panel.enc_id[r]] += s * rf_panel.enc_dir[r];
         }
     rf_tick(++lb_now);
+    if (rf_store_seen != store_writes)   /* (a SAVE: the flash image, its repacking and its checksum, 0.4 ms, waits until it is asked for,
+                                          * lb_flash_get: never on the audio thread) */
+        tw_stale = 1u, rf_store_seen = store_writes;
     if (frame)
         rf_frame();
     else
@@ -77,7 +82,15 @@ void lb_init(uint32_t ms)
             done += n;
         }
     }
+    if (rf_booted && set2.ltok[0] < 0x10u) {   /* (ABI 34: LOAF BREAKER's mark, store_all's, made here once: a project saved
+                                          * twice, or by the silent core, is the same to the byte) */
+        uint32_t r = (plat_ticks24() ^ plat_ms() * 2654435761u) >> 7;
+        set2.ltok[0] = (uint8_t)(0x10u + r % 0xF0u);
+        set2.ltok[1] = (uint8_t)(r >> 8);
+    }
 }
+void lb_roles(int as_fm1) { brk_roles_half = (uint8_t)(LB_BIGX || as_fm1); }
+int lb_roles_now(void) { return brk_roles_half != 0u; }
 /* the render's own 24-bit blocks (sim_render, APP_BLOCK frames), to float: no 16-bit step (rf_audio's) on the PC */
 static int32_t lb_blk[2 * APP_BLOCK];
 static float lb_sb[3][APP_BLOCK];        /* (ABI 21) the block's KICK, DRUMS, BREAK (the firmware's LB_BIG lb_stem) */
@@ -309,6 +322,8 @@ int lb_playing(void) { return playing_now(); }
 uint32_t lb_flash_size(void) { return RF_FLASH_SIZE; }
 uint32_t lb_flash_get(uint8_t *out, uint32_t n)
 {
+    if (tw_stale)
+        rf_store_seen = store_writes - 1u, tw_stale = 0u;
     rf_flash_sync();
     if (n > RF_FLASH_SIZE)
         n = RF_FLASH_SIZE;
@@ -949,6 +964,8 @@ void lb_patterns(uint8_t *out)
 /* ---- the pages as menus (lbcore.h lb_scan, lb_options): looked at ahead through the firmware's own code, the core
  * then put back exactly as it was (lbsnap.c) ---- */
 static uint8_t *lb_snapbuf;
+#include "lbtwin.c"
+#include "lbstate.c"
 static void lb_tick1(void)               /* one millisecond, its input read, no frame */
 {
     rf_tick(++lb_now);
