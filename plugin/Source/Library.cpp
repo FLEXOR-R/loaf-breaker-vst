@@ -461,6 +461,34 @@ bool Library::picture(const LibEntry& e, std::vector<float>& cols)
     return false;
 }
 
+std::shared_ptr<const LoafBreakerProcessor::Pic> Library::small(int kind, int sub, uint32_t crc, const std::shared_ptr<const juce::MemoryBlock>& block)
+{
+    if ((kind != LibSound::Kick && kind != LibSound::Drum) || block == nullptr || crc == 0) return nullptr;
+    const auto key = (juce::uint64) (kind * 4 + sub + 1) << 32 | crc;
+    const juce::ScopedLock sl(picLock);
+    if (auto it = smalls.find(key); it != smalls.end()) return it->second;
+    for (size_t i = 0; i < smallAsk.size(); ++i) if (smallAsk[i].key == key) { std::rotate(smallAsk.begin() + (long) i, smallAsk.begin() + (long) i + 1, smallAsk.end()); return nullptr; }
+    smallAsk.push_back({ key, kind, sub, block });
+    if (smallAsk.size() > 80) smallAsk.erase(smallAsk.begin());   // (gone by: asked again when it is seen again)
+    post([this] {
+        SmallAsk w;
+        { const juce::ScopedLock pl(picLock); if (smallAsk.empty()) return; w = smallAsk.back(); smallAsk.pop_back(); }
+        std::shared_ptr<const LoafBreakerProcessor::Pic> p;
+        const bool k = w.kind == LibSound::Kick;
+        const int ms = k ? 700 : 420, n = k ? 220 : 160, f = ms * 441 / 10;
+        if (benchUp() && w.block->getSize() == (k ? bench.kickSize() : bench.drumSize())) {
+            std::vector<float> lr((size_t) f * 2);
+            if (k) bench.kickRender(bytes(*w.block), lr.data(), (uint32_t) f); else bench.drumRender(w.sub, bytes(*w.block), lr.data(), (uint32_t) f);
+            p = soundPicture(lr.data(), f, ms, n);
+        }
+        const juce::ScopedLock pl(picLock);
+        if (smalls.size() > 3000) smalls.clear();
+        smalls[w.key] = std::move(p);
+        ++nPics;
+    });
+    return nullptr;
+}
+
 // ---- the index: a line a sound, its fields apart by tabs: key, star, last used, name, tags; what a later version adds behind is kept ----
 
 static constexpr const char* HEAD = "LOAF BREAKER library";

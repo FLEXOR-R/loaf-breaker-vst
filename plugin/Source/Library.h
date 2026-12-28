@@ -2,8 +2,7 @@
 // in the beat, loaded. One list of what the folders of Documents/LOAF BREAKER hold, what the project has in hand and what the plugin comes with; two equal
 // sounds are one line of it. Its files and its reading are a thread's of its own: whoever asks never waits for a disk.
 #pragma once
-#include "Parts.h"
-#include "Core.h"
+#include "PluginProcessor.h"
 #include <deque>
 #include <functional>
 #include <map>
@@ -54,6 +53,9 @@ struct LibAsk
     enum Order { Name, Date, Used } order = Name; // (Date and Used: the latest first)
 };
 
+// a sound's columns, the FM-1's own bands (Silent.cpp): `frames` of it, stereo at 44.1 kHz, `ms` long, in n columns
+std::shared_ptr<LoafBreakerProcessor::Pic> soundPicture(const float* lr, int frames, int ms, int n);
+
 class Hear;
 class Library : public ProjectPart
 {
@@ -69,6 +71,10 @@ public:
     // a kick's picture, PIC columns over a second (lbcore.h lb_pic: five numbers a column: the wave, lows, mids, highs, peak): false: not yet, asked for now. (A pattern's: LibEntry::look)
     static constexpr int PIC = 64;
     bool picture(const LibEntry& e, std::vector<float>& cols);
+    // a kick's or a drum's, as the window's other small ones are (the FM-1's own bands): null: not yet, asked for now, the last one asked first; picsMade() moves as one is
+    // there. Drawn in this part's own core: the one that plays and the window's data know nothing of it
+    std::shared_ptr<const LoafBreakerProcessor::Pic> small(int kind, int sub, uint32_t crc, const std::shared_ptr<const juce::MemoryBlock>& block);
+    uint32_t picsMade() const { return nPics.load(); }
     juce::String said() const;                    // what went wrong with the disk last, "" nothing
     bool busy() const { return todo.load() > 0; } // (its thread has something to do still)
 
@@ -160,6 +166,10 @@ private:
     juce::CriticalSection picLock;
     std::map<juce::uint64, std::vector<float>> pics;
     std::vector<std::pair<juce::uint64, std::shared_ptr<const juce::MemoryBlock>>> picAsk;
+    struct SmallAsk { juce::uint64 key; int kind, sub; std::shared_ptr<const juce::MemoryBlock> block; };
+    std::map<juce::uint64, std::shared_ptr<const LoafBreakerProcessor::Pic>> smalls;   // (null: it can't be drawn)
+    std::vector<SmallAsk> smallAsk;
+    std::atomic<uint32_t> nPics { 0 };
 
     // the index (dataLock)
     struct Line { bool star = false; juce::int64 used = 0; juce::String name, tags, rest; };

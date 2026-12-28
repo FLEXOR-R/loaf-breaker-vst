@@ -548,7 +548,7 @@ static void measure(LoafBreakerProcessor::Pic& p)   // its peak and its length
 }
 
 // lr: `frames` of it, stereo; the bands as the FM-1's own coloured waves have them (kick_rgb: under 200 Hz, between, over 2.5 kHz, each followed 15 ms down)
-static std::shared_ptr<LoafBreakerProcessor::Pic> pictureOf(const float* lr, int frames, int ms, int n)
+std::shared_ptr<LoafBreakerProcessor::Pic> soundPicture(const float* lr, int frames, int ms, int n)
 {
     auto p = std::make_shared<LoafBreakerProcessor::Pic>();
     p->ms = ms, p->n = n;
@@ -630,10 +630,10 @@ void LoafBreakerProcessor::drawPictures(Core& c, uint32_t cmds)
             if (q.of != PicAsk::Drum) {
                 if (q.of == PicAsk::Block ? q.block != nullptr : c.kickRead(nullptr, 0, slot, v.blob.data()) != 0) {
                     c.kickRender(q.of == PicAsk::Block ? static_cast<const uint8_t*>(q.block->getData()) : v.blob.data(), v.lr.data(), (uint32_t) f);
-                    p = pictureOf(v.lr.data(), f, q.ms, q.n);
+                    p = soundPicture(v.lr.data(), f, q.ms, q.n);
                 }
             } else if (dn > 0 && c.drumRead(d, -1, v.blob.data()) && c.drumRender(d, v.blob.data(), v.lr.data(), (uint32_t) f) > 0)
-                p = pictureOf(v.lr.data(), f, q.ms, q.n);
+                p = soundPicture(v.lr.data(), f, q.ms, q.n);
             else {                       // (a core that can't play a drum alone: its own picture of it)
                 std::vector<float> t((size_t) q.n * 5);
                 if (c.pic(d + 1, q.n, q.ms, t.data())) {
