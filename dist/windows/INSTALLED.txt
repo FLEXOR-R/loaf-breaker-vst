@@ -1,0 +1,23 @@
+WHERE IT IS
+- The plugin: C:\Program Files\Common Files\VST3\LOAF BREAKER.vst3, the folder every DAW reads.
+  (Installed only for you: %LOCALAPPDATA%\Programs\Common\VST3. Some DAWs don't look there. If yours doesn't find it,
+  start the installer again and choose "Everybody on this PC".)
+- The program without a DAW: @NAME@ in the Start menu.
+- Your kicks, presets and FM-1 backups: Documents\LOAF BREAKER. No update and no uninstall touches them.
+
+IN YOUR DAW
+- Ableton Live: Options > Preferences > Plug-Ins, "Use VST3 Plug-In System Folders" On, then "Rescan".
+- LOAF BREAKER is in Plug-ins > VST3 > FLEXOR. Drag it onto a MIDI track.
+
+WINDOWS SAYS "WINDOWS PROTECTED YOUR PC"
+- LOAF BREAKER is free and not signed: a signature is paid for every year. Windows warns of any program it hasn't seen
+  often. Click "More info", then "Run anyway".
+- If Windows 11 blocks it without that choice, its Smart App Control is on: it blocks what is neither signed nor
+  known to many PCs yet.
+- To be sure of the file: the SHA-256 in SHA256SUMS.txt on the download page, against what this says in PowerShell:
+  Get-FileHash THE-FILE
+
+AN UPDATE, TAKING IT OFF
+- An update: close your DAW and start the new installer. It takes the older one's place, one you copied by hand from a
+  zip too. One you put in a folder of your own, outside of the VST3 folder: take it out yourself.
+- Taking it off: Windows Settings > Apps > Installed apps > @NAME@ VST > Uninstall.
