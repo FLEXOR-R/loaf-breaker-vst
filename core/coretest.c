@@ -187,6 +187,7 @@ static void words(void)
     home();
 }
 /* (ABI 36) two backups of an FM-1 piece by piece: what is not the same is told, and nothing else */
+static __attribute__((noinline)) void dirty(int v) { volatile uint8_t d[60000]; int i; for (i = 0; i < (int)sizeof d; i++) d[i] = (uint8_t)v; }
 static void pieces(void)
 {
     static uint8_t a[90000], b[90000], blob[4096];
@@ -196,6 +197,17 @@ static void pieces(void)
     uint8_t to = 4;
     uint32_t n = lb_fm1_export(a, sizeof a, rep, sizeof rep), m;
     check(n && lb_fm1_diff(a, n, a, n, &d) == 0 && !d.kick && !d.pat[0] && !d.pat[1] && !d.rest, "pieces: a backup is itself");
+    {   /* (the block's holes used to keep what the stack held: the same kick was not the same file twice) */
+        static uint8_t again[4096];
+        int k, img, same = 1;
+        for (img = 0; img < 2; img++)
+            for (k = 0; k < 20; k++) {
+                dirty(0x55), lb_kick_read(img ? a : 0, img ? n : 0, k, blob);
+                dirty(0xAA), lb_kick_read(img ? a : 0, img ? n : 0, k, again);
+                same = same && !memcmp(blob, again, lb_kick_size());
+            }
+        check(same, "pieces: a kick read twice is the same block, byte for byte");
+    }
     lb_kick_read(a, n, 2, blob);
     m = lb_fm1_put_kicks(a, n, blob, &to, 1, b, sizeof b);
     check(m && lb_fm1_diff(a, n, b, m, &d) == 0 && d.kick == 1u << 4 && !d.pat[0] && !d.pat[1] && !d.rest, "pieces: another kick on K5, K5 alone");

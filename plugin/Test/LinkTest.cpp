@@ -1,6 +1,7 @@
 // lblink: the exchange with an FM-1 (Fm1Link, Fm1Desk), the processor's own, against a pretended one: the machine's transfer code itself (Fm1Pretend.c) on
 // a thread of its own, its cable two queues, its hands and its bad luck this test's (28 Dec 2026). lblink FM1.bak: what that FM-1 holds. Time runs FAST
 // times faster on both sides. lblink FM1.bak pics DIR: the windows as they look during an exchange, as pictures there.
+#include "Loop.h"
 #include "../Source/PluginProcessor.h"
 #include "../Source/PluginEditor.h"
 #include "../Source/Exchange.h"
@@ -8,6 +9,8 @@
 #include <cstdio>
 #include <deque>
 #include <thread>
+
+namespace {   // (28 Dec 2026: a check's own names stay its own. This Machine and the editor's were one name for two things: a Mac took the editor's end for both, and fell)
 
 using P = LoafBreakerProcessor;
 using D = Fm1Desk;
@@ -118,8 +121,8 @@ struct Wire : Fm1Cable
     {
         if (! there()) return Absent;
         if (M.taken) return Taken;
-        const juce::ScopedLock sl(M.c);
-        M.heard = std::move(h);
+        { const juce::ScopedLock sl(M.c); M.heard = std::move(h); }
+        juce::Thread::sleep(5);                              // (a port takes its time: what the FM-1 still sends is heard meanwhile)
         return Open;
     }
     void close() override { const juce::ScopedLock sl(M.c); M.heard = {}; }
@@ -186,6 +189,7 @@ static int run(const char* bakPath, const char* keep, const char* picsTo)
         juce::WaitableEvent e;
         msg([&] { p.link.fetch({}, [&](bool ok, const juce::String&, const juce::MemoryBlock& i) { if (ok) b = i; e.signal(); }); });
         e.wait(20000);
+        if (b.isEmpty()) std::printf("(the FM-1 could not be read)\n");
         return b;
     };
     auto same = [&](const juce::MemoryBlock& a, const juce::MemoryBlock& b) { juce::String s; msg([&] { s = p.desk.differs(a, b); }); return s; };
@@ -264,6 +268,15 @@ static int run(const char* bakPath, const char* keep, const char* picsTo)
     M.pulled = -1, M.plugged = true;
     check(! done([&] { p.desk.read(); p.desk.sendAll(); check(p.desk.text.startsWith("One transfer"), "a second one: told, not dropped"); p.desk.cancel(); }) && text == "Stopped.", "given up as it is read (" + text + ")");
     check(p.desk.have() && *p.desk.image() == first, "all of it: what was read before is still there");
+
+    for (int k = 5; k <= 45; k += 20) {                      // (the FM-1 still sends the end of the one given up)
+        settled();
+        std::thread hand([&] { while (M.frames < k) juce::Thread::sleep(1); msg([&] { p.desk.cancel(); }); });
+        M.frames = 0;
+        check(! done([&] { p.desk.read(); }) && text == "Stopped.", "given up in the middle (" + text + ")");
+        hand.join();
+        check(done([&] { p.desk.read(); }) && *p.desk.image() == first, "and read again at once: " + text);
+    }
 
     // ------------------------------------------------------------------------------------------------- sending ---
     settled();
@@ -407,15 +420,10 @@ static int run(const char* bakPath, const char* keep, const char* picsTo)
     return fails ? 1 : 0;
 }
 
+} // namespace
+
 int main(int argc, char** argv)
 {
-    juce::ScopedJuceInitialiser_GUI gui;
-    juce::ScopedLowPowerModeDisabler awake;   // (a Mac puts a program without a window to sleep: a wait of 20 ms then lasts seconds)
-    std::setvbuf(stdout, nullptr, _IOLBF, 1024);
     if (argc < 2) { std::printf("lblink FM1.bak\n"); return 2; }
-    int out = 1;
-    std::thread t([&] { out = run(argv[1], argc > 2 ? argv[2] : nullptr, argc > 3 ? argv[3] : "pics"); juce::MessageManager::getInstance()->stopDispatchLoop(); });
-    juce::MessageManager::getInstance()->runDispatchLoop();
-    t.join();
-    return out;
+    return besideTheLoop([&] { return run(argv[1], argc > 2 ? argv[2] : nullptr, argc > 3 ? argv[3] : "pics"); });
 }
