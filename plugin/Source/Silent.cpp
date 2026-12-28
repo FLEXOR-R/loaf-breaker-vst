@@ -8,6 +8,9 @@
 #include "OwnBreaks.h"
 
 static double nowMs() { return juce::Time::getMillisecondCounterHiRes(); }
+static juce::SpinLock startsLock;        // (a new FM-1's values: readStarts)
+static std::shared_ptr<const LoafBreakerProcessor::Starts> startsRead;
+static std::atomic<bool> startsTried { false };
 
 // ---- from the core that plays (all under `lock`: the audio thread, or the window's timer while no audio runs) ----
 
@@ -211,6 +214,9 @@ void LoafBreakerProcessor::work(Worker& t)
             if (! twinReady()) continue;
         }
         if (twinState.load() != 1) continue;   // (all is done in the core that plays: coreMs)
+        if (! seen) sv->openAt = 0.0;
+        else if (sv->openAt == 0.0) sv->openAt = nowMs();
+        else if (want.load() != 0 && ! startsTried.load() && nowMs() - sv->openAt > 3000.0) readStarts();
         for (int h = 0; h < 4; ++h)
             if (histAsk[h].load() > 0) { histAsk[h]--; histDo(h + 1); --h; }
         const juce::ScopedLock tl(twinLock);
@@ -223,8 +229,9 @@ void LoafBreakerProcessor::work(Worker& t)
                 if (! last || ! seen || ! twinPut(c)) continue;
             }
             if (! seen) continue;
-            serveWindow(twin, c.cmds, twinSound == c.sound);
+            serveWindow(twin, c.cmds, twinSound == c.sound, c.at);
             servePictures(twin);
+            drawPictures(twin, c.cmds);
             if (c.tag == 0 && ++sv->evalAge >= 8) {   // (four times a second)
                 sv->evalAge = 0;
                 const juce::ScopedLock hl(histLock);
@@ -234,39 +241,61 @@ void LoafBreakerProcessor::work(Worker& t)
     }
 }
 
-// all that the window reads, 30 times a second, from a core made the same as the one that plays; each piece handed over in a moment
-void LoafBreakerProcessor::serveWindow(Core& c, uint32_t cmds, bool soundThere)
+// where the music is, out of what the FM-1's pages say, and those pages without it: a number that moved while nothing but the playhead did had the
+// window drawn whole 30 times a second (28 Dec 2026)
+using Bt = LoafBreakerProcessor::Beat;
+static void still(lb_model_t& m, Bt& b)
+{
+    b.playing = m.playing, b.step = m.step, b.bar16 = m.bar16, b.slice = m.slice, b.pos = m.pos, b.chainAt = m.ch_at;
+    m.step = m.bar16 = m.slice = m.ch_at = -1, m.pos = 0.0f;
+}
+static void still(lb_seq_t& q, Bt& b) { b.bar64 = q.bar64, b.bstep = q.bstep, q.bar64 = q.bstep = -1; }
+static void still(lb_bseq_t& q, Bt& b) { for (int l = 0; l < 5; ++l) b.bseq[l] = q.head[l], q.head[l] = -1; }
+static void still(lb_view_t& v, Bt& b)
+{
+    if (v.kind == 3) b.motion = v.mo_pos, v.mo_pos = -1;
+    if (v.kind == 4) b.chaos = v.ch_step, v.ch_step = -1;
+    if (v.kind == 6) b.drop = v.dr_prog, v.dr_prog = 0.0f;
+    if (v.kind == 7) b.stepPage = v.stp_head, v.stp_head = -1;
+}
+
+// all that the window reads, looked at 30 times a second in a core made the same as the one that plays (`at`: when it was so); each piece handed over
+// in a moment, its number moved only when it changed
+void LoafBreakerProcessor::serveWindow(Core& c, uint32_t cmds, bool soundThere, double at)
 {
     Served& v = *sv;
     const int kw = kkWant.load(), vk = viewWanted.load();
+    const uint32_t w = want.load();
+    const bool again = v.cmds != cmds;   // (an edit since: the windows of before told all again, they draw over what they have)
+    v.cmds = cmds;
     c.model(&v.m);
     const bool haveKk = kw >= 0 && c.keyKnobs(kw >> 5, kw & 31, &v.kk) != 0;   // the key looked at: its settings
     c.seq(&v.q);
-    const bool wantB = bseqWanted.load();
+    const bool oldB = bseqWanted.load(), wantB = oldB || (w & PcBseq) != 0;
     if (wantB) c.bseq(&v.bq);            // (HOME › BRK SEQ shown: its grid)
     if (vk > 0) c.view(vk, &v.vw);       // (a page's own view shown)
-    const bool wantP = v.patsCmds != cmds || ++v.patsAge >= 30 || v.q.pat != v.lastPat;   // (a second, an edit, another pattern)
+    const bool wantP = again || ++v.patsAge >= 30 || v.q.pat != v.lastPat;   // (a second, an edit, another pattern)
     if (wantP) {
-        c.patterns(v.pats);
-        v.patsCmds = cmds, v.patsAge = 0, v.lastPat = v.q.pat;
+        c.patterns(v.pats.b);
+        if (w & PcOwns) c.patOwns(v.owns.b);
+        v.patsAge = 0, v.lastPat = v.q.pat;
     }
     const bool wantT = tracksWanted.load() && (v.tracksCmds != cmds || ++v.tracksAge >= 4);
     if (wantT) {                         // (the arranger shown: the tracks 7 times a second)
-        for (int t = 0; t < 8; ++t) c.track(t, &v.tr[t]);
+        for (int t = 0; t < 8; ++t) c.track(t, &v.tr.t[t]);
         v.tracksCmds = cmds, v.tracksAge = 0;
     }
     {
         const juce::SpinLock::ScopedLockType sl(dataLock);
-        modelBuf = v.m;
-        modelSerial++;
-        if (haveKk) { kkBuf = v.kk; kkSerial++; }
-        seqBuf = v.q;
-        seqSerial++;
-        if (wantB) { bseqBuf = v.bq; bseqSerial++; }
-        if (vk > 0) { viewBuf = v.vw; viewSerial++; }
-        if (wantP) { std::memcpy(patsBuf, v.pats, sizeof patsBuf); patsSerial++; }
-        if (wantT) { std::memcpy(tracksBuf, v.tr, sizeof tracksBuf); tracksSerial++; }
+        tModel.put(v.m, again);
+        if (haveKk) tKey.put(v.kk, again);
+        tSeq.put(v.q, again);
+        if (oldB) tBseq.put(v.bq, again);
+        if (vk > 0) tView.put(v.vw, again);
+        if (wantP) tPats.put(v.pats);
+        if (wantT) tTracks.put(v.tr, again);
     }
+    serveNew(c, w, wantP, at);
     // the page as menus: scanned again when a hand has turned something, or every few frames; then the lists asked for
     if (v.partsCmds != cmds || ++v.partsAge >= 4) {
         v.nParts = c.scan(v.parts, MAX_PARTS);
@@ -276,10 +305,13 @@ void LoafBreakerProcessor::serveWindow(Core& c, uint32_t cmds, bool soundThere)
         }
         v.partsCmds = cmds, v.partsAge = 0;
         const juce::SpinLock::ScopedLockType tl(menuLock);
-        std::memcpy(partsBuf, v.parts, sizeof(lb_part_t) * (size_t) v.nParts);
-        std::memcpy(fxNames, v.fx, sizeof fxNames);
-        nParts = v.nParts, nFx = v.nFx, fxCur = v.fxCur;
-        partsSerial++;
+        if (again || nParts != v.nParts || nFx != v.nFx || fxCur != v.fxCur || std::memcmp(fxNames, v.fx, sizeof fxNames) != 0
+            || std::memcmp(partsBuf, v.parts, sizeof(lb_part_t) * (size_t) v.nParts) != 0) {
+            std::memcpy(partsBuf, v.parts, sizeof(lb_part_t) * (size_t) v.nParts);
+            std::memcpy(fxNames, v.fx, sizeof fxNames);
+            nParts = v.nParts, nFx = v.nFx, fxCur = v.fxCur;
+            partsSerial++;
+        }
     }
     for (int k = 0; k < 3; ++k) {
         OptAsk a;
@@ -298,49 +330,7 @@ void LoafBreakerProcessor::serveWindow(Core& c, uint32_t cmds, bool soundThere)
         r.ok = ok;
         if (ok) r.o = v.o;
     }
-    // mode X: the settings it shows, by address
-    if (xOn.load()) {
-        int n, pa = xPartsAsk.exchange(0);
-        {
-            const juce::SpinLock::ScopedLockType tl(xLock);
-            n = xN;
-            std::memcpy(v.ads, xAds, sizeof(lb_xaddr_t) * (size_t) n);
-        }
-        if (n > 0) c.xRead(v.ads, n, v.vals);
-        c.view(4, &v.roles);
-        {
-            const juce::SpinLock::ScopedLockType tl(xLock);
-            if (n == xN && std::memcmp(v.ads, xAds, sizeof(lb_xaddr_t) * (size_t) n) == 0) {   // (what it shows hasn't changed since)
-                std::memcpy(xVals, v.vals, sizeof(lb_xknob_t) * 4u * (size_t) n);
-                xSerial++;
-            }
-            xRoleBuf = v.roles;
-            xRoleSerial++;
-        }
-        for (int k = 0; k < 3; ++k) {
-            XAsk a;
-            {
-                const juce::SpinLock::ScopedLockType tl(xLock);
-                if (xNasks <= 0) break;
-                a = xAsks[0];
-                for (int i = 1; i < xNasks; ++i) xAsks[i - 1] = xAsks[i];
-                xNasks--;
-            }
-            const bool ok = c.xOptions(a.a, a.knob, &v.o) > 0;
-            const juce::SpinLock::ScopedLockType tl(xLock);
-            auto& r = xAnswers[a.id % 8];
-            r.id = a.id;
-            r.ok = ok;
-            if (ok) r.o = v.o;
-        }
-        for (int w = 0; w < 4; ++w)
-            if (pa >> w & 1) {
-                const int k = c.xParts(w, v.xp, 64);
-                const juce::SpinLock::ScopedLockType tl(xLock);
-                std::memcpy(xPartBuf[w], v.xp, sizeof(lb_xpart_t) * (size_t) juce::jlimit(0, 64, k));
-                xPartN[w] = k;
-            }
-    }
+    if (xOn.load()) serveX(c, cmds);
     const uint64_t ws = (uint64_t) coreGen.load() << 32 | c.twinSerial(LB_TWIN_SOUND);
     if (soundThere && ws != v.wave) {    // another break: its waveform, once
         float sl[32];
@@ -355,6 +345,310 @@ void LoafBreakerProcessor::serveWindow(Core& c, uint32_t cmds, bool soundThere)
         std::swap(waveBuf.cols, v.w.cols), std::swap(waveBuf.slices, v.w.slices), std::swap(waveBuf.mm, v.w.mm);
         waveBuf.serial++;
     }
+}
+
+// the one window's own pieces (28 Dec 2026): those it shows (`want`), their places in the beat
+void LoafBreakerProcessor::serveNew(Core& c, uint32_t w, bool pats, double at)
+{
+    if (w == 0) return;
+    Served& v = *sv;
+    Beat b;
+    still(v.m, b), still(v.q, b);
+    if (w & PcBseq) still(v.bq, b);
+    for (int k = 0; k < 8; ++k)
+        if (w & PcView << k) {
+            c.view(k == 1 ? 0x202 : k == 7 ? 0x102 : k + 1, &v.page[k]);
+            still(v.page[k], b);
+        }
+    if (w & PcChains) {
+        c.chains(&v.chains);
+        b.chain = v.chains.run, b.chainPos = v.chains.pos, b.chainRound = v.chains.round;
+        v.chains.pos = v.chains.round = 0;
+    }
+    if (w & PcDrop) {
+        c.drop(&v.drop);
+        b.drop = v.drop.prog, v.drop.prog = 0.0f;
+    }
+    if (w & PcKKeys) c.kkeys(&v.kkeys);
+    if (w & PcLook) {
+        c.look(&v.look);
+        b.look = v.look.head, v.look.head = -1;
+    }
+    if (w & PcFns) v.fns.n = c.fnOn(v.fns.on, (int) sizeof v.fns.on);
+    if (w & PcShaper) v.shaper.on = c.wt(v.shaper.y, v.shaper.hit, 81, v.shaper.table, v.shaper.place, (int) sizeof v.shaper.table);
+    b.len = (float) c.get(3);
+    for (int k = 0; k < 3; ++k)
+        if (w & PcEq << k) {
+            v.eq.on = c.xCurve(k, v.eq.db, EQ_N);
+            const juce::SpinLock::ScopedLockType sl(dataLock);
+            tEq[k].put(v.eq);
+        }
+    const juce::SpinLock::ScopedLockType sl(dataLock);
+    tModelStill.put(v.m);
+    tSeqStill.put(v.q);
+    if (w & PcBseq) tBseqStill.put(v.bq);
+    for (int k = 0; k < 8; ++k) if (w & PcView << k) tPage[k].put(v.page[k]);
+    if (w & PcChains) tChains.put(v.chains);
+    if (w & PcDrop) tDrop.put(v.drop);
+    if (w & PcKKeys) tKKeys.put(v.kkeys);
+    if (w & PcLook) tLook.put(v.look);
+    if (w & PcFns) tFns.put(v.fns);
+    if (w & PcShaper) tShaper.put(v.shaper);
+    if (pats && (w & PcOwns)) tOwns.put(v.owns);
+    b.at = tBeat.v.at;                   // (when it was so is nothing new by itself)
+    if (std::memcmp(&b, &tBeat.v, sizeof b) != 0) { b.at = at; tBeat.put(b); }
+}
+
+// the settings shown, by address; then the lists and the sentences asked for
+void LoafBreakerProcessor::serveX(Core& c, uint32_t cmds)
+{
+    Served& v = *sv;
+    const int pa = xPartsAsk.exchange(0);
+    int n;
+    bool says, asked, askedSay;
+    {
+        const juce::SpinLock::ScopedLockType tl(xLock);
+        n = xN, says = xSayOn, asked = xNew, askedSay = xSayNew;
+        std::memcpy(v.ads, xAds, sizeof(lb_xaddr_t) * (size_t) n);
+    }
+    if (n > 0) c.xRead(v.ads, n, v.vals);
+    const bool moved = asked || std::memcmp(v.vals, v.lastVals, sizeof(lb_xknob_t) * 4u * (size_t) n) != 0;
+    // (why a knob isn't heard hangs on others: looked at when any moved, after an edit, and three times a second)
+    const bool look = says && n > 0 && (moved || askedSay || v.saysCmds != cmds || ++v.saysAge >= 10);
+    if (look) {
+        c.xSay(v.ads, n, v.says);
+        v.saysCmds = cmds, v.saysAge = 0;
+    }
+    const bool said = look && (askedSay || std::memcmp(v.says, v.lastSays, sizeof(lb_xsay_t) * (size_t) n) != 0);
+    {
+        const juce::SpinLock::ScopedLockType tl(xLock);
+        if (n == xN && std::memcmp(v.ads, xAds, sizeof(lb_xaddr_t) * (size_t) n) == 0) {   // (what it shows hasn't changed since)
+            if (moved) {
+                std::memcpy(xVals, v.vals, sizeof(lb_xknob_t) * 4u * (size_t) n);
+                std::memcpy(v.lastVals, v.vals, sizeof(lb_xknob_t) * 4u * (size_t) n);
+                xNew = false;
+                xSerial++;
+            }
+            if (said) {
+                std::memcpy(xSays, v.says, sizeof(lb_xsay_t) * (size_t) n);
+                std::memcpy(v.lastSays, v.says, sizeof(lb_xsay_t) * (size_t) n);
+                xSayNew = false;
+                xSaySerial++;
+            }
+        }
+    }
+    for (int k = 0; k < 3; ++k) {
+        XAsk a;
+        {
+            const juce::SpinLock::ScopedLockType tl(xLock);
+            if (xNasks <= 0) break;
+            a = xAsks[0];
+            for (int i = 1; i < xNasks; ++i) xAsks[i - 1] = xAsks[i];
+            xNasks--;
+        }
+        char t[sizeof XAnswer::say] {};
+        bool ok;
+        if (a.what == AskSay) ok = c.xVsay(a.a, a.knob, t, (int) sizeof t) > 0;
+        else if (a.what == AskList) ok = c.xList(a.a, a.knob, &v.l) > 0;
+        else {
+            char names[64][16] {};
+            int cur = -1;
+            v.l.o.n = juce::jlimit(0, 64, c.xFxList(a.a, names, 64, &cur));
+            v.l.o.wrap = v.l.o.more = 0;
+            for (int i = 0; i < v.l.o.n; ++i) std::memcpy(v.l.o.v[i], names[i], juce::jmin(sizeof v.l.o.v[i], sizeof names[i]));
+            v.l.at[0] = (float) cur;
+            ok = v.l.o.n > 0;
+        }
+        const juce::SpinLock::ScopedLockType tl(xLock);
+        auto& r = xAnswers[a.id % XASKS];
+        r.id = a.id;
+        r.ok = ok;
+        if (a.what == AskSay) std::memcpy(r.say, t, sizeof t);
+        else if (ok) r.l = v.l;
+    }
+    for (int w = 0; w < 4; ++w)
+        if (pa >> w & 1) {
+            const int k = c.xParts(w, v.xp, 64);
+            const juce::SpinLock::ScopedLockType tl(xLock);
+            std::memcpy(xPartBuf[w], v.xp, sizeof(lb_xpart_t) * (size_t) juce::jlimit(0, 64, k));
+            xPartN[w] = juce::jlimit(0, 64, k);
+        }
+}
+
+// ---- the pictures asked by PicAsk (28 Dec 2026): the sound itself played once, unheard, and looked at ----
+static uint64_t hashOf(const void* p, size_t n, uint64_t h = 1469598103934665603ull)
+{
+    for (auto* b = static_cast<const uint8_t*>(p); n > 0; --n) h = (h ^ *b++) * 1099511628211ull;
+    return h;
+}
+uint64_t LoafBreakerProcessor::PicAsk::key() const
+{
+    const int a[4] = { of, i, ms, n };
+    const uint64_t h = hashOf(a, sizeof a);
+    return of == Block && block != nullptr ? hashOf(block->getData(), block->getSize(), h) : h;
+}
+
+static void measure(LoafBreakerProcessor::Pic& p)   // its peak and its length
+{
+    for (int i = 0; i < p.n; ++i) p.peak = juce::jmax(p.peak, -p.c[(size_t) i * 5], p.c[(size_t) i * 5 + 1]);
+    for (int i = p.n; --i >= 0 && p.len == 0;)
+        if (juce::jmax(-p.c[(size_t) i * 5], p.c[(size_t) i * 5 + 1]) > p.peak * 0.005f) p.len = p.ms * (i + 1) / p.n;
+}
+
+// lr: `frames` of it, stereo; the bands as the FM-1's own coloured waves have them (kick_rgb: under 200 Hz, between, over 2.5 kHz, each followed 15 ms down)
+static std::shared_ptr<LoafBreakerProcessor::Pic> pictureOf(const float* lr, int frames, int ms, int n)
+{
+    auto p = std::make_shared<LoafBreakerProcessor::Pic>();
+    p->ms = ms, p->n = n;
+    p->c.assign((size_t) n * 5, 0.0f);
+    float l1 = 0.0f, l2 = 0.0f, e[3] = {};
+    for (int i = 0; i < n; ++i) {
+        const int a = (int) ((int64_t) frames * i / n), b = juce::jmax(a + 1, (int) ((int64_t) frames * (i + 1) / n));
+        float* o = p->c.data() + i * 5;
+        o[0] = 9.0f, o[1] = -9.0f;
+        for (int k = a; k < b && k < frames; ++k) {
+            const float x = 0.5f * (lr[2 * k] + lr[2 * k + 1]);
+            o[0] = juce::jmin(o[0], x), o[1] = juce::jmax(o[1], x);
+            l1 += (x - l1) * 0.0285f, l2 += (x - l2) * 0.356f;
+            const float d[3] = { std::abs(l1), std::abs(l2 - l1), std::abs(x - l2) };
+            for (int j = 0; j < 3; ++j) { e[j] = d[j] > e[j] ? d[j] : e[j] * 0.9985f; o[2 + j] = juce::jmax(o[2 + j], e[j]); }
+        }
+        if (o[1] < o[0]) o[0] = o[1] = 0.0f;
+    }
+    measure(*p);
+    return p;
+}
+
+void LoafBreakerProcessor::picsWant(const std::vector<PicAsk>& a)
+{
+    auto b = a;
+    for (auto& q : b) q.ms = juce::jlimit(20, 4000, q.ms), q.n = juce::jlimit(8, 2000, q.n);
+    std::stable_partition(b.begin(), b.end(), [](const PicAsk& q) { return q.of == PicAsk::InHand; });   // (the kick in hand waits behind none)
+    const juce::SpinLock::ScopedLockType sl(picLock);
+    picAsks.swap(b);
+}
+bool LoafBreakerProcessor::picsIfNew(uint32_t& serial, std::map<uint64_t, std::shared_ptr<const Pic>>& out)
+{
+    const juce::SpinLock::ScopedLockType sl(picLock);
+    if (serial == picsSerial) return false;
+    out = picGot;
+    serial = picsSerial;
+    return true;
+}
+
+// at most one drawn a round (a kick of 1.5 s takes 18 ms), the first asked first
+void LoafBreakerProcessor::drawPictures(Core& c, uint32_t cmds)
+{
+    Served& v = *sv;
+    {
+        const juce::SpinLock::ScopedLockType sl(picLock);
+        v.asks = picAsks;
+    }
+    if (v.asks.empty()) { if (! v.drawn.empty()) { v.drawn.clear(); const juce::SpinLock::ScopedLockType sl(picLock); picGot.clear(); } return; }
+    // what each sound is now: looked at after an edit, else once a second
+    const size_t kn = c.kickSize(), dn = c.drumSize();
+    v.blob.resize(juce::jmax(kn, dn, (size_t) 1));
+    const bool look = v.picCmds != cmds || ++v.picAge >= 30;
+    if (look) {
+        v.picCmds = cmds, v.picAge = 0;
+        bool mem = false, dr[3] = {};
+        for (auto& q : v.asks) { mem = mem || q.of == PicAsk::Memory; if (q.of == PicAsk::Drum) dr[juce::jlimit(1, 3, q.i) - 1] = true; }
+        for (int k = 0; k < 20; ++k)
+            if (mem || k == v.m.kslot - 1) v.kickIs[k] = c.kickRead(nullptr, 0, k, v.blob.data()) ? hashOf(v.blob.data(), kn) : 0;
+        for (int d = 0; d < 3; ++d)
+            if (dr[d]) v.drumIs[d] = dn > 0 && c.drumRead(d, -1, v.blob.data()) ? hashOf(v.blob.data(), dn, 7) : (uint64_t) c.picSig(d + 1) << 8 | 1u;
+    }
+    const int beat = juce::roundToInt(v.m.bpm * 10.0f);
+    bool news = false;
+    std::map<uint64_t, std::shared_ptr<const Pic>> got;
+    std::set<uint64_t> used;
+    for (auto& q : v.asks) {
+        const int slot = juce::jlimit(0, 19, q.of == PicAsk::InHand ? v.m.kslot - 1 : q.i), d = juce::jlimit(1, 3, q.i) - 1;
+        uint64_t id = q.of == PicAsk::Drum ? v.drumIs[d] : q.of != PicAsk::Block ? v.kickIs[slot]
+                      : q.block != nullptr && q.block->getSize() == kn ? hashOf(q.block->getData(), kn) : 0;
+        if (id == 0) continue;           // (none there)
+        const int sz[3] = { q.ms, q.n, q.of == PicAsk::InHand ? beat : 0 };   // (a kick whose SUB or tail follows the tempo)
+        id = hashOf(sz, sizeof sz, id);
+        used.insert(id);
+        auto it = v.drawn.find(id);
+        if (it == v.drawn.end() && ! news) {
+            const int f = (int) ((int64_t) q.ms * 441 / 10);
+            v.lr.assign((size_t) f * 2, 0.0f);
+            std::shared_ptr<Pic> p;
+            if (q.of != PicAsk::Drum) {
+                if (q.of == PicAsk::Block ? q.block != nullptr : c.kickRead(nullptr, 0, slot, v.blob.data()) != 0) {
+                    c.kickRender(q.of == PicAsk::Block ? static_cast<const uint8_t*>(q.block->getData()) : v.blob.data(), v.lr.data(), (uint32_t) f);
+                    p = pictureOf(v.lr.data(), f, q.ms, q.n);
+                }
+            } else if (dn > 0 && c.drumRead(d, -1, v.blob.data()) && c.drumRender(d, v.blob.data(), v.lr.data(), (uint32_t) f) > 0)
+                p = pictureOf(v.lr.data(), f, q.ms, q.n);
+            else {                       // (a core that can't play a drum alone: its own picture of it)
+                std::vector<float> t((size_t) q.n * 5);
+                if (c.pic(d + 1, q.n, q.ms, t.data())) {
+                    p = std::make_shared<Pic>();
+                    p->ms = q.ms, p->n = q.n;
+                    p->c.resize(t.size());
+                    for (int i = 0; i < q.n; ++i) {
+                        const float* a = t.data() + i * 5;
+                        float* o = p->c.data() + i * 5;
+                        o[0] = -a[4], o[1] = a[4], o[2] = a[1], o[3] = a[2], o[4] = a[3];
+                    }
+                    measure(*p);
+                }
+            }
+            news = true;
+            if (p != nullptr) it = v.drawn.emplace(id, std::move(p)).first;
+        }
+        if (it != v.drawn.end()) got[q.key()] = it->second;
+    }
+    if (v.drawn.size() > 160) for (auto it = v.drawn.begin(); it != v.drawn.end();) it = used.count(it->first) ? std::next(it) : v.drawn.erase(it);
+    const juce::SpinLock::ScopedLockType sl(picLock);
+    for (auto& [k, p] : picGot) if (auto it = got.find(k); it == got.end()) for (auto& q : v.asks) if (q.key() == k) { got[k] = p; break; }   // (the one before, until it is drawn)
+    if (got != picGot) { picGot.swap(got); picsSerial++; }
+}
+
+// ---- a new FM-1's values (28 Dec 2026): for "as at the start", and what a knob's middle click or its menu goes back to ----
+std::shared_ptr<const LoafBreakerProcessor::Starts> LoafBreakerProcessor::starts() { const juce::SpinLock::ScopedLockType sl(startsLock); return startsRead; }
+
+void LoafBreakerProcessor::readStarts()
+{
+    if (startsTried.exchange(true)) return;   // (one for all the plugins open)
+    Core c;
+    juce::String e;
+    if (! c.load(e)) return;
+    const auto& bank = Core::bankFile();
+    c.bank(static_cast<const uint8_t*>(bank.getData()), (uint32_t) bank.getSize());
+    c.roles(1);
+    c.init(100);
+    auto r = std::make_shared<Starts>();
+    std::vector<lb_xaddr_t> kicks, rest;
+    auto add = [](std::vector<lb_xaddr_t>& v, int kind, int a, int b, int cc) { v.push_back({ (uint8_t) kind, (uint8_t) a, (uint8_t) b, (uint8_t) cc }); };
+    for (int a = 0; a < 112; ++a) for (int p = 0; p < 5; ++p) add(kicks, 1, a, 0, p);
+    for (int a : { 13, 14, 93, 94 }) add(kicks, 1 | 0x80, a, 0, 0);
+    for (int d = 1; d < 4; ++d) for (int a = 0; a < 16; ++a) add(rest, 2, a, d, 0);
+    for (int a = 0; a < 16; ++a) for (int b = 0; b < 10; ++b) for (int p = 0; p < (a == 2 ? 4 : 1); ++p) add(rest, 3, a, b, p);
+    for (int b = 0; b < 4; ++b) add(rest, 3 | 0x80, 2, b, 0);
+    for (int a = 0; a < 2; ++a) add(rest, 4, a, 0, 0);
+    std::vector<lb_xknob_t> k(juce::jmax(kicks.size(), rest.size()) * 4);
+    auto take = [&](const std::vector<lb_xaddr_t>& v, int kick) {
+        c.xRead(v.data(), (int) v.size(), k.data());
+        for (size_t i = 0; i < v.size(); ++i) {
+            auto* q = k.data() + i * 4;
+            if (q[0].name[0] == 0 && q[1].name[0] == 0 && q[2].name[0] == 0 && q[3].name[0] == 0) continue;
+            auto& o = r->v[Starts::key(kick, v[i])];
+            for (size_t j = 0; j < 4; ++j) o[j] = q[j];
+        }
+    };
+    take(rest, 255);
+    lb_model_t m {};
+    c.model(&m);
+    for (int kick = 0; kick < 20; ++kick) {
+        c.xTurn({ 1, 64, 0, 0 }, 6, kick + 1 - m.kslot, nullptr);
+        c.model(&m);
+        if (m.kslot == kick + 1) take(kicks, kick);
+    }
+    const juce::SpinLock::ScopedLockType sl(startsLock);
+    startsRead = r;
 }
 
 // the pictures: the sound looked at 25 times a second (its signature), drawn again when it, or what is wanted, changed
@@ -510,6 +804,8 @@ void LoafBreakerProcessor::histSay(const juce::String& s)
     v.abSame = abSide[1 - abNow].empty();
     v.said = s;
     const juce::SpinLock::ScopedLockType sl(dataLock);
+    if (s.isEmpty() && histView.serial != 0 && histView.said.isEmpty() && v.undo == histView.undo && v.redo == histView.redo
+        && v.undoWhat == histView.undoWhat && v.redoWhat == histView.redoWhat && v.ab == histView.ab && v.abSame == histView.abSame) return;
     v.serial = histView.serial + 1;
     std::swap(histView, v);
 }

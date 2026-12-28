@@ -1,13 +1,14 @@
 // LOAF BREAKER VST: mode X, VST-X's window over the firmware's core (XMode.h). The drawing is VST-X's (its PluginEditor
 // and Panels: the look, the knobs, the selectors, the chips, the pads, the floating windows, the curves); what each
-// control shows and turns is a setting of the firmware by its address (LoafBreakerProcessor::xWant / xStep / xTurn /
-// xAskOptions: lbcore lb_x_*), the sequencer's lanes SEQ's and BRK SEQ's (lb_seq / lb_step, lb_bseq / lb_bseq_edit),
+// control shows and turns is a setting of the firmware by its address (XModel.h, shared with the one window since 28 Dec 2026:
+// lbcore lb_x_*), the sequencer's lanes SEQ's and BRK SEQ's (lb_seq / lb_step, lb_bseq / lb_bseq_edit),
 // the pictures the firmware's own (lb_pic, lb_wave, CHAOS's view). The colours follow the VST's skin (LOAF LORD: the
 // same black and bone as VST-X), the drums VST-X's (the FM-1's SEQ colours).
 #include "XMode.h"
 #include "PluginEditor.h"
 #include "HistBar.h"
 #include "Ui.h"
+#include "XModel.h"
 #include <cmath>
 #include <cstring>
 #include <map>
@@ -70,144 +71,60 @@ static double num(const String& t0)
     return v;
 }
 
-// ---- the model: every address shown, its four knobs as the firmware reads them, each knob's values once asked ----
-struct Model
+// ---- the model (28 Dec 2026: XModel, the one window's; what is mode X's own here: every address a control ever named stays read) ----
+struct Model : XModel
 {
-    LoafBreakerProcessor& proc;
     LoafBreakerEditor& ed;
-    explicit Model(LoafBreakerEditor& e) : proc(e.proc), ed(e) {}
+    explicit Model(LoafBreakerEditor& e) : XModel(e.proc), ed(e), all(*this, [this](const Moved& t) { told(t); }) {}
     std::vector<Ad> ads;
-    std::map<uint32, int> idx;
-    bool dirty = false;
-    std::vector<lb_xknob_t> vals;
-    uint32_t serial = 0;
-    struct Opts { StringArray v; bool wrap = false, have = false; int ask = -1; };
-    std::map<uint64, Opts> opts;
-    std::unique_ptr<lb_opts_t> obuf { new lb_opts_t() };
-    // a knob being turned: its value as the hand put it, until the firmware's comes back
-    std::map<uint64, std::pair<int, double>> held;
-    lb_model_t m {};
-    uint32_t mserial = 0;
-    lb_seq_t seq {};
-    uint32_t seqSerial = 0;
-    lb_bseq_t bseq {};
-    uint32_t bseqSerial = 0;
-    lb_view_t roles {};
-    uint32_t roleSerial = 0;
-    lb_view_t view {}, view2 {};         // (view2: EFFECTS 2's, asked in turn with EFFECTS')
-    int arpTurn = 0;
-    uint32_t viewSerial = 0;
-    LoafBreakerProcessor::WaveView wave;
-    uint32_t waveSerial = 0;
-    LoafBreakerProcessor::PicView pic;
-    uint32_t picSerial = 0;
-    int picWhat = 0, picMs = 400, picN = 600;
-    std::vector<lb_xpart_t> parts[4];
+    std::set<uint32_t> in;
+    bool more = true;
+    uint32_t extra = 0;                  // the pieces the open panels show besides
+    View all;
+    // what moved since the window last drew
+    uint32_t pieces = 0, waveSerial = 0, shaperSerial = 0;
+    std::set<uint64_t> turned;
+    bool first = true;
+    void told(const Moved& t)
+    {
+        first = first || t.all;
+        pieces |= t.pieces;
+        if (t.knobs != nullptr) turned.insert(t.knobs->begin(), t.knobs->end());
+        if (t.has(P::PcWave)) ++waveSerial;
+        if (t.has(P::PcShaper)) ++shaperSerial;
+    }
+    void drawn() { first = false; pieces = 0; turned.clear(); }
+    bool moved(uint32_t p) const { return first || (pieces & p) != 0; }
+    bool anyKnob() const { return first || ! turned.empty(); }
 
-    static uint64 okey(Ad a, int k) { return (uint64) keyOf(a) << 8 | (uint64) (uint8) k; }
-    int at(Ad a)
-    {
-        const auto k = keyOf(a);
-        if (auto it = idx.find(k); it != idx.end()) return it->second;
-        const int i = (int) ads.size();
-        ads.push_back(a);
-        idx[k] = i;
-        dirty = true;
-        return i;
-    }
-    const lb_xknob_t* knob(Ad a, int k)
-    {
-        const int i = at(a);
-        const size_t j = (size_t) i * 4 + (size_t) juce::jlimit(0, 3, k);
-        return j < vals.size() ? &vals[j] : nullptr;
-    }
-    String name(Ad a, int k) { auto* q = knob(a, k); return q ? String(q->name) : String(); }
-    String val(Ad a, int k)
-    {
-        if (auto h = held.find(okey(a, k)); h != held.end()) {
-            auto& o = opts[okey(a, k)];
-            if (o.have && h->second.first >= 0 && h->second.first < o.v.size()) return o.v[h->second.first];
-        }
-        auto* q = knob(a, k);
-        return q ? String(q->val) : String();
-    }
+    void at(Ad a) { if (in.insert(adKey(a)).second) { ads.push_back(a); more = true; } }
+    String name(Ad a, int k) { at(a); return XModel::name(a, k); }
+    String val(Ad a, int k) { at(a); return XModel::val(a, k); }
+    float norm(Ad a, int k) { at(a); return XModel::norm(a, k); }
     double numv(Ad a, int k) { return num(val(a, k)); }
-    float norm(Ad a, int k)
+    struct Opts { bool have; const StringArray& v; };
+    Opts options(Ad a, int k)
     {
-        auto& o = opts[okey(a, k)];
-        if (auto h = held.find(okey(a, k)); h != held.end() && o.have && o.v.size() > 1)
-            return (float) h->second.first / (float) (o.v.size() - 1);
-        if (auto* q = knob(a, k); q != nullptr && q->norm >= 0.0f) return q->norm;
-        if (o.have && o.v.size() > 1) { const int c = curIndex(a, k); return c < 0 ? -1.0f : (float) c / (float) (o.v.size() - 1); }
-        return -1.0f;
+        static const StringArray none;
+        at(a);
+        const auto* l = list(a, k);
+        return { l != nullptr, l != nullptr ? l->v : none };
     }
-    Opts& options(Ad a, int k)
-    {
-        auto& o = opts[okey(a, k)];
-        if (! o.have && o.ask < 0) o.ask = proc.xAskOptions(a, k);
-        return o;
-    }
-    int curIndex(Ad a, int k)
-    {
-        auto& o = opts[okey(a, k)];
-        if (! o.have) return -1;
-        auto* q = knob(a, k);
-        return q ? o.v.indexOf(String(q->val)) : -1;
-    }
-    void step(Ad a, int k, int n) { if (n) { named(a, k); proc.xStep(a, k, n); } }
-    void turn(Ad a, int k, int n) { if (n) { named(a, k); proc.xTurn(a, k, n); } }
-    void named(Ad a, int k)              // (the step's name, for UNDO)
-    {
-        static const char* D[4] = { "", "SNARE ", "HAT ", "CLAP " };
-        const String n = name(a, k);
-        if (n.isNotEmpty()) proc.editName((a.kind == 1 ? String("KICK ") : a.kind == 2 ? String(D[a.b & 3]) : String()) + n);
-    }
-    // the hand's place in a knob's list: the steps to it sent, shown at once
-    void setIndex(Ad a, int k, int target, int from)
-    {
-        auto& o = opts[okey(a, k)];
-        if (! o.have || o.v.isEmpty()) return;
-        target = juce::jlimit(0, o.v.size() - 1, target);
-        if (target != from) step(a, k, target - from);
-        held[okey(a, k)] = { target, Time::getMillisecondCounterHiRes() };
-    }
+    int curIndex(Ad a, int k) { return index(a, k); }
+    void setIndex(Ad a, int k, int target, int) { set(a, k, target); }
+    void show(uint32_t p) { if (p != extra) { extra = p; more = true; } }
+    double again = 0.0;                  // (an edit drawn before the core said it: read again a moment after, had it been refused)
     void poll()
     {
-        if (dirty) { proc.xWant(ads); dirty = false; }
-        if (proc.xIfNew(serial, vals)) {
-            const double now = Time::getMillisecondCounterHiRes();
-            for (auto it = held.begin(); it != held.end();)
-                it = now - it->second.second > 350.0 ? held.erase(it) : std::next(it);
-        }
-        for (auto& [k, o] : opts) {
-            if (o.ask < 0) continue;
-            if (! proc.xTakeOptions(o.ask, *obuf)) continue;
-            o.ask = -1;
-            o.have = true;
-            o.v.clear();
-            for (int i = 0; i < obuf->n; ++i) o.v.add(String(obuf->v[i]));
-            o.wrap = obuf->wrap != 0;
-        }
-        proc.modelIfNew(mserial, m);
-        proc.seqIfNew(seqSerial, seq);
-        proc.bseqIfNew(bseqSerial, bseq);
-        proc.xRolesIfNew(roleSerial, roles);
-        if (lb_view_t t {}; proc.viewIfNew(viewSerial, t)) {
-            if (t.kind == 2 && t.ar_page) view2 = t;
-            else view = t;
-        }
-        proc.waveIfNew(waveSerial, wave);
-        proc.picWant(picWhat, picMs, picN);
-        proc.picIfNew(picSerial, pic);
-        for (int w = 0; w < 4; ++w)
-            if (parts[w].empty()) proc.xParts(w, parts[w]);
+        if (more) { more = false; all.show(ads, P::PcModel | P::PcBeat | P::PcSeq | P::PcBseq | P::PcWave | P::PcLevels | P::PcView << 3 | P::PcParts * 15u | extra); }
+        if (again != 0.0 && Time::getMillisecondCounterHiRes() > again) { again = 0.0; reread(P::PcSeq | P::PcBseq); }
+        XModel::poll();
+        // (the places, where the panels look for them)
+        seq.bstep = beat.bstep, seq.bar64 = beat.bar64;
+        for (int l = 0; l < 5; ++l) bseq.head[l] = (decltype(bseq.head[l] + 0)) beat.bseq[l];
+        page[3].ch_step = beat.chaos;
     }
-    // a part of the kick or a drum by its section and name (lb_x_parts)
-    const lb_xpart_t* part(int what, const String& nm)
-    {
-        for (auto& p : parts[what]) if (nm == p.part) return &p;
-        return nullptr;
-    }
+    const lb_view_t& roles = page[3];
     void key(bool black, int i, bool down) { ed.key(black, i, down); }
 };
 
@@ -267,8 +184,9 @@ struct Knob : Component
     void mouseDown(const MouseEvent& e) override
     {
         if (! active()) return;
-        auto& o = m.options(a, k);
+        const auto o = m.options(a, k);
         if (e.mods.isPopupMenu()) { listMenu(); return; }
+        m.begin(a, k);
         startIdx = o.have ? m.curIndex(a, k) : -1;
         sent = 0;
         y0 = e.position.y;
@@ -276,11 +194,15 @@ struct Knob : Component
     void mouseDrag(const MouseEvent& e) override
     {
         if (! active() || e.mods.isPopupMenu()) return;
-        auto& o = m.options(a, k);
+        const auto o = m.options(a, k);
         const float dy = y0 - e.position.y + (e.position.x - (float) e.getMouseDownX()) * 0.5f;
         const float px = o.have && o.v.size() > 1 ? jlimit(3.0f, 22.0f, 240.0f / (float) o.v.size()) : 8.0f;
-        const int want = (int) std::floor(dy / px + 0.5f);
-        if (o.have && startIdx >= 0) {
+        const bool act = o.have && o.v.size() < 2;   // (MAKE, MUTATE, RESET: each 24 points of the drag does it once; as a list of one value it stayed dead)
+        const int want = (int) std::floor(dy / (act ? 24.0f : px) + 0.5f);
+        if (o.have && startIdx < 0 && sent == 0 && ! act) startIdx = m.curIndex(a, k);   // (its list came since the click)
+        if (act) {
+            if (want != sent) { m.turn(a, k, want > sent ? 1 : -1); sent = want; if (onTurn) onTurn(); }
+        } else if (o.have && startIdx >= 0) {
             const int target = jlimit(0, o.v.size() - 1, startIdx + want), from = jlimit(0, o.v.size() - 1, startIdx + sent);
             if (target != from) { m.setIndex(a, k, target, from); sent = target - startIdx; if (onTurn) onTurn(); repaint(); }
         } else if (want != sent) {
@@ -289,16 +211,25 @@ struct Knob : Component
             if (onTurn) onTurn();
         }
     }
+    void mouseUp(const MouseEvent& e) override { if (active() && ! e.mods.isPopupMenu()) m.end(a, k); }
     void mouseDoubleClick(const MouseEvent&) override { if (active()) listMenu(); }
     void listMenu()
     {
-        auto& o = m.options(a, k);
-        if (! o.have) { m.step(a, k, 0); return; }
+        const auto o = m.options(a, k);
+        if (! o.have) {                  // (28 Dec 2026: the first click showed nothing: shown when it comes)
+            m.whenListed(a, k, [sp = SafePointer<Knob>(this)] { if (sp && sp->isShowing()) sp->listMenu(); });
+            return;
+        }
         PopupMenu pm;
+        if (o.v.size() < 2) {
+            pm.addItem(1, shownName() + ": ONCE");
+            pm.showMenuAsync(PopupMenu::Options().withTargetComponent(this), [this, sp = SafePointer<Knob>(this)](int r) { if (sp && r) { m.turn(a, k, 1); if (onTurn) onTurn(); } });
+            return;
+        }
         const int cur = m.curIndex(a, k);
         for (int i = 0; i < o.v.size(); ++i) pm.addItem(i + 1, o.v[i], true, i == cur);
-        pm.showMenuAsync(PopupMenu::Options().withTargetComponent(this).withMaximumNumColumns(4), [this, cur](int r) {
-            if (r > 0) { m.setIndex(a, k, r - 1, cur); if (onTurn) onTurn(); }
+        pm.showMenuAsync(PopupMenu::Options().withTargetComponent(this).withMaximumNumColumns(4), [this, cur, sp = SafePointer<Knob>(this)](int r) {
+            if (sp && r > 0) { m.setIndex(a, k, r - 1, cur); if (onTurn) onTurn(); }
         });
     }
 };
@@ -664,7 +595,7 @@ struct EqView : Curve
     // the nearest value of a knob's list to a number (its list read once)
     int nearest(Ad a, int k, double want)
     {
-        auto& o = m.options(a, k);
+        const auto o = m.options(a, k);
         if (! o.have) return -1;
         int best = -1;
         double bd = 1e30;
@@ -711,20 +642,34 @@ struct EqView : Curve
     }
 };
 
-// the kick drawn: the firmware's own picture of it (lb_pic: its wave and level), a click hears it; a drum alike
-struct SoundPic : Curve
+// the kick drawn: its sound itself, played unheard and looked at (28 Dec 2026: XModel's pictures; as long as it lasts, it was cut at 400 ms), a
+// click hears it; a drum alike
+struct SoundPic : Component
 {
+    Model& m;
     int what;                            // 0 the kick, 1..3 SN HH CP
     bool small;
-    SoundPic(Model& mm, int w, bool compact) : Curve(mm), what(w), small(compact) {}
-    std::vector<float> cols;
     int ms = 400;
-    int64 signature() override
+    std::shared_ptr<const Model::P::Pic> pic;
+    XModel::View view;
+    SoundPic(Model& mm, int w, bool compact) : m(mm), what(w), small(compact), view(mm, [this](const XModel::Moved& t) { if (t.pics) got(); }) { ask(); }
+    Model::P::PicAsk want() const
     {
-        if (m.pic.what == what && ! m.pic.cols.empty()) { cols = m.pic.cols; ms = m.pic.ms; }
-        return (int64) m.picSerial * 131 + (m.pic.what == what ? 1 : 0) + getWidth();
+        Model::P::PicAsk a;
+        a.of = what == 0 ? a.InHand : a.Drum;
+        a.i = what, a.ms = ms, a.n = small ? 280 : 600;
+        return a;
     }
-    void visibilityChanged() override { if (isShowing()) m.picWhat = what; }
+    void ask() { view.pictures({ want() }); }
+    void got()
+    {
+        const auto p = m.pic(want());
+        if (p == nullptr) return;
+        if (p != pic) { pic = p; repaint(); }
+        const int fit = jlimit(200, 3200, (p->len * 23 / 20 + 49) / 50 * 50);   // (its tail and a little more)
+        const int to = p->len >= p->ms ? jmin(3200, p->ms * 2) : p->len < p->ms * 3 / 4 ? fit : ms;
+        if (to != ms) { ms = to; ask(); }
+    }
     void paint(Graphics& g) override
     {
         auto r = getLocalBounds().toFloat();
@@ -733,39 +678,34 @@ struct SoundPic : Curve
         const Colour col = what == 0 ? KICK : what == 1 ? SNARE : what == 2 ? HAT : CLAP;
         auto pr = r.reduced(small ? 4.0f : 8.0f, small ? 4.0f : 6.0f).withTrimmedBottom(small ? 0.0f : 14.0f);
         const float cy = pr.getCentreY(), amp = pr.getHeight() * 0.48f;
+        const int len = pic != nullptr ? pic->ms : ms;
         g.setFont(font(11, 1));
-        const double secs = ms / 1000.0, stepMs = secs > 1.2 ? 250 : secs > 0.5 ? 100 : 50;
-        for (double t = 0; t <= ms; t += stepMs) {
-            const float x = pr.getX() + pr.getWidth() * (float) (t / jmax(1.0, (double) ms));
+        const double secs = len / 1000.0, stepMs = secs > 2.4 ? 500 : secs > 1.2 ? 250 : secs > 0.5 ? 100 : 50;
+        for (double t = 0; t <= len; t += stepMs) {
+            const float x = pr.getX() + pr.getWidth() * (float) (t / jmax(1.0, (double) len));
             g.setColour(line());
             g.fillRect(x, pr.getY(), 1.0f, pr.getHeight());
             if (! small) { g.setColour(dim()); g.drawText(String((int) t) + " ms", jlimit(0, getWidth() - 50, (int) x - 25), (int) pr.getBottom() + 1, 50, 12, Justification::centred, false); }
         }
         g.setColour(line());
         g.fillRect(pr.getX(), cy, pr.getWidth(), 1.0f);
-        const int n = (int) cols.size() / 5;
-        if (n > 1) {
-            Path wave, env;
+        if (pic != nullptr) {
+            const int n = pic->n;
+            const float w = jmax(1.0f, pr.getWidth() / (float) n), full = 0.96f / jmax(0.05f, pic->peak);   // (as high as there is room: its shape, not its level)
+            g.setColour(col.withAlpha(0.9f));
             for (int i = 0; i < n; ++i) {
-                const float x = pr.getX() + pr.getWidth() * (float) i / (float) (n - 1);
-                const float pk = jlimit(0.0f, 1.0f, cols[(size_t) i * 5 + 4]), w = jlimit(-1.0f, 1.0f, cols[(size_t) i * 5]);
-                g.setColour(col.withAlpha(0.35f));
-                g.fillRect(x, cy - pk * amp, jmax(1.0f, pr.getWidth() / (float) n), jmax(1.0f, 2.0f * pk * amp));
-                if (i == 0) { wave.startNewSubPath(x, cy - w * amp); env.startNewSubPath(x, cy - pk * amp * 1.05f); }
-                else { wave.lineTo(x, cy - w * amp); env.lineTo(x, cy - pk * amp * 1.05f); }
+                const float* c = pic->c.data() + i * 5;
+                const float x = pr.getX() + pr.getWidth() * (float) i / (float) n, hi = jlimit(-1.0f, 1.0f, c[1] * full) * amp, lo = jlimit(-1.0f, 1.0f, c[0] * full) * amp;
+                g.fillRect(x, cy - hi, w, jmax(1.0f, hi - lo));
             }
-            g.setColour(col.withAlpha(0.95f));
-            g.strokePath(wave, PathStrokeType(1.2f));
-            g.setColour(ink().withAlpha(0.7f));
-            g.strokePath(env, PathStrokeType(1.4f));
         }
         if (! small) {
             g.setColour(dim());
             g.setFont(font(11, 1));
-            g.drawText("THE FIRMWARE'S OWN PICTURE  -  CLICK: HEAR IT", pr.reduced(6, 4), Justification::bottomRight, false);
+            g.drawText("ITS SOUND  -  CLICK: HEAR IT", pr.reduced(6, 4), Justification::bottomRight, false);
         }
     }
-    void mouseDown(const MouseEvent&) override { m.proc.hear(what); m.picWhat = what; }
+    void mouseDown(const MouseEvent&) override { m.proc.hear(what); }
 };
 
 // the distortion's curve: DISTO's wavetable as the FM-1's WT page draws it (lb_wt, at DISTO's drive, the firmware's 0.9.129;
@@ -780,16 +720,16 @@ static float wtAt(const std::vector<float>& v, float x)
 struct ShaperCurve : Curve
 {
     using Curve::Curve;
-    int64 signature() override { return sig({ { kick(KP_WAVE), 0 }, { kick(KP_WAVE), 1 }, { kick(KP_WAVE), 2 }, { kick(KP_WAVE), 3 }, { kick(KP_DISTO), 0 } }) ^ (int64) m.picSerial; }
+    int64 signature() override { return sig({ { kick(KP_WAVE), 0 }, { kick(KP_WAVE), 1 }, { kick(KP_WAVE), 2 }, { kick(KP_WAVE), 3 }, { kick(KP_DISTO), 0 } }) ^ (int64) m.shaperSerial; }
     void paint(Graphics& g) override
     {
         auto r = getLocalBounds().toFloat();
         g.setColour(bg());
         g.fillRoundedRectangle(r, 5);
-        const auto& wy = m.pic.wy;
-        const auto& wa = m.pic.wya;
+        const std::vector<float> wy(std::begin(m.shaper.y), std::end(m.shaper.y));
+        const std::vector<float> wa(std::begin(m.shaper.hit), std::end(m.shaper.hit));
         const bool scan = wa.size() == wy.size() && wa != wy;
-        const Colour col = m.pic.won ? KICK : dim();
+        const Colour col = m.shaper.on ? KICK : dim();
         auto a = r.reduced(10);
         const float half = jmin(a.getWidth() * 0.24f, a.getHeight() * 0.5f) - 2;
         auto c = Rectangle<float>(a.getX(), a.getY(), half * 2, half * 2).withCentre({ a.getX() + half + 2, a.getCentreY() });
@@ -810,8 +750,8 @@ struct ShaperCurve : Curve
         g.strokePath(curve(wy), PathStrokeType(2.2f));
         g.setColour(dim());
         g.setFont(font(11, 1));
-        g.drawText(m.pic.won ? "IN" : "DISTO OFF", c.withTrimmedTop(c.getHeight() - 14), Justification::bottomRight, false);
-        g.drawText(m.pic.wtable + "  " + m.pic.wplace, c.withHeight(14), Justification::topLeft, false);
+        g.drawText(m.shaper.on ? "IN" : "DISTO OFF", c.withTrimmedTop(c.getHeight() - 14), Justification::bottomRight, false);
+        g.drawText(String(m.shaper.table) + "  " + String(m.shaper.place), c.withHeight(14), Justification::topLeft, false);
         auto w = Rectangle<float>(c.getRight() + 14, a.getY(), a.getRight() - c.getRight() - 14, a.getHeight());
         if (w.getWidth() < 30) return;
         g.setColour(line());
@@ -874,7 +814,7 @@ struct SubCurve : Curve
     void mouseDrag(const MouseEvent& e) override
     {
         const Ad a = kick(KP_XSUB);
-        auto& o = m.options(a, 0);
+        const auto o = m.options(a, 0);
         if (! o.have) return;
         const double f = xf(area(), e.position.x);
         int best = 0;
@@ -927,7 +867,7 @@ struct HarmBars : Curve
         const int i = jlimit(0, 4, (int) ((e.position.x - a.getX()) / (a.getWidth() / 5.0f)));
         if (i == 0) return;
         const Ad ad = kick(KP_HARM);
-        auto& o = m.options(ad, i - 1);
+        const auto o = m.options(ad, i - 1);
         if (! o.have) return;
         const double want = jlimit(-100.0, 100.0, (a.getCentreY() - e.position.y) / (a.getHeight() * 0.5f) * 100.0);
         int best = 0;
@@ -1243,7 +1183,14 @@ struct SeqGrid : Component, private Timer
     bool brkMoved = false;
     float y0 = 0;
     std::function<void()> selChanged;
-    void timerCallback() override { repaint(); }
+    int64 last = 0;
+    void timerCallback() override        // (28 Dec 2026: drawn when what it shows changed, not 30 times a second)
+    {
+        auto h = [](const auto& x, int64 v) { auto* b = reinterpret_cast<const uint8*>(&x); for (size_t i = 0; i < sizeof x; ++i) v = (v ^ b[i]) * 1099511628211LL; return v; };
+        const int own[5] = { page, selRow, selCol, paintRow, brkStep };
+        const int64 now = h(own, h(m.seq, h(m.bseq, 7)));
+        if (now != last) { last = now; repaint(); }
+    }
     float rowH() const { return (float) getHeight() / (float) NR; }
     float colW() const { return (float) (getWidth() - labelW) / 32.0f; }
     Rectangle<float> cell(int r, int c) const
@@ -1390,6 +1337,7 @@ struct SeqGrid : Component, private Timer
         if (r <= 5) m.proc.bseqEdit(1, r - 1, s);
         else { m.proc.step(1, r - 6, s, 0, 0); m.seq.mask[r - 6][(s >> 4) & 3] ^= (uint16_t) (1u << (s & 15)); }
         if (r <= 5) m.bseq.st[r - 1][s] = m.bseq.st[r - 1][s] ? 0 : 1;
+        m.again = Time::getMillisecondCounterHiRes() + 400.0;
     }
     void mouseDrag(const MouseEvent& e) override
     {
@@ -1654,6 +1602,12 @@ struct PartsEditor : Component, private Timer
         if (what == 0) cur = jmax(0, sects.indexOf("DIST"));
         rebuild();
     }
+    static std::vector<int> turns(const lb_xpart_t& p)   // (SETTING: MORE's own list on the FM-1, nothing to turn here)
+    {
+        std::vector<int> k;
+        for (int i = 0; i < 4; ++i) if (String(p.kname[i]).trim() != "SETTING") k.push_back(i);
+        return k;
+    }
     void rebuild()
     {
         rows.clear();
@@ -1661,7 +1615,7 @@ struct PartsEditor : Component, private Timer
             for (auto& p : m.parts[what]) {
                 if (sects[cur] != p.sect || String(p.part) == "METER") continue;   // (METER: the FM-1's own load)
                 const bool fx = what == 0 && (p.ad.a == KP_FX1 || p.ad.a == KP_FX2);
-                Component* c = fx ? (Component*) new FxSlot(m, p.ad, String(p.part), col) : (Component*) new PartRow(m, p.ad, String(p.part), col);
+                Component* c = fx ? (Component*) new FxSlot(m, p.ad, String(p.part), col) : (Component*) new PartRow(m, p.ad, String(p.part), col, turns(p));
                 rows.add(c);
                 addAndMakeVisible(c);
             }
@@ -1726,7 +1680,7 @@ struct ArpPads : Component
     explicit ArpPads(Model& mm, int p = 0) : m(mm), pg(p) {}
     int held = -1;
     const int pg;                        // (0 EFFECTS, 1 EFFECTS 2: FLEXOR's own)
-    const lb_view_t& v() const { return pg ? m.view2 : m.view; }
+    const lb_view_t& v() const { return m.page[pg ? 7 : 1]; }
     Rectangle<float> pad(int i) const { const float w = (float) getWidth() / 8.0f, h = (float) getHeight() / 2.0f; return { (float) (i % 8) * w + 2, (float) (i / 8) * h + 2, w - 4, h - 4 }; }
     void paint(Graphics& g) override
     {
@@ -1838,8 +1792,7 @@ struct Main : Component
     struct DrumRow { std::unique_ptr<SoundPic> pic; Selector pre; std::unique_ptr<Knob> lev, dec; Chip edit, copy, paste; };
     DrumRow drums[3];
     std::map<String, std::unique_ptr<FloatPanel>> floats;
-    int picTurn = 0;
-    uint32 picT = 0;
+    bool toldNow = false;
 
     Main(LoafBreakerEditor& ed, std::function<void()> back) : m(ed), onClassic(std::move(back))
     {
@@ -1941,8 +1894,6 @@ struct Main : Component
         addAndMakeVisible(*hist);
         mlev = std::make_unique<PartRow>(m, page(PG_MIX, 0), "LEVELS", accent());
         mixCard.addAndMakeVisible(*mlev);
-        m.proc.xOn.store(true);
-        m.proc.bseqWanted.store(true);
         setSize(XW, XH);
         // (tests: LOAF_TEST_XPANEL=KICK,DISTO opens those windows)
         for (auto& n : StringArray::fromTokens(SystemStats::getEnvironmentVariable("LOAF_TEST_XPANEL", {}), ",", {}))
@@ -1951,8 +1902,6 @@ struct Main : Component
     ~Main() override
     {
         floats.clear();
-        m.proc.xOn.store(false);
-        m.proc.viewWanted.store(0);
     }
 
     void resized() override
@@ -2025,52 +1974,44 @@ struct Main : Component
         g.setColour(line());
         g.fillRect(0, 62, getWidth(), 1);
     }
+    // the values, then what shows one that changed drawn again (28 Dec 2026: the whole window was, 30 times a second)
     void tick()
     {
-        m.proc.xOn.store(true);
-        m.proc.bseqWanted.store(true);   // (the classic window, laid out behind, turns it off)
+        using P = Model::P;
+        const bool own = m.proc.ownEdition();
+        m.show((panelOpen(*this, "ARP") ? (P::PcView << 1) | (own ? P::PcView << 7 : 0u) : 0u) | (panelOpen(*this, "DISTO") ? (uint32_t) P::PcShaper : 0u));
+        const auto was = m.beat;
         m.poll();
         hist->tick();
-        float l = 0, r = 0;
-        m.proc.meters(l, r);
-        lvl[0] = jmax(l, lvl[0] * 0.85f);
-        lvl[1] = jmax(r, lvl[1] * 0.85f);
-        for (int i = 0; i < bpads.size(); ++i) {
-            const String n = String(m.m.pad[i]);
-            if (n.isNotEmpty() && bpads[i]->name != n) bpads[i]->name = n;
+        lvl[0] = m.level[0], lvl[1] = m.level[1];
+        const bool now = Time::getMillisecondCounterHiRes() < m.ed.toastUntil;
+        if (m.moved(P::PcModel) || now != toldNow || now) repaint(0, 0, getWidth(), 62);
+        else if (m.moved(P::PcLevels)) repaint(234, 8, 18, 50);
+        toldNow = now;
+        if (m.moved(P::PcModel)) {
+            if (ui::fm1SkinIs(m.m.skin)) MessageManager::callAsync([sp = SafePointer<LoafBreakerEditor>(&m.ed)] { if (sp) sp->skinned(); });
+            for (int i = 0; i < bpads.size(); ++i) {
+                const String n = String(m.m.pad[i]);
+                if (n.isNotEmpty() && bpads[i]->name != n) bpads[i]->name = n;
+                bpads[i]->repaint();
+            }
+            play.repaint();
+            tempo.repaint();
+            brk.repaint();
+            kmem.repaint();
         }
-        // one picture at a time from the core: the kick's most often, the drums' in turn
-        const uint32 now = Time::getMillisecondCounter();
-        bool drumOpen = false;
-        int want = -1;
-        for (int d = 1; d <= 3; ++d) if (panelOpen(*this, d == 1 ? "SNARE" : d == 2 ? "HAT" : "CLAP")) { drumOpen = true; want = d; }
-        if (now - picT > 350) {
-            picT = now;
-            static const int ORD[6] = { 0, 1, 0, 2, 0, 3 };
-            picTurn = (picTurn + 1) % 6;
-            m.picWhat = drumOpen && picTurn % 2 ? want : ORD[picTurn];
-        }
-        m.arpTurn = (m.arpTurn + 1) % 4;
-        m.proc.viewWanted.store(! panelOpen(*this, "ARP") ? 0 : m.proc.ownEdition() && m.arpTurn > 1 ? 0x102 : 0x202);
-        repaint(0, 0, getWidth(), 62);
-        for (auto* p : bpads) p->repaint();
-        play.repaint();
-        tempo.repaint();
-        brk.repaint();
-        kmem.repaint();
-        for (auto* s : { &btime, &gate, &bflt, &dflt }) s->repaint();
-        bview.repaint();
-        pbar.repaint();
-        insp.repaint();
-        for (auto& d : drums) d.pre.repaint();
-        for (auto& [k, f] : floats) if (k == "ARP") f->repaint();
-        // the knobs: repainted when the values moved (each Knob reads the model)
-        repaintKnobs(this);
+        if (m.moved(P::PcWave | P::PcView << 3) || was.bstep != m.beat.bstep) bview.repaint();
+        if (m.moved(P::PcModel | P::PcSeq | P::PcBseq)) pbar.repaint();
+        if (m.moved(P::PcModel | P::PcSeq | P::PcBseq) || m.anyKnob()) insp.repaint();
+        for (auto& [k, f] : floats) if (k == "ARP" && m.moved(P::PcView << 1 | P::PcView << 7)) f->repaint();
+        if (m.anyKnob() || m.moved(P::PcModel | P::PcParts * 15u)) repaintKnobs(this);
+        m.drawn();
     }
     void repaintKnobs(Component* c)
     {
         for (auto* ch : c->getChildren()) {
-            if (dynamic_cast<Knob*>(ch) || dynamic_cast<Selector*>(ch) || dynamic_cast<Pad*>(ch) || dynamic_cast<Chip*>(ch)) ch->repaint();
+            if (auto* q = dynamic_cast<Knob*>(ch)) { if (m.first || m.turned.count(Model::knobKey(q->a, q->k))) q->repaint(); }
+            else if (dynamic_cast<Selector*>(ch) || dynamic_cast<Pad*>(ch) || dynamic_cast<Chip*>(ch)) ch->repaint();
             else if (ch->isShowing()) repaintKnobs(ch);
         }
     }
@@ -2163,4 +2104,13 @@ std::unique_ptr<juce::Component> makeXMain(LoafBreakerEditor& ed, std::function<
 void xTick(juce::Component& x)
 {
     if (auto* mn = dynamic_cast<xm::Main*>(&x)) mn->tick();
+}
+juce::StringArray xPanels(juce::Component& x, const juce::StringArray& open)
+{
+    juce::StringArray r;
+    if (auto* mn = dynamic_cast<xm::Main*>(&x)) {
+        for (auto& n : open) if (mn->floats.count(n) == 0) mn->toggle(n);
+        for (auto& [n, f] : mn->floats) r.add(n);
+    }
+    return r;
 }

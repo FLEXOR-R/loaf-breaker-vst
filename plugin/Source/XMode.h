@@ -16,4 +16,5 @@ class LoafBreakerEditor;
 std::unique_ptr<juce::Component> makeXMain(LoafBreakerEditor& ed, std::function<void()> onClassic);
 // its timer's work, from the editor's (30 a second): the values, the pictures
 void xTick(juce::Component& x);
+juce::StringArray xPanels(juce::Component& x, const juce::StringArray& open = {});   // its floating panels, those of `open` opened first
 constexpr int XW = 1280, XH = 830;
