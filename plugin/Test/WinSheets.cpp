@@ -65,7 +65,7 @@ void pictures(Rig& r, Stack& s)
         for (auto [name, h] : { std::pair<const char*, Hand> { "kick", { Hand::Kick } }, { "kick_drive", hand(Hand::Kick, 0, "DRIVE") }, { "kick_eq", hand(Hand::Kick, 0, "EQ") }, { "snare", { Hand::Drum, 1 } },
                                 { "hat", { Hand::Drum, 2 } }, { "clap", { Hand::Drum, 3 } }, { "break", { Hand::Break } }, { "out", { Hand::Out } }, { "brkseq", { Hand::BrkSeq, 0 } } }) {
             show(r, s, h, z);
-            r.run(90.0);
+            r.run(z.name == SIZES[0].name ? 120.0 : 50.0);
             r.png(juce::String(name) + "_" + z.name);
         }
     }
