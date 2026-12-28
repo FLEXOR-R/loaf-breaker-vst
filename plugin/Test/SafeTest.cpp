@@ -326,7 +326,10 @@ static int run(uint32_t seed, int G, const char* keep)
         int ro = -1;
         const auto im = image(project(*q), &ro);
         check(J.diff(image(pr), im) == 0 && ro == 1, "saved, opened in another window: the same");
-        q->setStateInformation(pr.getData(), (int) pr.getSize() - 12);
+        juce::MemoryInputStream in(pr, false);       // (cut after its image: the slices' word is followed by the parts' pieces since the 28th)
+        in.readInt(), in.readInt(), in.readString();
+        const auto z = in.readInt64();
+        q->setStateInformation(pr.getData(), (int) (in.getPosition() + z));
         const auto old = image(project(*q), &ro);
         check(ro == (p.ownEdition() ? 1 : 0), "a project of before: its slices as then");
         msg([&] { q.reset(); });
