@@ -7,6 +7,22 @@ linked, not committed, so no build): keep it in step with the site's vst page; i
 banner-light.png: 7 Dec 2026, FLEXOR: "exactement pareil que sur le GitHub du firmware", not the face and LOAF LORD
 title in black boxes). Reply in French.
 
+## Two editions, at the firmware's VERSION 39 (28 Dec 2026; branches `next` and `perso/custom`, a draft each, nothing released)
+
+FLEXOR: "je veux une version de la VST aussi avancée que notre avancée actuelle (elle devra fonctionner coompletement avec ma custom)". One code, two plugins:
+
+- **LOAF BREAKER**, everybody's, on `next`: the public firmware of VERSION 39. **LOAF BREAKER BLACK**, FLEXOR's own, the same commit pushed on `perso/custom`: what the CUSTOM BLACK has more (EFFECTS 2, the
+  black keys' fourth row SEL + REC, KIL's kick keys silent, HQ 2X and the kick's stages on or off in KICK › PRESET › MORE › SYSTEM, MY KEYS always there). The core's switch: LB_BIGX=1 (firmware's lb_custom.h; `LB_BIGX=1 core/build_core.sh`), the plugin's: `-DLB_OWN=ON` (its name, code Lbbk: beside the
+  public one in a DAW, its projects its own). build.yml sets both by the branch. **perso/custom never goes on main nor release**; no kick nor setting of FLEXOR's in it (it takes them from the FM-1).
+- Each of the two branches makes a **draft** release at each push (Windows, then Mac): only the repository's owner sees it. main and release as before.
+- **Saves**: fm1sync.c knows which FM-1 a backup is from (`lb_fm1_edition`: 1 public, 2 BLACK, by set2's un_base) and has each one's six breaks; `lb_fm1_export_for(the FM-1's own image, ..)` writes with that machine's numbers: the
+  window's SEND reads the FM-1 first (fm1Action 201). kfxm's tail (MY KEYS, the fourth row, EFFECTS 2) and EFFECTS 2's row of kx2 go both ways; a row for a break the VST hasn't is kept as it came. The public core keeps what the BLACK has
+  more without showing it (coretest: every byte back). FLEXOR's own FM-1's save, in and out: every byte it uses comes back but the numbers of breaks that save no longer names, which become the first.
+- **The drums' BREAK hits** (a snare or a hat out of a break): the breaks here are at 44.1 kHz, the FM-1's at 22: heard at half rate (`brk_roles_half`) so that "SN 3" is the same slice on both: 8 slices of 2,144 differ in one bit of role.
+- ABI 33: `lb_view` 1 has four rows, 0x202 EFFECTS and 0x102 EFFECTS 2 whatever page is shown; `lb_view_edit` 2 op 2 presses effect 0..31. Mode X: drums' address 13 BREAK, page 9 EFFECTS 2; the drums' parts were named one off since BREAK came.
+- Mended on the way, in 0.9.138 too: the core's temporary copy was named by the time and a count, the same in two programs started in one millisecond (one crashed, or took the other's core): a name of its own now (Core.cpp).
+- Measured on Linux: an old project (fm1_full.bak) played by the core of 0.9.138 and by both new ones, sample for sample the same (main and the three outputs; nothing held, and FN 0 3 6 7 9 held). Not heard on an FM-1 nor in a DAW.
+
 - `firmware/`: FLEXOR-R/loaf-breaker (public, branch dev) as a submodule, with its `base` (fm1-base); never edit it
   here: firmware changes go to that repository (its own CLAUDE.md rules), then this submodule is moved on.
 - `core/`: the firmware as a library, `lbcore.c` (fm1-base's host/rfm1.c, the host simulator embeddable, compiled

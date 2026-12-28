@@ -48,8 +48,8 @@ static void addresses(void)
                 if (i >= 52 && i < 64)
                     continue;
                 for (k = 0; k < (int)sizeof NOT; k++)
-                    want &= NOT[k] != i;
-                want &= i != 94 && i != 95;
+                    want &= NOT[k] != i || (i == 47 && lb_edition());   /* (47, the CPU page, HQ: FLEXOR's own core has it) */
+                want &= i != 95;
             } else if (kind == 2) {
                 if (i >= 13)
                     break;
@@ -135,12 +135,25 @@ static int trip(const char *file)
         lb_button(LB_SEL, 0);
         for (i = 0; i < 300; i++) lb_ms(i % 15u == 0u);
     }
-    m = lb_fm1_export(out, sizeof out, rep, sizeof rep);
+    m = lb_fm1_export_for(want, w, out, sizeof out, rep, sizeof rep);   /* (for an FM-1 with no break of its own) */
     for (i = 0; i < m && i < w; i++)
-        if (out[i] != want[i] && d++ < 8)
+        if (out[i] != want[i] && !(lb_edition() && ((i >= 26998u && i < 27032u) || (i >= 25948u && i < 25952u) || i + 4u >= w)) && d++ < 8)   /* (FLEXOR's own: EFFECTS 2's row, the CUSTOM BLACK's, cleaned, and the sums) */
             printf("     byte %u: %u, %u before\n", i, out[i], want[i]);
     check(m == w && !d, "and out: nothing lost, nothing moved");
     printf("     %s\n", rep);
+    {                                    /* (28 Dec 2026) out for the very FM-1 it came from, in and out again: the same, its own breaks' keys kept */
+        static uint8_t two[80000];
+        uint32_t m2;
+        m = lb_fm1_export_for(in, n, out, sizeof out, rep, sizeof rep);
+        printf("     %s\n", rep);
+        r = lb_fm1_import(out, m, rep, sizeof rep);
+        lb_flash_set(flash, lb_flash_get(flash, lb_flash_size()));
+        lb_init(0);
+        for (i = 0; i < 1500; i++)
+            lb_ms(i % 15u == 0u);
+        m2 = lb_fm1_export_for(in, n, two, sizeof two, rep, sizeof rep);
+        check(m && !r && m2 == m && !memcmp(two, out, m) && lb_fm1_edition(out, m) == lb_fm1_edition(in, n), "for the FM-1 it came from: the same twice, its firmware's numbers");
+    }
     return bad != 0;
 }
 /* (25 Dec 2026) a new FM-1's twenty kicks in words, and a white key's four settings: those of HOME's tab shown, as with it held on the FM-1 */

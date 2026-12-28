@@ -67,6 +67,7 @@ public:
     std::atomic<bool> bseqWanted { false };
     bool viewIfNew(uint32_t& serial, lb_view_t& out);   // (ABI 23) the page's own view (lb_view), 30 a second while shown
     void viewEdit(int kind, int op, int a, int b, int c);
+    bool ownEdition() const { return core.edition != nullptr && core.edition() != 0; }   // (FLEXOR's own core: the CUSTOM BLACK's EFFECTS 2, fourth row)
     std::atomic<int> viewWanted { 0 };   // the view's kind shown, 0 none
     bool patternsIfNew(uint32_t& serial, uint8_t* out /* 64 x 40 */);   // the 64 patterns' pictures
     void meters(float& l, float& r);     // the output's peaks since the last call
@@ -100,7 +101,7 @@ public:
 
     // the FM-1 (FLEXOR: "envoyer ce que j'ai fait sur le VST sur la machine"): the state as an FM-1 backup image
     // (the breaks translated, core/fm1sync.c) and back; the USB link
-    bool exportFm1(juce::MemoryBlock& image, juce::String& report);
+    bool exportFm1(juce::MemoryBlock& image, juce::String& report, const juce::MemoryBlock* fm1 = nullptr);   // (fm1: the machine it goes to, just read)
     bool importFm1(const juce::MemoryBlock& image, juce::String& report);
     // the pick (FLEXOR: "exporter ou importer des choses, patterns ou tracks ou kicks"): some kicks, patterns, tracks
     bool listFm1(const juce::MemoryBlock* image, lb_list_t& out);   // nullptr: the VST's own

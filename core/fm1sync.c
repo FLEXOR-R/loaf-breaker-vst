@@ -68,11 +68,14 @@ static int sy_at(uint32_t obj)
 /* (24 Dec 2026, firmware 0.9.138) an FM-1's numbers: its bank's first FM1_FIRST, the player's own breaks, then what the bank has got
  * since, the sixth (app.c BK_FIRST): which is which is read in its save (sy_who) */
 #define FM1_FIRST 5u
+#define SY_FIRST (sy_black ? 6u : FM1_FIRST)   /* (28 Dec 2026) the FM-1's bank up to the player's own: a CUSTOM's is whole before them */
+static uint8_t sy_black;                 /* (LB_BIGX, FLEXOR's own plugin) the FM-1 is on the CUSTOM BLACK, read in its save: its own breaks'
+                                          * first number is 6, or 7 before 26 Dec 2026; everybody's is 5 */
 static uint32_t sy_nf, sy_nv;
 static uint8_t sy_six;                   /* (its bank goes on after the player's own: set2's UN_SIX) */
 static uint32_t sy_unb, sy_unn;          /* (4 Dec 2026) the FM-1's own breaks named in its save (set2.un_*): the first's
                                           * number, how many, each one's VST break (0xFF: not in the VST's bank) */
-static uint8_t sy_unv[8];
+static uint8_t sy_unv[8], sy_named;      /* (sy_named: the save says which they are, or that there are none) */
 static char sy_unm[8][13];
 static uint8_t sy_v2f[BANK_NSLOTS], sy_f2v[BANK_NSLOTS];
 static uint8_t sy_used[BANK_NSLOTS];     /* (the VST's breaks a translation used: their approximations reported) */
@@ -85,13 +88,23 @@ static void sy_say(const char *t)
         sy_rep[n++] = *t++;
     sy_rep[n] = 0;
 }
-static const bank_slot_t *sy_fslot(uint32_t i) { return bank_check(CH_BANK, CH_BANK_SIZE, i); }
+static const bank_slot_t *sy_fslot(uint32_t i)
+{
+#if LB_BIGX                              /* (the CUSTOM BLACK's six, breaks/CUSTOM.txt: a break is found by its name) */
+    static const bank_slot_t BK[6] = {{.name = "BANGPHS 155", .bpm_x100 = 15500u}, {.name = "TOAFIRE 160", .bpm_x100 = 16000u},
+                                      {.name = "PANTHER 170", .bpm_x100 = 17000u}, {.name = {'T','O','A','S','L','E','E','P','1','7','5'}, .bpm_x100 = 17500u},
+                                      {.name = "TOASPC 175", .bpm_x100 = 17500u}, {.name = "POLYCHR 190", .bpm_x100 = 19000u}};
+    if (sy_black)
+        return i < 6u ? &BK[i] : 0;
+#endif
+    return bank_check(CH_BANK, CH_BANK_SIZE, i);
+}
 static const bank_slot_t *sy_vslot(uint32_t i) { return bank_check(BANK_PTR, BANK_LEN, i); }
 static int sy_same(const bank_slot_t *a, const bank_slot_t *b) { return !strncmp(a->name, b->name, sizeof a->name); }
 static void sy_maps(void)
 {
     uint32_t i, j, best;
-    for (sy_nf = 0; sy_nf < (sy_six ? BANK_SLOTS : FM1_FIRST) && sy_fslot(sy_nf); sy_nf++)
+    for (sy_nf = 0; sy_nf < (sy_six || sy_black ? BANK_SLOTS : FM1_FIRST) && sy_fslot(sy_nf); sy_nf++)
         ;
     for (sy_nv = 0; sy_nv < BANK_NSLOTS && sy_vslot(sy_nv); sy_nv++)
         ;
@@ -127,7 +140,7 @@ static void sy_maps(void)
     }
     memset(sy_used, 0, sizeof sy_used);
 }
-static uint32_t sy_fno(uint32_t j) { return j < FM1_FIRST ? j : j + sy_unn; }   /* (its bank's break j: its number) */
+static uint32_t sy_fno(uint32_t j) { return j < SY_FIRST ? j : j + sy_unn; }   /* (its bank's break j: its number) */
 static uint32_t sy_to_fm1(uint32_t v)    /* a break's number, the VST's to the FM-1's */
 {
     uint32_t i;
@@ -141,7 +154,7 @@ static uint32_t sy_to_fm1(uint32_t v)    /* a break's number, the VST's to the F
 }
 static uint32_t sy_to_vst(uint32_t f)    /* (the FM-1's own breaks: by their name; unknown: the first) */
 {
-    uint32_t j = f < FM1_FIRST ? f : sy_six && f >= sy_unb + sy_unn ? f - sy_unn : sy_nf;   /* (its bank's; sy_nf: not one) */
+    uint32_t j = f < SY_FIRST ? f : sy_six && f >= sy_unb + sy_unn ? f - sy_unn : sy_nf;   /* (its bank's; sy_nf: not one) */
     if (j < sy_nf)
         return sy_f2v[j];
     if (f >= sy_unb && f - sy_unb < sy_unn && sy_unv[f - sy_unb] != 0xFFu)
@@ -159,6 +172,18 @@ static int32_t sy_vf(uint32_t v)         /* the VST's break v on the FM-1 (its b
             return (int32_t)(sy_unb + f);
     return -1;
 }
+static int32_t sy_fv(uint32_t f)         /* (28 Dec 2026) the FM-1's break number f in the VST: the same break, -1 not there or none */
+{
+    uint32_t j, v;
+    if (f >= sy_unb && f < sy_unb + sy_unn)
+        return sy_unv[f - sy_unb] == 0xFFu ? -1 : (int32_t)sy_unv[f - sy_unb];
+    for (j = 0; j < sy_nf; j++)
+        if (sy_fno(j) == f)
+            for (v = 0; v < sy_nv && v < WK_NB; v++)
+                if (sy_same(sy_vslot(v), sy_fslot(j)))
+                    return (int32_t)v;
+    return -1;
+}
 static void sy_who(int image)            /* whose numbers they are: 1 the FM-1's image in sy_buf (its own breaks by their names, an
                                           * older save: none known), 0 an FM-1 on this firmware, none of its own; then the maps */
 {
@@ -168,8 +193,14 @@ static void sy_who(int image)            /* whose numbers they are: 1 the FM-1's
     uint32_t i, v;
     if (s2 && (s2->magic != S2_MAGIC || s2->un_tag != UN_TAG))
         s2 = 0;
+    sy_named = s2 != 0;
     sy_six = (uint8_t)(!image || (s2 && sy_len[k] >= (int32_t)(sizeof(klab_obj_t) + sizeof set2) && s2->chp & UN_SIX));
-    sy_unb = FM1_FIRST, sy_unn = 0;
+#if LB_BIGX
+    sy_black = (uint8_t)(!image || (s2 && s2->un_base >= 6u && s2->un_base <= 7u));   /* (nobody's: FLEXOR's own) */
+    if (sy_black)
+        sy_six = 0u;
+#endif
+    sy_unb = SY_FIRST, sy_unn = 0;
     if (s2)
         sy_unb = s2->un_base, sy_unn = s2->un_n > 8u ? 8u : s2->un_n;
     sy_maps();
@@ -211,6 +242,16 @@ static void sy_settings(uint8_t *p, uint32_t n, int dir)
         if (d && d != DBRK_NEXT)
             p[offsetof(settings_t, drop_brk)] = (uint8_t)(sy_map(d - 1u, dir) + 1u);
     }
+#if LB_BHIT                              /* (28 Dec 2026: a SNARE's, a HAT's hit out of a break, app.c un_swap's) */
+    {
+        uint32_t i;
+        for (i = 0; i < 2u * PERC_MEMS && n >= offsetof(settings_t, smem) + (i + 1u) * PX_N; i++) {
+            uint8_t *x = p + offsetof(settings_t, smem) + i * PX_N;
+            if (x[PX_RSV] == PX_HIT && x[PX_DTIME])
+                x[PX_DTIME] = (uint8_t)(sy_map(x[PX_DTIME] - 1u, dir) + 1u);
+        }
+    }
+#endif
 }
 static void sy_steps(uint8_t *p, uint32_t n, const uint8_t *pt, uint32_t pn, int dir)
 {
@@ -236,9 +277,14 @@ static void sy_keys_now(const settings_t *st)
     for (k = 0; k < BRK_KEYS; k++)
         sy_keys_row[k] = wk_pack(&st->keys[k]);
 }
+/* (28 Dec 2026) the FM-1 a whole save goes to, as it was read just before: what it has for a break of its own that the VST hasn't */
+static uint8_t sy_was[2][PLAT_STORE_MAX];   /* (its OBJ_KX2, its OBJ_KFXM) */
+static int32_t sy_wasn[2];
 static void sy_kx2_to_fm1(kx2_fm1_t *o)
 {
-    uint32_t f, v;
+    const kx2_fm1_t *w = sy_wasn[0] >= (int32_t)FM1_KX2_OLD ? (const kx2_fm1_t *)(const void *)sy_was[0] : 0;
+    uint32_t f;
+    int32_t v;
     memset(o, 0, sizeof *o);
     memcpy(o, &kx2, offsetof(kx2_t, sp));
     o->ch_tag = kx2.ch_tag;
@@ -246,15 +292,18 @@ static void sy_kx2_to_fm1(kx2_fm1_t *o)
     o->ch_sw = kx2.ch_sw;
     o->selrec = kx2.selrec;
     for (f = 0; f < FM1_WK_NB; f++) {
-        for (v = 0; v < sy_nv && !(f < sy_nf && sy_same(sy_vslot(v), sy_fslot(f))); v++)
-            ;
-        if (v < sy_nv) {                 /* the same break on both: its keys and its split */
+        v = sy_fv(f);
+        if (v >= 0) {                    /* the same break on both: its keys and its split */
             uint32_t s = kx2.sp[v], b = s & SP_BMASK;
             memcpy(o->wk[f], kx2.wk[v], sizeof o->wk[f]);
             memcpy(o->wks[f], kx2.wks[v], sizeof o->wks[f]);
             if (s & SP_ON || b)
                 o->sp[f] = (uint8_t)((s & SP_ON ? 0x80u : 0u) | (b ? sy_to_fm1(b - 1u) + 1u : 0u) |
                                      (s >> SP_BARS & 3u) << 5);
+        } else if (w) {                  /* (the FM-1's own, not in the VST: as it has it) */
+            memcpy(o->wk[f], w->wk[f], sizeof o->wk[f]);
+            memcpy(o->wks[f], w->wks[f], sizeof o->wks[f]);
+            o->sp[f] = w->sp[f];
         } else {                         /* (a break the VST does not have: the keys playing) */
             memcpy(o->wk[f], sy_keys_row, sizeof o->wk[f]);
             memcpy(o->wks[f], sy_keys_row, sizeof o->wks[f]);
@@ -344,17 +393,29 @@ static void sy_kx2_from_fm1(const kx2_fm1_t *o, uint32_t n)
 #define FM1_KFXM_MESIZE ((FM1_KFXM_ME + (uint32_t)sizeof kfxm.kme + 3u) & ~3u)
 #define FM1_KFXM_SC (FM1_KFXM_ME + (uint32_t)sizeof kfxm.kme)   /* (24 Dec 2026: each pattern's own KICK, then its own BREAK,
                                           * 1 + each, 0 SAME; then each chain's AT THE END) */
-#define FM1_KFXM_SIZE ((FM1_KFXM_SC + 2u * NPAT_ALL + (uint32_t)sizeof kfxm.cth + 3u) & ~3u)
+#define FM1_KFXM_SCN (FM1_KFXM_SC + 2u * NPAT_ALL + (uint32_t)sizeof kfxm.cth)
+#define FM1_KFXM_SIZE ((FM1_KFXM_SCN + 3u) & ~3u)
+#define FM1_KFXM_MY ((FM1_KFXM_SCN + 1u) & ~1u)          /* (28 Dec 2026: MY KEYS' words; then the CUSTOM BLACK's: the black keys' fourth row, EFFECTS 2's
+                                          * K3. The public firmware's object ends after MY KEYS; a longer one is read up to there) */
+#define FM1_KFXM_MYSIZE ((FM1_KFXM_MY + (uint32_t)sizeof kfxm.myk + 3u) & ~3u)
+#define FM1_KFXM_B4 (FM1_KFXM_MY + (uint32_t)sizeof kfxm.myk)
+#define FM1_KFXM_BLK ((FM1_KFXM_B4 + (uint32_t)sizeof kfxm.bk4 + (uint32_t)sizeof kfxm.o2k + 3u) & ~3u)
+_Static_assert(FM1_KFXM_BLK <= PLAT_STORE_MAX, "the CUSTOM BLACK's kfxm is one object");
 #define FM1_KFXM_OLD ((FM1_KFXM_WV + 3u) & ~3u)          /* (0.9.128's: no WAVE) */
 static uint32_t sy_kfxm_to_fm1(uint8_t *o)   /* the VST's kfxm (as saved) as the FM-1's object: its length */
 {
-    uint32_t f, v, any = 0, me = 0, sc = 0;
-    memset(o, 0, FM1_KFXM_SIZE);
+    const uint8_t *w = sy_wasn[1] >= (int32_t)FM1_KFXM_WV ? sy_was[1] : 0;
+    uint32_t f, v, any = 0, me = 0, sc = 0, my = 0, b4 = 0;
+    memset(o, 0, FM1_KFXM_BLK);
     memcpy(o, &kfxm, KFXM_SPL);
     for (f = 0; f < FM1_WK_NB; f++) {
-        for (v = 0; v < sy_nv && !(f < sy_nf && sy_same(sy_vslot(v), sy_fslot(f))); v++)
-            ;
-        if (v < sy_nv && v < WK_NB) {
+        int32_t q = sy_fv(f);
+        v = (uint32_t)q;
+        if (q < 0 && w) {
+            memcpy(o + KFXM_SPL + 4u * f, w + KFXM_SPL + 4u * f, 4u);
+            o[KFXM_SPL + 4u * FM1_WK_NB + f] = w[KFXM_SPL + 4u * FM1_WK_NB + f];
+            o[KFXM_SPL + 5u * FM1_WK_NB + f] = w[KFXM_SPL + 5u * FM1_WK_NB + f];
+        } else if (q >= 0) {
             sy_w32(o + KFXM_SPL + 4u * f, kfxm.spg[v]);
             o[KFXM_SPL + 4u * FM1_WK_NB + f] = kfxm.spd[v];
             o[KFXM_SPL + 5u * FM1_WK_NB + f] = kfxm.spl[v];
@@ -376,6 +437,17 @@ static uint32_t sy_kfxm_to_fm1(uint8_t *o)   /* the VST's kfxm (as saved) as the
     memcpy(o + FM1_KFXM_SC + 2u * NPAT_ALL, kfxm.cth, sizeof kfxm.cth);
     for (v = 0; v < sizeof kfxm.cth; v++)
         sc |= kfxm.cth[v];
+    memcpy(o + FM1_KFXM_MY, kfxm.myk, sizeof kfxm.myk);
+    memcpy(o + FM1_KFXM_B4, kfxm.bk4, sizeof kfxm.bk4);
+    memcpy(o + FM1_KFXM_B4 + sizeof kfxm.bk4, kfxm.o2k, sizeof kfxm.o2k);
+    for (v = 0; v < sizeof kfxm.myk / 2u; v++)
+        my |= kfxm.myk[v];
+    for (v = 0; v < sizeof kfxm.bk4; v++)
+        b4 |= kfxm.bk4[v] | kfxm.o2k[v];
+    if (b4)
+        return FM1_KFXM_BLK;
+    if (my)
+        return FM1_KFXM_MYSIZE;
     if (sc)
         return FM1_KFXM_SIZE;
     if (me)
@@ -413,6 +485,12 @@ static void sy_kfxm_from_fm1(const uint8_t *b, uint32_t n)   /* the FM-1's objec
         }
         memcpy(kfxm.cth, b + FM1_KFXM_SC + 2u * NPAT_ALL, sizeof kfxm.cth);
     }
+    if (n >= FM1_KFXM_B4)
+        memcpy(kfxm.myk, b + FM1_KFXM_MY, sizeof kfxm.myk);
+    if (n >= FM1_KFXM_B4 + sizeof kfxm.bk4)
+        memcpy(kfxm.bk4, b + FM1_KFXM_B4, sizeof kfxm.bk4);
+    if (n >= FM1_KFXM_B4 + sizeof kfxm.bk4 + sizeof kfxm.o2k)
+        memcpy(kfxm.o2k, b + FM1_KFXM_B4 + sizeof kfxm.bk4, sizeof kfxm.o2k);
     kfxm_save();
 }
 static void sy_kfxm_vsave(const uint8_t *b, int32_t n)   /* the VST's OBJ_KFXM as edited (sy_vbuf), its rest kept */
@@ -425,13 +503,34 @@ static void sy_kfxm_vsave(const uint8_t *b, int32_t n)   /* the VST's OBJ_KFXM a
 
 /* the VST's state as an FM-1 backup image (out: room for it, 16 + 20 x (8 + 3840) + 4 bytes); its length, 0 failed.
  * report: what was translated, in words */
-uint32_t lb_fm1_export(uint8_t *out, uint32_t cap, char *report, uint32_t rcap)
+static int sy_parse(const uint8_t *img, uint32_t n);
+/* (28 Dec 2026) fm1: the backup of the FM-1 it goes to, read just before (0: none known): which firmware it is on, so whose break numbers, and its
+ * own breaks, each found by its name; one the VST hasn't keeps its keys and its split there */
+uint32_t lb_fm1_export_for(const uint8_t *fm1, uint32_t fn, uint8_t *out, uint32_t cap, char *report, uint32_t rcap)
 {
     uint32_t i, at;
-    int ps = sy_at(OBJ_PAT), ss = sy_at(OBJ_SETTINGS), st = sy_at(OBJ_STEP);
+    int ps = sy_at(OBJ_PAT), ss = sy_at(OBJ_SETTINGS), st = sy_at(OBJ_STEP), known;
+    uint8_t six;
     sy_rep = report, sy_repn = rcap, report[0] = 0;
     store_all();                         /* (everything as it is now) */
-    sy_who(0);
+    if (fm1 && sy_parse(fm1, fn)) {
+        sy_say("THE FM-1'S BACKUP: DAMAGED OR NOT ONE.");
+        return 0;
+    }
+    known = fm1 != 0;
+    if (known) {                         /* (an FM-1 whose save says nothing of its breaks: as none known) */
+        i = (uint32_t)sy_at(OBJ_KLAB);
+        known = sy_len[i] >= (int32_t)(sizeof(klab_obj_t) + sizeof set2) && ((const set2_t *)(sy_buf[i] + sizeof(klab_obj_t)))->magic == S2_MAGIC &&
+                ((const set2_t *)(sy_buf[i] + sizeof(klab_obj_t)))->un_tag == UN_TAG;
+    }
+    sy_who(known);
+    for (i = 0; i < 2u; i++) {
+        int k = sy_at(i ? OBJ_KFXM : OBJ_KX2);
+        sy_wasn[i] = known ? sy_len[k] : 0;
+        if (sy_wasn[i] > 0)
+            memcpy(sy_was[i], sy_buf[k], (uint32_t)sy_wasn[i]);
+    }
+    six = (uint8_t)(known ? sy_six : !sy_black);
     for (i = 0; i < SY_N; i++) {
         int z = plat_store_size(SY_OBJS[i]);
         sy_len[i] = z > 0 && plat_store_load(SY_OBJS[i], sy_buf[i], (uint32_t)z) == z ? z : 0;
@@ -453,8 +552,11 @@ uint32_t lb_fm1_export(uint8_t *out, uint32_t cap, char *report, uint32_t rcap)
     if (sy_len[i] >= (int32_t)(sizeof(klab_obj_t) + sizeof set2)) {   /* (the numbers are an FM-1's with none of its own: the sixth
                                           * right after the first five; one that has some moves it, app.c un_fix) */
         set2_t *s2 = (set2_t *)(sy_buf[i] + sizeof(klab_obj_t));
-        s2->un_tag = UN_TAG, s2->un_base = FM1_FIRST, s2->un_n = 0u, s2->chp |= UN_SIX;
+        s2->un_tag = UN_TAG, s2->un_base = (uint8_t)sy_unb, s2->un_n = (uint8_t)sy_unn;
+        s2->chp = (uint8_t)((s2->chp & ~UN_SIX) | (six ? UN_SIX : 0u));
         memset(s2->uname, 0, sizeof s2->uname);
+        for (i = 0; i < sy_unn; i++)
+            memcpy(s2->uname[i], sy_unm[i], 12);
     }
     if (cap < 20u)
         return 0;
@@ -478,6 +580,17 @@ uint32_t lb_fm1_export(uint8_t *out, uint32_t cap, char *report, uint32_t rcap)
     sy_report_export();
     return at + 4u;
 }
+uint32_t lb_fm1_export(uint8_t *out, uint32_t cap, char *report, uint32_t rcap) { return lb_fm1_export_for(0, 0, out, cap, report, rcap); }
+/* what an FM-1's backup says of its firmware: 1 everybody's, 2 the CUSTOM BLACK (LB_BIGX alone tells them apart), 0 not a backup */
+int lb_fm1_edition(const uint8_t *img, uint32_t n)
+{
+    if (sy_parse(img, n))
+        return 0;
+    sy_who(1);
+    return sy_black ? 2 : 1;
+}
+/* this core's: 0 everybody's, 1 FLEXOR's own, with what the CUSTOM BLACK has (build_core.sh LB_BIGX=1) */
+int lb_edition(void) { return LB_BIGX; }
 
 /* an FM-1 backup image into the VST's store (then the plugin boots a fresh core with lb_flash_get's image): 0 done,
  * else 1 not an LBRK backup, 2 damaged */
@@ -539,7 +652,7 @@ int lb_fm1_import(const uint8_t *img, uint32_t n, char *report, uint32_t rcap)
             }
         if (sy_unn && !miss)
             sy_say(" YOUR OWN BREAKS FOUND BY NAME.");
-        else if (!sy_unn)
+        else if (!sy_named)
             sy_say(" ITS OWN BREAKS (IF ANY: A SAVE FROM BEFORE 0.9.121) AS THE VST'S FIRST.");
     }
     return 0;

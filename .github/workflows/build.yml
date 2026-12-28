@@ -10,7 +10,7 @@
 name: Build
 on:
   push:
-    branches: [main, release]
+    branches: [main, release, next, perso/custom]   # (28 Dec 2026: next, the version being made, and perso/custom, FLEXOR's own edition: a draft each)
     paths-ignore: ["**.md"]
   workflow_dispatch:
 permissions:
@@ -18,6 +18,15 @@ permissions:
 concurrency:
   group: build-${{ github.ref_name }}
   cancel-in-progress: true
+
+# (28 Dec 2026, FLEXOR: "elle devra fonctionner coompletement avec ma custom") the branch perso/custom is the same code built as "LOAF BREAKER
+# BLACK": the core with what the CUSTOM BLACK has more (LB_BIGX: EFFECTS 2, the black keys' fourth row ..), a plugin of its own beside the public one
+env:
+  LB_BIGX: ${{ github.ref_name == 'perso/custom' && '1' || '0' }}
+  LB_OWN: ${{ github.ref_name == 'perso/custom' && 'ON' || 'OFF' }}
+  NAME: ${{ github.ref_name == 'perso/custom' && 'LOAF BREAKER BLACK' || 'LOAF BREAKER' }}
+  SLUG: ${{ github.ref_name == 'perso/custom' && 'LOAF-BREAKER-BLACK-VST' || 'LOAF-BREAKER-VST' }}
+  AUCODE: ${{ github.ref_name == 'perso/custom' && 'Lbbk' || 'Lbrk' }}
 
 jobs:
   core:
@@ -70,20 +79,19 @@ jobs:
           sudo apt-get install -y -qq libasound2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxrandr-dev \
             libxinerama-dev libxcursor-dev libxext-dev libxi-dev libxcomposite-dev libxrender-dev libgl1-mesa-dev \
             libglu1-mesa-dev xvfb ninja-build
-          cmake -S plugin -B build/cmake -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake -S plugin -B build/cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DLB_OWN=$LB_OWN
           cmake --build build/cmake --target LoafBreaker_VST3 lbtest -j4
           A=build/cmake/LoafBreaker_artefacts/Release
-          cp build/liblbcore.so "$A/VST3/LOAF BREAKER.vst3/Contents/x86_64-linux/"
-          mkdir -p "$A/VST3/LOAF BREAKER.vst3/Contents/Resources"
-          cp build/breaks.bank build/breaks.index "$A/VST3/LOAF BREAKER.vst3/Contents/Resources/"
-          xvfb-run -a build/cmake/lbtest_artefacts/Release/lbtest "$PWD/$A/VST3/LOAF BREAKER.vst3" linux.wav
+          cp build/liblbcore.so "$A/VST3/$NAME.vst3/Contents/x86_64-linux/"
+          mkdir -p "$A/VST3/$NAME.vst3/Contents/Resources"
+          cp build/breaks.bank build/breaks.index "$A/VST3/$NAME.vst3/Contents/Resources/"
+          xvfb-run -a build/cmake/lbtest_artefacts/Release/lbtest "$PWD/$A/VST3/$NAME.vst3" linux.wav
           curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Linux.zip
           unzip -q pv.zip && chmod +x pluginval
-          xvfb-run -a ./pluginval --strictness-level 5 --skip-gui-tests --validate "$A/VST3/LOAF BREAKER.vst3"
+          xvfb-run -a ./pluginval --strictness-level 5 --skip-gui-tests --validate "$A/VST3/$NAME.vst3"
 
   windows:
     needs: core
-    if: github.ref_name == 'main' || github.ref_name == 'release' || github.event_name == 'workflow_dispatch'   # (by hand on another branch: built and checked, nothing released)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -93,23 +101,23 @@ jobs:
           path: build
       - name: The plugin (JUCE, MSVC)
         run: |
-          cmake -S plugin -B build/cmake -A x64   # (the Visual Studio the runner has: 2026 on windows-latest)
+          cmake -S plugin -B build/cmake -A x64 "-DLB_OWN=$env:LB_OWN"   # (the Visual Studio the runner has: 2026 on windows-latest)
           cmake --build build/cmake --config Release --target LoafBreaker_VST3 LoafBreaker_Standalone lbtest -- /m
       - name: The core beside the plugin; the checks
         shell: bash
         run: |
           A="build/cmake/LoafBreaker_artefacts/Release"
-          cp build/lbcore.dll "$A/VST3/LOAF BREAKER.vst3/Contents/x86_64-win/"
-          mkdir -p "$A/VST3/LOAF BREAKER.vst3/Contents/Resources"
-          cp build/breaks.bank build/breaks.index "$A/VST3/LOAF BREAKER.vst3/Contents/Resources/"
+          cp build/lbcore.dll "$A/VST3/$NAME.vst3/Contents/x86_64-win/"
+          mkdir -p "$A/VST3/$NAME.vst3/Contents/Resources"
+          cp build/breaks.bank build/breaks.index "$A/VST3/$NAME.vst3/Contents/Resources/"
           cp build/lbcore.dll build/breaks.bank build/breaks.index "$A/Standalone/"
           (cd build && ./coretest.exe)   # (the same on Windows: its own way of keeping the state)
           PATH="$PWD/build:$PATH" build/coretest.exe core/fm1_full.bak   # (an FM-1's whole backup in and out: nothing lost)
           PATH="$PWD/build:$PATH" build/coretest.exe core/fm1_own.bak
-          "build/cmake/lbtest_artefacts/Release/lbtest.exe" "$PWD/$A/VST3/LOAF BREAKER.vst3" windows.wav
+          "build/cmake/lbtest_artefacts/Release/lbtest.exe" "$PWD/$A/VST3/$NAME.vst3" windows.wav
           curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip
           (command -v unzip >/dev/null && unzip -q pv.zip) || 7z x -y pv.zip >/dev/null || tar -xf pv.zip   # (the runner image lost unzip on 9 Dec 2026)
-          ./pluginval.exe --strictness-level 5 --skip-gui-tests --validate "$A/VST3/LOAF BREAKER.vst3"
+          ./pluginval.exe --strictness-level 5 --skip-gui-tests --validate "$A/VST3/$NAME.vst3"
       - name: The numbers (the plugin's own, the firmware's inside)
         shell: bash
         run: |
@@ -121,11 +129,11 @@ jobs:
         shell: bash
         run: |
           A="build/cmake/LoafBreaker_artefacts/Release"
-          P="LOAF-BREAKER-VST-$VERSION-Windows"
+          P="$SLUG-$VERSION-Windows"
           mkdir -p "pkg/$P/VST3" "pkg/$P/Standalone"
-          cp -r "$A/VST3/LOAF BREAKER.vst3" "pkg/$P/VST3/"
-          cp "$A/Standalone/LOAF BREAKER.exe" "$A/Standalone/lbcore.dll" "$A/Standalone/breaks.bank" "$A/Standalone/breaks.index" "pkg/$P/Standalone/"
-          { echo "LOAF BREAKER VST $VERSION (the FM-1's firmware inside: $FWV)"; echo; cat INSTALL.txt; } | sed 's/\r$//; s/$/\r/' > "pkg/$P/README.txt"   # (Windows' line ends, all of them)
+          cp -r "$A/VST3/$NAME.vst3" "pkg/$P/VST3/"
+          cp "$A/Standalone/$NAME.exe" "$A/Standalone/lbcore.dll" "$A/Standalone/breaks.bank" "$A/Standalone/breaks.index" "pkg/$P/Standalone/"
+          { echo "$NAME VST $VERSION (the FM-1's firmware inside: $FWV)"; echo; sed "s/LOAF BREAKER\\.\\(vst3\\|exe\\)/$NAME.\\1/g" INSTALL.txt; } | sed 's/\r$//; s/$/\r/' > "pkg/$P/README.txt"   # (Windows' line ends, all of them)
           cd pkg && 7z a -bd "../$P.zip" "$P" > /dev/null
           echo "PKG=$P" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
@@ -142,6 +150,18 @@ jobs:
           gh release create vst-test "$PKG.zip" --prerelease --target "$GITHUB_SHA" \
             --title "LOAF BREAKER VST TEST ($VERSION, firmware $FWV)" \
             --notes "A test build (Windows: VST3 for Ableton, and Standalone), replaced at the next push. $(git log -1 --format=%s)"
+      - name: A draft of its own (next, perso/custom; the one before it replaced)
+        if: github.ref_name != 'main' && github.ref_name != 'release'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # (a draft: only the repository's owner sees it. Found by its name: a draft has no tag yet)
+          TITLE="$NAME VST DRAFT (${GITHUB_REF_NAME//\//-})"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" -q ".[] | select(.draft and .name == \"$TITLE\") | .id" |
+            while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
+          gh release create "draft-${GITHUB_REF_NAME//\//-}" "$PKG.zip" --draft --target "$GITHUB_SHA" --title "$TITLE" \
+            --notes "$VERSION, firmware $FWV inside. $(git log -1 --format=%s)"
       - name: Release (release branch, FLEXOR's go)
         if: github.ref_name == 'release'
         shell: bash
@@ -158,7 +178,7 @@ jobs:
 
   mac:
     needs: [core, windows]
-    if: ${{ !cancelled() && needs.core.result == 'success' && (needs.windows.result == 'success' || needs.windows.result == 'skipped') && (github.ref_name == 'release' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ !cancelled() && needs.core.result == 'success' && (needs.windows.result == 'success' || needs.windows.result == 'skipped') && (github.ref_name != 'main' || github.event_name == 'workflow_dispatch') }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -184,13 +204,13 @@ jobs:
       - name: The plugin (JUCE, VST3 AU Standalone, universal)
         run: |
           command -v ninja > /dev/null || brew install ninja
-          cmake -S plugin -B build/cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+          cmake -S plugin -B build/cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DLB_OWN=$LB_OWN -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
           cmake --build build/cmake --target LoafBreaker_VST3 LoafBreaker_AU LoafBreaker_Standalone lbtest -j4
       - name: The core and the breaks inside each bundle, signed (ad hoc); the checks
         run: |
           A="build/cmake/LoafBreaker_artefacts/Release"
-          for B in "$A/VST3/LOAF BREAKER.vst3" "$A/AU/LOAF BREAKER.component" "$A/Standalone/LOAF BREAKER.app"; do
+          for B in "$A/VST3/$NAME.vst3" "$A/AU/$NAME.component" "$A/Standalone/$NAME.app"; do
             cp build/liblbcore.dylib "$B/Contents/MacOS/"
             mkdir -p "$B/Contents/Resources"
             cp build/breaks.bank build/breaks.index "$B/Contents/Resources/"
@@ -198,12 +218,12 @@ jobs:
             codesign --force --deep -s - "$B"
             codesign --verify --deep "$B"
           done
-          "build/cmake/lbtest_artefacts/Release/lbtest" "$PWD/$A/VST3/LOAF BREAKER.vst3" mac.wav
+          "build/cmake/lbtest_artefacts/Release/lbtest" "$PWD/$A/VST3/$NAME.vst3" mac.wav
           mkdir -p ~/Library/Audio/Plug-Ins/Components
-          cp -R "$A/AU/LOAF BREAKER.component" ~/Library/Audio/Plug-Ins/Components/
+          cp -R "$A/AU/$NAME.component" ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar 2> /dev/null || true
           sleep 3
-          auval -v aumu Lbrk Flxr
+          auval -v aumu $AUCODE Flxr
       - name: The numbers (a release's is the tag the Windows job made, on this commit)
         run: |
           V="$(bash ./version.sh)"; FWV="$(bash ./version.sh firmware)"
@@ -213,20 +233,19 @@ jobs:
       - name: The package
         run: |
           A="build/cmake/LoafBreaker_artefacts/Release"
-          P="LOAF-BREAKER-VST-$VERSION-Mac"
+          P="$SLUG-$VERSION-Mac"
           mkdir -p "pkg/$P"
-          cp -R "$A/VST3/LOAF BREAKER.vst3" "$A/AU/LOAF BREAKER.component" "$A/Standalone/LOAF BREAKER.app" "pkg/$P/"
-          { echo "LOAF BREAKER VST $VERSION (the FM-1's firmware inside: $FWV)"; echo; cat INSTALL_MAC.txt; } > "pkg/$P/README.txt"
+          cp -R "$A/VST3/$NAME.vst3" "$A/AU/$NAME.component" "$A/Standalone/$NAME.app" "pkg/$P/"
+          { echo "$NAME VST $VERSION (the FM-1's firmware inside: $FWV)"; echo; sed -E "s/LOAF BREAKER\\.(vst3|component|app)/$NAME.\\1/g" INSTALL_MAC.txt; } > "pkg/$P/README.txt"
           (cd pkg && ditto -c -k --keepParent "$P" "../$P.zip")
           echo "PKG=$P" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.PKG }}
           path: ${{ env.PKG }}.zip
-      - name: Into the release (or the TEST), beside the Windows one
-        if: github.ref_name == 'main' || github.ref_name == 'release'
+      - name: Into the release (the TEST, the draft), beside the Windows one
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          T=vst-test; [ "$GITHUB_REF_NAME" = release ] && T="vst-v$VERSION"
+          case "$GITHUB_REF_NAME" in main) T=vst-test ;; release) T="vst-v$VERSION" ;; *) T="draft-${GITHUB_REF_NAME//\//-}" ;; esac
           gh release upload "$T" "$PKG.zip" --clobber

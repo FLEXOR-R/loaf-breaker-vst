@@ -1323,12 +1323,15 @@ void lb_view(int kind, lb_view_t *o)
     uint32_t j, k, c;
     brk_status_t st;
     char t[24];
+    const int ask = kind >> 8;
     memset(o, 0, sizeof *o);
+    kind &= 255;
     o->kind = kind;
     brk_status(&st);
     if (kind == 1) {                     /* the black keys: every layer, every function, the firmware's grid */
         static const uint32_t FC[5] = {0xFFB438u, 0xFFB438u, 0xFF5848u, 0xFF5848u, 0x50CCECu};   /* (DR_COL: ky_col's) */
-        o->bk_layer = ui.opage == 2u ? 1 : ui.opage == 7u ? 2 : 0;
+        o->bk_layer = ui.opage == 2u ? 1 : ui.opage == 7u ? 2 : ui.opage == 10u ? 3 : 0;
+        o->bk_rows = 3 + LB_BK4;
         o->bk_sel = ui.bk_sel;
         o->bk_preset = (int)bk_preset();
         o->bk_recmode = rec_bk() != 0;
@@ -1338,11 +1341,14 @@ void lb_view(int kind, lb_view_t *o)
             o->bk_fn[0][j] = j < 11u ? (int)bk_fn(j) : -1;
             o->bk_fn[1][j] = sf ? (int)sf - 1 : -1;
             o->bk_fn[2][j] = rf ? (int)rf - 1 : -1;
+#if LB_BK4
+            o->bk_fn[3][j] = (int)b4_fn(j) - 1;
+#endif
             if (j < 11u)
                 o->bk_lit[j] = bk_fn(j) == BKF_ARP ? arpk_on(j) : bkf_lit(bk_fn(j), &st);
         }
         o->nf = (int)BKF_N;
-        for (k = 0; k < BKF_N && k < 64u; k++) {
+        for (k = 0; k < BKF_N && k < 96u; k++) {
             lb_copy(o->fname[k], BKF_NAME[k], sizeof o->fname[k]);
             lb_copy(o->flong[k], BKF_LONG[k], sizeof o->flong[k]);
         }
@@ -1355,14 +1361,21 @@ void lb_view(int kind, lb_view_t *o)
             o->famcol[k] = lb_rgb(FC[k]);
         }
     } else if (kind == 2) {              /* ARP: the sixteen effects */
-        o->ar_on = (int)(ovl_sounding() | ovl_held | ovl_latched | ovl_pad_bits());
-        o->ar_lat = (int)ovl_latched;
-        o->ar_last = (int)ovl_last;
+        const uint32_t p2 = LB_FX2 && (ask ? ask == 1 : ui.page == PG_OVL && ui.opage == 9u), e0 = 16u * p2;
+        o->ar_page = (int)p2, o->ar_pages = 1 + LB_FX2;
+        o->ar_on = (int)((ovl_sounding() | ovl_held | ovl_latched | ovl_pad_bits()) >> e0 & 0xFFFFu);
+        o->ar_lat = (int)(ovl_latched >> e0 & 0xFFFFu);
+        o->ar_last = (int)ovl_last - (int)e0;
         o->ar_latchmode = set.ovl_latch != 0;
+#if LB_FX2
+        o->ar_latchmode = p2 ? o2_latch() != 0u : o->ar_latchmode;
+#endif
         for (k = 0; k < 16u; k++) {
-            o->ar_amt[k] = set.ovl_amt[k];
-            o->ar_route[k] = (int)arp_route(k);
-            lb_copy(o->ar_name[k], OVL_NAME[k], sizeof o->ar_name[k]);
+            if (!OVL_NAME[e0 + k])
+                continue;                /* (an empty place) */
+            o->ar_amt[k] = (int)ov_amt(e0 + k);
+            o->ar_route[k] = (int)arp_route(e0 + k);
+            lb_copy(o->ar_name[k], OVL_NAME[e0 + k], sizeof o->ar_name[k]);
         }
     } else if (kind == 3) {              /* MOTION: the pattern's, the motion playing's lanes */
         uint32_t m = mo_cur(), kd = mo_of();
@@ -1524,7 +1537,7 @@ int lb_view_edit(int kind, int op, int a, int b, int c)
             ui.bk_sel = (uint8_t)a;
             return 1;
         }
-        if (op == 2 && a >= 0 && a < 13 && b >= 0 && b < 3 && c >= -2 && c < (int)BKF_N) {   /* (as the Studio's: studio.c edx_vedit) */
+        if (op == 2 && a >= 0 && a < 13 && b >= 0 && b < 3 + LB_BK4 && c >= -2 && c < (int)BKF_N) {   /* (as the Studio's: studio.c edx_vedit) */
             if (b == 0 && (a >= 11 || c < 0))
                 return 0;
             if (ky_keep((uint32_t)b, (uint32_t)a)) {   /* (a ready layout, YOURS taken: never written over, as K3 there) */
@@ -1605,6 +1618,15 @@ int lb_view_edit(int kind, int op, int a, int b, int c)
         lb_key((int)WK[a], b, 100);
         return 1;
     }
+    if (kind == 2 && op == 2 && a >= 0 && a < 16 + 16 * LB_FX2) {   /* (the page's own press, its tab as if shown) */
+        const uint8_t pg = ui.page, pt = ui.opage;
+        ui.page = PG_OVL;
+        ui.opage = a > 15 ? 9u : 0u;
+        ov_white((uint32_t)a & 15u, (uint32_t)b);
+        ui.page = pg;
+        ui.opage = pt;
+        return 1;
+    }
     if (kind == 3) {
         if (op == 1) {
             mo_turn(1, a > 0 ? 1 : -1);
@@ -1676,6 +1698,11 @@ static int lb_x_enter(lb_xaddr_t x)
         x_door = x.a >= ED_PG;
         ed_fxpage = x.c;
         return ed_enter(&pos, 0u, x.a);
+    }
+    if (x.kind == 2u && x.a == DR_NUM + 2u && (x.b == 1u || x.b == 2u)) {   /* (28 Dec 2026) the snare's, the hat's BREAK: 13, the VST's own number */
+        pos_get(&pos);
+        pg_put(R_SN + x.b - 1u, (x.b - 1u) * DR_PN + 1u);
+        return 1;
     }
     if (x.kind == 2u)                    /* drum b, its page a: 11 SOUND, 12 SHAPE, 2 ROOM, 4.. its LAB; 0..3 those of before */
         return x.b >= 1u && x.b <= 3u && ed_enter(&pos, x.b, x.a);
@@ -1899,11 +1926,13 @@ int lb_x_parts(int what, lb_xpart_t *out, int max)
         }
         return n;
     }
-    if (what >= 1 && what <= 3) {        /* a drum's: SOUND, SHAPE, its ROOM (DROP, TIME, LIFT beside it), then its LAB's pages */
+    if (what >= 1 && what <= 3) {        /* a drum's: SOUND, (the snare's, the hat's) BREAK, SHAPE, its ROOM (DROP, TIME, LIFT beside it), then its LAB's pages */
         const uint32_t v = (uint32_t)(what - 1);
-        for (j = 0; j < 3u + lab_np(v) && n < max; j++) {
-            lb_xaddr_t a = {2u, (uint8_t)(j < 2u ? DR_NUM + j : j == 2u ? 2u : 1u + j), (uint8_t)what, 0u};
-            lb_x_part(&out[n++], j < 3u ? DRUM_NAME[what] : "LAB", LP_PART[v * DR_PN + j], a);
+        const uint32_t hb = v < 2u;      /* (LB_BHIT: BREAK the second) */
+        for (j = 0; j < 3u + hb + lab_np(v) && n < max; j++) {
+            const uint32_t q = hb && j ? j - 1u : j;
+            lb_xaddr_t a = {2u, (uint8_t)(hb && j == 1u ? DR_NUM + 2u : q < 2u ? DR_NUM + q : q == 2u ? 2u : 1u + q), (uint8_t)what, 0u};
+            lb_x_part(&out[n++], q < 3u ? DRUM_NAME[what] : "LAB", LP_PART[v * DR_PN + j], a);
         }
         return n;
     }

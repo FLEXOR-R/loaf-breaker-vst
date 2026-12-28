@@ -1069,14 +1069,15 @@ void LoafBreakerProcessor::setStateInformation(const void* data, int size)
     boot();                              // a fresh core with this project's image
 }
 
-bool LoafBreakerProcessor::exportFm1(juce::MemoryBlock& image, juce::String& report)
+bool LoafBreakerProcessor::exportFm1(juce::MemoryBlock& image, juce::String& report, const juce::MemoryBlock* fm1)
 {
     const juce::ScopedLock sl(lock);
     if (! ready || ! core.loaded())
         return false;
     image.setSize(100000);
     char rep[1024] = {};
-    const uint32_t n = core.fm1Export(static_cast<uint8_t*>(image.getData()), (uint32_t) image.getSize(), rep, sizeof rep);
+    const uint32_t n = core.fm1ExportFor(fm1 ? static_cast<const uint8_t*>(fm1->getData()) : nullptr, fm1 ? (uint32_t) fm1->getSize() : 0u,
+                                         static_cast<uint8_t*>(image.getData()), (uint32_t) image.getSize(), rep, sizeof rep);
     image.setSize(n);
     report = juce::String(rep);
     return n > 0;

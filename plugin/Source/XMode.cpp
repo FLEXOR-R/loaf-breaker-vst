@@ -93,7 +93,8 @@ struct Model
     uint32_t bseqSerial = 0;
     lb_view_t roles {};
     uint32_t roleSerial = 0;
-    lb_view_t view {};
+    lb_view_t view {}, view2 {};         // (view2: EFFECTS 2's, asked in turn with EFFECTS')
+    int arpTurn = 0;
     uint32_t viewSerial = 0;
     LoafBreakerProcessor::WaveView wave;
     uint32_t waveSerial = 0;
@@ -184,7 +185,10 @@ struct Model
         proc.seqIfNew(seqSerial, seq);
         proc.bseqIfNew(bseqSerial, bseq);
         proc.xRolesIfNew(roleSerial, roles);
-        proc.viewIfNew(viewSerial, view);
+        if (lb_view_t t {}; proc.viewIfNew(viewSerial, t)) {
+            if (t.kind == 2 && t.ar_page) view2 = t;
+            else view = t;
+        }
         proc.waveIfNew(waveSerial, wave);
         proc.picWant(picWhat, picMs, picN);
         proc.picIfNew(picSerial, pic);
@@ -1171,7 +1175,7 @@ struct GainCurve : Curve
         g.strokePath(p, PathStrokeType(2.2f));
         g.setColour(dim());
         g.setFont(font(12, 2));
-        g.drawText(what == CROSS ? "THE KICK UNDER A BREAK SNARE: ITS ATTACK, THEN BACK" : "THE BREAK UNDER THE KICK, THEN BACK", r.reduced(6, 4), Justification::topLeft, false);
+        g.drawText(what == CROSS ? "THE KICK UNDER THE SNARE: ITS ATTACK, THEN BACK" : "THE BREAK UNDER THE KICK, THEN BACK", r.reduced(6, 4), Justification::topLeft, false);
     }
 };
 
@@ -1626,13 +1630,14 @@ struct PartsEditor : Component, private Timer
     int cur = 0;
     OwnedArray<Component> rows;
     std::unique_ptr<SoundPic> pic;
-    static constexpr int picH = 150, tabsY = 156, tabsH = 28;
+    int picH = 150, tabsY = 156;         // (28 Dec 2026: the picture gives its room to a tab of four rows of groups, or five: MORE)
+    static constexpr int tabsH = 28;
     PartsEditor(Model& mm, int w) : m(mm), what(w)
     {
         col = w == 0 ? KICK : w == 1 ? SNARE : w == 2 ? HAT : CLAP;
         pic = std::make_unique<SoundPic>(m, what, false);
         addAndMakeVisible(*pic);
-        setSize(900, 560);
+        setSize(900, 600);
         startTimerHz(4);
         timerCallback();
     }
@@ -1649,7 +1654,7 @@ struct PartsEditor : Component, private Timer
         rows.clear();
         if (! sects.isEmpty())
             for (auto& p : m.parts[what]) {
-                if (sects[cur] != p.sect) continue;
+                if (sects[cur] != p.sect || String(p.part) == "METER") continue;   // (METER: the FM-1's own load)
                 const bool fx = what == 0 && (p.ad.a == KP_FX1 || p.ad.a == KP_FX2);
                 Component* c = fx ? (Component*) new FxSlot(m, p.ad, String(p.part), col) : (Component*) new PartRow(m, p.ad, String(p.part), col);
                 rows.add(c);
@@ -1681,8 +1686,11 @@ struct PartsEditor : Component, private Timer
     }
     void resized() override
     {
+        const int cols = 3, h = 92, nr = (rows.size() + cols - 1) / cols;
+        picH = jlimit(60, 150, getHeight() - tabsH - 14 - nr * (h + 4));
+        tabsY = picH + 6;
         pic->setBounds(0, 0, getWidth(), picH);
-        const int cols = 3, top = tabsY + tabsH + 8, w = getWidth() / cols, h = 92;
+        const int top = tabsY + tabsH + 8, w = getWidth() / cols;
         for (int i = 0; i < rows.size(); ++i) rows[i]->setBounds((i % cols) * w, top + (i / cols) * (h + 4), w - 10, h);
     }
 };
@@ -1710,29 +1718,31 @@ static std::unique_ptr<Component> curvePanel(Model& m, Component* top, int w, in
 struct ArpPads : Component
 {
     Model& m;
-    explicit ArpPads(Model& mm) : m(mm) {}
+    explicit ArpPads(Model& mm, int p = 0) : m(mm), pg(p) {}
     int held = -1;
+    const int pg;                        // (0 EFFECTS, 1 EFFECTS 2: FLEXOR's own)
+    const lb_view_t& v() const { return pg ? m.view2 : m.view; }
     Rectangle<float> pad(int i) const { const float w = (float) getWidth() / 8.0f, h = (float) getHeight() / 2.0f; return { (float) (i % 8) * w + 2, (float) (i / 8) * h + 2, w - 4, h - 4 }; }
     void paint(Graphics& g) override
     {
         for (int i = 0; i < 16; ++i) {
-            const bool on = (m.view.ar_on >> i & 1) || i == held, lat = m.view.ar_lat >> i & 1;
+            const bool on = (v().ar_on >> i & 1) || i == held, lat = v().ar_lat >> i & 1;
             auto r = pad(i);
             g.setColour(on ? FXC : panel2());
             g.fillRoundedRectangle(r, 5);
-            g.setColour(i == m.view.ar_last ? Colours::white : lat ? FXC : line());
-            g.drawRoundedRectangle(r, 5, i == m.view.ar_last ? 2.0f : 1.0f);
+            g.setColour(i == v().ar_last ? Colours::white : lat ? FXC : line());
+            g.drawRoundedRectangle(r, 5, i == v().ar_last ? 2.0f : 1.0f);
             g.setColour(on ? bg() : ink());
             g.setFont(font(14, 2));
-            g.drawText(m.view.kind == 2 ? String(m.view.ar_name[i]) : String(i + 1), r, Justification::centred, false);
+            g.drawText(v().kind == 2 ? String(v().ar_name[i]) : String(i + 1), r, Justification::centred, false);
         }
     }
     void mouseDown(const MouseEvent& e) override
     {
-        for (int i = 0; i < 16; ++i) if (pad(i).contains(e.position)) { held = i; m.proc.viewEdit(2, 1, i, 1, 0); }
+        for (int i = 0; i < 16; ++i) if (pad(i).contains(e.position)) { held = i; m.proc.viewEdit(2, 2, i + 16 * pg, 1, 0); }
         repaint();
     }
-    void mouseUp(const MouseEvent&) override { if (held >= 0) m.proc.viewEdit(2, 1, held, 0, 0); held = -1; repaint(); }
+    void mouseUp(const MouseEvent&) override { if (held >= 0) m.proc.viewEdit(2, 2, held + 16 * pg, 0, 0); held = -1; repaint(); }
 };
 
 // ---- the three panels at the foot: KICK, DRUMS, MIX (VST-X's), each small button a floating window ----
@@ -2031,7 +2041,8 @@ struct Main : Component
             picTurn = (picTurn + 1) % 6;
             m.picWhat = drumOpen && picTurn % 2 ? want : ORD[picTurn];
         }
-        m.proc.viewWanted.store(panelOpen(*this, "ARP") ? 2 : 0);
+        m.arpTurn = (m.arpTurn + 1) % 4;
+        m.proc.viewWanted.store(! panelOpen(*this, "ARP") ? 0 : m.proc.ownEdition() && m.arpTurn > 1 ? 0x102 : 0x202);
         repaint(0, 0, getWidth(), 62);
         for (auto* p : bpads) p->repaint();
         play.repaint();
@@ -2084,6 +2095,14 @@ struct Main : Component
             }
             top->layout = [ps](Box& bx) { const int w = bx.getWidth() / 3; for (int i = 0; i < 3; ++i) ps[(size_t) i]->setBounds(i * w, 0, w - 6, bx.getHeight()); };
             return curvePanel(m, curve(top, 600, 44), 900, 44, { { page(PG_TRACK, 4), "BUILD" }, { page(PG_TRACK, 2), "AFTER" }, { page(PG_TRACK, 6), "SOUND" } }, 3, KICK);
+        }
+        if (n == "ARP" && m.proc.ownEdition()) {   // (FLEXOR's own: the CUSTOM BLACK's thirty-two)
+            struct Two : Component {
+                ArpPads a, b;
+                explicit Two(Model& mm) : a(mm, 0), b(mm, 1) { addAndMakeVisible(a); addAndMakeVisible(b); }
+                void resized() override { auto r = getLocalBounds(); a.setBounds(r.removeFromTop(r.getHeight() / 2 - 4)); r.removeFromTop(8); b.setBounds(r); }
+            };
+            return curvePanel(m, curve(new Two(m), 680, 228), 680, 228, { { page(PG_OVL, 0), "EFFECTS" }, { page(PG_OVL, 9), "EFFECTS 2" } }, 2, FXC);
         }
         if (n == "ARP") return curvePanel(m, curve(new ArpPads(m), 640, 110), 680, 110, { { page(PG_OVL, 0), "EFFECTS" } }, 1, FXC);
         if (n == "DUCK") return curvePanel(m, new GainCurve(m, GainCurve::DUCK), 640, 180, { { page(PG_MIX, 3), "DUCK", { 0, 1, 2 } }, { rest(0), "ITS ATTACK", { 3 } } }, 2, accent());

@@ -57,7 +57,7 @@ typedef struct {
 } lb_model_t;
 enum { LB_FX, LB_SEL, LB_ENV, LB_LFO, LB_EDIT, LB_GLO, LB_HOME, LB_SAVE, LB_ARP, LB_SEQ, LB_PLAY, LB_REC, LB_OCTDN, LB_OCTUP };
 enum { LB_SELECT, LB_ALGO, LB_PRESET, LB_K1, LB_K2, LB_K3, LB_K4 };
-#define LB_ABI 32
+#define LB_ABI 33
 LB_API int lb_abi(void);
 /* boot (with the saved flash image given before, or a new FM-1's), then run up to `ms` simulated milliseconds silently
  * (the start screen; the mode question answered EXPERT) */
@@ -202,6 +202,10 @@ LB_API int lb_set(int part, int knob, int steps);
 /* the VST <-> FM-1 translation (fm1sync.c): the state as an FM-1 backup image (LBRK; room: 80 KB), its length or 0;
  * an FM-1 backup into the store (0 done, 1 not one, 2 damaged), then the core booted again from lb_flash_get */
 LB_API uint32_t lb_fm1_export(uint8_t *out, uint32_t cap, char *report, uint32_t rcap);
+LB_API uint32_t lb_fm1_export_for(const uint8_t *fm1, uint32_t fn, uint8_t *out, uint32_t cap, char *report, uint32_t rcap);   /* .. for the FM-1 this
+                                          * backup was just read from: its firmware's break numbers, its own breaks kept (28 Dec 2026) */
+LB_API int lb_fm1_edition(const uint8_t *img, uint32_t n);   /* 1 everybody's firmware, 2 the CUSTOM BLACK, 0 not a backup */
+LB_API int lb_edition(void);             /* this core: 0 everybody's, 1 FLEXOR's own */
 LB_API int lb_fm1_import(const uint8_t *img, uint32_t n, char *report, uint32_t rcap);                      /* SAVE: everything into the flash image */
 LB_API void lb_sync(int on);
 /* the pick (FLEXOR: "exporter ou importer des choses, patterns ou tracks ou kicks"): some kicks (0..19), patterns
@@ -255,21 +259,23 @@ LB_API int lb_bseq_edit(int op, int a, int b);
 typedef struct {
     int kind;
     /* 1: black keys */
-    int bk_layer;                        /* the layer shown: 0 the key, 1 SEL +, 2 REC + */
+    int bk_rows;                         /* (ABI 33) the layers there are: 3, or 4 (FLEXOR's own: SEL + REC, the CUSTOM BLACK's) */
+    int bk_layer;                        /* the layer shown: 0 the key, 1 SEL +, 2 REC +, 3 SEL + REC */
     int bk_sel, bk_preset, bk_recmode;   /* the key edited (0..10, 11 / 12 OCT- OCT+), the layout, REC MODE BLACK KEYS */
     char bk_presetname[16];
-    int bk_fn[3][13];                    /* each layer's function per key: BLACK BKF_* (-1 none), SEL / REC -1 its own */
+    int bk_fn[4][13];                    /* each layer's function per key: BLACK BKF_* (-1 none), SEL / REC -1 its own */
     int bk_lit[11];                      /* each key's function heard now */
     int nf;                              /* the functions: their short and long names */
-    char fname[64][4];
-    char flong[64][16];
+    char fname[96][4];
+    char flong[96][16];
     int grid[50];                        /* the firmware's grid (5 rows of 10): BKF_* , -2 ITS OWN, -1 empty */
     char fam[5][8];
     uint32_t famcol[5];                  /* 0xRRGGBB */
-    /* 2: ARP */
+    /* 2: ARP: the sixteen effects of the tab shown (EFFECTS, or FLEXOR's own EFFECTS 2: ar_page 1); ar_pages how many tabs there are */
+    int ar_page, ar_pages;
     int ar_on, ar_lat, ar_last, ar_latchmode;   /* bit per effect: sounding, latched; the effect touched last; LATCH */
-    int ar_amt[16], ar_route[16];        /* amount 0..100; 0 BOTH, 1 BREAK, 2 KICK */
-    char ar_name[16][8];
+    int ar_amt[16], ar_route[16];        /* amount 0..100; 0 ALL, 1 BREAK, 2 KICK, 3 BRK+DRUMS */
+    char ar_name[16][12];
     /* 3: MOTION */
     int mo_kind, mo_cur, mo_rec, mo_pos, mo_len, mo_off;   /* the pattern's kind (name below), the motion playing
                                           * (1..8), REC armed, the place (-1 stopped), the chain's steps, the MOT switch */
@@ -304,9 +310,10 @@ typedef struct {
     char stp_rollname[10][6];
     int mo_lane;                         /* (ABI 25) MOTION's K3 LANE: 0..3, 4 ALL */
 } lb_view_t;
-LB_API void lb_view(int kind, lb_view_t *o);
+LB_API void lb_view(int kind, lb_view_t *o);   /* (kind | 0x100: 2's, EFFECTS 2's whatever is shown; | 0x200: EFFECTS') */
 /* an edit through the page's own code: kind 1: op 1 key a picked (layer b), op 2 key a's function on layer b set to f
- * (c: BKF_*, -1 none / its own), op 3 the PRESET a detents; kind 2: op 1 effect a pressed (b 1) or let go (b 0); kind 3:
+ * (c: BKF_*, -1 none / its own), op 3 the PRESET a detents; kind 2: op 1 effect a pressed (b 1) or let go (b 0), on the tab shown; op 2 the same, a 0..31
+ * (16.. EFFECTS 2's), whatever is shown; kind 3:
  * op 1 REC on / off, op 2 the pattern's kind a detents; kind 5: op 1 knob a (0 ON, 1 B, 2 BAR OF A, 3 BAR OF B) b detents;
  * kind 6: op 1 part a (0 BUILD, 1 AFTER, 2 SOUND) knob b c detents, op 2 the drop (SEL + ENV); kind 7: op 1 step a
  * the next written, op 2 the step written: a slice a (0..), -1 a REST, -2 the loop, op 3 its ROLL a detents; kind 8
@@ -318,7 +325,7 @@ LB_API int lb_view_edit(int kind, int op, int a, int b, int c);
  * setting by its address, read and turned through the firmware's own code, the page shown left exactly as it was.
  * (ABI 32, 25 Dec 2026, the firmware's new menus: the numbers are its Studio's, ui/studio.c, the old ones still read)
  * kind 1 the KICK: part a, 0..51 as ever (kick.c kp_by_number), 64 + KD_* its pages of today (64 SOUND .. 93 FX2), 96 + MR_* a
- * setting of MORE; c the page of FX1 / FX2's effect. 2 drum b (1..3 SN HH CP): 11 SOUND, 12 SHAPE, 2 ROOM, 4.. its LAB, 0, 1, 3 those
+ * setting of MORE; c the page of FX1 / FX2's effect. 2 drum b (1..3 SN HH CP): 11 SOUND, 12 SHAPE, 13 BREAK (SN, HH), 2 ROOM, 4.. its LAB, 0, 1, 3 those
  * of before. 3 page a (PG_*) with b its number, whatever tab it is under now (EDX_DOOR: MIX 0 LEVELS 2 MASTER 3 DUCK 5 BRK MIX 6
  * CROSS; TRACK 2 AFTER 4 BUILD 6 SOUND, 8 CHAIN; GLOBAL 0 SYNC 1 BREAK 2 SETUP 3 SCREEN; CHAOS 1 HOW MUCH 2 WHERE 3 FILL; GEN 0
  * GENERATOR; FX 0..3 the slots, 6 SPACE; OVL 0 EFFECTS 1 KEYS) and c (ARP's key, an FX slot's page). 4: seven settings no FM-1 page

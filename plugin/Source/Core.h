@@ -63,6 +63,9 @@ public:
     int (*keyKnobs)(int black, int i, lb_keyknobs_t* o) = nullptr;
     void (*keyKnobTurn)(int black, int i, int k, int d) = nullptr;
     uint32_t (*fm1Export)(uint8_t* out, uint32_t cap, char* report, uint32_t rcap) = nullptr;
+    uint32_t (*fm1ExportFor)(const uint8_t* fm1, uint32_t fn, uint8_t* out, uint32_t cap, char* report, uint32_t rcap) = nullptr;
+    int (*fm1Edition)(const uint8_t* img, uint32_t n) = nullptr;
+    int (*edition)() = nullptr;          // 0 everybody's, 1 FLEXOR's own (core/lbcore.h)
     int (*fm1Import)(const uint8_t* img, uint32_t n, char* report, uint32_t rcap) = nullptr;
     int (*fm1List)(const uint8_t* img, uint32_t n, lb_list_t* o) = nullptr;
     uint32_t (*fm1Put)(const uint8_t* fm1, uint32_t n, const lb_pick_t* p, int np, uint8_t* out, uint32_t cap, char* rep, uint32_t rcap) = nullptr;

@@ -13,11 +13,20 @@ set(FORMATS VST3 Standalone)
 if(APPLE)
     list(APPEND FORMATS AU)
 endif()
+# (28 Dec 2026) -DLB_OWN=ON: FLEXOR's own plugin, beside everybody's in a DAW (its core built with LB_BIGX=1: what the CUSTOM BLACK has). Never on main nor release
+option(LB_OWN "FLEXOR's own edition" OFF)
+if(LB_OWN)
+    set(LB_NAME "LOAF BREAKER BLACK")
+    set(LB_CODE Lbbk)
+else()
+    set(LB_NAME "LOAF BREAKER")
+    set(LB_CODE Lbrk)
+endif()
 juce_add_plugin(LoafBreaker
     COMPANY_NAME "FLEXOR"
     PLUGIN_MANUFACTURER_CODE Flxr
-    PLUGIN_CODE Lbrk
-    PRODUCT_NAME "LOAF BREAKER"
+    PLUGIN_CODE ${LB_CODE}
+    PRODUCT_NAME "${LB_NAME}"
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
     NEEDS_MIDI_OUTPUT TRUE

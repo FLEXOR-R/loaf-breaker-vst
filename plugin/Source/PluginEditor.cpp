@@ -289,7 +289,7 @@ struct Header : Part
         g.drawText("LOAF BREAKER", 98, 12, 280, 36, juce::Justification::centredLeft);
         g.setColour(sk.dim);
         g.setFont(ui::label(10.0f));
-        g.drawText("BY FLEXOR", 100, 48, 280, 14, juce::Justification::centredLeft);
+        g.drawText(ed.proc.ownEdition() ? "BLACK  -  BY FLEXOR" : "BY FLEXOR", 100, 48, 280, 14, juce::Justification::centredLeft);
         // tempo
         const auto& m = ed.m;
         g.setColour(sk.dim);
@@ -3510,14 +3510,16 @@ struct ViewPanel : Part
     }
     int lay() const { return layer >= 0 ? layer : v.bk_layer; }
     // ---- black keys
+    int rows() const { return juce::jlimit(3, 4, v.bk_rows); }   // (FLEXOR's own has the CUSTOM BLACK's fourth, SEL + REC)
+    float rowH() const { return rows() > 3 ? 36.0f : 40.0f; }
     juce::Rectangle<float> keyR(int row, int j) const
     {
         const float x0 = 120.0f, w = ((float) getWidth() - x0 - 14.0f) / 13.0f;
-        return { x0 + j * w + 1.0f, 46.0f + row * 40.0f, w - 4.0f, 34.0f };
+        return { x0 + j * w + 1.0f, 46.0f + row * rowH(), w - 4.0f, rowH() - 6.0f };
     }
     juce::Rectangle<float> gridR(int c) const
     {
-        const float top = 46.0f + 3 * 40.0f + 46.0f, w = ((float) getWidth() - 124.0f) / 10.0f;
+        const float top = 46.0f + rows() * rowH() + 46.0f, w = ((float) getWidth() - 124.0f) / 10.0f;
         const float h = juce::jmax(30.0f, ((float) getHeight() - top - 10.0f) / 5.0f);
         return { 110.0f + (c % 10) * w + 1.0f, top + (c / 10) * h + 1.0f, w - 4.0f, h - 5.0f };
     }
@@ -3531,7 +3533,7 @@ struct ViewPanel : Part
     void paintKeys(juce::Graphics& g)
     {
         const auto& sk = s();
-        static const char* LN[3] = { "ALONE", "WITH SEL", "WITH REC" };
+        static const char* LN[4] = { "ALONE", "WITH SEL", "WITH REC", "SEL + REC" };
         const int L = lay(), sel = v.bk_sel;
         g.setFont(ui::labelBold(22.0f));
         g.setColour(sk.ink);
@@ -3541,9 +3543,9 @@ struct ViewPanel : Part
         g.drawText(juce::String(v.bk_presetname), juce::Rectangle<float>(300.0f, 6.0f, 240.0f, 32.0f), juce::Justification::centredLeft);
         ui::button(g, btn(0), "<", false);
         ui::button(g, btn(1), ">", false);
-        for (int row = 0; row < 3; ++row) {
+        for (int row = 0; row < rows(); ++row) {
             const bool rowOn = row == L;
-            juce::Rectangle<float> lab(14.0f, keyR(row, 0).getY(), 100.0f, 34.0f);
+            juce::Rectangle<float> lab(14.0f, keyR(row, 0).getY(), 100.0f, rowH() - 6.0f);
             g.setColour(rowOn ? sk.hot : sk.dim);
             g.setFont(ui::labelBold(14.0f));
             g.drawText(LN[row], lab, juce::Justification::centredLeft);
@@ -3561,19 +3563,19 @@ struct ViewPanel : Part
                 g.setColour(rowOn ? sk.line.brighter(0.3f) : sk.line);
                 g.drawRoundedRectangle(r, 4.0f, 1.0f);
                 g.setColour(pick ? juce::Colours::black : sk.dim);
-                g.setFont(ui::label(10.0f));
-                g.drawText(jj >= 11 ? (jj == 11 ? "OCT-" : "OCT+") : juce::String(jj + 1), r.withHeight(14.0f), juce::Justification::centred);
+                g.setFont(ui::label(rows() > 3 ? 9.0f : 10.0f));
+                g.drawText(jj >= 11 ? (jj == 11 ? "OCT-" : "OCT+") : juce::String(jj + 1), r.withHeight(rows() > 3 ? 11.0f : 14.0f), juce::Justification::centred);
                 g.setColour(pick ? juce::Colours::black : f >= 0 ? sk.ink : sk.dim);
-                g.setFont(ui::labelBold(15.0f));
-                g.drawText(f >= 0 && f < v.nf ? juce::String(v.fname[f]) : juce::String("-"), r.withTrimmedTop(13.0f), juce::Justification::centred);
+                g.setFont(ui::labelBold(rows() > 3 ? 14.0f : 15.0f));
+                g.drawText(f >= 0 && f < v.nf ? juce::String(v.fname[f]) : juce::String("-"), r.withTrimmedTop(rows() > 3 ? 10.0f : 13.0f).withTrimmedBottom(rows() > 3 ? 3.0f : 0.0f), juce::Justification::centred);
             }
         }
         // the key picked's function in full, then the grid
         const int cur = sel >= 0 && sel < 13 ? v.bk_fn[L][sel] : -1;
-        const float ty = 46.0f + 3 * 40.0f + 6.0f;
+        const float ty = 46.0f + rows() * rowH() + 6.0f;
         g.setColour(sk.dim);
         g.setFont(ui::label(13.0f));
-        const juce::String who = (sel >= 11 ? juce::String(sel == 11 ? "OCT-" : "OCT+") : "KEY " + juce::String(sel + 1)) + (L == 1 ? " + SEL" : L == 2 ? " + REC" : "");
+        const juce::String who = (sel >= 11 ? juce::String(sel == 11 ? "OCT-" : "OCT+") : "KEY " + juce::String(sel + 1)) + (L == 1 ? " + SEL" : L == 2 ? " + REC" : L == 3 ? " + SEL + REC" : "");
         g.drawText(who, juce::Rectangle<float>(14.0f, ty, 200.0f, 30.0f), juce::Justification::centredLeft);
         g.setColour(sk.hot);
         g.setFont(ui::labelBold(26.0f));
@@ -3582,8 +3584,8 @@ struct ViewPanel : Part
                                : cur >= 0 && cur < v.nf ? juce::String(v.flong[cur]) : juce::String(L ? "ITS OWN FUNCTION" : "-");
         g.drawText(nm, juce::Rectangle<float>(200.0f, ty, 500.0f, 34.0f), juce::Justification::centredLeft);
         const int cc = cur >= 0 ? cellOf(cur, false) : (L ? cellOf(0, true) : -1);
-        bool used[64] {};
-        for (int j = 0; j < 13; ++j) if (j != sel && v.bk_fn[L][j] >= 0 && v.bk_fn[L][j] < 64) used[v.bk_fn[L][j]] = true;
+        bool used[96] {};
+        for (int j = 0; j < 13; ++j) if (j != sel && v.bk_fn[L][j] >= 0 && v.bk_fn[L][j] < 96) used[v.bk_fn[L][j]] = true;
         for (int c = 0; c < 50; ++c) {
             const int f = v.grid[c];
             if (f == -1 || (f == -2 && L == 0)) continue;
@@ -3615,7 +3617,7 @@ struct ViewPanel : Part
         const auto& sk = s();
         g.setFont(ui::labelBold(22.0f));
         g.setColour(sk.ink);
-        g.drawText(juce::String("ARP") + (v.ar_latchmode ? "  LATCH" : ""), juce::Rectangle<float>(14.0f, 6.0f, 400.0f, 32.0f), juce::Justification::centredLeft);
+        g.drawText(juce::String(v.ar_page ? "EFFECTS 2" : v.ar_pages > 1 ? "EFFECTS" : "ARP") + (v.ar_latchmode ? "  LATCH" : ""), juce::Rectangle<float>(14.0f, 6.0f, 400.0f, 32.0f), juce::Justification::centredLeft);
         for (int i = 0; i < 16; ++i) {
             const auto r = padR(i);
             const bool on = v.ar_on >> i & 1, lat = v.ar_lat >> i & 1, last = v.ar_last == i;
@@ -3628,7 +3630,7 @@ struct ViewPanel : Part
             g.setColour(on ? juce::Colours::black : sk.dim);
             g.setFont(ui::label(12.0f));
             g.drawText(juce::String(i + 1), r.reduced(10.0f, 8.0f), juce::Justification::topRight);
-            if (v.ar_route[i]) g.drawText(v.ar_route[i] == 1 ? "BREAK" : "KICK", r.reduced(10.0f, 0.0f).withBottom(r.getBottom() - 16.0f), juce::Justification::bottomRight);   // (what it takes, over its bar: clear of the name)
+            if (v.ar_route[i]) g.drawText(v.ar_route[i] == 1 ? "BREAK" : v.ar_route[i] == 3 ? "BRK+DR" : "KICK", r.reduced(10.0f, 0.0f).withBottom(r.getBottom() - 16.0f), juce::Justification::bottomRight);   // (what it takes, over its bar: clear of the name)
             auto bar = r.reduced(10.0f, 0.0f).withTop(r.getBottom() - 14.0f).withHeight(5.0f);
             g.setColour(on ? juce::Colours::black.withAlpha(0.3f) : sk.line);
             g.fillRect(bar);
@@ -3953,7 +3955,7 @@ struct ViewPanel : Part
         if (kind == 1) {
             if (btn(0).contains(p)) { ed.proc.viewEdit(1, 3, -1, 0, 0); return; }
             if (btn(1).contains(p)) { ed.proc.viewEdit(1, 3, 1, 0, 0); return; }
-            for (int row = 0; row < 3; ++row)
+            for (int row = 0; row < rows(); ++row)
                 for (int j = 0; j < 13; ++j) {
                     if (row == 0 && j >= 11) continue;
                     const int jj = row == 0 ? j : (j < 2 ? 11 + j : j - 2);
@@ -4295,7 +4297,7 @@ struct LoafBreakerEditor::Root : Part
         ed.proc.bseqWanted = bseqShown;
         // the pages with a view of their own, by the firmware's tabs (25 Dec 2026, the new LOAF BREAKER: one row a button):
         // ARP's EFFECTS, KEYS and MOTION, HOME's SPLIT and CHAOS, ENV's DROP
-        viewKind = dom == "ARP" ? (tab == "EFFECTS" ? 2 : tab == "KEYS" ? 1 : tab == "MOTION" ? 3 : 0)
+        viewKind = dom == "ARP" ? (tab.startsWith("EFFECTS") ? 2 : tab == "KEYS" ? 1 : tab == "MOTION" ? 3 : 0)
                  : live ? (tab == "CHAOS" ? 4 : tab == "SPLIT" ? 5 : 0)
                  : dom == "SONG" && tab == "DROP" ? 6 : 0;
         if (view.kind != viewKind) { view.kind = viewKind; view.layer = -1; view.serial = 0; }
@@ -5155,21 +5157,29 @@ void LoafBreakerEditor::fm1Action(int r)
     juce::Component::SafePointer<LoafBreakerEditor> self(this);
     auto& p = self->proc;
     auto progress = [self](int pct, const juce::String& t) { if (self) self->toast(pct >= 0 && pct < 100 ? t + " " + juce::String(pct) + "%" : t); };
-    if (r == 201 || r == 203) {
+    if (r == 201) {                      // (28 Dec 2026: the machine read first: which firmware it is on, its own breaks' keys kept)
+        p.link.fetch(progress, [self, progress](bool ok, const juce::String& t, const juce::MemoryBlock& was) {
+            if (! self) return;
+            if (! ok) { self->toast(t); return; }
+            juce::MemoryBlock img;
+            juce::String rep;
+            if (! self->proc.exportFm1(img, rep, &was)) { self->toast(rep.isEmpty() ? juce::String("EXPORT FAILED") : rep); return; }
+            juce::MessageManager::callAsync([self, progress, img, rep] {
+                if (! self) return;
+                self->proc.link.send(img, progress, [self, rep](bool k, const juce::String& u, const juce::MemoryBlock&) { if (self) self->toast(k ? u + " " + rep : u); });
+            });
+        });
+    } else if (r == 203) {
         juce::MemoryBlock img;
         juce::String rep;
         if (! p.exportFm1(img, rep)) { self->toast("EXPORT FAILED"); return; }
-        if (r == 201) {
-            p.link.send(img, progress, [self, rep](bool ok, const juce::String& t, const juce::MemoryBlock&) { if (self) self->toast(ok ? t + " " + rep : t); });
-        } else {
-            self->chooser = std::make_unique<juce::FileChooser>("Export for the FM-1",
-                juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("LOAF BREAKER.bak"), "*.bak");
-            self->chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
-                [self, img, rep](const juce::FileChooser& fc) {
-                    auto f = fc.getResult();
-                    if (self && f != juce::File()) self->toast(f.replaceWithData(img.getData(), img.getSize()) ? "EXPORTED: " + f.getFileName() : "COULD NOT WRITE");
-                });
-        }
+        self->chooser = std::make_unique<juce::FileChooser>("Export for the FM-1",
+            juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("LOAF BREAKER.bak"), "*.bak");
+        self->chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
+            [self, img, rep](const juce::FileChooser& fc) {
+                auto f = fc.getResult();
+                if (self && f != juce::File()) self->toast(f.replaceWithData(img.getData(), img.getSize()) ? "EXPORTED: " + f.getFileName() : "COULD NOT WRITE");
+            });
     } else if (r == 202) {
         p.link.fetch(progress, [self](bool ok, const juce::String& t, const juce::MemoryBlock& img) {
             if (! self) return;
