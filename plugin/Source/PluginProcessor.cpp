@@ -57,6 +57,7 @@ LoafBreakerProcessor::LoafBreakerProcessor()
     link.afterClose = [this] { if (ctlWant.load()) ctl.start(); };
     link.onRead = [](const juce::MemoryBlock& i) { Fm1Desk::keep(i); };
     link.missing = [this](const juce::MemoryBlock& sent, const juce::MemoryBlock& back) { return desk.differs(sent, back); };
+    fm1State->start();
     if (ui::settings().getUserSettings()->getBoolValue("fm1ctl", false))
         setController(true);
 }

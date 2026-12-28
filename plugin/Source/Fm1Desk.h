@@ -50,6 +50,10 @@ public:
     void getAll();                                           // the FM-1 whole into the VST
     bool getFile(const juce::File& bak);                     // a .bak into the VST
     void sendFile(const juce::File& bak);                    // a .bak to the FM-1 as it is: what it had, put back
+    void putBack();                                          // what the FM-1 had before the last send
+    bool canPutBack() const { return had != nullptr; }
+    void again(bool stopIt);                                 // the last thing asked of the FM-1, once more (stopIt: a playing FM-1 stopped first: the player's own word)
+    bool aboutFm1() const { return withFm1; }                // what `text` says is of the FM-1 (not of a file)
     bool busy() const { return working; }
     void cancel();
 
@@ -72,9 +76,11 @@ public:
 private:
     void tell(const juce::String& t, int pct = -1, bool bad = false);
     void ended(const juce::String& t, bool bad) { working = false; tell(t, -1, bad); }
-    bool begin();                                            // (false: something is under way, said)
+    bool begin(bool fm1 = true);                             // (false: something is under way, said)
     void took(const juce::MemoryBlock& i, bool isFile);
-    void fetch(std::function<void()> then);                  // the FM-1 read (img it), then
+    void fetch(std::function<void()> then, bool toSend = false);   // the FM-1 read (img it), then (toSend: it can't be playing)
+    void sendImage(const juce::MemoryBlock& b);              // a backup to the FM-1 as it is
+    void same(const std::vector<Change>& v, bool whole);     // (to Fm1State: these are now the same on both sides)
     void put(const juce::MemoryBlock& i, const juce::String& after, std::function<void(const juce::String&)> then);
     bool build(const juce::MemoryBlock& on, juce::MemoryBlock& out, juce::String& said);
     lb_diff_t diff(const juce::MemoryBlock& a, const juce::MemoryBlock& b);
@@ -86,6 +92,8 @@ private:
     std::vector<Change> plan;
     Image img;
     lb_list_t have1 {};
-    bool file = false, working = false;
+    bool file = false, working = false, withFm1 = false, stopFirst = false;
+    Image had;                                               // the FM-1 before the last send
+    std::function<void()> order;
     std::shared_ptr<bool> alive = std::make_shared<bool>(true);
 };

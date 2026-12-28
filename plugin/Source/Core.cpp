@@ -113,6 +113,7 @@ bool Core::load(juce::String& error)
     LB_FN(patOwns, "lb_pat_owns") LB_FN(patOwn, "lb_pat_own") LB_FN(chains, "lb_chains") LB_FN(chainDo, "lb_chain_do") LB_FN(kkeys, "lb_kkeys") LB_FN(kkeysDo, "lb_kkeys_do")
     LB_FN(drumSize, "lb_drum_size") LB_FN(drumRead, "lb_drum_read") LB_FN(drumPut, "lb_drum_put") LB_FN(drumRender, "lb_drum_render")
     LB_FN(kickPicOf, "lb_kick_pic_of") LB_FN(kickName, "lb_kick_name") LB_FN(kickPut, "lb_kick_put") LB_FN(kickMix, "lb_kick_mix") LB_FN(bankSwap, "lb_bank_swap")
+    LB_FN(xRuns, "lb_x_runs") LB_FN(fm1Says, "lb_fm1_says")
 #undef LB_FN
     if (abi() != LB_ABI) {
         error = "LOAF BREAKER: the core's version does not match the plugin's";

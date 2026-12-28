@@ -1,5 +1,6 @@
 #include "Fm1Desk.h"
 #include "PluginProcessor.h"
+#include "Fm1State.h"
 
 juce::File Fm1Desk::homeAt;
 juce::File Fm1Desk::home()
@@ -50,10 +51,11 @@ void Fm1Desk::tell(const juce::String& t, int pct, bool bad)
     sendChangeMessage();
 }
 
-bool Fm1Desk::begin()
+bool Fm1Desk::begin(bool fm1)
 {
     if (working || proc.link.busy()) { tell("One transfer at a time: the last one is not over.", -1, true); return false; }
     working = true;
+    withFm1 = fm1;
     return true;
 }
 
@@ -75,28 +77,47 @@ void Fm1Desk::took(const juce::MemoryBlock& i, bool isFile)
     for (auto& c : plan) if (c.dst == FM1) c.was = name(have1, c.kind, c.to);
 }
 
-void Fm1Desk::fetch(std::function<void()> then)
+void Fm1Desk::again(bool stopIt)
+{
+    if (working || ! order) return;
+    stopFirst = stopIt;
+    const auto o = order;
+    o();
+}
+
+void Fm1Desk::same(const std::vector<Change>& v, bool whole)
+{
+    std::vector<Fm1State::Item> t;
+    for (auto& c : v) if (c.kind < 2) t.push_back({ c.kind, c.dst == FM1 ? c.to : c.from, {} });
+    if (whole || ! t.empty()) proc.fm1State->exchanged(t, whole);
+}
+
+void Fm1Desk::fetch(std::function<void()> then, bool toSend)
 {
     auto a = alive;
+    const Fm1Link::Need need { toSend, toSend && stopFirst };
+    stopFirst = false;
     proc.link.fetch([this, a](int pct, const juce::String& t) { if (*a) tell(t, pct); },
                     [this, a, then](bool ok, const juce::String& t, const juce::MemoryBlock& i) {
                         if (! *a) return;
                         if (! ok) { ended(t, true); return; }
                         took(i, false);
                         if (! have()) { ended("The FM-1 sent something that is not a LOAF BREAKER backup.", true); return; }
+                        proc.fm1State->read(img);
                         tell(t);
                         then();
-                    });
+                    }, need);
 }
 
 // sent, answered on the FM-1, restarted and read back: only then `then`
 void Fm1Desk::put(const juce::MemoryBlock& i, const juce::String& after, std::function<void(const juce::String&)> then)
 {
     auto a = alive;
+    had = img;                                               // (just read, and kept in a file too)
     proc.link.send(i, [this, a](int pct, const juce::String& t) { if (*a) tell(t, pct); },
                    [this, a, after, then](bool ok, const juce::String& t, const juce::MemoryBlock& back) {
                        if (! *a) return;
-                       if (back.getSize()) took(back, false);
+                       if (back.getSize()) { took(back, false); if (have()) proc.fm1State->read(img, true); }
                        if (! ok) { ended(t + after, true); return; }
                        then(t);
                    });
@@ -124,6 +145,7 @@ juce::String Fm1Desk::differs(const juce::MemoryBlock& x, const juce::MemoryBloc
 void Fm1Desk::read()
 {
     if (! begin()) return;
+    order = [this] { read(); };
     fetch([this] { ended("FM-1 read, a dated copy kept. Listen to its kicks (>), drag what you want from one side to the other.", false); });
 }
 
@@ -200,7 +222,8 @@ void Fm1Desk::apply(const juce::File& bak)
     for (auto& c : plan) toFm1 = toFm1 || c.dst == FM1;
     if (plan.empty()) { tell("Nothing to apply: first drag an item from the left onto a box on the right."); return; }
     if (toFm1 && ! have()) { tell("Read the FM-1 first (or open a .bak backup).", -1, true); return; }
-    if (! begin()) return;
+    if (! begin(toFm1 && ! file)) return;
+    order = [this, bak] { apply(bak); };
     if (! toFm1) { carry({}); return; }
     if (file) {
         juce::MemoryBlock out;
@@ -218,13 +241,18 @@ void Fm1Desk::apply(const juce::File& bak)
         juce::String said;
         if (! build(*img, out, said)) { ended(said, true); return; }
         const auto will = diff(*img, out), moved = diff(*seen, *img);
-        if (none(will)) { carry("The FM-1 has it already."); return; }
+        const auto sent = [this] {
+            std::vector<Change> v;
+            for (auto& c : plan) if (c.dst == FM1) v.push_back(c);
+            same(v, false);
+        };
+        if (none(will)) { sent(); carry("The FM-1 has it already."); return; }
         juce::StringArray w;
         for (auto& c : plan)                                 // (a place it is about to write, that somebody wrote since)
             if (c.dst == FM1 && c.kind != 2 && has(moved, c) && has(will, c)) w.addIfNotAlreadyThere(label(c.kind, c.to) + " is now " + c.was);
         if (! w.isEmpty()) { ended("The FM-1 has changed since it was read: " + w.joinIntoString(", ") + ". Look, then APPLY again.", true); return; }
-        put(out, " Your plan is still there.", [this](const juce::String& t) { carry(t); });
-    });
+        put(out, " Your plan is still there.", [this, sent](const juce::String& t) { sent(); carry(t); });
+    }, true);
 }
 
 // the library's part, then the VST's: the FM-1's part, if any, is done
@@ -256,7 +284,7 @@ void Fm1Desk::carry(const juce::String& first)
             }
         if (from == nullptr) break;
         juce::String rep;
-        if (proc.takeFm1(*from, v, rep)) in += (int) v.size();
+        if (proc.takeFm1(*from, v, rep)) { in += (int) v.size(); if (from == img && ! file) same(of, false); }
         else { left.insert(left.end(), of.begin(), of.end()); bad.addIfNotAlreadyThere(rep.isEmpty() ? juce::String("the VST did not take them") : rep); }
         plan.erase(std::remove_if(plan.begin(), plan.end(), [&](const Change& c) { return c.dst == VST && c.src == FM1 && c.img == from; }), plan.end());
     }
@@ -282,21 +310,24 @@ void Fm1Desk::carry(const juce::String& first)
 void Fm1Desk::sendAll()
 {
     if (! begin()) return;
+    order = [this] { sendAll(); };
     fetch([this] {                                           // (read first: which firmware it is on, its own breaks' keys kept)
         juce::MemoryBlock out;
         juce::String rep;
         if (! proc.exportFm1(out, rep, img.get())) { ended(rep.isEmpty() ? juce::String("The VST could not make the FM-1's save: nothing was sent.") : rep, true); return; }
-        if (none(diff(*img, out))) { ended("The FM-1 has all of it already. " + rep, false); return; }
-        put(out, {}, [this, rep](const juce::String& t) { ended(t + " " + rep, false); });
-    });
+        if (none(diff(*img, out))) { same({}, true); ended("The FM-1 has all of it already. " + rep, false); return; }
+        put(out, {}, [this, rep](const juce::String& t) { same({}, true); ended(t + " " + rep, false); });
+    }, true);
 }
 
 void Fm1Desk::getAll()
 {
     if (! begin()) return;
+    order = [this] { getAll(); };
     fetch([this] {
         juce::String rep;
         const bool ok = proc.importFm1(*img, rep);
+        if (ok) same({}, true);
         ended(ok ? "All your FM-1 holds is in the VST (UNDO takes it back). " + rep : rep, ! ok);
     });
 }
@@ -318,9 +349,21 @@ void Fm1Desk::sendFile(const juce::File& bak)
     if (working) { begin(); return; }
     if (! bak.loadFileAsData(b)) { tell("Could not read " + bak.getFileName() + ".", -1, true); return; }
     if (! proc.listFm1(&b, l)) { tell(bak.getFileName() + " is not a LOAF BREAKER backup.", -1, true); return; }
+    sendImage(b);
+}
+
+void Fm1Desk::putBack()
+{
+    if (had == nullptr) { tell("Nothing was sent since this window's project was opened: its dated copies are all there.", -1, true); return; }
+    sendImage(*had);
+}
+
+void Fm1Desk::sendImage(const juce::MemoryBlock& b)
+{
     if (! begin()) return;
+    order = [this, b] { sendImage(b); };
     fetch([this, b] {                                        // (what it has now, kept first)
         if (none(diff(*img, b))) { ended("The FM-1 has all of it already.", false); return; }
-        put(b, {}, [this](const juce::String& t) { ended(t, false); });
-    });
+        put(b, {}, [this](const juce::String& t) { same({}, true); ended(t, false); });
+    }, true);
 }

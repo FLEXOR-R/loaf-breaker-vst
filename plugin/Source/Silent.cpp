@@ -952,6 +952,31 @@ bool LoafBreakerProcessor::putKicksFm1(juce::MemoryBlock& fm1, const std::vector
     return true;
 }
 
+juce::MemoryBlock LoafBreakerProcessor::patRead(const juce::MemoryBlock* fm1, int p)
+{
+    juce::MemoryBlock b;
+    int ok = 0;
+    onSilent(fm1 == nullptr, [&](Core& c) {
+        b.setSize(c.patSize());
+        ok = c.patRead(fm1 ? static_cast<const uint8_t*>(fm1->getData()) : nullptr, fm1 ? (uint32_t) fm1->getSize() : 0u, p, static_cast<uint8_t*>(b.getData())); });
+    return ok ? b : juce::MemoryBlock();
+}
+
+bool LoafBreakerProcessor::putPatsFm1(juce::MemoryBlock& fm1, const std::vector<juce::MemoryBlock>& blobs, const std::vector<uint8_t>& to)
+{
+    juce::MemoryBlock out(200000), all;
+    uint32_t n = 0;
+    onSilent(false, [&](Core& c) {
+        for (auto& b : blobs) if (b.getSize() == c.patSize()) all.append(b.getData(), b.getSize());
+        if (! blobs.empty() && all.getSize() == blobs.size() * c.patSize())
+            n = c.fm1PutPats(static_cast<const uint8_t*>(fm1.getData()), (uint32_t) fm1.getSize(), static_cast<const uint8_t*>(all.getData()), to.data(),
+                             (int) blobs.size(), static_cast<uint8_t*>(out.getData()), (uint32_t) out.getSize()); });
+    if (! n) return false;
+    out.setSize(n);
+    fm1 = out;
+    return true;
+}
+
 bool LoafBreakerProcessor::putKicksVst(const std::vector<juce::MemoryBlock>& blobs, const std::vector<uint8_t>& to)
 {
     if (blobs.empty()) return false;
@@ -977,6 +1002,7 @@ void LoafBreakerProcessor::startWorker()
 LoafBreakerProcessor::~LoafBreakerProcessor()
 {
     ctlWant = false;
+    fm1State->stop();
     ctl.stop();
     if (worker) worker->stopThread(4000);
     dirtyMark.cancelPendingUpdate();

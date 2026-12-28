@@ -76,6 +76,7 @@ public:
     std::atomic<bool> bseqWanted { false };
     // the window: open or not (the editor's own count); nothing is worked out for it while it is shut
     void windowOpen(bool on) { windows += on ? 1 : -1; if (worker) worker->notify(); }
+    int windowsOpen() const { return windows.load(); }
     // UNDO, REDO, A | B (28 Dec 2026, FLEXOR: "undo / redo global, A/B"): everything a SAVE keeps, a hand's gesture a step, done while the
     // music goes on (Silent.cpp). Asked here, done a moment later by the worker; histIfNew says where it stands
     enum Hist { HistUndo = 1, HistRedo, HistAB, HistCopy };
@@ -159,6 +160,8 @@ public:
     // the kicks as blobs (the library: FLEXOR, "importer des kicks de la machine, les nommer et les ranger")
     juce::MemoryBlock kickRead(const juce::MemoryBlock* fm1, int k);     // empty: none (fm1 nullptr: the VST's)
     void kickHear(const juce::MemoryBlock& blob);                        // rendered alone, played over the output
+    juce::MemoryBlock patRead(const juce::MemoryBlock* fm1, int p);      // (the same for a pattern, lb_pat_read)
+    bool putPatsFm1(juce::MemoryBlock& fm1, const std::vector<juce::MemoryBlock>& blobs, const std::vector<uint8_t>& to);
     bool putKicksFm1(juce::MemoryBlock& fm1, const std::vector<juce::MemoryBlock>& blobs, const std::vector<uint8_t>& to);
     bool putKicksVst(const std::vector<juce::MemoryBlock>& blobs, const std::vector<uint8_t>& to);
     Fm1Link link;

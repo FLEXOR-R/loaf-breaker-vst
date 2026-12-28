@@ -4,9 +4,12 @@
 #include "../Source/PluginProcessor.h"
 #include "../Source/PluginEditor.h"
 #include "../Source/Exchange.h"
+#include "../Source/Fm1State.h"
 #include "Fm1Pretend.h"
 #include <cstdio>
+#include <cstring>
 #include <deque>
+#include <set>
 #include <thread>
 
 using P = LoafBreakerProcessor;
@@ -16,6 +19,7 @@ static int oks = 0, fails = 0;
 static void told(bool ok, const juce::String& what) { if (ok) ++oks; else { ++fails; std::printf("FAIL: %s\n", what.toRawUTF8()); } }
 #define check(ok, what) do { const bool ok_ = (ok); told(ok_, what); } while (0)   // (what is said, after what is done)
 static double nowMs() { return juce::Time::getMillisecondCounterHiRes(); }
+static void lap(const char* w) { static double t = nowMs(); if (juce::SystemStats::getEnvironmentVariable("LBLINK_LAPS", {}).isNotEmpty()) std::printf("%6.1f s  %s\n", (nowMs() - t) / 1000.0, w); }
 template <class F> static void msg(F f)  // done on the message thread, as the window does
 {
     juce::WaitableEvent e;
@@ -30,10 +34,12 @@ struct Machine
     Fm1Cable::Heard heard;
     std::function<void()> act;                               // done by its own thread, when it does nothing else
     std::atomic<bool> up { false }, plugged { true }, taken { false }, back { true }, over { false }, playing { false }, pull { false };
-    std::atomic<int> press { 1 }, boots { 0 }, asks { 0 }, frames { 0 }, lost { -1 }, bad { -1 }, pulled { -1 }, answers { 0 }, given { 0 }, cut { -1 };
+    std::atomic<int> press { 1 }, boots { 0 }, asks { 0 }, frames { 0 }, lost { -1 }, bad { -1 }, pulled { -1 }, answers { 0 }, given { 0 }, cut { -1 }, reads { 0 };
     std::atomic<double> fast { FAST };
     std::thread t;
     double last = 0.0, clock = 0.0, asked = 0.0;
+    std::atomic<bool> deaf { false }, mute { false };        // nothing answered at all; the Studio's questions alone not (a CUSTOM without it)
+    juce::String id;                                         // who it says it is, when it is not itself (under c)
 };
 static Machine M;
 static int mUsb() { return M.up && M.plugged; }
@@ -43,6 +49,68 @@ static uint32_t mMs()
     if (M.last > 0.0) M.clock += (n - M.last) * M.fast;
     M.last = n;
     return (uint32_t) (uint64_t) M.clock;
+}
+static int mSend(const uint8_t* p, uint32_t n);
+// its Studio (app/ui/studio.c), its music: the firmware itself, a core of its own with the FM-1's own breaks alone, on the machine's thread. What it has saved
+// is the machine's flash: read from it at a start, written into it when it saves (its SAVE, or a backup of a stopped one)
+static struct Brain
+{
+    Core c;
+    juce::MemoryBlock img { 200000 };
+    bool on = false;
+    void run(int ms) { float lr[2 * 64]; for (int i = 0; i < ms; ++i) { c.ms(0); c.audio(lr, 44); } }
+    void start()
+    {
+        juce::String e;
+        on = false;
+        const uint32_t n = fp_image(static_cast<uint8_t*>(img.getData()), (uint32_t) img.getSize());
+        if (! n || ! c.load(e)) return;
+        char rep[1024];
+        c.init(100);
+        if (c.fm1Import(static_cast<const uint8_t*>(img.getData()), n, rep, sizeof rep) != 0) return;
+        std::vector<uint8_t> f(c.flashSize());
+        c.flashGet(f.data(), (uint32_t) f.size());
+        if (! c.load(e)) return;
+        c.flashSet(f.data(), (uint32_t) f.size());
+        c.roles(1);
+        c.init(2500);
+        M.playing = false;
+        on = true;
+    }
+    void saved()
+    {
+        char rep[1024];
+        const uint32_t n = fp_image(static_cast<uint8_t*>(img.getData()), (uint32_t) img.getSize());
+        std::vector<uint8_t> o(200000);
+        const uint32_t k = c.fm1ExportFor(static_cast<const uint8_t*>(img.getData()), n, o.data(), (uint32_t) o.size(), rep, sizeof rep);
+        if (k && (k != n || std::memcmp(o.data(), img.getData(), n) != 0)) fp_save(o.data(), k);
+    }
+    void play(bool p) { if (p != (c.playing() != 0)) { c.button(LB_PLAY, 1); run(4); c.button(LB_PLAY, 0); run(4); } }
+    void says(const std::vector<uint8_t>& v)
+    {
+        static uint8_t o[65536];
+        play(M.playing);
+        const uint32_t n = c.fm1Says(v.data(), (uint32_t) v.size(), o, sizeof o);
+        for (uint32_t i = 0, a = 0; i < n; ++i) if (o[i] == 0xF7) { mSend(o + a, i + 1 - a); a = i + 1; }
+        run(8);
+        M.playing = c.playing() != 0;
+        if (v.size() > 5 && v[3] == 9 && v[5] == 3) { run(60); saved(); }
+    }
+} B;
+static bool frameIs(const std::vector<uint8_t>& v, uint8_t cmd)   // (of the update's: 00 59 cmd, packed low bits first)
+{
+    return v.size() > 4 && v[0] == 0 && (v[1] | (v[2] & 3) << 7) == (0x59 << 1) && ((v[2] >> 2) | (v[3] & 7) << 5) == cmd;
+}
+static void saysId()
+{
+    std::vector<uint8_t> m { 0, 0x59, 0x11, 27, 0, 0 }, o { 0xF0 };
+    uint32_t acc = 0, nb = 0, sum = 0;
+    for (int i = 0; i < 27; ++i) m.push_back(i < M.id.length() ? (uint8_t) M.id[i] : 0), sum += m.back();
+    m.push_back((uint8_t) ~sum);
+    for (auto b : m) { acc |= (uint32_t) b << nb; nb += 8; while (nb >= 7) { o.push_back(acc & 0x7F); acc >>= 7; nb -= 7; } }
+    if (nb) o.push_back(acc & 0x7F);
+    o.push_back(0xF7);
+    mSend(o.data(), (uint32_t) o.size());
 }
 static int mSend(const uint8_t* p, uint32_t n)
 {
@@ -58,11 +126,20 @@ static int mSend(const uint8_t* p, uint32_t n)
 }
 static int mGet(uint8_t* dst, uint32_t max)
 {
-    const juce::ScopedLock sl(M.c);
-    if (M.in.empty()) return 0;
-    const auto v = std::move(M.in.front());
-    M.in.pop_front();
-    if (v.size() > max) return 0;
+    std::vector<uint8_t> v;
+    juce::String as;
+    {
+        const juce::ScopedLock sl(M.c);
+        if (M.in.empty()) return 0;
+        v = std::move(M.in.front());
+        M.in.pop_front();
+        as = M.id;
+    }
+    if (v.size() > max || M.deaf) return 0;
+    if (as.isNotEmpty()) { if (frameIs(v, 0x11)) saysId(); if (! as.startsWith("FM-1_2623")) return 0; if (frameIs(v, 0x11)) return 0; }
+    if (v.size() > 3 && v[0] == 0x7D && v[1] == 0x43 && v[2] == 0x48) { if (B.on && ! M.mute && ! fp_taking()) B.says(v); return 0; }
+    if (frameIs(v, 0x42)) ++M.reads;
+    if (frameIs(v, 0x42) && ! M.playing && B.on) B.saved();  // (a stopped one saves before it is read)
     std::memcpy(dst, v.data(), v.size());
     return (int) v.size();
 }
@@ -92,6 +169,7 @@ static void machine()
     while (! M.over) {
         juce::Thread::sleep(40);                             // (it starts)
         while (! M.over && ! M.back) juce::Thread::sleep(5);
+        B.start();
         M.up = true;
         const int r = fp_run(&w);
         M.up = false;
@@ -146,6 +224,188 @@ struct Daw                               // the DAW: the VST's own changes go th
     }
     ~Daw() { stop = true; t.join(); }
 };
+
+using S = Fm1State;
+struct Seen : juce::ChangeListener       // every state it went through
+{
+    P& p;
+    std::set<S::At> at;
+    explicit Seen(P& pr) : p(pr) { p.fm1State->addChangeListener(this); }
+    ~Seen() override { p.fm1State->removeChangeListener(this); }
+    void changeListenerCallback(juce::ChangeBroadcaster*) override { at.insert(p.fm1State->now().at); }
+};
+template <class Done, class Holds, class Kick, class Same>
+static void states(P& p, juce::String& text, Done done, Holds holds, const juce::MemoryBlock&, const juce::MemoryBlock& first, Kick kick, Same same)
+{
+    S& s = *p.fm1State;
+    S::Now n;
+    std::unique_ptr<Seen> seen;
+    auto look = [&] { msg([&] { n = s.now(); }); };
+    auto until = [&](std::function<bool()> f, double ms = 20000.0) {
+        for (const double t = nowMs(); nowMs() - t < ms; juce::Thread::sleep(3)) { look(); if (f()) return true; }
+        return false;
+    };
+    auto becomes = [&](S::At a, const char* word, const char* what) {
+        const bool ok = until([&] { return n.at == a && n.word.contains(word); });
+        check(ok, juce::String(what) + ": " + n.word + " / " + n.line);
+        return ok;
+    };
+    auto plug = [&](bool on) { if (on) { M.plugged = true; return; } M.plugged = false; until([&] { return n.at == S::At::None; }); };
+    auto act = [&] { S::Act a = S::Act::Nothing; msg([&] { a = s.act(); }); return a; };
+    auto itsOwn = [&](const juce::MemoryBlock& i) { itself([&] { fp_new(); fp_save(static_cast<const uint8_t*>(i.getData()), (uint32_t) i.getSize()); B.start(); }); };
+    const auto was = holds();
+    msg([&] { s.load({}); p.windowOpen(true); seen = std::make_unique<Seen>(p); });
+
+    M.plugged = false;
+    becomes(S::At::None, "NOT PLUGGED", "nothing plugged in");
+    check(n.act == S::Act::OpenBackup && act() == S::Act::OpenBackup, "a backup opened: the window's to do");
+    M.reads = 0;
+    M.taken = true, plug(true);
+    becomes(S::At::Held, "ANOTHER PROGRAM", "held by another program");
+    M.taken = false;
+    becomes(S::At::There, "1.0.0", "let go: asked again by itself");
+    check(n.edition == 1 && n.playing == 0 && n.act == S::Act::Compare, "which one, stopped, to compare");
+    itself([&] { B.play(true); M.playing = true; });
+    msg([&] { s.ask(); });
+    check(until([&] { return n.playing == 1 && n.line.contains("playing"); }), "playing: known at a click: " + n.line);
+    itself([&] { B.play(false); M.playing = false; });
+    auto as = [&](const char* id) { plug(false); { const juce::ScopedLock sl(M.c); M.id = id; } plug(true); };
+    as("FM-1_6010000"), becomes(S::At::Other, "NO LOAF BREAKER", "another firmware");
+    check(n.act == S::Act::Install, "how to install it");
+    as("FM-1_2623020950"), becomes(S::At::Old, "0.9.50", "too old");
+    as("FM-1_2623"), becomes(S::At::Old, "TOO OLD", "one of the first");
+    as("FM-1_2623021037"), becomes(S::At::There, "0.9.137", "the players' until 1.0.0");
+    as("FM-1_2623031005"), becomes(S::At::There, "1.9.5", "one of the next");
+    as("");
+    M.deaf = true, plug(false), plug(true);
+    becomes(S::At::Other, "DOESN'T ANSWER", "it says nothing");
+    M.deaf = false;
+    act();
+    becomes(S::At::There, "1.0.0", "asked again, it answers");
+    M.mute = true, plug(false), plug(true);
+    check(until([&] { return n.at == S::At::There && ! n.asking && n.playing < 0; }), "a CUSTOM without the Studio: playing or not isn't said: " + n.line);
+    M.mute = false;
+    {
+        int other = 0;
+        plug(false);
+        check(Fm1Port::take(&other), "nobody has the ports between two questions");
+        plug(true);
+        becomes(S::At::Held, "ANOTHER LOAF BREAKER", "another window of this program has it");
+        Fm1Port::leave(&other);
+        becomes(S::At::There, "1.0.0", "free again: seen by itself");
+    }
+    check(M.reads == 0, "never read by itself: " + juce::String(M.reads.load()));
+
+    // read, sent, refused, restarted
+    msg([&] { seen->at.clear(); });
+    act();
+    check(until([&] { return n.at == S::At::Both || n.at == S::At::Same; }) && seen->at.count(S::At::Reading), "read when asked: " + n.word + " / " + n.line);
+    M.press = 0, M.asked = -1.0e9;
+    msg([&] { p.desk.sendAll(); });
+    becomes(S::At::Press, "PRESS SEL", "the question");
+    check(n.seconds > 0 && n.seconds <= 60 && n.act == S::Act::How && act() == S::Act::How, "its seconds counted, how to answer: " + juce::String(n.seconds));
+    M.press = 2;
+    becomes(S::At::Failed, "HOME WAS PRESSED", "refused there");
+    check(n.line.contains("HOME was pressed") && n.act == S::Act::Again, "why, and again: " + n.line);
+    M.press = 1, M.asked = -1.0e9;
+    act();
+    becomes(S::At::Done, "SENT AND CHECKED", "sent again");
+    check(seen->at.count(S::At::Sending) && seen->at.count(S::At::Restart), "sending and restarting were said");
+    check(n.act == S::Act::PutBack, "what it had can be put back");
+    M.asked = -1.0e9;
+    act();
+    check(until([&] { return ! p.desk.busy() && (n.at == S::At::Here || n.at == S::At::Done); }) && same(holds(), was).isEmpty(), "put back: " + n.word + " / " + same(holds(), was));
+    itself([&] { B.play(true); M.playing = true; });
+    msg([&] { p.desk.sendAll(); });
+    becomes(S::At::Failed, "PLAYING", "a playing FM-1");
+    check(n.act == S::Act::StopAndSend && M.playing, "stopped only when asked");
+    M.asked = -1.0e9;
+    act();
+    becomes(S::At::Done, "SENT", "stopped, then sent");
+    check(! M.playing, "it doesn't play any more");
+    M.frames = 0, M.pulled = 40;
+    msg([&] { p.desk.read(); });
+    becomes(S::At::Failed, "WENT AWAY", "unplugged as it is read");
+    check(n.act == S::Act::Nothing, "nothing to press without it");
+    M.pulled = -1, M.plugged = true;
+    check(until([&] { return n.at != S::At::Failed; }), "back again: " + n.word);
+
+    // ----------------------------------------------------------------- what the last exchange left, in the project ---
+    lap("what the last exchange left, in the project");
+    auto one = [](const std::vector<S::Item>& v, int kind, int i) { return v.size() == 1 && v[0].kind == kind && v[0].i == i; };
+    becomes(S::At::Same, "SAME AS HERE", "plugged in again after an exchange: what is known of it");
+    check(n.act == S::Act::Compare && n.line.contains("since is known once it is read"), "and no more is said: " + n.line);
+    const auto k2 = kick(&first, 1), k9 = kick(&first, 8);
+    msg([&] { p.putKicksVst({ k2 }, { 3 }); });
+    becomes(S::At::Here, "1 CHANGED HERE", "a kick changed here");
+    check(one(n.here, 0, 3) && n.act == S::Act::SendThese && n.line.contains("K4 "), "which one: " + n.line);
+    msg([&] { p.history(P::HistUndo); });
+    becomes(S::At::Same, "SAME", "undone: the same again");
+    msg([&] { p.putKicksVst({ k2 }, { 3 }); });
+    becomes(S::At::Here, "1 CHANGED HERE", "changed again");
+    juce::MemoryBlock i = holds();
+    msg([&] { p.putKicksFm1(i, { k9 }, { 11 }); });
+    itsOwn(i);
+    msg([&] { p.desk.read(); });
+    becomes(S::At::Both, "1 HERE, 1 THERE", "changed on both sides");
+    check(one(n.here, 0, 3) && one(n.there, 0, 11) && n.act == S::Act::Compare && act() == S::Act::Compare, "which ones: " + n.line);
+    msg([&] { p.history(P::HistUndo); });
+    becomes(S::At::Moved, "1 CHANGED ON THE FM-1", "changed there only");
+    check(one(n.there, 0, 11) && n.act == S::Act::Get, "what: " + n.line);
+    msg([&] { p.putKicksVst({ p.kickRead(&i, 11) }, { 11 }); });   // (the same change made here)
+    check(until([&] { return n.at == S::At::Same && n.here.empty() && n.there.empty(); }), "the same thing on both sides is no difference: " + n.word + " " + n.line);
+    msg([&] { p.desk.getAll(); });
+    check(until([&] { return n.at == S::At::Same && ! p.desk.busy() && s.still(); }), "everything got: " + n.word + " " + n.line);
+    itself([&] { lb_xaddr_t a {}; a.kind = 1; a.a = 0; lb_xknob_t t {}; B.c.xTurn(a, 0, 5, &t); B.run(20); });
+    msg([&] { s.ask(); });
+    becomes(S::At::Moved, "CHANGED ON THE FM-1", "a knob turned on it, not saved");
+    check(n.there.empty() && n.act == S::Act::Compare, "what is not known: " + n.line);
+    M.reads = 0;
+    msg([&] { p.desk.read(); });
+    check(until([&] { return n.at == S::At::Moved && n.there.size() == 1; }), "read: " + n.word + " " + n.line);
+
+    juce::MemoryBlock project, without;                      // the project shut and opened again
+    until([&] { return s.still(); });
+    const auto had = s.memories();
+    msg([&] { p.getStateInformation(project); s.load({}); p.getStateInformation(without); });
+    check(had.size() == 1 && project.getSize() > without.getSize() + 1000 && project.getSize() < without.getSize() + 20000,
+          "the memory's place in a project: " + juce::String((int) (project.getSize() - without.getSize())) + " bytes");
+    plug(false), plug(true);
+    becomes(S::At::There, "1.0.0", "a project that knows nothing of it");
+    msg([&] { p.setStateInformation(project.getData(), (int) project.getSize()); });
+    check(until([&] { return n.at == S::At::Same || n.at == S::At::Moved; }) && s.memories().size() == 1 && s.memories()[0].when == had[0].when, "opened again, it is known: " + n.word + " " + n.line);
+    { juce::MemoryBlock bad_(project); static_cast<char*>(bad_.getData())[bad_.getSize() - 40] ^= 0x55; msg([&] { p.setStateInformation(bad_.getData(), (int) bad_.getSize()); }); until([&] { return s.still(); }); }
+    msg([&] { p.setStateInformation(project.getData(), (int) project.getSize()); });
+    check(until([&] { return n.at == S::At::Same || n.at == S::At::Moved; }), "a project damaged there does nothing worse");
+
+    // two FM-1s, one after the other
+    const auto a1 = holds();
+    juce::MemoryBlock a2 = first;
+    msg([&] {
+        std::vector<juce::MemoryBlock> v;
+        std::vector<uint8_t> to;
+        for (int j = 0; j < 14; ++j) v.push_back(p.kickRead(&a1, (j + 5) % 14)), to.push_back((uint8_t) j);
+        p.putKicksFm1(a2, v, to);
+    });
+    msg([&] { p.desk.getAll(); });
+    check(until([&] { return n.at == S::At::Same && ! p.desk.busy(); }), "the first one: " + n.word);
+    plug(false), itsOwn(a2), plug(true);
+    until([&] { return n.at != S::At::None && ! n.asking; });
+    msg([&] { p.desk.read(); });
+    check(until([&] { return n.at == S::At::Both && ! p.desk.busy() && s.still(); }) && n.word.contains("NOT THE SAME"), "the second one, never met: " + n.word + " " + n.line);
+    M.press = 1, M.asked = -1.0e9;
+    msg([&] { p.desk.sendAll(); });
+    becomes(S::At::Done, "SENT", "sent to the second");
+    check(until([&] { return s.memories().size() == 2; }), "a memory for each: " + juce::String((int) s.memories().size()));
+    msg([&] { p.putKicksVst({ p.kickRead(&a2, 5) }, { 4 }); });
+    becomes(S::At::Here, "1 CHANGED HERE", "against the second");
+    plug(false), itsOwn(a1), plug(true);
+    until([&] { return n.at != S::At::None && ! n.asking; });
+    msg([&] { p.desk.read(); });
+    check(until([&] { return ! p.desk.busy() && s.still() && n.at != S::At::Reading; }) && s.memories().size() == 2, "the first one again: its own memory: " + n.word + " " + n.line);
+    check(done([&] { p.desk.getAll(); }), "for what follows (" + text + ")");
+    msg([&] { seen.reset(); p.windowOpen(false); });
+}
 
 static int run(const char* bakPath, const char* keep, const char* picsTo)
 {
@@ -240,6 +500,7 @@ static int run(const char* bakPath, const char* keep, const char* picsTo)
     }
 
     // ------------------------------------------------------------------------------------------------- reading ---
+    lap("reading");
     juce::Thread::sleep(200);
     settled();
     check(done([&] { p.desk.read(); }), "read: " + text);
@@ -266,6 +527,7 @@ static int run(const char* bakPath, const char* keep, const char* picsTo)
     check(p.desk.have() && *p.desk.image() == first, "all of it: what was read before is still there");
 
     // ------------------------------------------------------------------------------------------------- sending ---
+    lap("sending");
     settled();
     const auto was = holds();
     M.press = 2;
@@ -284,7 +546,7 @@ static int run(const char* bakPath, const char* keep, const char* picsTo)
     M.playing = false;
     check(holds() == was, "playing: the FM-1 is as it was");
     auto cutAt = [&](int k) {
-        M.given = 0, M.cut = k;                              // (piece 0: the reading's request, 1 the sending's)
+        M.given = 0, M.cut = k;                              // (pieces 0 to 2 who it is, 3 the reading's request, 4 the sending's)
         check(! done([&] { p.desk.sendAll(); }) && said("went away: nothing changed"), "unplugged as it is sent: told (" + text + ")");
         M.cut = -1, M.plugged = true;
         const double t = nowMs();
@@ -292,7 +554,7 @@ static int run(const char* bakPath, const char* keep, const char* picsTo)
         check(as, "unplugged as it is sent: the FM-1 is as it was");
         check(nowMs() - t < 12000.0 / FAST + 500.0, "and answers again soon: " + juce::String(nowMs() - t, 0) + " ms here");
     };
-    cutAt(3), cutAt(25), cutAt(60);
+    cutAt(6), cutAt(28), cutAt(63);
     {
         std::thread hand([&] { while (p.link.where() != Fm1Link::Sending) juce::Thread::sleep(1); while (M.given < 30) juce::Thread::sleep(1); msg([&] { p.desk.cancel(); }); });
         M.given = 0;
@@ -327,6 +589,7 @@ static int run(const char* bakPath, const char* keep, const char* picsTo)
     check(done([&] { p.desk.sendFile(D::copies().getLast()); }) && said("already"), "put back again: nothing to do (" + text + ")");
 
     // ------------------------------------------------------------------------------------------------ the plan ---
+    lap("the plan");
     check(done([&] { p.desk.read(); }), "read before the plan");
     const auto vk3 = kick(nullptr, 2), vk7 = kick(nullptr, 6), fk5 = kick(&first, 4), fk2 = kick(&first, 1);
     check(vk3.getSize() > 0 && vk3 != fk5 && vk7 != fk2, "two kicks to cross");
@@ -354,6 +617,7 @@ static int run(const char* bakPath, const char* keep, const char* picsTo)
         juce::MemoryBlock i = before;
         msg([&] { p.putKicksFm1(i, { fk2 }, { 4 }); });
         fp_save(static_cast<const uint8_t*>(i.getData()), (uint32_t) i.getSize());
+        B.start();
     });
     M.press = 1;
     check(! done([&] { p.desk.apply(); }) && said("K5 is now") && p.desk.planned().size() == 7, "changed since: stopped, told (" + text + ")");
@@ -375,6 +639,7 @@ static int run(const char* bakPath, const char* keep, const char* picsTo)
     { const auto d = same(after, before); check(d == "K5, K10, K11", "nothing else moved on the FM-1: " + d); }
 
     // ------------------------------------------------------------------------------------ a .bak in its place ---
+    lap("a .bak in its place");
     const auto file = home.getChildFile("mine.bak"), to = home.getChildFile("new.bak");
     file.replaceWithData(first.getData(), first.getSize());
     msg([&] { p.desk.add({ 0, D::VST, 0, D::FM1, 0, {}, "VST K1", "", {} }); check(p.desk.open(file) && p.desk.fromFile() && p.desk.planned().empty(), "a .bak open: another machine's plan is not for it"); });
@@ -387,13 +652,19 @@ static int run(const char* bakPath, const char* keep, const char* picsTo)
     msg([&] { check(! p.desk.open(kept) && p.desk.text.contains("not a LOAF BREAKER backup"), "not a backup: told"); });
 
     // ----------------------------------------------------------------------------------------- everything back ---
+    lap("everything back");
     check(done([&] { p.desk.getAll(); }) && said("in the VST"), "the FM-1 whole into the VST (" + text + ")");
     juce::Thread::sleep(300);
     { juce::MemoryBlock b; juce::String rep; msg([&] { p.exportFm1(b, rep, p.desk.image().get()); }); check(same(b, holds()).isEmpty(), "the VST is the FM-1: " + same(b, holds())); if (keep) { home.getSiblingFile(keep).withFileExtension("a").replaceWithData(b.getData(), b.getSize()); const auto h = holds(); home.getSiblingFile(keep).withFileExtension("b").replaceWithData(h.getData(), h.getSize()); } }
     msg([&] { p.desk.getFile(file); check(! p.desk.failed, "a .bak into the VST: " + p.desk.text); });
     check(copies() >= 4, "every state it had is kept: " + juce::String(copies()));
 
+    // ----------------------------------------------------------------------------------- the state, always known ---
+    lap("the state, always known");
+    states(p, text, done, holds, bak, first, kick, same);
+
     // -------------------------------------------------------------------------- the VST shut in the middle of it ---
+    lap("the VST shut in the middle of it");
     msg([&] { p.desk.read(); });
     juce::Thread::sleep(30);
     const double t0 = nowMs();

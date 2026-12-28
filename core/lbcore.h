@@ -518,6 +518,14 @@ LB_API int lb_kick_mix(const uint8_t *from, const uint8_t *keep, uint32_t parts,
  * (34 MB): what isn't one is refused, 0, the old one stays. The core that plays first, then the silent one; the old one can go once both have the new and a
  * hand-over (lb_twin_put) taken after it */
 LB_API int lb_bank_swap(const uint8_t *p, uint32_t n);
+
+/* ---- a real FM-1 beside it (lbfm1.c) ---- */
+/* HAND: the detents lb_x_turn, step, put and pick have really turned since it was last asked, in their order, as runs of one knob one way: what an FM-1
+ * whose kick is the same has to be turned by to stay the same. Up to `max` runs, 0 none; more: *lost 1, some were not written down (256 wait at most) */
+typedef struct { lb_xaddr_t ad; int8_t knob; int16_t n; } lb_xrun_t;
+LB_API int lb_x_runs(lb_xrun_t *out, int max, int *lost);
+/* a test: this core as the FM-1 at the other end of the cable: a SysEx to it (F0 and F7 off), what it sends back, whole messages one after another; their length */
+LB_API uint32_t lb_fm1_says(const uint8_t *in, uint32_t n, uint8_t *out, uint32_t cap);
 #ifdef __cplusplus
 }
 #endif

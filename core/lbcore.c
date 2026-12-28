@@ -1836,10 +1836,12 @@ static int x_mty(void)                   /* (MID TYPE's band asked: its four car
     return 0;
 #endif
 }
+static lb_xaddr_t x_ad_now;              /* (the address entered: lb_x_runs) */
 static int lb_x_enter(lb_xaddr_t x)
 {
     pos_t pos;
     uint32_t e;
+    x_ad_now = x;
     x_band = 0u;
     x_fix = x.kind == 1u ? (x.a >= ED_MR ? 1u : x.c && x_bands(x) ? 8u : 0u) : 0u;
     memcpy(&lb_xui, &ui, sizeof ui);
@@ -2009,9 +2011,11 @@ int lb_x_read(const lb_xaddr_t *ad, int n, lb_xknob_t *out)
     }
     return ok;
 }
+static void x_ran(int knob, int d);      /* (lbfm1.c: written down for a real FM-1 that follows) */
 static void lb_x_turn1(int knob, int d)
 {
     const int fx = x_kind_now != 4u && x_fx();
+    x_ran(knob, d);
     if (x_mty() && knob >= 0 && knob < 4) {
         if (!knob)
             page_turn(x_band - 1u, d);
@@ -2160,3 +2164,4 @@ int lb_x_step(lb_xaddr_t ad, int knob, int steps, lb_xknob_t *after)
     return done;
 }
 #include "lbwin.c"
+#include "lbfm1.c"
