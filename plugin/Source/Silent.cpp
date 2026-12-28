@@ -31,6 +31,7 @@ bool LoafBreakerProcessor::pushClone(uint8_t tag)
     c.ext = extDone;
     c.tag = tag;
     c.hands = gestHands;
+    c.at = nowMs();
     const auto r = readyQ.write(1);
     if (r.blockSize1 > 0) readyI[r.startIndex1] = i;
     else if (r.blockSize2 > 0) readyI[r.startIndex2] = i;
@@ -359,13 +360,15 @@ void LoafBreakerProcessor::servePictures(Core& c)
         if (wtNew) v.lastWy = v.wy, v.lastWya = v.wya, v.lastTb = t, v.lastPl = p, v.lastOn = on;
     }
     const uint32_t sig = c.picSig(what);
-    const bool picNew = ! (sig == v.sig && what == v.what && ms == v.ms && n == v.n);
-    if (! picNew && ! wtNew) return;
-    if (picNew) {
+    bool picNew = ! (sig == v.sig && what == v.what && ms == v.ms && n == v.n);
+    if (picNew || (&c == &twin && now - v.drawnAt > 400.0)) {   // (again 0.4 s later, and on: picSig doesn't tell all a sound is made of)
         v.tmp.assign((size_t) n * 5, 0.0f);
         c.pic(what, n, ms, v.tmp.data());
-        v.sig = sig, v.what = what, v.ms = ms, v.n = n;
+        v.sig = sig, v.what = what, v.ms = ms, v.n = n, v.drawnAt = now;
+        picNew = picNew || v.tmp != v.shown;
+        if (picNew) v.shown = v.tmp;
     }
+    if (! picNew && ! wtNew) return;
     const juce::SpinLock::ScopedLockType sl(picLock);
     if (picNew) {
         picBuf.cols.swap(v.tmp);
@@ -384,7 +387,26 @@ void LoafBreakerProcessor::servePictures(Core& c)
 void LoafBreakerProcessor::editName(const juce::String& s)
 {
     const juce::SpinLock::ScopedLockType nl(nameLock);
-    s.copyToUTF8(nameNow, sizeof nameNow);
+    Named* n = nullptr;
+    char t[sizeof n->t] {};
+    s.copyToUTF8(t, sizeof t);
+    for (int i = 0; i < nNames; ++i) if (std::strcmp(names[i].t, t) == 0) n = &names[i];
+    if (n == nullptr) {
+        if (nNames == 8) { std::memmove(names, names + 1, 7 * sizeof names[0]); nNames = 7; }
+        n = &names[nNames++];
+        std::memcpy(n->t, t, sizeof t);
+    }
+    n->at = nowMs();
+}
+
+juce::String LoafBreakerProcessor::histCall(double from, uint32_t d)   // the step's name: what was turned since the gesture began, else what changed
+{
+    juce::StringArray a;
+    {
+        const juce::SpinLock::ScopedLockType nl(nameLock);
+        for (int i = 0; i < nNames; ++i) if (names[i].at >= from - 400.0) a.add(juce::String::fromUTF8(names[i].t));   // (a gesture ends 450 ms after its last command)
+    }
+    return a.size() == 1 || a.size() == 2 ? a.joinIntoString(" + ") : histKinds(d);
 }
 
 juce::String LoafBreakerProcessor::histKinds(uint32_t d) const
@@ -413,8 +435,7 @@ void LoafBreakerProcessor::histClone(const Clone& c)
         if (! histOpen) histEval(c.ext);
         histKeep(histBefore, &histBefore);
         histOpen = true;
-        const juce::SpinLock::ScopedLockType nl(nameLock);
-        nameNow[0] = 0;                  // (a new gesture: its own name, said as it goes)
+        histFrom = c.at;
     } else
         histClose(c.ext, c.hands);
 }
@@ -427,15 +448,12 @@ void LoafBreakerProcessor::histClose(uint32_t ext, uint8_t hands)
     const uint32_t d = twin.stateDiff(stB.data(), stPlain.data()), sel = 1u << LB_ST_KICKSEL | 1u << LB_ST_BRKSEL;
     histMade = false;
     histLate = true, histExt = ext, histAt = nowMs();
-    {
-        const juce::SpinLock::ScopedLockType nl(nameLock);
-        histName = juce::String::fromUTF8(nameNow);
-    }
+    histName = histCall(histFrom, d);
     if (d == 0 || (! (d & ~sel) && hands == 1)) return;   // (keys played while a song moves on: nobody's step)
     auto s = std::make_unique<HistoryStep>();
     s->from = histBefore;
     histKeep(s->to, &histBefore);
-    s->what = histName.isNotEmpty() ? histName : histKinds(d);
+    s->what = histName;
     hist.push(std::move(s));
     histMade = true;
     histSay({});

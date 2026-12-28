@@ -146,6 +146,7 @@ void lb_twin_take(int what, uint8_t *b)    /* (between two calls of the core, as
         memcpy(d, rf_image, sizeof rf_image);
     } else {
         h.n = (uint32_t)tw_total;
+        SNAP_BAR();
         for (i = 0; i < tw_n; i++) {
             memcpy(d, tw_part[i].at, tw_part[i].n);
             d += tw_part[i].n;
@@ -188,6 +189,7 @@ int lb_twin_put(int what, const uint8_t *b)   /* in the silent core: 1 it is the
         const uintptr_t lo = tw_lo, hi = snap_hi, span = tw_span, from = (uintptr_t)h.lo;
         memcpy(seg, snap_seg, sizeof seg);
         memcpy(mine, tw_part, sizeof mine);
+        SNAP_BAR();
         for (i = 0; i < n; i++) {
             uintptr_t *w = (uintptr_t *)(void *)mine[i].at;
             size_t k, nw = mine[i].n / sizeof *w;
@@ -197,6 +199,7 @@ int lb_twin_put(int what, const uint8_t *b)   /* in the silent core: 1 it is the
                 if (w[k] - from < span)
                     w[k] = w[k] - from + lo;
         }
+        SNAP_BAR();
         memcpy(tw_part, mine, sizeof mine);
         memcpy(snap_seg, seg, sizeof seg);
         tw_n = n, tw_total = ct, tw_lo = lo, tw_span = span;
@@ -206,3 +209,5 @@ int lb_twin_put(int what, const uint8_t *b)   /* in the silent core: 1 it is the
     }
     return 1;
 }
+/* the scratch lb_scan and the like keep a copy in: the same one from one copy handed over to the next (core/twintest.c) */
+const void *lb_twin_scratch(void) { return lb_snapbuf; }

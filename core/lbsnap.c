@@ -146,9 +146,13 @@ static uint8_t *snap_new(void)
     }
     return snap_total ? (uint8_t *)malloc(snap_total) : 0;
 }
+/* The whole of the variables read or written through plain addresses: the compiler must not think that a static nobody takes the
+ * address of can't have moved (28 Dec 2026: gcc dropped lbtwin.c's `lb_snapbuf = sb`, 4 MB lost at each copy). Before and after. */
+#define SNAP_BAR() __asm__ __volatile__("" ::: "memory")
 static void snap_take(uint8_t *b)
 {
     int i;
+    SNAP_BAR();
     for (i = 0; i < snap_nseg; i++) {
         memcpy(b, snap_seg[i].at, snap_seg[i].n);
         b += snap_seg[i].n;
@@ -157,8 +161,10 @@ static void snap_take(uint8_t *b)
 static void snap_put(const uint8_t *b)
 {
     int i;
+    SNAP_BAR();
     for (i = 0; i < snap_nseg; i++) {
         memcpy(snap_seg[i].at, b, snap_seg[i].n);
         b += snap_seg[i].n;
     }
+    SNAP_BAR();
 }

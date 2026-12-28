@@ -1,5 +1,6 @@
 // lbsafe: the plugin's own processor, played by a thread as a DAW does, while UNDO, REDO, A | B, projects opened, the FM-1's
-// backups and the library's kicks go through it (28 Dec 2026). Every state is compared by a core of the test's own. lbsafe [seed] [gestures]
+// backups and the library's kicks go through it (28 Dec 2026). Every state is compared by a core of the test's own. lbsafe [seed] [gestures] [OUT]: the
+// project of the gestures kept too, as a plugin of before the 28th wrote it (for lbrender)
 #include "../Source/PluginProcessor.h"
 #include <cstdio>
 #include <random>
@@ -81,6 +82,20 @@ struct Judge                             // two images: is it the same project?
         c.stateGet(raw.data(), out.data());
         c.unload();
     }
+    bool picture(const juce::MemoryBlock& im, int what, int n, int ms, std::vector<float>& out)   // the kick's or a drum's, by a core that does nothing else
+    {
+        juce::String e;
+        c.load(e);
+        c.flashSet(static_cast<const uint8_t*>(im.getData()), (uint32_t) im.getSize());
+        const auto& bank = Core::bankFile();
+        c.bank(static_cast<const uint8_t*>(bank.getData()), (uint32_t) bank.getSize());
+        c.roles(1);
+        c.init(100);
+        out.assign((size_t) n * 5, 0.0f);
+        c.pic(what, n, ms, out.data());
+        c.unload();
+        return true;
+    }
     uint32_t diff(const juce::MemoryBlock& x, const juce::MemoryBlock& y)
     {
         if (x == y) return 0;
@@ -118,7 +133,7 @@ static bool ask(P& p, P::Hist h)         // asked, and done
 }
 static void press(P& p, int b, int ms = 30) { p.send(P::CmdButton, b, 1); wait(ms); p.send(P::CmdButton, b, 0); wait(ms); }
 
-static int run(uint32_t seed, int G)
+static int run(uint32_t seed, int G, const char* keep)
 {
     std::mt19937 rnd(seed);
     auto r = [&](int n) { return (int) (rnd() % (uint32_t) n); };
@@ -176,7 +191,7 @@ static int run(uint32_t seed, int G)
         kept.push_back(b);
     }
     std::printf("gestures: %d that change something, %d that do not\n", moved, same);
-    {                                    // all of them back, one by one, then all again
+    if (moved > 0) {                     // all of them back, one by one, then all again
         int n = 0;
         while (view(p).undo && n < 400) { if (! ask(p, P::HistUndo)) break; ++n; }
         check(! kept.empty() && J.diff(kept[0], image(project(p))) == 0, "every step undone: the project of the start");
@@ -186,6 +201,10 @@ static int run(uint32_t seed, int G)
         std::printf("all undone and done again: %d steps\n", back);
     }
 
+    if (keep != nullptr) {
+        const auto pr = project(p);
+        juce::File::getCurrentWorkingDirectory().getChildFile(keep).replaceWithData(pr.getData(), pr.getSize() - 12);
+    }
     // A | B
     {
         const auto a = image(project(p));
@@ -216,6 +235,36 @@ static int run(uint32_t seed, int G)
         check(J.diff(im0, image(project(p))) == 0, "it is the preset");
         check(view(p).undoWhat == "PRESET" && ask(p, P::HistUndo) && J.diff(b, image(project(p))) == 0, "UNDO of a preset opened");
         std::printf("a preset opened in %.0f ms, longest silence %.0f ms (before %.0f)\n", took, (double) pl->longest * 256.0 / 44.1, (double) s0 * 256.0 / 44.1);
+    }
+    // the sound's big picture while everything goes on (28 Dec 2026: drawn with holes 6 openings of 13)
+    {
+        int good = 0, all = 0;
+        P::PicView v;
+        std::vector<float> want;
+        for (int i = 0; i < 14; ++i) {
+            static const int MS[4] = { 60, 400, 700, 1500 };
+            const int what = i % 7 == 6 ? 1 + r(3) : 0, ms = MS[r(4)];
+            p.picWant(what, ms, 1000);
+            for (int k = 0; k < 6; ++k) { p.xTurn(what ? lb_xaddr_t { 2, 0, (uint8_t) what, 0 } : lb_xaddr_t { 1, (uint8_t) (64 + r(6)), 0, 0 }, r(4), r(7) - 3); wait(20); }
+            wait(600);
+            uint32_t s = 0;
+            p.picIfNew(s, v);
+            J.picture(image(project(p)), what, 1000, ms, want);
+            ++all;
+            if (v.what == what && v.ms == ms && v.cols == want) ++good;
+            else {
+                int bad = 0, at = -1;
+                float most = 0.0f;
+                for (size_t j = 0; j < want.size() && j < v.cols.size(); ++j) if (const float d = std::abs(v.cols[j] - want[j]); d > 0.0f) { bad++; if (d > most) most = d, at = (int) j; }
+                std::printf("picture %d: asked %d %d ms, had %d %d ms, %d values differ of %d, most %.4f (column %d, value %d)\n", i, what, ms, v.what, v.ms, bad, (int) want.size(), most, at / 5, at % 5);
+                p.picWant(what, ms + 1, 1000); wait(200); p.picWant(what, ms, 1000); wait(200);
+                p.picIfNew(s, v);
+                std::vector<float> w2;
+                J.picture(image(project(p)), what, 1000, ms, w2);
+                std::printf("  drawn again: %s; the judge again: %s\n", v.cols == want ? "right" : "wrong", w2 == want ? "same" : "other");
+            }
+        }
+        check(good == all, ("the picture is the sound's: " + juce::String(good) + " of " + juce::String(all)).toRawUTF8());
     }
     // the FM-1: out, in, the same
     {
@@ -282,7 +331,7 @@ int main(int argc, char** argv)
     const int G = argc > 2 ? std::atoi(argv[2]) : 24;
     std::setvbuf(stdout, nullptr, _IOLBF, 1024);
     int out = 1;
-    std::thread t([&] { out = run(seed, G); juce::MessageManager::getInstance()->stopDispatchLoop(); });
+    std::thread t([&] { out = run(seed, G, argc > 3 ? argv[3] : nullptr); juce::MessageManager::getInstance()->stopDispatchLoop(); });
     juce::MessageManager::getInstance()->runDispatchLoop();
     t.join();
     return out;

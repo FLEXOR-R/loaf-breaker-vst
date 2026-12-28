@@ -6,6 +6,7 @@
 // same black and bone as VST-X), the drums VST-X's (the FM-1's SEQ colours).
 #include "XMode.h"
 #include "PluginEditor.h"
+#include "HistBar.h"
 #include "Ui.h"
 #include <cmath>
 #include <cstring>
@@ -153,8 +154,14 @@ struct Model
         auto* q = knob(a, k);
         return q ? o.v.indexOf(String(q->val)) : -1;
     }
-    void step(Ad a, int k, int n) { if (n) proc.xStep(a, k, n); }
-    void turn(Ad a, int k, int n) { if (n) proc.xTurn(a, k, n); }
+    void step(Ad a, int k, int n) { if (n) { named(a, k); proc.xStep(a, k, n); } }
+    void turn(Ad a, int k, int n) { if (n) { named(a, k); proc.xTurn(a, k, n); } }
+    void named(Ad a, int k)              // (the step's name, for UNDO)
+    {
+        static const char* D[4] = { "", "SNARE ", "HAT ", "CLAP " };
+        const String n = name(a, k);
+        if (n.isNotEmpty()) proc.editName((a.kind == 1 ? String("KICK ") : a.kind == 2 ? String(D[a.b & 3]) : String()) + n);
+    }
     // the hand's place in a knob's list: the steps to it sent, shown at once
     void setIndex(Ad a, int k, int target, int from)
     {
@@ -392,8 +399,7 @@ struct Chip : Component
         g.setColour(on ? col : over ? ink() : line());
         g.drawRoundedRectangle(r, r.getHeight() * 0.5f, 1.3f);
         g.setColour(on ? bg() : ink());
-        g.setFont(font(14, 2));
-        g.drawText(text, getLocalBounds(), Justification::centred, false);
+        ui::fitText(g, text, getLocalBounds().toFloat().reduced(6.0f, 0.0f), font(14, 2));
     }
     void mouseUp(const MouseEvent& e) override { if (getLocalBounds().contains(e.getPosition()) && onClick) onClick(); }
     void mouseEnter(const MouseEvent&) override { repaint(); }
@@ -1527,9 +1533,9 @@ struct PatternBar : Component
         box(pg.withWidth(58), "1-2", grid.page == 0, Colours::white);
         box(pg.withLeft(pg.getX() + 62), "3-4", grid.page == 1, Colours::white);
         auto t = tools();
-        const int w = (int) t.getWidth() / 4;
-        static const char* TN[4] = { "UNDO", "COPY", "PASTE", "CLEAR" };
-        for (int i = 0; i < 4; ++i) box(Rectangle<float>(t.getX() + (float) (i * w), t.getY(), (float) w - 4, t.getHeight()), TN[i], false);
+        const int w = (int) t.getWidth() / 3;
+        static const char* TN[3] = { "COPY", "PASTE", "CLEAR" };   // (UNDO: the top bar's, for everything)
+        for (int i = 0; i < 3; ++i) box(Rectangle<float>(t.getX() + (float) (i * w), t.getY(), (float) w - 4, t.getHeight()), TN[i], false);
     }
     void mouseDown(const MouseEvent& e) override
     {
@@ -1541,10 +1547,9 @@ struct PatternBar : Component
         if (bpOn().contains(p)) m.proc.bseqEdit(5, 0, 0);
         if (pages().contains(p)) grid.page = p.x < pages().getX() + 60 ? 0 : 1;
         if (tools().contains(p)) {
-            const int i = jlimit(0, 3, (int) ((p.x - tools().getX()) / (tools().getWidth() / 4)));
-            if (i == 0) m.proc.step(6, 0, 0, 0, 0);
-            else if (i == 1) m.proc.step(7, 0, 0, 0, 0);
-            else if (i == 2) m.proc.step(8, 0, 0, 0, 0);
+            const int i = jlimit(0, 2, (int) ((p.x - tools().getX()) / (tools().getWidth() / 3)));
+            if (i == 0) m.proc.step(7, 0, 0, 0, 0);
+            else if (i == 1) m.proc.step(8, 0, 0, 0, 0);
             else {
                 PopupMenu pm;
                 pm.addItem(1, "CLEAR THE DRUMS");
@@ -1829,6 +1834,7 @@ struct Main : Component
     SoundPic kpic { m, 0, true };
     ChipRow kickChips, mixChips;
     std::unique_ptr<PartRow> klev, kdist, mlev, mhome;
+    std::unique_ptr<HistBar> hist;       // (28 Dec 2026: UNDO, REDO, A | B)
     struct DrumRow { std::unique_ptr<SoundPic> pic; Selector pre; std::unique_ptr<Knob> lev, dec; Chip edit, copy, paste; };
     DrumRow drums[3];
     std::map<String, std::unique_ptr<FloatPanel>> floats;
@@ -1931,6 +1937,8 @@ struct Main : Component
         mixChips.add(*this, "MASTER", accent());
         mixChips.add(*this, "BRK MIX", SNARE);
         mixCard.addAndMakeVisible(mixChips);
+        hist = std::make_unique<HistBar>(m.proc, true, [this](const String& t) { m.ed.toast(t); });
+        addAndMakeVisible(*hist);
         mlev = std::make_unique<PartRow>(m, page(PG_MIX, 0), "LEVELS", accent());
         mixCard.addAndMakeVisible(*mlev);
         m.proc.xOn.store(true);
@@ -1961,7 +1969,8 @@ struct Main : Component
         gate.setBounds(204, 68, 150, 30);
         bflt.setBounds(360, 68, 170, 30);
         dflt.setBounds(536, 68, 180, 30);
-        brkChips.setBounds(722, 66, 550, 34);
+        brkChips.setBounds(722, 66, 330, 34);
+        hist->setBounds(1062, 68, 214, 30);
         bview.setBounds(8, 104, 1264, 140);
         pbar.setBounds(8, 250, 1264, 34);
         grid.setBounds(8, 288, 1264, 230);
@@ -2000,15 +2009,16 @@ struct Main : Component
         g.drawText("LOAF BREAKER", 16, 6, 220, 34, Justification::centredLeft, false);
         g.setColour(accent());
         g.setFont(font(13, 2));
-        g.drawText("MODE X  -  BY FLEXOR", 18, 38, 220, 18, Justification::centredLeft, false);
+        const bool told = Time::getMillisecondCounterHiRes() < m.ed.toastUntil;   // (what was just done: the window's one line for it)
+        g.drawText(told ? m.ed.toastText : String("MODE X  -  BY FLEXOR"), 18, 38, told ? 272 : 180, 18, Justification::centredLeft, true);
         // the FM-1's message, the meters (right of the title)
         g.setColour(dim());
         g.setFont(font(12, 1));
         const String say = String(m.m.say[0]) + (m.m.say[1][0] ? "  " + String(m.m.say[1]) : String());
-        g.drawText(say, 200, 42, 100, 18, Justification::centredLeft, true);
+        if (! told) g.drawText(say, 200, 42, 100, 18, Justification::centredLeft, true);
         for (int c = 0; c < 2; ++c) {
             const float v = jlimit(0.0f, 1.0f, lvl[c]);
-            auto r = Rectangle<float>(236.0f + (float) c * 8, 10, 5, 44);
+            auto r = Rectangle<float>(236.0f + (float) c * 8, 10, 5, told ? 26.0f : 44.0f);
             g.setColour(panel2());
             g.fillRect(r);
             g.setColour(v > 0.97f ? KICK : accent());
@@ -2022,6 +2032,7 @@ struct Main : Component
         m.proc.xOn.store(true);
         m.proc.bseqWanted.store(true);   // (the classic window, laid out behind, turns it off)
         m.poll();
+        hist->tick();
         float l = 0, r = 0;
         m.proc.meters(l, r);
         lvl[0] = jmax(l, lvl[0] * 0.85f);

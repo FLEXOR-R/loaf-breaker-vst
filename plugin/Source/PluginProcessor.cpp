@@ -211,6 +211,8 @@ void LoafBreakerProcessor::step(int op, int a, int b, int c, int d)
     const CmdItem it { (uint8_t) CmdStep, (int8_t) op, (int16_t) a, (int8_t) b, (int8_t) c, (int8_t) juce::jlimit(-127, 127, d) };
     if (scope.blockSize1 > 0) cmdBuf[scope.startIndex1] = it;
     else if (scope.blockSize2 > 0) cmdBuf[scope.startIndex2] = it;
+    static const char* N[14] = { "", "STEPS", "STEP SETTINGS", "LANE", "BREAK STEP", "", "", "", "PATTERN PASTED", "LANE SHIFTED", "BAR COPIED", "DRUMS CLEARED", "BREAK STEPS CLEARED", "PATTERN CLEARED" };
+    if (op > 0 && op < 14 && N[op][0]) editName(N[op]);
 }
 
 void LoafBreakerProcessor::drainCommands()
@@ -250,6 +252,7 @@ void LoafBreakerProcessor::drainCommands()
 void LoafBreakerProcessor::coreMs()
 {
     const bool frame = (coreMsDone % 15u) == 0u;
+    if (frame) core.eyes(juce::Time::getMillisecondCounterHiRes() - screenAsked.load() < 1000.0 ? 1 : 0);   // (the FM-1's screen: its pictures only while somebody looks)
     core.ms(frame ? 1 : 0);
     coreMsDone++;
     if (frame) {                         // the screen and the LEDs, copied when the core drew
@@ -919,6 +922,7 @@ void LoafBreakerProcessor::scope(float* out, int n)
 
 bool LoafBreakerProcessor::screenIfNew(uint32_t& serial, uint16_t* dst)
 {
+    screenAsked = juce::Time::getMillisecondCounterHiRes();
     const juce::SpinLock::ScopedLockType sl(screenLock);
     if (serial == screenSerial)
         return false;

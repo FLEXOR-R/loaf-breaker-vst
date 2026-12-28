@@ -57,7 +57,7 @@ typedef struct {
 } lb_model_t;
 enum { LB_FX, LB_SEL, LB_ENV, LB_LFO, LB_EDIT, LB_GLO, LB_HOME, LB_SAVE, LB_ARP, LB_SEQ, LB_PLAY, LB_REC, LB_OCTDN, LB_OCTUP };
 enum { LB_SELECT, LB_ALGO, LB_PRESET, LB_K1, LB_K2, LB_K3, LB_K4 };
-#define LB_ABI 34
+#define LB_ABI 35
 LB_API int lb_abi(void);
 /* boot (with the saved flash image given before, or a new FM-1's), then run up to `ms` simulated milliseconds silently
  * (the start screen; the mode question answered EXPERT) */
@@ -134,6 +134,7 @@ LB_API uint32_t lb_pic_sig(int what);
  * its table and place (each cap bytes); 1 DISTO on */
 LB_API int lb_wt(float *y, float *ya, int n, char *table, char *place, int cap);
 LB_API int lb_pic(int what, int n, int ms, float *out);
+LB_API void lb_eyes(int on);             /* (ABI 35) 0: the FM-1's screen isn't shown (its KICK and DRUMS pages' pictures not worked out); 1 as at start */
 LB_API int lb_wave_mm(float *mm, int n);
 LB_API void lb_drum_hit(int d);
 LB_API int lb_key_index(int black, int i);
@@ -355,6 +356,7 @@ LB_API uint32_t lb_twin_size(int what);
 LB_API uint32_t lb_twin_serial(int what);
 LB_API void lb_twin_take(int what, uint8_t *b);
 LB_API int lb_twin_put(int what, const uint8_t *b);
+LB_API const void *lb_twin_scratch(void);      /* (a test: the silent core's own scratch, the same after each lb_twin_put) */
 /* (ABI 34) everything a SAVE keeps as one block of lb_state_size bytes (core/lbstate.c). In the silent core, just made the same as the
  * one that plays: lb_state_get its state, as it is (raw) and with KICK 1, the first break, pattern 1 in hand (plain, what states are compared
  * by; either 0); lb_state_diff the kinds of settings two plain ones differ by; lb_state_step the state there is now with a step (from .. to)

@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "HistBar.h"
 #include "Ui.h"
 #include "Exchange.h"
 #include "XMode.h"
@@ -119,10 +120,9 @@ struct MasterView : Part
         }
         g.setColour(sk.white.withAlpha(0.7f));          // (now: the right edge)
         g.fillRect(a.getRight() - 1.0f, a.getY(), 1.0f, a.getHeight());
-        if (mode == 0) {                                 // the FM-1's message (or the VST's) over it, and its buttons
+        if (mode == 0) {                                 // the FM-1's message over it, and its buttons
             const auto& m = ed.m;
-            juce::String ta = m.say[0], tb = m.say[1];
-            if (juce::Time::getMillisecondCounterHiRes() < ed.toastUntil) { ta = ed.toastText; tb = {}; }
+            const juce::String ta = m.say[0], tb = m.say[1];
             if (ta.isNotEmpty() || tb.isNotEmpty()) {
                 g.setColour(sk.bg.withAlpha(0.72f));
                 g.fillRect(r.reduced(1.0f).withWidth(juce::jmin(r.getWidth() - 50.0f, 230.0f)));
@@ -287,9 +287,10 @@ struct Header : Part
         g.setColour(sk.hot);
         g.setFont(ui::labelBold(30.0f));
         g.drawText("LOAF BREAKER", 98, 12, 280, 36, juce::Justification::centredLeft);
-        g.setColour(sk.dim);
-        g.setFont(ui::label(10.0f));
-        g.drawText(ed.proc.ownEdition() ? "BLACK  -  BY FLEXOR" : "BY FLEXOR", 100, 48, 280, 14, juce::Justification::centredLeft);
+        const bool told = juce::Time::getMillisecondCounterHiRes() < ed.toastUntil;   // (what was just done, said under the name)
+        g.setColour(told ? sk.hot : sk.dim);
+        ui::fitText(g, told ? ed.toastText : juce::String(ed.proc.ownEdition() ? "BLACK  -  BY FLEXOR" : "BY FLEXOR"), { 100.0f, 47.0f, 270.0f, 18.0f },
+                    told ? ui::labelBold(14.0f) : ui::label(10.0f), juce::Justification::centredLeft);
         // tempo
         const auto& m = ed.m;
         g.setColour(sk.dim);
@@ -380,9 +381,11 @@ static void navFrame(juce::Graphics& g, juce::Rectangle<float> r, float glow, fl
 
 struct Categories : Part
 {
-    explicit Categories(LBE& e) : Part(e) {}
+    explicit Categories(LBE& e) : Part(e), hist(e.proc, false, [&e](const juce::String& t) { e.toast(t); }) { addAndMakeVisible(hist); }
+    HistBar hist;                        // (28 Dec 2026: UNDO, REDO, A | B, right)
+    void resized() override { hist.setBounds(getWidth() - 266, 6, 260, 32); }
     int hover = -1;
-    juce::Rectangle<float> cell(int i) const { return { 10.0f + i * 140.0f, 6.0f, 134.0f, 32.0f }; }
+    juce::Rectangle<float> cell(int i) const { return { 10.0f + i * 118.0f, 6.0f, 112.0f, 32.0f }; }
     void paint(juce::Graphics& g) override
     {
         const auto& sk = s();
@@ -398,7 +401,7 @@ struct Categories : Part
         if (ed.m.tab_on >= 0 && ed.m.tab_on < ed.m.ntabs) path << "  /  " << ed.m.tabs[ed.m.tab_on];
         if (ed.m.part[0]) path << "  /  " << ed.m.part;
         g.setColour(sk.dim);
-        ui::fitText(g, path, { (float) getWidth() - 300.0f, 6.0f, 290.0f, 32.0f }, ui::label(10.0f), juce::Justification::centredRight);
+        ui::fitText(g, path, { 960.0f, 6.0f, (float) getWidth() - 960.0f - 280.0f, 32.0f }, ui::label(10.0f), juce::Justification::centredRight);
     }
     void mouseMove(const juce::MouseEvent& e) override { int h = hit(e.position); if (h != hover) { hover = h; repaint(); } }
     void mouseExit(const juce::MouseEvent&) override { hover = -1; repaint(); }
@@ -1752,6 +1755,7 @@ struct MenuContent : Part
     }
     void mouseExit(const juce::MouseEvent&) override { hoverCard = hoverParam = hoverOpt = -1; repaint(); }
     // to value i: the steps from where it is (a list that goes round: the short way)
+    void named(const Param& q) { const juce::String s2 = ed.m.label[0] ? juce::String(ed.m.label) : juce::String(ed.m.dom); ed.proc.editName(s2 == q.name ? s2 : s2 + " " + q.name); }   // (the step's name, for UNDO)
     void go(Param& q, int i)
     {
         if (q.fxPick) {                          // (the effect: PRESETS turned by the difference)
@@ -1766,6 +1770,7 @@ struct MenuContent : Part
         int d = i - q.cur;
         if (q.wrap && std::abs(d) > q.n / 2) d += d > 0 ? -q.n : q.n;
         if (d == 0) return;
+        named(q);
         ed.proc.setValue(q.part, q.knob, d);
         q.cur = i;
         q.val = optAt(q, i);
@@ -1785,7 +1790,7 @@ struct MenuContent : Part
     }
     void nudge(Param& q, int d)                  // a step, as a detent: stops at the ends (a slider, buttons)
     {
-        if (q.kind == menus::Unknown) { ed.proc.setValue(q.part, q.knob, d); return; }
+        if (q.kind == menus::Unknown) { named(q); ed.proc.setValue(q.part, q.knob, d); return; }
         go(q, q.cur + d);
     }
     // the EQ's points: the value of the gain (up / down) and of the frequency (sideways) nearest where the point is put
@@ -2000,7 +2005,7 @@ struct SeqPanel : Part
     int paintRow = -1, paintTo = 0, brkDragFrom = 0, brkSent = 0;
     std::set<int> painted;
     juce::Point<float> downAt;
-    static constexpr float HEAD_W = 186.0f, BANK_H = 34.0f, RULER_H = 18.0f;
+    static constexpr float HEAD_W = 186.0f, BANK_H = 58.0f, RULER_H = 18.0f;
     static const char* laneName(int r) { static const char* N[5] = { "BREAK", "KICK", "SNARE", "HAT", "CLAP" }; return N[r]; }
     juce::Colour laneCol(int r) const { return r == selRow ? s().hot : s().accent; }   // (the skin's, as the FM-1's SEQ)
     juce::Rectangle<float> gridArea() const { return { HEAD_W + 8.0f, BANK_H + RULER_H + 8.0f, getWidth() - HEAD_W - 16.0f, rowsH() }; }
@@ -2018,9 +2023,13 @@ struct SeqPanel : Part
     int laneLen(int r) const { return r == 0 ? 32 : 16 * juce::jmax(1, ed.seq.bars[r - 1]); }
     bool on(int r, int i) const { return r > 0 && (ed.seq.mask[r - 1][(i >> 4) & 3] >> (i & 15) & 1); }
     uint8_t sb(int r, int i) const { return r == 1 ? ed.seq.sb[0][i & 63] : ed.seq.sb[r - 1][i & 31]; }
-    // the bank: 64 buttons, 4 groups; the tools at the right
-    juce::Rectangle<float> patBtn(int n) const { return { 92.0f + n * 16.4f + (n / 16) * 10.0f, 6.0f, 15.0f, BANK_H - 10.0f }; }
-    juce::Rectangle<float> tool(int i) const { return { (float) getWidth() - 8.0f - (4 - i) * 86.0f, 5.0f, 82.0f, BANK_H - 8.0f }; }
+    // the bank: 64 buttons, two rows of 32; the tools beside them (28 Dec 2026: P59 to P64 were under COPY and PASTE)
+    juce::Rectangle<float> patBtn(int n) const
+    {
+        const float x0 = 92.0f, w = (tool(0).getX() - 18.0f - x0 - 10.0f) / 32.0f;
+        return { x0 + (n % 32) * w + (n % 32 / 16) * 10.0f, 6.0f + (n / 32) * 25.0f, w - 2.0f, 23.0f };
+    }
+    juce::Rectangle<float> tool(int i) const { return { (float) getWidth() - 8.0f - (2 - i % 2) * 100.0f, 6.0f + (i / 2) * 25.0f, i == 2 ? 196.0f : 96.0f, 23.0f }; }   // COPY PASTE, CLEAR under them
     juce::Rectangle<float> midiChip() const { return { 10.0f, BANK_H + 2.0f, HEAD_W - 6.0f, RULER_H + 4.0f }; }   // (dragged to the DAW)
     bool midiDrag = false;
     juce::Rectangle<float> insp() const { const float y = gridArea().getBottom() + 6.0f; return { 8.0f, y, getWidth() - 16.0f, getHeight() - y - 4.0f }; }
@@ -2033,7 +2042,7 @@ struct SeqPanel : Part
         // bank
         g.setColour(sk.dim);
         g.setFont(ui::label(12.0f));
-        g.drawText("PATTERNS", 12, 6, 76, (int) BANK_H - 10, juce::Justification::centredLeft);
+        g.drawText("PATTERNS", 12, 6, 76, 23, juce::Justification::centredLeft);
         for (int n = 0; n < 64; ++n) {
             auto r = patBtn(n);
             const uint8_t* p = ed.pats + n * 40;
@@ -2045,11 +2054,11 @@ struct SeqPanel : Part
             g.setColour(nxt ? sk.accent : sk.line);
             g.drawRect(r, nxt ? 2.0f : 1.0f);
             g.setColour(cur ? sk.bg : any ? sk.ink : sk.dim);
-            g.setFont(ui::value(11.0f));
+            g.setFont(ui::value(14.0f));
             g.drawText(juce::String(n + 1), r, juce::Justification::centred);
         }
-        static const char* TOOLS[4] = { "COPY", "PASTE", "UNDO", "CLEAR" };
-        for (int i = 0; i < 4; ++i) ui::button(g, tool(i), i == 1 && q.clip >= 0 ? "PASTE P" + juce::String(q.clip + 1) : juce::String(TOOLS[i]), false, false, 11.5f);
+        static const char* TOOLS[3] = { "COPY", "PASTE", "CLEAR ..." };   // (UNDO: beside A | B, for everything)
+        for (int i = 0; i < 3; ++i) ui::button(g, tool(i), i == 1 && q.clip >= 0 ? "PASTE P" + juce::String(q.clip + 1) : juce::String(TOOLS[i]), false, false, 11.5f);
         // ruler
         const auto ga = gridArea();
         for (int i = 0; i < 64; ++i) {
@@ -2322,11 +2331,10 @@ struct SeqPanel : Part
         if (midiDrag) { repaint(); return; }
         // bank, tools
         for (int n = 0; n < 64; ++n) if (patBtn(n).contains(p)) { ed.proc.step(5, n, 0, 0, 0); return; }
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < 3; ++i)
             if (tool(i).contains(p)) {
                 if (i == 0) ed.proc.step(7, 0, 0, 0, 0);
                 else if (i == 1) ed.proc.step(8, 0, 0, 0, 0);
-                else if (i == 2) ed.proc.step(6, 0, 0, 0, 0);
                 else {
                     juce::PopupMenu m;
                     m.addItem(1, "Clear the drums (the break keeps its steps)");
@@ -4370,7 +4378,7 @@ struct LoafBreakerEditor::Root : Part
 LoafBreakerEditor::LoafBreakerEditor(LoafBreakerProcessor& p) : AudioProcessorEditor(&p), proc(p)
 {
     proc.windowOpen(true);
-    showMachine = ui::settings().getUserSettings()->getBoolValue("machine", true);
+    showMachine = ui::settings().getUserSettings()->getBoolValue("machine", false);   // (28 Dec 2026: off until asked for, it hid the settings under it)
     machineSep = ui::settings().getUserSettings()->getBoolValue("machineSep", false);
     waveStyleB = juce::jlimit(0, ui::WAVE_N - 1, ui::settings().getUserSettings()->getIntValue("waveStyleB", 0));
     waveStyleM = juce::jlimit(0, ui::WAVE_N - 1, ui::settings().getUserSettings()->getIntValue("waveStyleM", 1));
@@ -4476,6 +4484,7 @@ void LoafBreakerEditor::timerCallback()
         if (fg != machineWin->isAlwaysOnTop())
             machineWin->setAlwaysOnTop(fg);
     }
+    root->cats.hist.tick();
     if (xview != nullptr) { xTick(*xview); return; }   // (mode X: its own window, nothing of root's)
     {                                    // the FM-1 as the controller: its state said, its hands on the pads
         const int cs = proc.controllerState();
@@ -5101,8 +5110,8 @@ void LoafBreakerEditor::menu()
         if (r >= 2000 && r - 2000 < self->presetList.size()) {   // a preset: the VST as it was saved
             juce::MemoryBlock b;
             if (self->presetList[r - 2000].loadFileAsData(b)) {
-                self->proc.setStateInformation(b.getData(), (int) b.getSize());
-                self->toast("PRESET : " + self->presetList[r - 2000].getFileNameWithoutExtension());
+                const auto nm = self->presetList[r - 2000].getFileNameWithoutExtension();
+                self->toast(self->proc.openProject(b, "PRESET " + nm) ? "PRESET: " + nm : juce::String("THIS FILE IS NOT A PRESET"));
             }
             return;
         }
@@ -5128,6 +5137,7 @@ void LoafBreakerEditor::menu()
             self->toast("MACRO " + juce::String(i + 1) + " : " + (f >= 0 ? self->proc.skNames[f] : juce::String("NONE")));
             return;
         }
+        if (r == 153) { self->screenMode(3); return; }   // (before the skins' numbers: it changed the skin until 28 Dec 2026)
         if (r >= 100 && r < 200) { ui::setSkin(r - 100); self->root->repaint(); return; }
         if (r == 99) { ui::setSkin(ui::FOLLOW_FM1); self->root->repaint(); return; }
         if (r == 98) { self->persoEditor(); return; }
@@ -5136,7 +5146,6 @@ void LoafBreakerEditor::menu()
         if (r == 3) { self->openManager(); return; }
         if (r == 70) { self->setXMode(self->xview == nullptr); return; }
         if (r >= 50 && r <= 52) { self->screenMode(r - 50); return; }
-        if (r == 153) { self->screenMode(3); return; }
         if (r == 53 || r == 54) { self->machineSeparate(r == 54); return; }
         if (r == 205) { self->openManager(); return; }
         if (r == 210) { self->importWizard(); return; }
@@ -5230,6 +5239,7 @@ void LoafBreakerEditor::importWizard()
 bool LoafBreakerEditor::keyPressed(const juce::KeyPress& k)
 {
     if (k.getKeyCode() == juce::KeyPress::escapeKey && screen != 0) { screenMode(0); return true; }
+    if (k == juce::KeyPress('z', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0)) { nav(KeyAction::NavRedo); return true; }
     const int ctx = seqView() ? 1 : 2;   // (the grid's keys there, the menus' elsewhere; then everywhere's)
     const int a = KeyMap::get().actionOf(k, ctx);
     if (a < 0) return false;
@@ -5258,7 +5268,9 @@ void LoafBreakerEditor::nav(int i)
     case KeyAction::NavTabNext: turn(LB_SELECT, 1); break;
     case KeyAction::NavTabPrev: turn(LB_SELECT, -1); break;
     case KeyAction::NavSave: tap(LB_SAVE); toast("SAVED"); break;
-    case KeyAction::NavUndo: proc.step(6, 0, 0, 0, 0); toast("UNDONE"); break;
+    case KeyAction::NavUndo: proc.history(LoafBreakerProcessor::HistUndo); break;   // (said when done: HistBar)
+    case KeyAction::NavRedo: proc.history(LoafBreakerProcessor::HistRedo); break;
+    case KeyAction::NavAB: proc.history(LoafBreakerProcessor::HistAB); break;
     case KeyAction::NavCopy: proc.step(7, 0, 0, 0, 0); toast("PATTERN COPIED"); break;
     case KeyAction::NavPaste: proc.step(8, 0, 0, 0, 0); toast("PATTERN PASTED"); break;
     case KeyAction::NavBreaks: breakMenu(); break;

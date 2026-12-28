@@ -12,7 +12,7 @@ struct KeyAction {
     // Nav (everywhere): the domains, the tabs, SAVE, undo, copy, paste, the break list, the playlist, the manager, the
     // FM-1's screen
     enum { NavDomain0 = 0, NavTabNext = 8, NavTabPrev, NavSave, NavUndo, NavCopy, NavPaste, NavBreaks, NavPlaylist,
-           NavManager, NavScreen, NavKeys, NavFull, NavBorderless, NavN };
+           NavManager, NavScreen, NavKeys, NavFull, NavBorderless, NavRedo, NavAB, NavN };
     // Seq (the grid): the cursor, a step on / off, its values, the lane a step earlier / later
     enum { SeqLeft = 0, SeqRight, SeqUp, SeqDown, SeqBeatLeft, SeqBeatRight, SeqBarLeft, SeqBarRight, SeqHome, SeqEnd,
            SeqToggle, SeqClear, SeqMainUp, SeqMainDown, SeqAltUp, SeqAltDown, SeqChanceUp, SeqChanceDown,

@@ -24,7 +24,8 @@ struct LoafBreakerProcessor::Served
     // the pictures
     uint32_t sig = 0;
     int what = -2, ms = 0, n = 0;
-    double picAt = 0.0;
+    double picAt = 0.0, drawnAt = 0.0;   // (looked at; drawn)
+    std::vector<float> shown;            // (the picture the window has)
     std::vector<float> tmp, wy, wya, lastWy, lastWya;
     juce::String lastTb, lastPl;
     bool lastOn = false;

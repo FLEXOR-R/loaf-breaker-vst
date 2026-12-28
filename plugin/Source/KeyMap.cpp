@@ -37,10 +37,12 @@ KeyMap::KeyMap()
         add(KeyAction::Nav, KeyAction::NavDomain0 + d, 0, juce::String("ALLER A ") + DOM[d], juce::String("GO TO ") + DOM[d]);
     static const char* NAV[] = { "ONGLET SUIVANT", "ONGLET PRECEDENT", "SAUVER (SAVE)", "ANNULER (PATTERN)", "COPIER LE PATTERN",
                                  "COLLER LE PATTERN", "LISTE DES BREAKS", "PLAYLIST", "GESTION (VST, BIBLIO, FM-1)",
-                                 "APERCU DU FM-1", "CLAVIER (CETTE FENETRE)", "PLEIN ECRAN", "PLEIN ECRAN SANS BORDURE" };
-    static const char* NAVL[] = { "NEXT TAB", "PREVIOUS TAB", "SAVE", "UNDO (PATTERN)", "COPY THE PATTERN",
+                                 "APERCU DU FM-1", "CLAVIER (CETTE FENETRE)", "PLEIN ECRAN", "PLEIN ECRAN SANS BORDURE",
+                                 "REFAIRE", "A / B" };
+    static const char* NAVL[] = { "NEXT TAB", "PREVIOUS TAB", "SAVE", "UNDO", "COPY THE PATTERN",
                                   "PASTE THE PATTERN", "BREAK LIST", "PLAYLIST", "MANAGER (VST, LIBRARY, FM-1)",
-                                  "FM-1 PREVIEW", "KEYBOARD (THIS WINDOW)", "FULL SCREEN", "BORDERLESS FULL SCREEN" };
+                                  "FM-1 PREVIEW", "KEYBOARD (THIS WINDOW)", "FULL SCREEN", "BORDERLESS FULL SCREEN",
+                                  "REDO", "A / B" };
     for (int i = KeyAction::NavTabNext; i < KeyAction::NavN; ++i)
         add(KeyAction::Nav, i, 0, NAV[i - KeyAction::NavTabNext], NAVL[i - KeyAction::NavTabNext]);
     static const char* SEQ[] = { "SEQ: PAS A GAUCHE", "SEQ: PAS A DROITE", "SEQ: LIGNE AU-DESSUS", "SEQ: LIGNE EN DESSOUS",
@@ -103,6 +105,7 @@ void KeyMap::defaults(bool store)
             case KeyAction::NavTabPrev: set(K::tabKey, shift); break;
             case KeyAction::NavSave: set('s', ctrl); break;
             case KeyAction::NavUndo: set('z', ctrl); break;
+            case KeyAction::NavRedo: set('y', ctrl); break;   // (Ctrl + Shift + Z too: PluginEditor.cpp keyPressed)
             case KeyAction::NavCopy: set('c', ctrl); break;
             case KeyAction::NavPaste: set('v', ctrl); break;
             case KeyAction::NavBreaks: set('b', ctrl); break;

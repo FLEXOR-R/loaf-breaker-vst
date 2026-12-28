@@ -185,7 +185,7 @@ private:
     // The core that plays does nothing but play: a second copy of it, never heard, is made the same as it is (lbcore lb_twin_*: a plain copy
     // of its variables, tens of microseconds, taken by the audio thread between two of the core's milliseconds into a buffer made ready), and
     // every list, picture, kick to listen to, saved project and undone step is worked out there, by one worker thread or by who asks.
-    struct Clone { std::vector<uint8_t> b; uint32_t gen = 0, cmds = 0, ext = 0; uint64_t sound = 0; uint8_t tag = 0, hands = 0; };
+    struct Clone { std::vector<uint8_t> b; uint32_t gen = 0, cmds = 0, ext = 0; uint64_t sound = 0; uint8_t tag = 0, hands = 0; double at = 0.0; };
     enum : uint8_t { TagBefore = 1, TagAfter = 2 };
     static constexpr int NCLONE = 5;
     Clone clones[NCLONE], askClone;      // (askClone: the one taken at once for who asks, freshTwin)
@@ -255,6 +255,7 @@ private:
     HistView histView;
     void histClone(const Clone& c);      // (the silent core just made this one)
     void histClose(uint32_t ext, uint8_t hands);
+    double histFrom = 0.0;               // (when the gesture began)
     void histEval(uint32_t ext);
     void histNow();                      // the silent core's state, in stRaw and stPlain
     void histKeep(StateFull& s, const StateFull* like);
@@ -264,7 +265,9 @@ private:
     void histReset();
     juce::String histKinds(uint32_t d) const;
     juce::SpinLock nameLock;
-    char nameNow[48] {};
+    struct Named { char t[40]; double at; } names[8] {};   // (what the hand turned last, when)
+    int nNames = 0;
+    juce::String histCall(double from, uint32_t d);
     struct DirtyMark : juce::AsyncUpdater {
         explicit DirtyMark(LoafBreakerProcessor& p) : proc(p) {}
         LoafBreakerProcessor& proc;
@@ -329,6 +332,7 @@ private:
     CmdItem cmdBuf[512];
     juce::SpinLock screenLock;
     uint16_t screenBuf[240 * 240] {};
+    std::atomic<double> screenAsked { -1.0e9 };   // (when the window last asked for it)
     uint32_t screenSerial = 0, coreScreenWrites = 0xFFFFFFFFu;
     uint8_t ledBuf[64] {};
     std::atomic<int> playingNow { 0 };

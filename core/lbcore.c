@@ -14,6 +14,14 @@ uint32_t lb_bank_len;
 void lb_tap_brk_key(int slice, int down);
 void lb_tap_kick_hit(void);
 void lb_tap_perc_hit(uint32_t voice);
+/* (28 Dec 2026) the pictures of the FM-1's own KICK and DRUMS pages: a hit worked out whole in one frame here (plat_ms stands still in
+ * a frame: nothing cuts it into slices), 3 ms and more on the audio thread at each knob's detent. Nobody looks at them unless the FM-1's
+ * screen is shown (lb_eyes): the window's pictures are lb_pic's. Said done at once, so all that waits for them (LEVEL's
+ * measure) goes on at the very frame it did */
+#define kick_pic_step lb_tap_kick_pic_step
+#define perc_pic_step lb_tap_perc_pic_step
+int lb_tap_kick_pic_step(uint32_t ticks);
+int lb_tap_perc_pic_step(uint32_t ticks);
 #ifdef _WIN32                            /* (26 Dec 2026: the simulator's scan of every setting, ui/studio.c `edxscan`, a scenario's and never the
                                           * plugin's, tries each in a copy of the process: Windows has no fork, and the library didn't link) */
 #define fork lb_no_fork
@@ -29,6 +37,70 @@ int lb_no_waitpid(int p, int *st, int o) { (void)p; (void)o; *st = 0; return -1;
 #undef brk_key
 #undef kick_hit
 #undef perc_hit
+#undef kick_pic_step
+#undef perc_pic_step
+int kick_pic_step(uint32_t ticks);
+int perc_pic_step(uint32_t ticks);
+static uint8_t lb_blind;                 /* (the FM-1's screen not shown: lb_eyes) */
+/* (28 Dec 2026) a page's picture of its sound, 3 to 4 ms of the kick or of a drum heard: the FM-1 works out a slice a frame, by the
+ * clock, which stands still during a frame here: the whole of it in one, on the audio thread. Its page's own slices (256 ticks; the
+ * Studio's are 4096) say "done" at once now, the picture as it was, and it is worked out between the frames, a few slices a
+ * millisecond (lb_pic_go), then shown; the screen not shown, not at all */
+static uint8_t lb_pj;                    /* under way: 1 the kick's, 2 a drum's */
+static int lb_pic_later(uint8_t which)
+{
+    lb_pj = lb_blind ? 0u : which;
+    memcpy(kv_rgb_n, kv_rgb, sizeof kv_rgb);   /* (what the page takes now: what it shows; each column written whole, later) */
+    if (which == 1u)
+        memcpy(kv_hz_n, kv_hz, sizeof kv_hz);
+    return 1;
+}
+int lb_tap_kick_pic_step(uint32_t ticks)
+{
+    if (ticks == 256u)
+        return lb_pic_later(1u);
+    if (lb_pj)                           /* (the Studio's, in the same room: the page's again after it) */
+        lb_pj = 0u, kv_sig = pw_sig = 0u;
+    return kick_pic_step(ticks);
+}
+int lb_tap_perc_pic_step(uint32_t ticks) { return ticks == 256u ? lb_pic_later(2u) : perc_pic_step(ticks); }
+static void lb_pic_go(int frame)
+{
+    int k = 4;
+    if (!lb_pj)
+        return;
+    if (lb_blind || ui.page != (lb_pj == 1u ? PG_KICK : PG_PERC)) {   /* (left: again when it is back) */
+        lb_pj = 0u;
+        kv_sig = pw_sig = 0u;
+        return;
+    }
+    if (frame) {                         /* (one at a time: a knob turning, the next begun as this one is whole) */
+        if (lb_pj == 1u)
+            kv_sig = kv_sig_now();
+        return;
+    }
+    while (!(lb_pj == 1u ? kick_pic_step(256u) : perc_pic_step(256u)))
+        if (!--k)
+            return;
+    memcpy(kv_rgb, kv_rgb_n, sizeof kv_rgb);
+    if (lb_pj == 1u) {
+        memcpy(kv_hz, kv_hz_n, sizeof kv_hz);
+        kv_sig = kv_job_sig;
+    }
+    lb_pj = 0u;
+    ui.redraw |= RG_BLOCKS;
+}
+void lb_eyes(int on)
+{
+    if (lb_blind == !on)
+        return;
+    lb_blind = !on;
+    if (on) {                            /* (looked at again: the picture of the page in hand worked out) */
+        kv_job = pw_job = lb_pj = 0u;
+        kv_sig = pw_sig = 0u;
+        ui.redraw |= RG_BLOCKS;
+    }
+}
 void brk_key(int slice, int down);
 void kick_hit(void);
 void perc_hit(uint32_t voice);
@@ -63,10 +135,18 @@ void lb_ms(int frame)
     if (rf_store_seen != store_writes)   /* (a SAVE: the flash image, its repacking and its checksum, 0.4 ms, waits until it is asked for,
                                           * lb_flash_get: never on the audio thread) */
         tw_stale = 1u, rf_store_seen = store_writes;
+    lb_pic_go(frame);
     if (frame)
         rf_frame();
-    else
+    else {
         rf_idle();
+        if (post_st >= 2u) {             /* (28 Dec 2026: another break's pictures, 3 ms worked out in the one frame that waits for them: a share
+                                          * each millisecond before it, 496 steps in 14; that frame finds them done, at the same moment) */
+            int k = 36;
+            while (k-- > 0 && !wave_step())
+                ;
+        }
+    }
 }
 void lb_init(uint32_t ms)
 {

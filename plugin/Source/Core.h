@@ -81,6 +81,7 @@ public:
     void (*trackPlay)(int op, int t) = nullptr;
     uint32_t (*picSig)(int what) = nullptr;
     int (*pic)(int what, int n, int ms, float* out) = nullptr;
+    void (*eyes)(int on) = nullptr;      // the FM-1's screen shown or not (its pages' pictures worked out or not)
     int (*wt)(float* y, float* ya, int n, char* table, char* place, int cap) = nullptr;   // (ABI 30: DISTO's wavetable curve)
     int (*waveMM)(float* mm, int n) = nullptr;
     int (*fxList)(char (*names)[16], int max, int* cur) = nullptr;

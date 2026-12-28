@@ -23,7 +23,7 @@
 #define ALL(X) X(lb_bank) X(lb_init) X(lb_ms) X(lb_audio_ex) X(lb_key) X(lb_button) X(lb_turn) X(lb_step) X(lb_set) X(lb_tempo) X(lb_x_step) \
     X(lb_x_parts) X(lb_x_read) X(lb_x_options) X(lb_break_go) X(lb_breaks) X(lb_bseq_edit) X(lb_sk_n) X(lb_sk_set) X(lb_scan) X(lb_options) \
     X(lb_fx_list) X(lb_pic) X(lb_wave) X(lb_model) X(lb_seq) X(lb_patterns) X(lb_save) X(lb_flash_get) X(lb_fm1_export) \
-    X(lb_view) X(lb_twin_size) X(lb_twin_serial) X(lb_twin_take) X(lb_twin_put) X(lb_state_size) X(lb_state_get) X(lb_state_at) X(lb_state_diff) \
+    X(lb_view) X(lb_twin_size) X(lb_twin_serial) X(lb_twin_take) X(lb_twin_put) X(lb_twin_scratch) X(lb_state_size) X(lb_state_get) X(lb_state_at) X(lb_state_diff) \
     X(lb_state_step) X(lb_state_whole) X(lb_state_put) X(lb_roles) X(lb_roles_now) X(lb_edition)
 typedef struct {
 #define F(n) __typeof__(&n) n##_;
@@ -163,7 +163,11 @@ static void hand_over(core_t *l, core_t *s)
         l->lb_twin_take_(LB_TWIN_SOUND, put_s);
         s->lb_twin_put_(LB_TWIN_SOUND, put_s);
     }
-    ok(s->lb_twin_put_(LB_TWIN_STATE, put_b), "the hand-over", "");
+    {
+        const void *const was = s->lb_twin_scratch_();
+        ok(s->lb_twin_put_(LB_TWIN_STATE, put_b), "the hand-over", "");
+        ok(s->lb_twin_scratch_() == was, "the silent core's scratch still its own", "a hand-over");   /* (lost, it was made again each time: 4 MB) */
+    }
     s->ms = l->ms, s->fr = l->fr;
 }
 static int building(core_t *c)             /* (a build running or just come: what was picked for its drop lands with it, whatever is undone meanwhile) */

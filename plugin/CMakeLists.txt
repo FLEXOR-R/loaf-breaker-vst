@@ -55,6 +55,12 @@ target_compile_definitions(lbtest PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSE
 target_link_libraries(lbtest PRIVATE juce::juce_audio_processors juce::juce_audio_formats juce::juce_audio_utils
     PUBLIC juce::juce_recommended_config_flags)
 
+# a project's sound through a built plugin, to compare two builds to the sample (Test/RenderTest.cpp): lbrender PATH.vst3 PROJECT|- OUT.f32
+juce_add_console_app(lbrender PRODUCT_NAME "lbrender")
+target_sources(lbrender PRIVATE Test/RenderTest.cpp)
+target_compile_definitions(lbrender PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(lbrender PRIVATE juce::juce_audio_processors juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags)
+
 # the processor itself, played while its history and its projects go through it (Test/SafeTest.cpp): lbsafe [seed] [gestures], the core beside it
 juce_add_console_app(lbsafe PRODUCT_NAME "lbsafe")
 target_sources(lbsafe PRIVATE Test/SafeTest.cpp)
