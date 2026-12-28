@@ -248,8 +248,11 @@ void again(Rig& r, const Clip& c, const juce::String& what)
             met += best < 320.0 ? 1 : 0;           // (the engine reads the notes once a block of 256, as from a keyboard)
             if (best < 320.0) worst = juce::jmax(worst, best);
         }
-        if (met != (int) c.n.size()) { for (auto& g : got) std::printf("%d:%d@%.2f ", g.what, g.n, g.at / spt / 240.0); std::printf("\n"); }
         for (auto& g : got) more += g.what != LB_HIT_REST && g.what != LB_HIT_RUN && g.what != LB_HIT_STEP ? 1 : 0;
+        if (met != (int) c.n.size() || more != met) {
+            for (auto& g : got) std::printf("%d:%d@%.2f ", g.what, g.n, g.at / spt / 240.0);
+            std::printf("\n  %s\n", said(c).toRawUTF8());
+        }
         check(met == (int) c.n.size() && more == met, what + ": played back, the same sounds at the same times (" + juce::String(met) + " of " + juce::String((int) c.n.size()) + ", " + juce::String(more)
               + " heard, " + juce::String(worst / 44.1, 2) + " ms at the most)"); });
 }
@@ -437,6 +440,24 @@ void paces(Rig& r)
     kept(r, "let go", &j);
     check(j->lost == 0 && j->kicks == 2, "all let go: nothing left of them (" + juce::String(j->lost) + ", " + juce::String(j->kicks) + ")");
 }
+// the DAW's own tempo, whatever it is: the file's, its length, its notes
+void tempos(Rig& r)
+{
+    steps(r, 0, 0);
+    for (double bpm : { 173.37, 92.5, 280.0, 170.0 }) {
+        r.bpm = bpm;
+        r.run(40);
+        std::shared_ptr<Exporter::Job> j;
+        const auto c = kept(r, "tempo", &j);
+        if (! c.ok) return;
+        check(std::abs(j->bpm - bpm) < 0.001, "the DAW's tempo to the hundredth: " + juce::String(j->bpm, 3));
+        again(r, c, juce::String(bpm) + " BPM");
+        auto l = done(r.p, {});
+        if (l->files.isEmpty()) return;
+        const auto f = read(l->files[0]);
+        check(f.n() == (int) std::llround(l->bars * 16 * 44100.0 * 15.0 / bpm) && seam(f) < 1.5, juce::String(bpm) + " BPM: the loop to the sample, no step (" + juce::String(seam(f), 2) + ")");
+    }
+}
 void oneInTwo(Rig& r)
 {
     steps(r, 0, 0);
@@ -603,6 +624,7 @@ int parts::partExport(const juce::StringArray&)
     notes(r);
     others(r);
     paces(r);
+    tempos(r);
     oneInTwo(r);
     rates(r);
     files(r);

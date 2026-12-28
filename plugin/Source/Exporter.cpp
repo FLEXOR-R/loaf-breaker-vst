@@ -42,8 +42,14 @@ juce::String Exporter::about(const What& w)
     if (w.kind == Kick) return "The kick alone, to its end.";
     if (w.kind == Notes) return "The notes as they play, for this plugin's own track. They are not a melody.";
     if (w.part == All) return w.kind == Chain ? "The chain, from its first pattern to its last. It loops without a gap." : "The loop as you hear it. It loops without a gap.";
-    return w.effects ? "Each sound alone, through the effects. The compressor and the limiter hear one sound at a time, so the three together come close to the mix, not equal to it."
+    return w.effects ? "Each sound alone, through the effects. The compressor and the limiter hear one sound at a time, so the three together come close to the mix, "
+                       "not equal to it."
                      : "Each sound as it goes into the effects, in mono.";
+}
+
+juce::String Exporter::kept()
+{
+    return "What you drag out is kept in Documents/LOAF BREAKER/Dragged. Your DAW may play it from there: delete a file only when no song uses it.";
 }
 
 static juce::String keyOf(const Exporter::What& w)
@@ -541,6 +547,7 @@ bool Exporter::notes(Job& j)
             const bool other = slice ? g.what == LB_HIT_SLICE || g.what == LB_HIT_RUN || g.what == LB_HIT_REST : g.what == h.what;
             if (other && g.at > h.at) { off = juce::jmin(off, tick(g.at)); break; }
         }
+        if (h.what == LB_HIT_RUN && off - t <= 2 * gap) continue;   // (it ran a hair past its end just before the next one's step: nothing of its own)
         if (slice) off -= gap;
         static const int NOTE[] = { 0, 36, 38, 42, 39, 46 };
         if (slice) {

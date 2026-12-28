@@ -64,6 +64,7 @@ public:
     static juce::File temp();
     static void clean();                                           // what a plugin that ended badly left there more than a day ago (once, at the first export)
     static juce::String about(const What& w);                      // what the window says beside the handle
+    static juce::String kept();                                    // and where what was dropped is (it stays: a DAW that plays a dropped file from its place would lose it)
     static std::atomic<int> keepMs;                                // its core is let go after that long (a minute; the tests')
 
     uint32_t tag() const override { return fourLetters('L', 'B', 'E', '1'); }
@@ -71,7 +72,16 @@ public:
     void load(const juce::MemoryBlock&) override {}
 
 private:
-    struct Sound { std::vector<float> lr, st; std::vector<lb_hit_t> hits; int64_t start = 0, len = 0, next = 0; int steps = 0; double bpm = 0.0; float gain = 1.0f; lb_look_t look {}; int held = 0; };
+    struct Sound
+    {
+        std::vector<float> lr, st;                                 // what was recorded: the mix, KICK DRUMS BREAK
+        std::vector<lb_hit_t> hits;                                // from the loop's start
+        int64_t start = 0, len = 0, next = 0;                      // the loop in it; where the next round begins
+        int steps = 0, held = 0;                                   // its 16ths; the effects on, a bit each
+        double bpm = 0.0;
+        float gain = 1.0f;
+        lb_look_t look {};
+    };
     void run() override;
     void work(Job& j);
     bool wake();
