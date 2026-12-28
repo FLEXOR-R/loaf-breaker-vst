@@ -5309,7 +5309,7 @@ bool LoafBreakerEditor::keyPressed(const juce::KeyPress& k)
     if (xview != nullptr) {              // (28 Dec 2026: mode X shows none of the FM-1's pages: a key never turns what isn't seen)
         const bool page = act.kind == KeyAction::Seq || act.kind == KeyAction::Menu
                           || (act.kind == KeyAction::Turn && act.index != KeyAction::Tempo && act.index != KeyAction::BreakStep)
-                          || (act.kind == KeyAction::Button && act.index != LB_PLAY && act.index != LB_OCTDN && act.index != LB_OCTUP)
+                          || (act.kind == KeyAction::Button && act.index != LB_PLAY && act.index != LB_SAVE && act.index != LB_OCTDN && act.index != LB_OCTUP)
                           || (act.kind == KeyAction::Nav && (act.index < KeyAction::NavDomain0 + NDOMS || act.index == KeyAction::NavTabNext || act.index == KeyAction::NavTabPrev));
         if (page) return false;
     }
