@@ -248,7 +248,7 @@ public:
     Level(Ctx&, ValueRef, Role, bool upright = false);
     bool upright;                        // a fader
     int valueWidth = 38;                 // (0: the bar alone)
-    juce::Colour onFill;                 // the lane it is on is filled with this (transparent: it isn't)
+    Role onFill = Role::N;               // the lane it is on is filled with this (N: it isn't)
     void heard(float peak);              // 0..1, as the meters say: only that thin line is painted
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -337,6 +337,7 @@ public:
 protected:
     void click(const juce::MouseEvent&) override;
     juce::AccessibilityRole role() const override { return juce::AccessibilityRole::group; }
+    juce::String said() override { return help.name.isNotEmpty() ? help.name : names.joinIntoString(", "); }
 private:
     std::function<void(int)> pick;
     int under = -1;
@@ -381,6 +382,7 @@ public:
     juce::TextEditor* editor() const { return field.get(); }
 protected:
     void twice(const juce::MouseEvent&) override { rename(); }
+    juce::String said() override { return help.name.isNotEmpty() ? help.name : t; }
 private:
     juce::String t;
     std::unique_ptr<juce::TextEditor> field;

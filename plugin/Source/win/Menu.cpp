@@ -158,12 +158,11 @@ struct Menu::Box : juce::Component
         const bool towards = e.x > lastX && branchOf >= 0 && i != branchOf && e.x - lastX >= std::abs(e.y - lastY);   // (on its way to the open branch, over another line)
         lastX = e.x, lastY = e.y;
         if (towards && ! drag) return;
-        light(i);
+        if (i != NONE) light(i);         // (beside the lines, the last one stays lit: ENTER takes it)
         if (q != nullptr && i >= 0 && branch(*q) && ! q->dim) { if (branchOf != i) m.branch(*this, i); }
         else if (q != nullptr && i >= 0 && branchOf >= 0) m.branch(*this, -1);
     }
     int lastX = 0, lastY = 0;
-    void mouseExit(const juce::MouseEvent&) override { if (branchOf < 0) light(NONE); }
     void mouseDown(const juce::MouseEvent&) override { pressed = true; }
     void mouseUp(const juce::MouseEvent& e) override
     {

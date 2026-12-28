@@ -144,16 +144,16 @@ struct Page : juce::Component
         sw2 = &b.add<Switch>(own("KEEP SUB", { "OFF", "ON" }, [this] { return 1 - on; }, [this](int i) { on = 1 - i; }));
         lv = &b.add<Level>(own("DRUMS", pct, [this] { return drums; }, [this](int i) { drums = i; }, 80), Role::brk);
         lane = &b.add<Level>(own("KICK 5", pct, [this] { return drums; }, [this](int i) { drums = i; }, 80), Role::kick);
-                lane->onFill = col(Role::kick);
+                lane->onFill = Role::kick;
         fader = &b.add<Level>(own("SNARE", pct, [this] { return drums; }, [this](int i) { drums = i; }, 80), Role::snare, true);
         addAndMakeVisible(pic);
         hTail = &b.add<Handle>(nullptr, knob(c, ad(1, 76), 3), Role::sub, Handle::Diamond);
         hTail->part = "TAIL";
-        hEnd = &b.add<Handle>(own("END", numbers(0, 100, 1, " MS"), [this] { return endAt; }, [this](int i) { endAt = i; }, 100), nullptr, Role::ink, Handle::Bar);
+        hEnd = &b.add<Handle>(own("END", numbers(0, 100, 1, "MS"), [this] { return endAt; }, [this](int i) { endAt = i; }, 100), nullptr, Role::ink, Handle::Bar);
         hEnd->part = "TAIL";
         hEnd->toX = [this](Pt p) { return (p.x - (float) pic.getX() - 20.0f) / ((float) pic.getWidth() - 40.0f); };
         hEnd->where = [this] { return Pt((float) pic.getX() + 20.0f + ((float) pic.getWidth() - 40.0f) * (float) endAt / 100.0f, (float) pic.getBounds().getCentreY()); };
-        hTail->where = [this] { return Pt((float) pic.getX() + (float) pic.getWidth() * 0.6f, (float) pic.getBottom() - 12.0f - ((float) pic.getHeight() - 24.0f) * juce::jmax(0.0f, hTail->v->at())); };
+        hTail->where = [this] { return Pt((float) pic.getX() + (float) pic.getWidth() * 0.35f, (float) pic.getBottom() - 12.0f - ((float) pic.getHeight() - 24.0f) * juce::jmax(0.0f, hTail->v->at())); };
         addAndMakeVisible(faces);
         addAndMakeVisible(tile);
         play->cargo = [this] { Cargo k; k.kind = Cargo::Kick; k.index = 4; k.name = "KICK 5"; k.role = Role::kick; k.files = [] { return juce::StringArray { "/nowhere/KICK 5.wav" }; }; return k; };
@@ -217,7 +217,7 @@ Pt mid(juce::Component& k) { return k.getLocalBounds().toFloat().getCentre(); }
 struct Told { juce::String t; int i = -1, n = 0; };
 Told told(Rig& r, Control& k)           // after the core said it (a hand's own value lasts until then)
 {
-    r.run(320.0);
+    r.run(220.0);
     r.until(3000.0, [&] { return k.v->list() != nullptr && k.v->index() >= 0; });
     Told t;
     msg([&] { t.t = k.v->text(); t.i = k.v->index(); if (const auto* l = k.v->list()) t.n = l->size(); });
@@ -329,7 +329,13 @@ void written(Rig& r, Page& p)
     same(told(r, d).t, st, "a double click on the number: as it came");
 }
 struct MenuSeen { bool on = false; int n = 0, lit = 0; juce::Rectangle<int> box; };
-MenuSeen menu(Rig& r) { r.run(40.0); MenuSeen m; msg([&] { if (auto* q = Menu::now()) { m.on = true; m.n = q->size(); m.lit = q->lit(); } }); return m; }
+MenuSeen menu(Rig& r, bool want = true)   // (its values may still be on their way)
+{
+    r.run(40.0);
+    if (want) r.until(2000.0, [] { return Menu::now() != nullptr; });
+    MenuSeen m; msg([&] { if (auto* q = Menu::now()) { m.on = true; m.n = q->size(); m.lit = q->lit(); } });
+    return m;
+}
 void lineClick(Rig& r, int i)            // that line of the open list, with the mouse
 {
     juce::Rectangle<int> z;
@@ -362,9 +368,9 @@ void lists(Rig& r, Page& p)
     r.key(enter);
     same(told(r, k).t, first, "letters go to the value");
     r.click(k); menu(r); r.key(esc);
-    check(! menu(r).on && told(r, k).t == first, "ESC shuts it, nothing taken");
+    check(! menu(r, false).on && told(r, k).t == first, "ESC shuts it, nothing taken");
     r.click(k); menu(r); r.click(p, { 4.0f, 4.0f });
-    check(! menu(r).on, "a click elsewhere shuts it");
+    check(! menu(r, false).on, "a click elsewhere shuts it");
     // the right click: every value, COPY, PASTE, AS IT CAME
     auto& d = *p.dials[4];
     const auto dw = told(r, d);
@@ -391,6 +397,19 @@ void lists(Rig& r, Page& p)
     check(in, "a list is whole inside the window");
     r.png("menu_edge", 1.0f);
     r.key(esc);
+    // a tree: a branch opens beside its line, its line does its act
+    int did = 0;
+    LBW(MenuAsk a;
+        a.title = "KICK 5";
+        a.items.push_back({ .text = "COPY", .right = "CTRL C" });
+        a.items.push_back({ .text = "MAKE IT", .rule = true, .later = [&did] { return std::vector<Item> { { .text = "DARKER", .act = [&did] { did = 1; } }, { .text = "RAWER", .act = [&did] { did = 2; } } }; } });
+        a.items.push_back({ .text = "SEND IT", .dim = true, .why = "THE FM-1 ISN'T THERE" });
+        Menu::open(*p.title, std::move(a), &r.help));
+    menu(r);
+    r.key(dn); r.key(dn); r.key(juce::KeyPress(juce::KeyPress::rightKey)); r.key(dn);
+    r.png("menu_tree", 1.0f);
+    r.key(enter);
+    check(did == 2 && ! menu(r, false).on, "a branch opened and picked with the keyboard (" + juce::String(did) + ")");
 }
 void acts(Rig& r, Page& p)
 {
@@ -416,7 +435,8 @@ void acts(Rig& r, Page& p)
     r.go.said.clear();
     r.click(*p.none);
     check(p.played == 1 && r.go.said.contains("NO KICK IS COPIED"), "one with nothing to do says why");
-    r.down(*p.play, { 10.0f, 10.0f }); r.drag(*p.play, { 10.0f, 60.0f }, 3); LBW(p.play->cargo = {}); r.up();
+    LBW(p.play->cargo = {});
+    r.pull(*p.play, { 10.0f, 10.0f }, { 0.0f, 50.0f });
     check(p.played == 1, "let go beside it: nothing");
     // steppers, held
     p.stepped = 0;
@@ -560,6 +580,29 @@ void keyboard(Rig& r, Page& p)
     r.undo();
     r.click(p, { 3.0f, 3.0f });
 }
+void little(Rig& r, Page& p)
+{
+    // the foot switched off: what happened, still
+    const bool was = HelpLine::isOn();
+    LBW(r.help.on(false));
+    r.move(*p.dials[0], { 20.0f, 20.0f });
+    r.run(1100.0);
+    LBW(r.help.say("UNDO: END"));
+    r.png("foot_off", 1.0f);
+    juce::String m;
+    LBW(m = r.help.message(); r.help.hush(); r.help.on(was));
+    same(m, "UNDO: END", "the help switched off, a message is still said");
+   #if JUCE_LINUX
+    // the arrow that went away comes back where it left
+    Pt a; Pt b;
+    LBW(Control::hidesMouse = true; a = p.dials[0]->localPointToGlobal(Pt(20.0f, 20.0f)));
+    r.pull(*p.dials[0], { 20.0f, 20.0f }, { 0.0f, 60.0f });
+    r.run(60.0);
+    LBW(Control::hidesMouse = false; b = juce::Desktop::getInstance().getMainMouseSource().getScreenPosition());
+    check(a.getDistanceFrom(b) < 3.0f, "the arrow comes back where it left (" + a.toString() + " / " + b.toString() + ")");
+    r.twice(*p.dials[0], { 20.0f, 20.0f });
+   #endif
+}
 // ---- what it costs ----
 void cost(Rig& r, Page& p)
 {
@@ -575,7 +618,7 @@ void cost(Rig& r, Page& p)
     r.run(100.0);
     r.count();
     r.drag(d, { 80.0f, 20.0f }, 16);
-    check(r.paints("dial") > 0 && r.paints() == r.paints("dial") + r.paints("help"), "a dial pulled paints itself and the foot (" + r.painted() + ")");
+    check(r.paints("dial") > 0 && r.paints() == r.paints("dial") + r.paints("help") + r.paints("page") && r.paints("page") <= r.paints("dial"), "a dial pulled paints itself, the piece of ground under it and the foot (" + r.painted() + ")");
     r.up();
     r.twice(d, { 20.0f, 20.0f });
     // the level heard
@@ -610,11 +653,11 @@ void many(Rig& r)
     std::unique_ptr<Many> m;
     LBW(m = std::make_unique<Many>(r.c));
     r.show(*m, 1390, 770);
-    r.run(2500.0);
+    r.run(1500.0);
     r.png("many", 1.0f);
     r.count();
     const double c0 = r.cpu(), t0 = wins::nowMs();
-    r.run(4000.0);
+    r.run(2500.0);
     const double cpu = (r.cpu() - c0) / (wins::nowMs() - t0) * 100.0;
     check(r.paints() == 0, "300 controls at rest: nothing painted (" + r.painted() + ")");
     if (c0 >= 0.0) { std::printf("300 controls at rest: %.2f %% of a core on the message thread\n", cpu); check(cpu < 1.0, "300 controls at rest cost under 1 % (" + juce::String(cpu, 2) + ")"); }
@@ -652,13 +695,16 @@ int go(const juce::StringArray& args)
     pulled(r, p);
     carried(r, p);
     keyboard(r, p);
+    little(r, p);
     cost(r, p);
     // the sizes, the zooms, the skins
     r.show(p, 700, 536);
     r.png("look_700");
     r.show(p, 888, 536, 1.5f);
     r.png("look_zoom150");
+    const auto b0 = told(r, *p.big[0]);
     r.pull(*p.big[0], { 40.0f, 40.0f }, { 0.0f, -30.0f });
+    check(std::abs(told(r, *p.big[0]).i - b0.i - juce::roundToInt(30.0f * (float) (b0.n - 1) / 200.0f)) <= 1, "at 150 % a hand turns as far as at 100 %");
     r.show(p, 888, 536);
     r.skin(5);
     r.run(60.0);

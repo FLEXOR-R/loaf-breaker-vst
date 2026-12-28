@@ -5,6 +5,7 @@ namespace win
 {
 bool Control::hidesMouse = true;
 static struct { juce::String text, name; } copied;   // (COPY of a value: for every window of this process)
+static int presses = 0;                  // (a list that comes after another press is for nobody)
 static bool isNumber(const juce::String& s) { return XModel::read(s).ok; }
 
 // ---- what is turned ----
@@ -86,6 +87,7 @@ void Touch::mouseDown(const juce::MouseEvent& e)
     // (the ring another one had: the hand is on the mouse again)
     if (auto* f = dynamic_cast<Touch*>(juce::Component::getCurrentlyFocusedComponent()); f != nullptr && f != this && f->keyboard) { f->keyboard = false; f->repaint(); f->giveAwayKeyboardFocus(); }
     moved = false;
+    ++presses;
     if (e.mods.isPopupMenu()) { rightDown = true; right(e); return; }
     rightDown = false;
     down = true;
@@ -105,7 +107,7 @@ void Touch::mouseUp(const juce::MouseEvent& e)
     if (! std::exchange(down, false)) return;
     repaint();
     const juce::Component::SafePointer<Touch> me(this);
-    if (cargo && Carry::drop(e)) return;
+    if ((cargo || Carry::now() != nullptr) && Carry::drop(e)) return;
     const bool was = moved;
     letGo(e);
     if (me != nullptr && ! (was && pulls()) && getLocalBounds().contains(e.getPosition())) click(e);
@@ -319,7 +321,7 @@ void Control::listed(bool)
     if (now.state >= 2) { if (now.state == 2) c.go.say(v->why()); return; }
     const juce::Component::SafePointer<Control> me(this);
     auto q = v;
-    v->whenListed([me, q] { if (me != nullptr && me->v == q && me->isShowing()) Menu::open(*me, me->written(), values(*me, q), &me->c.help); });
+    v->whenListed([me, q, n = ++presses] { if (n == presses && me != nullptr && me->v == q && me->isShowing()) Menu::open(*me, me->written(), values(*me, q), &me->c.help); });
 }
 void Control::typing()
 {
@@ -479,10 +481,10 @@ void Dial::paint(juce::Graphics& g)
         float s = where == Beside ? named ? d.getHeight() >= 48 ? 17.0f : 16.0f : d.getHeight() >= 48 ? 20.0f : 17.0f : where == Inside && d.getWidth() >= 64 ? 17.0f : 15.0f;
         while (s > 15.0f && width(now.text, s, Bold) > w) s -= 1.0f;
         const auto t = shortValue(now.text, w, s);
-        text(g, t, z.reduced(1.0f, 0.0f).translated(0.0f, named && where == Beside ? -1.0f : 0.0f), s, Bold, vc, big || where != Beside ? juce::Justification::centred : juce::Justification::centredLeft);
+        text(g, t, z.reduced(1.0f, 0.0f).withTrimmedLeft(named && where == Beside ? 3.0f : 0.0f).translated(0.0f, named && where == Beside ? -1.0f : 0.0f), s, Bold, vc, big || where != Beside ? juce::Justification::centred : juce::Justification::centredLeft);
     }
     if (named) {
-        const auto nz = where == Beside ? z.withY(0.0f).withHeight((float) getHeight() * 0.5f).translated(1.0f, 1.0f) : getLocalBounds().toFloat().withHeight(16.0f);
+        const auto nz = where == Beside ? z.withY(0.0f).withHeight((float) getHeight() * 0.5f).translated(1.0f, 1.0f).withTrimmedLeft(3.0f) : getLocalBounds().toFloat().withHeight(16.0f);
         text(g, called(nz.getWidth(), 14.0f, Bold), nz, 14.0f, Bold, dim ? Role::mid : colour == Role::ink ? Role::ink : colour, where == Beside ? juce::Justification::centredLeft : juce::Justification::centred);
     }
     if (ringed()) ring(g, getLocalBounds().toFloat());
@@ -512,7 +514,7 @@ void Line::paint(juce::Graphics& g)
     float vw = width(now.text, 15.0f, Bold);
     juce::String t = now.text, n = called(in.getWidth() - vw - 4.0f, 13.0f, Medium);
     if (width(n, 13.0f, Medium) + vw + 3.0f > in.getWidth()) { t = shortValue(t, in.getWidth() - width(n, 13.0f, Medium) - 3.0f, 15.0f); vw = width(t, 15.0f, Bold); n = called(in.getWidth() - vw - 3.0f, 13.0f, Medium); }
-    text(g, n, z, 13.0f, Medium, Role::mid);
+    if (width(n, 13.0f, Medium) + vw <= in.getWidth() + 0.5f) text(g, n, z, 13.0f, Medium, Role::mid);   // (no room for both: its name at the foot)
     if (! isTyping()) text(g, t, z, 15.0f, Bold, dim ? Role::dim : Role::value, juce::Justification::centredRight);
     if (now.at >= 0.0f) railed(g, in, now.at, dim ? col(Role::faint) : col(colour), now.two);
     if (ringed()) ring(g, r);
@@ -685,12 +687,12 @@ Level::Level(Ctx& cc, ValueRef q, Role r, bool up) : Control(cc, std::move(q), r
     peak.setOpaque(true);
     peak.draw = [this](juce::Graphics& g, juce::Rectangle<float> z) {
         const float w = z.getWidth(), h = z.getHeight(), at = juce::jlimit(0.0f, 1.0f, now.at);
-        const bool lane = ! onFill.isTransparent();
-        const auto full = lane ? mix(onFill, juce::Colours::black, 0.38f) : wash(colour, 0.4f), none = lane ? mix(onFill, juce::Colours::black, 0.16f) : col(Role::card);
+        const bool lane = onFill != Role::N;
+        const auto full = lane ? mix(col(onFill), juce::Colours::black, 0.38f) : wash(colour, 0.4f), none = lane ? mix(col(onFill), juce::Colours::black, 0.16f) : col(Role::card);
         g.fillAll(none);
         g.setColour(full);
         if (upright) g.fillRect(0.0f, std::round(h * (1.0f - at)), w, h); else g.fillRect(0.0f, 0.0f, std::round((w + 4.0f) * at) - 2.0f, h);
-        g.setColour(lane ? win::over(onFill) : mix(col(colour), col(Role::value), 0.35f));
+        g.setColour(lane ? win::over(col(onFill)) : mix(col(colour), col(Role::value), 0.35f));
         if (upright) g.fillRect(0.0f, std::round(h * (1.0f - hv)), w, h); else g.fillRect(0.0f, 0.0f, std::round(w * hv), h);
     };
     peak.setVisible(false);              // (until something is heard of it)
@@ -725,7 +727,7 @@ void Level::heard(float p)
 void Level::paint(juce::Graphics& g)
 {
     painted(*this);
-    const bool lane = ! onFill.isTransparent(), dim = off();
+    const bool lane = onFill != Role::N, dim = off();
     const auto t = track().toFloat();
     const Role c0 = dim ? Role::faint : colour;
     if (upright) {
@@ -736,12 +738,12 @@ void Level::paint(juce::Graphics& g)
         g.fillRoundedRectangle(t.withTop(y), 2.0f);
         g.setColour(col(c0));
         g.fillRect(t.getX(), juce::jmin(y, t.getBottom() - 3.0f), t.getWidth(), 3.0f);
-    } else level(g, t, juce::jmax(0.0f, now.at), c0, names.isEmpty() ? juce::String() : called(t.getWidth() - 7.0f, 13.0f, Semi), onFill);
-    if (over || down) { g.setColour(lane ? win::over(onFill).withAlpha(0.6f) : col(down ? Role::value : Role::heldLine)); g.drawRoundedRectangle(t.reduced(0.5f), 2.0f, 1.0f); }
+    } else level(g, t, juce::jmax(0.0f, now.at), c0, names.isEmpty() ? juce::String() : called(t.getWidth() - 7.0f, 13.0f, Semi), lane ? col(onFill) : juce::Colour());
+    if (over || down) { g.setColour(lane ? win::over(col(onFill)).withAlpha(0.6f) : col(down ? Role::value : Role::heldLine)); g.drawRoundedRectangle(t.reduced(0.5f), 2.0f, 1.0f); }
     if (valueWidth > 0 && ! isTyping()) {
         const auto z = written().toFloat();
         const float s = getHeight() < 19 ? 14.0f : 15.0f;
-        const auto ink = lane ? win::over(onFill) : col(dim ? Role::dim : Role::value);
+        const auto ink = lane ? win::over(col(onFill)) : col(dim ? Role::dim : Role::value);
         text(g, shortValue(now.text, z.getWidth(), s), z, s, Bold, ink, upright ? juce::Justification::centred : juce::Justification::centredRight);
     }
     if (ringed()) ring(g, getLocalBounds().toFloat());
