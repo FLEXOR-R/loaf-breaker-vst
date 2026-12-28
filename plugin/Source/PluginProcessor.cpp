@@ -807,6 +807,7 @@ void LoafBreakerProcessor::idlePump()
         fifoN = 0;
     }
     drainCommands();
+    ahead.epoch = aheadEpoch();
     ctlServe();
     const int frames = juce::jlimit(0, 44100 / 4, (int) ((now - idleFrom) * CORE_RATE / 1000.0));
     idleFrom += frames * 1000.0 / CORE_RATE;

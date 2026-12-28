@@ -75,7 +75,10 @@ bool Exporter::still(const Job& j) const           // what it was made from hasn
 {
     const int st = j.state.load();
     if (st == Job::Failed || st == Job::Stopped || j.stop.load()) return false;
-    return ! j.seeded.load() || j.epoch == proc.ahead.epoch.load();
+    if (! j.seeded.load()) return true;
+    if (j.from != proc.madeOf() || j.volume != proc.params.getRawParameterValue("volume")->load()) return false;
+    if (j.what.at >= 0 || j.what.kind == Chain || patternNow == 0) return true;
+    return j.what.kind == Kick ? j.slot == slotNow || ! j.what.kick.isEmpty() : j.pattern == patternNow;
 }
 
 std::shared_ptr<Exporter::Job> Exporter::ready(const What& w0)
@@ -83,9 +86,9 @@ std::shared_ptr<Exporter::Job> Exporter::ready(const What& w0)
     What w = w0;
     if (w.rate <= 0.0) w.rate = proc.getSampleRate() > 0.0 ? proc.getSampleRate() : SR;
     const auto key = keyOf(w);
-    std::shared_ptr<Job> had;
     {
         const juce::ScopedLock sl(askLock);
+        if (lb_model_t m; proc.modelIfNew(modelSerial, m)) { patternNow = m.pattern; slotNow = m.kslot; }
         for (size_t i = 0; i < made.size(); ++i) {
             if (made[i]->key != key) continue;
             if (still(*made[i])) return made[i];
@@ -202,15 +205,21 @@ bool Exporter::seed(Job& j)                        // the core that plays as it 
 {
     if (! j.seeded.load()) {
         if (! proc.aheadSeed(s)) return false;
-        j.epoch = s.epoch;
-        j.gen = s.gen;
-        j.seeded = true;
+        j.from = (uint64_t) s.gen << 32 | s.epoch;
+        j.volume = proc.params.getRawParameterValue("volume")->load();
     }
     core.init(0);                                  // (what a copy leaves out: the DELAY's line, empty)
     if (s.soundId != 0) core.twinPut(LB_TWIN_SOUND, s.sound.data());
     if (s.imageId != 0) core.twinPut(LB_TWIN_IMAGE, s.image.data());
     if (! core.twinPut(LB_TWIN_STATE, s.state.data())) return false;
     core.eyes(0);
+    if (! j.seeded.load()) {
+        lb_model_t m;
+        core.model(&m);
+        j.pattern = m.pattern;
+        j.slot = m.kslot;
+        j.seeded = true;
+    }
     cf = (int64_t) s.frames;
     cms = (int64_t) s.ms;
     core.heard(0);
@@ -338,7 +347,7 @@ bool Exporter::play(Job& j, int only, Sound& o, float from, float to)
         if (h.what != LB_HIT_STEP && (int64_t) h.at >= a && (int64_t) h.at < b) { h.at -= (uint32_t) a; kept.push_back(h); }
     std::stable_sort(kept.begin(), kept.end(), [](const lb_hit_t& x, const lb_hit_t& y) { return x.at < y.at; });
     o.hits = std::move(kept);
-    o.gain = proc.params.getRawParameterValue("volume")->load();
+    o.gain = j.volume;
     return true;
 }
 

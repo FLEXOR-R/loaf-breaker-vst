@@ -505,6 +505,17 @@ void files(Rig& r)                                // asked for by the mouse: rea
     if (two.size() == 1) juce::File(two[0]).deleteFile();
     two = e.take(w);
     check(two.size() == 1 && two != got && juce::File(got[0]).existsAsFile(), "the first one dropped is still there: " + two.joinIntoString(" "));
+    if (auto* v = r.p.params.getParameter("volume")) {
+        const auto c = e.ready(w);
+        c->wait(20000);
+        const float was = v->getValue();
+        v->setValueNotifyingHost(0.5f * was);
+        r.run(8);
+        check(e.ready(w) != c, "the volume turned: made again");
+        v->setValueNotifyingHost(was);
+        r.run(8);
+        e.ready(w)->wait(20000);
+    }
     e.notDropped(two);
     check(! juce::File(two[0]).exists() && juce::File(got[0]).existsAsFile(), "a drag that nothing took leaves nothing");
     const auto dir = juce::File(a->files[0]).getParentDirectory();
@@ -524,6 +535,17 @@ void files(Rig& r)                                // asked for by the mouse: rea
     check(! dated || ! old.exists(), "what was left there more than a day ago goes");
     old.deleteRecursively();
     check(dir.exists() || a.use_count() > 0, "what is asked for stays");
+}
+double memory()                                   // MB held by the process, where the system says it so (Linux)
+{
+    const auto t = juce::StringArray::fromTokens(juce::File("/proc/self/statm").loadFileAsString(), false);
+    return t.size() > 1 ? t[1].getDoubleValue() * 4096.0 / 1048576.0 : 0.0;
+}
+void asleep(Rig& r)
+{
+    Exporter::keepMs = 20;
+    for (int i = 0; i < 500 && r.p.exporter->awake(); ++i) wait(10);
+    check(! r.p.exporter->awake(), "its engine is let go when nobody asks any more");
 }
 void playing(Rig& r)                              // twenty in a row while it plays: the audio thread's blocks, the memory, the project
 {
@@ -551,11 +573,16 @@ void playing(Rig& r)                              // twenty in a row while it pl
         if (i == 0) check(! j->said.isEmpty(), "said");
     }
     std::printf("  a block of 10 ms while it plays: %.2f ms on average, %.2f at the most; with exports beside: %.2f, %.2f\n", sumA / na, alone, sumW / nw, with);
-    Exporter::keepMs = 20;
-    for (int i = 0; i < 500 && r.p.exporter->awake(); ++i) wait(10);
-    check(! r.p.exporter->awake(), "its engine is let go when nobody asks any more");
-    done(r.p, {});
+    asleep(r);
     Exporter::keepMs = 60000;
+    const double low = memory();
+    done(r.p, {});
+    const double high = memory();
+    for (int i = 0; i < 20; ++i) done(r.p, {});
+    asleep(r);
+    Exporter::keepMs = 60000;
+    std::printf("  memory: %.0f MB asleep, %.0f awake, %.0f asleep again after twenty more\n", low, high, memory());
+    check(memory() < low + 8.0, "the memory is back to where it was");
     check(made == 20, "twenty exports while it plays (" + juce::String(made) + ")");
     check(r.p.corePlays(), "and it still plays");
     r.press(LB_PLAY);
@@ -580,5 +607,16 @@ int parts::partExport(const juce::StringArray&)
     rates(r);
     files(r);
     playing(r);
+    std::shared_ptr<Exporter::Job> j;             // (a plugin taken away in the middle of an export)
+    {
+        Rig q(48000.0, 512);
+        q.run(8);
+        What w;
+        w.part = Exporter::Apart;
+        w.effects = true;
+        for (int i = 0; i < 3; ++i) j = q.p.exporter->make(w);
+        wait(20);
+    }
+    check(j->state.load() == Exporter::Job::Stopped, "taken away in the middle: stopped");
     return 0;
 }

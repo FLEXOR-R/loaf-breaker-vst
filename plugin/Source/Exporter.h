@@ -43,7 +43,9 @@ public:
         What what;
         juce::String key;
         std::atomic<bool> stop { false }, seeded { false };
-        uint32_t epoch = 0, gen = 0;
+        uint64_t from = 0;                                         // (the plugin's madeOf when it was begun; its volume; the pattern and the kick in hand)
+        float volume = 1.0f;
+        int pattern = 0, slot = 0;
         juce::File dir;
         mutable juce::WaitableEvent end { true };
     };
@@ -87,6 +89,8 @@ private:
     juce::CriticalSection askLock;
     std::vector<std::shared_ptr<Job>> asked, made;                 // (made: the last few, for take)
     juce::StringArray given;                                       // (the files the last take wrote: not those that were there)
+    uint32_t modelSerial = 0;                                      // (the pattern and the kick in hand as the window shows them: a chain moves on by itself)
+    int patternNow = 0, slotNow = 0;
     std::atomic<bool> working { false }, loaded { false };
     std::atomic<int> waiting { 0 };
     // ---- its thread's ----
