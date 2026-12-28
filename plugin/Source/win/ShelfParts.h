@@ -19,6 +19,7 @@ public:
     bool aim = false, held = false;                  // (held: heard now, the right button down)
     void is(const Thing&, Style, int index, Role);
     void again();                                    // in hand, NEXT, the ring: painted if that moved
+    void fresh();                                    // its picture is another: painted again
     bool quiet() const;
     bool starAt(juce::Point<int>) const;
     juce::Image ghost(float scale);
@@ -38,6 +39,8 @@ private:
     uint32_t looks() const;
     bool sound(juce::Graphics&, juce::Rectangle<float>, int j, float alpha);
     const uint8_t* steps() const;
+    std::shared_ptr<const LoafBreakerProcessor::Pic> picture(int j) const;
+    const void* drawn[3] {};
     Still still[3];
     std::shared_ptr<const wave::Cols> cols;
     uint32_t face = 0;
@@ -61,7 +64,8 @@ public:
     void sight(int i);
     void to(float);
     void again() { for (auto& q : cells) if (q->isVisible()) q->again(); }
-    void pictures() { for (auto& q : cells) if (q->isVisible()) q->repaint(); }
+    void pictures() { for (auto& q : cells) if (q->isVisible()) q->fresh(); }
+    void repaintAll() { for (auto& q : cells) if (q->isVisible()) q->repaint(); }
     void paint(juce::Graphics&) override;
     void resized() override { measure(); lay(); }
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;

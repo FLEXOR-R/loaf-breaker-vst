@@ -201,17 +201,23 @@ void drums(Bench& b)
     b.pics();
     msg([&] { check(s.tab() == Shelf::Kits && s.things() > 20, "the kits and the ready snares: " + juce::String(s.things())); });
     r.png("kits_244");
+    auto three = [&] { juce::String v; msg([&] { for (int j = 1; j < 4; ++j) v << r.x.seq.snd[j] << " "; }); return v; };
+    const auto was = three();
     b.click(4);
     r.run(100.0);
     msg([&] { same(juce::String(r.x.seq.snd[1]).getLastCharacters(1) + juce::String(r.x.seq.snd[2]).getLastCharacters(1) + juce::String(r.x.seq.snd[3]).getLastCharacters(1), "555", "KIT 5: its three are in hand"); });
     r.undo();
     r.run(80.0);
-    msg([&] { check(! juce::String(r.x.seq.snd[1]).endsWith("5") && ! juce::String(r.x.seq.snd[3]).endsWith("5"), "UNDO, once: the three as they were"); });
+    r.run(200.0);
+    same(three(), was, "UNDO, once: the three as they were");
     r.until(4000.0, [&] { return r.x.list(XModel::ad(2, 11, 1), 0) != nullptr; });
     r.run(100.0);
     const int i = b.at("GRINDER");
+    const auto grinder = b.entry("GRINDER");
     b.click(i);
-    msg([&] { same(juce::String(r.x.m.dpre[0]), "GRINDER", "a ready snare, a click: it is in hand"); });
+    r.run(200.0);
+    check(grinder != nullptr && b.drum(0, -1) == grinder->crc, "a ready snare, a click: it is in hand (" + b.go.said[b.go.said.size() - 1] + ")");
+    msg([&] { check(s.held(i), "and framed: " + s.thing(i)->name + ", KIT 1 " + s.thing(0)->name); });
     r.undo();
     const auto e = b.entry("PISTON");
     r.down(s, b.mid(b.at("PISTON")));
@@ -453,12 +459,18 @@ int go(const juce::StringArray& args)
     r.count();
     r.click(s, m10);
     r.run(300.0);
-    msg([&] { check(r.paints("cell") <= 12 && r.paints("shelf") <= 1, "a click paints a few cells: " + r.painted()); });
+    msg([&] { check(r.paints("cell") <= 8, "a click paints a few cells: " + r.painted()); });
     r.count();
     play(r);
     r.run(600.0);
     msg([&] { check(r.paints("cell") <= 4, "while it plays nothing is painted here: " + r.painted()); });
     play(r);
+
+    // the FM-1's mark, as the window's own desk says it
+    msg([&] { s.fm1 = [](int kind, int i) { return kind == 0 && i == 2 ? 1 : kind == 0 && i == 7 ? 2 : 0; }; s.open(Shelf::Kicks); check(s.thing(2)->fm1 == 1 && s.thing(7)->fm1 == 2 && s.thing(1)->fm1 == 0, "KICK 3 changed here, KICK 8 there"); s.againstFm1 = true; s.repaint(); });
+    r.run(100.0);
+    r.png("kicks_fm1");
+    msg([&] { s.fm1 = nullptr; s.againstFm1 = false; s.open(Shelf::Kicks); });
 
     // ---- the library ----
     r.click(*b.part("tabs"), { 180.0f, 12.0f });

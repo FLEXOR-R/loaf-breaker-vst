@@ -67,13 +67,14 @@ public:
     std::function<void()> onFilter;                  // the tags, the order: others now (its strips)
     juce::String coming() const { return heardBrk != juce::String(c.x.m.brk) ? juce::String(c.x.m.brk) : juce::String(); }   // the break that comes in at the loop's end
     std::function<void(int draft)> onDraft;          // a sound file let go here: OwnBreaks' draft, being read (left out: added by itself with what was found)
-    std::function<int(int kind /*0 a kick, 1 a pattern*/, int i)> fm1;   // 0 the same as the FM-1's, 1 changed here, 2 changed there, -1 not known (left out: from the image last read)
+    std::function<int(int kind /*0 a kick, 1 a pattern*/, int i)> fm1;   // 0 the same as the FM-1's, 1 changed here, 2 changed there, -1 not known (left out: Fm1State's)
     bool againstFm1 = false;                         // the FM-1's page is open: what is the same is quiet
 
     // (tests)
     int things() const;
     const Thing* thing(int i) const;                 // in the list's order, whatever is in sight
     juce::Rectangle<int> place(int i) const;         // in the Shelf, where it is now (it may be out of sight)
+    bool held(int i) const { const auto* t = thing(i); return t != nullptr && inHand(*t); }   // framed: it is in hand
     juce::Component* cell(int i);                    // brought into sight
     int cells() const;                               // made
     float scrolled() const;
@@ -143,7 +144,9 @@ private:
     std::function<void(bool, const juce::String&)> answer();
     juce::String kickName(int k) const;
     int drum() const { return hand.kind == Hand::Drum ? juce::jlimit(1, 3, hand.n) : 1; }
+    uint8_t markOf(int kind, int i) const;
     void readKicks();
+    void readDrums();
     bool small() const { return getWidth() < 230; }
     bool tall() const { return getHeight() >= 560; }
 
@@ -163,7 +166,7 @@ private:
     std::unique_ptr<List> list;
     std::shared_ptr<const LibEntry> last;
     juce::StringArray kickNames;                     // the twenty's, and their sounds'
-    uint32_t kickCrc[20] {};
+    uint32_t kickCrc[20] {}, drumCrc[3] {};         // (the drums in hand)
     bool kickChanged[20] {};
     uint8_t kickFm1[20] {};
     uint32_t waveSeen = 0;                           // (the wave of the break that plays: another as it comes in)

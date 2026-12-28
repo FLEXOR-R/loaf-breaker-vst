@@ -1,6 +1,7 @@
 // The Shelf (Shelf.h): what each tab holds, and what a hand does to one thing of it
 #include "ShelfParts.h"
 #include "../OwnBreaks.h"
+#include "../Fm1State.h"
 
 namespace win
 {
@@ -89,7 +90,7 @@ void Shelf::watch()
 }
 void Shelf::told(const XModel::Moved& m)
 {
-    if (looks != wave::stamp()) looks = wave::stamp(), list->pictures();
+    if (looks != wave::stamp()) looks = wave::stamp(), list->repaintAll();
     if (m.pics) list->pictures();
     // the break that is heard: its name moves as another is asked for, its wave as that one comes in, at the loop's end
     if (heardBrk.isEmpty() || waveSeen != c.x.wave.serial || ! c.x.beat.playing) waveSeen = c.x.wave.serial, heardBrk = juce::String(c.x.m.brk);
@@ -103,14 +104,16 @@ void Shelf::told(const XModel::Moved& m)
     const bool moved = s != state;
     state = s;
     if (m.has(P::PcHist)) c.proc.library->again();       // (its names, what is kept: then its message)
+    if (m.has(P::PcHist) && (at == Kits || at == DrumLib)) readDrums();
     const bool again = m.has(P::PcHist) || (at == Pats && m.has(P::PcPats | P::PcOwns)) || (at == Effects && m.settings);
     if ((again && (at == Kicks || at == Kits || at == Pats || at == Effects)) || (moved && at == OfBreak)) fill(true); else list->again();
 }
-void Shelf::changeListenerCallback(juce::ChangeBroadcaster*)
+void Shelf::changeListenerCallback(juce::ChangeBroadcaster* from)
 {
+    if (from == c.proc.fm1State.get()) { if (at == Kicks || at == Pats) fill(true); return; }
     auto& l = *c.proc.library;
     const auto serial = l.list()->serial;
-    if (serial != libSeen) { libSeen = serial; head(); fill(true); }
+    if (serial != libSeen) { libSeen = serial; if (at == Kits || at == DrumLib) readDrums(); head(); fill(true); }   // (one just taken: before its step of UNDO is made)
     if (l.picsMade() != picsSeen) { picsSeen = l.picsMade(); if (at != Breaks && at != Seqs && at != Effects) list->pictures(); }
 }
 
@@ -133,12 +136,26 @@ void Shelf::fill(bool keep)
     if (said != was) count.repaint();
 }
 juce::String Shelf::kickName(int k) const { return kickNames[k].isNotEmpty() ? kickNames[k] : "KICK " + juce::String(k + 1); }
+// against the FM-1 (Fm1State): 0 the same or not known, 1 changed here since the last exchange, 2 changed there
+uint8_t Shelf::markOf(int kind, int i) const
+{
+    if (fm1) return (uint8_t) juce::jmax(0, fm1(kind, i));
+    const auto& n = c.proc.fm1State->now();
+    for (auto& q : n.here) if (q.kind == kind && q.i == i) return 1;
+    for (auto& q : n.there) if (q.kind == kind && q.i == i) return 2;
+    return 0;
+}
+void Shelf::readDrums()
+{
+    c.proc.silent(false, [&](Core& q) {
+        std::vector<uint8_t> b(q.drumSize());
+        for (int d = 0; d < 3; ++d) drumCrc[d] = q.drumRead(d, -1, b.data()) != 0 ? q.pieceCrc(b.data()) : 0;
+    });
+}
 void Shelf::readKicks()
 {
     auto& l = *c.proc.library;
     juce::StringArray n;
-    const auto img = c.proc.desk.have() ? c.proc.desk.image() : nullptr;
-    uint32_t there[20] {};
     c.proc.silent(false, [&](Core& q) {
         std::vector<uint8_t> b(q.kickSize());
         char t[64];
@@ -148,7 +165,6 @@ void Shelf::readKicks()
             if (ok) q.kickName(b.data(), t, sizeof t);
             kickCrc[k] = ok ? q.pieceCrc(b.data()) : 0;
             n.add(ok ? bare(t) : juce::String());
-            if (img != nullptr && q.kickRead(static_cast<const uint8_t*>(img->getData()), (uint32_t) img->getSize(), k, b.data())) there[k] = q.pieceCrc(b.data());
         }
     });
     // changed since it was kept: the library knows it as this project's alone, neither a file nor one the plugin comes with (a list not made again yet says nothing of it)
@@ -159,7 +175,7 @@ void Shelf::readKicks()
         if (const auto s = l.nameOf(LibSound::Kick, k); s.isNotEmpty()) n.set(k, s);
         const auto it = alone.find(kickCrc[k]);
         kickChanged[k] = it != alone.end() && it->second;
-        kickFm1[k] = (uint8_t) juce::jmax(0, fm1 ? fm1(0, k) : there[k] != 0 && there[k] != kickCrc[k] ? 1 : 0);
+        kickFm1[k] = markOf(0, k);
     }
     kickNames = n;
 }
@@ -168,7 +184,7 @@ void Shelf::kicks(std::vector<Section>& v)
     readKicks();
     Section a;
     a.style = Tile, a.cols = 2, a.down = true;
-    a.rowH = juce::jmax(30, list->getHeight() / 10);
+    a.rowH = juce::jmax(27, list->getHeight() / 10);
     for (int k = 0; k < 20; ++k) {
         Thing t;
         t.kind = Thing::Kick, t.n = k, t.name = kickName(k), t.changed = kickChanged[k], t.fm1 = kickFm1[k];
@@ -374,7 +390,13 @@ void Shelf::rest(std::vector<Section>& v)
             t.kind = Thing::Effect, t.n = i, t.name = e->v[i];
             juce::StringArray in;
             for (int k = 0; k < 4; ++k) if (c.x.effect(fxSlot(k)) == i) in.add(juce::String(k + 1));
-            if (! in.isEmpty()) t.right = "IN FX " + in.joinIntoString(", ");
+            t.right = ! in.isEmpty() ? "IN FX " + in.joinIntoString(", ") : juce::String();
+            // (in none: what it works on)
+            static const char* const ON[][2] = { { "FILTER", "CUTOFF" }, { "CRUNCH", "BITS" }, { "DRIVE", "GAIN" }, { "PUNCH", "THE HITS" }, { "FLANGER", "RATE" }, { "RING MOD", "FREQ" },
+                                                 { "TREMOLO", "ON THE TEMPO" }, { "REVERB", "SIZE" }, { "DELAY", "ON THE TEMPO" }, { "EQ", "THREE BANDS" }, { "TAPE", "WARMTH" }, { "COMP", "THREE BANDS" },
+                                                 { "CLIP", "KNEE" } };
+            t.empty = in.isEmpty();
+            if (t.empty) for (auto& o : ON) if (t.name == o[0]) t.right = o[1];
             a.v.push_back(t);
         }
         Section b;
@@ -400,6 +422,7 @@ void Shelf::rest(std::vector<Section>& v)
         if (o[1] && o[1] <= brk.size()) w.add(brk[(size_t) o[1] - 1].name);
         if (o[2]) w.add(o[2] == 255 ? "THE BREAK" : "BRK SEQ");
         t.right = w.joinIntoString(", ");
+        t.fm1 = markOf(1, p);
         uint32_t sum = 17;
         for (int i = 0; i < 40; ++i) sum = sum * 31u + b[i];
         t.crc[0] = sum;
@@ -423,7 +446,7 @@ bool Shelf::inHand(const Thing& t) const
         if (t.e == nullptr) return false;
         if (t.e->kind == LibSound::Kick) return m.kslot > 0 && (t.e->mems >> (m.kslot - 1) & 1u) != 0;
         if (t.e->kind == LibSound::Pattern) return (t.e->mems >> (c.x.seq.pat & 63) & 1u) != 0;
-        return t.e->kind == LibSound::Drum && t.name == juce::String(m.dpre[t.e->sub]);
+        return t.e->kind == LibSound::Drum && t.e->crc != 0 && t.e->crc == drumCrc[t.e->sub];
     default: return false;
     }
 }
@@ -440,7 +463,7 @@ void Shelf::put(const LibSound& s, int memory)
     juce::String was, where;
     if (s.kind == LibSound::Kick) { const int k = memory < 0 ? juce::jmax(0, c.x.m.kslot - 1) : memory; readKicks(); was = kickName(k), where = "KICK " + juce::String(k + 1); }
     else if (s.kind == LibSound::Pattern) { const int p = memory < 0 ? c.x.seq.pat & 63 : memory; where = "P" + juce::String(p + 1), was = "WHAT IT HAD"; }
-    else where = DRUM[s.sub], was = memory < 0 ? juce::String(c.x.m.dpre[s.sub]) : juce::String();
+    else where = DRUM[s.sub], was = memory < 0 ? c.x.val(XModel::ad(2, 11, s.sub + 1), 0) : juce::String();
     if (! putSound(c, s, memory)) { c.go.say(s.name + " CAN'T GO THERE", Tone::Bad); return; }
     c.go.say(s.name + " IS IN " + where + (was.isNotEmpty() && was != s.name ? " IN PLACE OF " + was + ". UNDO BRINGS IT BACK" : juce::String()), Tone::Good);
 }
@@ -455,10 +478,10 @@ void Shelf::take(const Thing& t, juce::Component& over)
         if (stopped) c.proc.hear(0);
         break;
     case Thing::Kit: {
-        ++c.proc.handsOn;
-        for (int j = 1; j < 4; ++j) { const int now = juce::String(c.x.seq.snd[j]).getTrailingIntValue(); if (now > 0 && now != t.n + 1) c.x.turn(XModel::ad(2, 11, j), 6, t.n + 1 - now); }
-        --c.proc.handsOn;
-        c.proc.editName("KIT " + juce::String(t.n + 1));
+        int by[4] {};
+        for (int j = 1; j < 4; ++j) if (const int now = juce::String(c.x.seq.snd[j]).getTrailingIntValue(); now > 0) by[j] = t.n + 1 - now;
+        if (by[1] != 0 || by[2] != 0 || by[3] != 0)   // (the three between two blocks: one step of UNDO, never two old drums and a new one)
+            c.proc.hand("KIT " + juce::String(t.n + 1), [by](Core& q) { for (int j = 1; j < 4; ++j) if (by[j] != 0) q.xTurn(XModel::ad(2, 11, j), 6, by[j], nullptr); return true; });
         if (stopped) c.proc.hear(drum());
         break;
     }
@@ -645,7 +668,7 @@ Help Shelf::help(const Thing& t) const
     }
     case Thing::File: h.sentence = "Kept from another project. A click puts it in this one."; h.value = t.file.getFileName(); break;
     case Thing::Seq: h.name = "BRK SEQ: " + t.name, h.sentence = t.n == 0 ? "The break plays as it was recorded." : plays ? "A click: it cuts the break from the bar's end." : "A click: it cuts the break."; h.key = { "CARRY", "ONTO A PATTERN: ITS OWN" }; break;
-    case Thing::Effect: h.sentence = "A click puts it in the first free place."; h.value = t.right; h.key = { "CARRY", "ONTO FX 1 TO FX 4" }; break;
+    case Thing::Effect: h.sentence = "A click puts it in the first free place."; h.value = t.empty ? juce::String() : t.right; h.key = { "CARRY", "ONTO FX 1 TO FX 4" }; break;
     case Thing::Pattern: h.name = "PATTERN " + juce::String(t.n + 1), h.value = t.empty ? juce::String("EMPTY") : t.right, h.sentence = plays ? "A click: it plays from the loop's end." : "A click: it is in hand."; h.key = { "RIGHT CLICK", "KEEP IT" }; break;
     }
     return h;

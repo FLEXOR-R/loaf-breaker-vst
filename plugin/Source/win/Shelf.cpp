@@ -1,5 +1,6 @@
 // Shelf.h says what this is. Here: the list itself, its cells, how each thing is drawn. What each tab holds and what a hand does to a thing: ShelfKinds.cpp
 #include "ShelfParts.h"
+#include "../Fm1State.h"
 
 namespace win
 {
@@ -76,15 +77,24 @@ Shelf::Cell::Cell(Shelf& ss) : Touch(ss.c), s(ss)
 void Shelf::Cell::is(const Thing& q, Style y, int i, Role r)
 {
     const bool other = q.kind != t.kind || q.n != t.n || q.name != t.name || (q.e != t.e && (q.e == nullptr || t.e == nullptr || q.e->crc != t.e->crc || q.e->key != t.e->key));
-    const auto f = looks();
-    if (! other && q.same(t) && y == style && r == role && f == face) { index = i; return; }
+    const bool same = ! other && q.same(t) && y == style && r == role;
     if (other) { cols = nullptr; read = false; if (held) { held = false; s.leave(); } }
-    t = q, style = y, index = i, role = r, face = f;
+    t = q, style = y, index = i, role = r;
+    const auto f = looks();
+    if (same && f == face) return;
+    face = f;
     if (c.help.shows(*this)) tell();
     repaint();
 }
 uint32_t Shelf::Cell::looks() const { return (s.inHand(t) ? 1u : 0u) | (s.waits(t) ? 2u : 0u) | (s.againstFm1 ? 4u : 0u) | (s.list->cursor == index && s.list->hasKeyboardFocus(false) ? 8u : 0u) | (t.kind == Thing::Kit ? s.kitUse(t.n) << 4 : 0u) | wave::stamp() << 8; }
 void Shelf::Cell::again() { if (const auto f = looks(); f != face) { face = f; repaint(); } }
+std::shared_ptr<const P::Pic> Shelf::Cell::picture(int j) const
+{
+    if (t.kind == Thing::Kick) return c.x.pic({ .of = P::PicAsk::Memory, .i = t.n, .ms = 500, .n = 240 });
+    if (t.kind == Thing::Kit) return c.proc.library->small(LibSound::Drum, j, t.crc[j], t.block[j]);
+    return t.e != nullptr && (t.e->kind == LibSound::Kick || t.e->kind == LibSound::Drum) ? smallPic(c, *t.e) : nullptr;
+}
+void Shelf::Cell::fresh() { for (int j = 0; j < (t.kind == Thing::Kit ? 3 : 1); ++j) if (const auto p = picture(j); p != nullptr && p.get() != drawn[j]) { repaint(); return; } }
 bool Shelf::Cell::starAt(juce::Point<int> p) const { return t.stars && p.x >= getWidth() - 26; }
 void Shelf::Cell::mouseDown(const juce::MouseEvent& e)
 {
@@ -142,9 +152,7 @@ bool Shelf::Cell::sound(juce::Graphics& g, juce::Rectangle<float> r, int j, floa
         });
         return true;
     }
-    if (t.kind == Thing::Kick) p = c.x.pic({ .of = P::PicAsk::Memory, .i = t.n, .ms = 500, .n = 240 });
-    else if (t.kind == Thing::Kit) p = c.proc.library->small(LibSound::Drum, j, t.crc[j], t.block[j]), dr = true;
-    else if (t.e != nullptr) p = smallPic(c, *t.e), dr = t.e->kind == LibSound::Drum;
+    p = picture(j), drawn[j] = p.get(), dr = t.kind == Thing::Kit || (t.e != nullptr && t.e->kind == LibSound::Drum);
     if (p == nullptr) return false;
     still[j].draw(g, r.toNearestInt(), mixed(mixed(mixed((uint64_t) (uintptr_t) p.get(), (uint64_t) (alpha * 100.0f)), wave::stamp()), grey ? 1 : 0), [&](juce::Graphics& q) {
         paintSmall(q, juce::Rectangle<int>(r.toNearestInt().getWidth(), r.toNearestInt().getHeight()).toFloat(), *p, c, alpha, dr, grey);
@@ -184,11 +192,13 @@ void Shelf::Cell::paint(juce::Graphics& g)
     case Tile: {
         const auto n = juce::String(t.n + 1);
         const float size = low ? 13.0f : 14.0f, tx = low ? 6.0f : 25.0f;
-        if (low) text(g, n, { w - 22.0f, h - 17.0f, 18.0f, 16.0f }, 13.0f, Semi, Role::dim, juce::Justification::centredRight);
+        const bool thin = h < 34.0f;                 // (its number beside its name then)
+        if (low) text(g, n, { w - 22.0f, h - (thin ? 19.0f : 17.0f), 18.0f, 16.0f }, 13.0f, Semi, Role::dim, juce::Justification::centredRight);
         else text(g, n, { 5.0f, 2.0f, 16.0f, 16.0f }, 13.0f, Semi, Role::dim, juce::Justification::centredRight);
-        named({ tx, 2.0f, w - tx - 3.0f, 16.0f }, size);
+        if (low) text(g, fit({ t.name.replace(" + ", "+"), t.name.replace(" + ", "+").replace(" ", "") }, w - tx - (thin ? 22.0f : 3.0f), size, Bold), { tx, 1.0f, w - tx, 16.0f }, size, Bold, ink);
+        else named({ tx, 2.0f, w - tx - 3.0f, 16.0f }, size);
         const bool mark = t.changed || t.fm1 != 0;
-        if (h > 28.0f) sound(g, { 6.0f, 18.0f, w - 12.0f - (low ? 18.0f : mark ? 12.0f : 0.0f), h - 21.0f }, 0, in ? 1.0f : 0.85f);
+        if (h > 23.0f) sound(g, { 6.0f, thin ? 16.0f : 18.0f, w - 12.0f - (low ? 18.0f : mark ? 12.0f : 0.0f), h - (thin ? 18.0f : 21.0f) }, 0, in ? 1.0f : 0.85f);
         const juce::Point<float> dot(w - 9.0f, low ? h - 23.0f : h - 9.0f);
         if (t.fm1 != 0) diff(g, dot, t.fm1 == 2);
         else if (t.changed) { g.setColour(col(Role::mid)); g.fillEllipse(dot.x - 2.5f, dot.y - 2.5f, 5.0f, 5.0f); }
@@ -245,12 +255,13 @@ void Shelf::Cell::paint(juce::Graphics& g)
         g.setColour(col(Role::mid));
         paintEffect(g, { 10.0f, std::round(h * 0.5f) - 7.0f, 34.0f, 14.0f }, t.name);
         named({ 54.0f, 0.0f, w - 130.0f, h }, 14.0f);
-        text(g, t.right, { 54.0f, 0.0f, w - 64.0f, h }, 13.0f, Bold, Role::ink, juce::Justification::centredRight);
+        text(g, t.right, { 54.0f, 0.0f, w - 64.0f, h }, 13.0f, t.empty ? Medium : Bold, t.empty ? Role::dim : Role::ink, juce::Justification::centredRight);
         break;
     case PatRow:
         text(g, t.name, { 6.0f, 1.0f, 30.0f, 16.0f }, 14.0f, Bold, t.empty && ! in ? Role::dim : ink);
+        if (t.fm1 != 0) diff(g, { w - 9.0f, h - 9.0f }, t.fm1 == 2);
         text(g, fit({ t.right, t.right.upToFirstOccurrenceOf(",", false, false) }, w - 44.0f, 13.0f, Medium), { 36.0f, 1.0f, w - 42.0f, 16.0f }, 13.0f, Medium, Role::dim, juce::Justification::centredRight);
-        if (const auto* b = steps(); b != nullptr && ! t.empty) paintSteps(g, { 6.0f, 19.0f, w - 12.0f, h - 22.0f }, b);
+        if (const auto* b = steps(); b != nullptr && ! t.empty) paintSteps(g, { 6.0f, 19.0f, w - (t.fm1 != 0 ? 24.0f : 12.0f), h - 22.0f }, b);
         break;
     }
     if ((face & 8) != 0) ring(g, r);
@@ -482,12 +493,14 @@ Shelf::Shelf(Ctx& cc) : c(cc), view(cc.x, [this](const XModel::Moved& m) { told(
     static const Tab FIRST[8] = { Kicks, Kits, Breaks, Seqs, Effects, Pats, Kicks, Kicks };
     std::copy(FIRST, FIRST + 8, lastOf);
     c.proc.library->addChangeListener(this);
+    c.proc.fm1State->addChangeListener(this);
     hand.kind = Hand::Kick;
     head();
     watch();
+    if (at == Kits || at == DrumLib) readDrums();
     fill(false);
 }
-Shelf::~Shelf() { c.proc.library->removeChangeListener(this); }
+Shelf::~Shelf() { c.proc.fm1State->removeChangeListener(this); c.proc.library->removeChangeListener(this); }
 
 int Shelf::family(Hand::Kind k)
 {
