@@ -129,6 +129,31 @@ void kickPart(Rig& r)
         std::printf("  hand to the new wave: %.0f ms on average, %.0f at worst, %d of 12\n", n > 0 ? sum / n : -1.0, worst, n);
         check(n >= 11 && sum / juce::jmax(1, n) < 600.0, "the wave follows the hand");
     }
+    // ATTACK FROM another kick: its seam. The SUB with a split: where the TAIL begins
+    msg([&] { r.x.begin(ad(1, 79), 0); r.p.xStep(ad(1, 79), 0, 4); r.x.end(ad(1, 79), 0); });
+    r.run(500.0);
+    bool seam = false, there = false;
+    msg([&] { seam = k->cross->isVisible(); there = k->hit->isVisible(); });
+    check(seam && ! there, "ATTACK FROM " + val(r, ad(1, 79), 0) + ": the seam in the place of HIT");
+    if (seam) {
+        r.until(2000.0, [&] { return r.x.list(ad(1, 79), 1) != nullptr; });
+        const auto v0 = val(r, ad(1, 79), 1);
+        const auto a = mid(r, *k->cross);
+        r.down(*k, a);
+        r.drag(*k, a + Pt(70.0f, 0.0f), 8);
+        r.run(60.0);
+        const auto b = mid(r, *k->cross);
+        r.png("waves_kick_seam", 2.0f);
+        r.up();
+        r.run(300.0);
+        const auto v1 = val(r, ad(1, 79), 1);
+        check(v0 != v1 && std::abs(b.x - a.x - 70.0f) < 14.0f, "the seam pulled 70 px: " + v0 + " to " + v1 + ", " + juce::String(b.x - a.x - 70.0f, 1) + " px off");
+        r.undo();
+    }
+    r.undo();
+    r.run(300.0);
+    msg([&] { seam = k->cross->isVisible(); });
+    check(! seam, "UNDO: HIT is back");
     // PARTS, the look, the ruler, the zoom, alone, BEFORE
     r.click(*k->bParts);
     check(r.until(4000.0, [&] { return k->parts(); }), "PARTS on");
