@@ -410,6 +410,7 @@ static int run(const char* bakPath, const char* keep, const char* picsTo)
 int main(int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
+    juce::ScopedLowPowerModeDisabler awake;   // (a Mac puts a program without a window to sleep: a wait of 20 ms then lasts seconds)
     std::setvbuf(stdout, nullptr, _IOLBF, 1024);
     if (argc < 2) { std::printf("lblink FM1.bak\n"); return 2; }
     int out = 1;

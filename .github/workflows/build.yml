@@ -28,14 +28,23 @@ env:
   SLUG: ${{ github.ref_name == 'perso/custom' && 'LOAF-BREAKER-BLACK-VST' || 'LOAF-BREAKER-VST' }}
   AUCODE: ${{ github.ref_name == 'perso/custom' && 'Lbbk' || 'Lbrk' }}
 
+# (28 Dec 2026) the core first, then Linux, Windows and the Mac side by side; `publish`, the last, alone writes a TEST, a draft or a release, with all of it.
+# (until then one after the other, 40 minutes, the Windows one already out when the Mac's checks began)
 jobs:
   core:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.numbers.outputs.version }}
+      fwv: ${{ steps.numbers.outputs.fwv }}
     steps:
       - uses: actions/checkout@v4
       - name: The numbers (the plugin's own, the firmware's inside); a release carries a released firmware
+        id: numbers
         run: |
           V="$(bash ./version.sh)"; FWV="$(bash ./version.sh firmware)"
+          [ "$GITHUB_REF_NAME" = release ] || V="$V-test${{ github.run_number }}"
+          { echo "version=$V"; echo "fwv=$FWV"; } >> "$GITHUB_OUTPUT"
           echo "LOAF BREAKER VST $V, firmware $FWV" | tee -a "$GITHUB_STEP_SUMMARY"
           case "$GITHUB_REF_NAME/$FWV" in
           release/dev-*) echo "::error::the firmware inside ($FWV) was never released: move the submodule to its loaf-v tag's commit"; exit 1 ;;
@@ -70,6 +79,7 @@ jobs:
         with:
           name: core
           path: |
+            build/liblbcore.so
             build/lbcore.dll
             build/breaks.bank
             build/breaks.index
@@ -83,9 +93,28 @@ jobs:
           path: |
             firmware/app/bank_data.h
             firmware/app/build/gen/
+
+  linux:
+    needs: core
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: The firmware (loaf-breaker) and fm1-base
+        run: |
+          git submodule update --init --depth 50 firmware
+          git -C firmware submodule update --init --depth 1 base
+      - uses: actions/download-artifact@v4
+        with:
+          name: gen
+          path: firmware/app
+      - uses: actions/download-artifact@v4
+        with:
+          name: core
+          path: build
       - name: The plugin on Linux, and its checks (as a DAW loads it; pluginval)
         run: |
-          sudo apt-get install -y -qq libasound2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxrandr-dev \
+          sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxrandr-dev \
             libxinerama-dev libxcursor-dev libxext-dev libxi-dev libxcomposite-dev libxrender-dev libgl1-mesa-dev \
             libglu1-mesa-dev xvfb ninja-build
           cmake -S plugin -B build/cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DLB_OWN=$LB_OWN
@@ -120,6 +149,10 @@ jobs:
   windows:
     needs: core
     runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.core.outputs.version }}
+      FWV: ${{ needs.core.outputs.fwv }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -151,13 +184,6 @@ jobs:
           curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip
           (command -v unzip >/dev/null && unzip -q pv.zip) || 7z x -y pv.zip >/dev/null || tar -xf pv.zip   # (the runner image lost unzip on 9 Dec 2026)
           ./pluginval.exe --strictness-level 10 --timeout-ms 300000 --validate "$A/VST3/$NAME.vst3"   # (its window opened and shut too: 28 Dec 2026)
-      - name: The numbers (the plugin's own, the firmware's inside)
-        shell: bash
-        run: |
-          V="$(bash ./version.sh)"; FWV="$(bash ./version.sh firmware)"
-          [ "$GITHUB_REF_NAME" = release ] || V="$V-test${{ github.run_number }}"
-          echo "VERSION=$V" >> "$GITHUB_ENV"
-          echo "FWV=$FWV" >> "$GITHUB_ENV"
       - name: The package
         shell: bash
         run: |
@@ -173,46 +199,15 @@ jobs:
         with:
           name: ${{ env.PKG }}
           path: ${{ env.PKG }}.zip
-      - name: TEST pre-release (main; the one before it replaced)
-        if: github.ref_name == 'main'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release delete vst-test --cleanup-tag -y || true
-          gh release create vst-test "$PKG.zip" --prerelease --target "$GITHUB_SHA" \
-            --title "LOAF BREAKER VST TEST ($VERSION, firmware $FWV)" \
-            --notes "A test build (Windows: VST3 for Ableton, and Standalone), replaced at the next push. $(git log -1 --format=%s)"
-      - name: A draft of its own (next, perso/custom; the one before it replaced)
-        if: github.ref_name != 'main' && github.ref_name != 'release'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # (a draft: only the repository's owner sees it. Found by its name: a draft has no tag yet)
-          TITLE="$NAME VST DRAFT (${GITHUB_REF_NAME//\//-})"
-          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" -q ".[] | select(.draft and .name == \"$TITLE\") | .id" |
-            while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
-          gh release create "draft-${GITHUB_REF_NAME//\//-}" "$PKG.zip" --draft --target "$GITHUB_SHA" --title "$TITLE" \
-            --notes "$VERSION, firmware $FWV inside. $(git log -1 --format=%s)"
-      - name: Release (release branch, FLEXOR's go)
-        if: github.ref_name == 'release'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh release view "vst-v$VERSION" > /dev/null 2>&1; then
-            gh release upload "vst-v$VERSION" "$PKG.zip" --clobber
-          else
-            gh release create "vst-v$VERSION" "$PKG.zip" --latest --target "$GITHUB_SHA" \
-              --title "LOAF BREAKER VST $VERSION (firmware $FWV)" \
-              --notes "LOAF BREAKER as a plugin (Windows: VST3 for Ableton, and Standalone; Mac: VST3, AU and Standalone), the FM-1's firmware [$FWV](https://github.com/FLEXOR-R/loaf-breaker/releases/tag/loaf-v$FWV) inside: what is new there is new here. The plugin has numbers of its own since 0.9.138."
-          fi
 
   mac:
-    needs: [core, windows]
-    if: ${{ !cancelled() && needs.core.result == 'success' && (needs.windows.result == 'success' || needs.windows.result == 'skipped') && (github.ref_name != 'main' || github.event_name == 'workflow_dispatch') }}
+    needs: core
+    if: ${{ github.ref_name != 'main' || github.event_name == 'workflow_dispatch' }}
     runs-on: macos-latest
+    timeout-minutes: 75
+    env:
+      VERSION: ${{ needs.core.outputs.version }}
+      FWV: ${{ needs.core.outputs.fwv }}
     steps:
       - uses: actions/checkout@v4
       - name: The firmware (loaf-breaker) and fm1-base
@@ -243,7 +238,8 @@ jobs:
           cmake -S plugin -B build/cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DLB_OWN=$LB_OWN -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
           cmake --build build/cmake --target LoafBreaker_VST3 LoafBreaker_AU LoafBreaker_Standalone lbtest lbsafe lbparts lblink -j4
-      - name: The core and the breaks inside each bundle, signed (ad hoc); the checks
+      - name: The core and the breaks inside each bundle, signed (ad hoc)
+        id: bundles
         run: |
           A="build/cmake/LoafBreaker_artefacts/Release"
           for B in "$A/VST3/$NAME.vst3" "$A/AU/$NAME.component" "$A/Standalone/$NAME.app"; do
@@ -254,27 +250,36 @@ jobs:
             codesign --force --deep -s - "$B"
             codesign --verify --deep "$B"
           done
-          "build/cmake/lbtest_artefacts/Release/lbtest" "$PWD/$A/VST3/$NAME.vst3" mac.wav
-          T=build/cmake/lbsafe_artefacts/Release; cp build/liblbcore.dylib build/breaks.bank build/breaks.index "$T/"
-          (cd "$T" && ./lbsafe 3 14)
-          Q=build/cmake/lbparts_artefacts/Release; cp build/liblbcore.dylib build/breaks.bank build/breaks.index "$Q/"
-          (cd "$Q" && ./lbparts all)
-          L=build/cmake/lblink_artefacts/Release; cp build/liblbcore.dylib build/breaks.bank build/breaks.index "$L/"
-          (cd "$L" && ./lblink "$GITHUB_WORKSPACE/core/fm1_full.bak")   # (the USB exchange, with the FM-1's own transfer code at the other end)
+          for T in lbtest lbsafe lbparts lblink; do D=build/cmake/${T}_artefacts/Release; cp build/liblbcore.dylib build/breaks.bank build/breaks.index "$D/"; done
+          echo "VST3=$PWD/$A/VST3/$NAME.vst3" >> "$GITHUB_ENV"
+          echo "AU=$PWD/$A/AU/$NAME.component" >> "$GITHUB_ENV"
+      # (28 Dec 2026: a step for each check, all of them run whatever one says; one that hangs shows where its threads stand: .github/within.sh)
+      - name: "Check: as a DAW loads it"
+        if: ${{ !cancelled() && steps.bundles.outcome == 'success' }}
+        run: .github/within.sh 120 build/cmake/lbtest_artefacts/Release/lbtest "$VST3" mac.wav
+      - name: "Check: UNDO, REDO, A | B, projects opened, the FM-1 in and out, the pictures, while it plays"
+        if: ${{ !cancelled() && steps.bundles.outcome == 'success' }}
+        run: cd build/cmake/lbsafe_artefacts/Release && "$GITHUB_WORKSPACE/.github/within.sh" 300 ./lbsafe 3 14
+      - name: "Check: the parts: what the window is served, the DAW's side, the library, what is dragged out, own breaks"
+        if: ${{ !cancelled() && steps.bundles.outcome == 'success' }}
+        run: cd build/cmake/lbparts_artefacts/Release && "$GITHUB_WORKSPACE/.github/within.sh" 400 ./lbparts all
+      - name: "Check: the USB exchange, with the FM-1's own transfer code at the other end"
+        if: ${{ !cancelled() && steps.bundles.outcome == 'success' }}
+        run: cd build/cmake/lblink_artefacts/Release && "$GITHUB_WORKSPACE/.github/within.sh" 400 ./lblink "$GITHUB_WORKSPACE/core/fm1_full.bak"
+      - name: "Check: pluginval, its window opened and shut too"
+        if: ${{ !cancelled() && steps.bundles.outcome == 'success' }}
+        run: |
           curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
           unzip -q pv.zip
-          pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --timeout-ms 300000 --validate "$PWD/$A/VST3/$NAME.vst3"
+          .github/within.sh 900 pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --timeout-ms 300000 --validate "$VST3"
+      - name: "Check: auval, Apple's own"
+        if: ${{ !cancelled() && steps.bundles.outcome == 'success' }}
+        run: |
           mkdir -p ~/Library/Audio/Plug-Ins/Components
-          cp -R "$A/AU/$NAME.component" ~/Library/Audio/Plug-Ins/Components/
+          cp -R "$AU" ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar 2> /dev/null || true
           sleep 3
-          auval -v aumu $AUCODE Flxr
-      - name: The numbers (a release's is the tag the Windows job made, on this commit)
-        run: |
-          V="$(bash ./version.sh)"; FWV="$(bash ./version.sh firmware)"
-          [ "$GITHUB_REF_NAME" = release ] || V="$V-test${{ github.run_number }}"
-          echo "VERSION=$V" >> "$GITHUB_ENV"
-          echo "FWV=$FWV" >> "$GITHUB_ENV"
+          .github/within.sh 400 auval -v aumu $AUCODE Flxr
       - name: The package
         run: |
           A="build/cmake/LoafBreaker_artefacts/Release"
@@ -288,9 +293,50 @@ jobs:
         with:
           name: ${{ env.PKG }}
           path: ${{ env.PKG }}.zip
-      - name: Into the release (the TEST, the draft), beside the Windows one
-        env:
-          GH_TOKEN: ${{ github.token }}
+
+  publish:
+    needs: [core, linux, windows, mac]
+    # (a release: everything green. A TEST or a draft: the Windows one even when the Mac's fell; its notes say so)
+    if: ${{ !cancelled() && needs.linux.result == 'success' && needs.windows.result == 'success' && (github.ref_name != 'release' || needs.mac.result == 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.core.outputs.version }}
+      FWV: ${{ needs.core.outputs.fwv }}
+      NOMAC: "${{ needs.mac.result == 'failure' && ' (no Mac version, its checks failed)' || '' }}"
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ env.SLUG }}-*
+          path: pkg
+          merge-multiple: true
+      - name: What there is
+        run: ls -l pkg && test -n "$(ls pkg/*-Windows.zip)"
+      - name: TEST pre-release (main; the one before it replaced)
+        if: github.ref_name == 'main'
         run: |
-          case "$GITHUB_REF_NAME" in main) T=vst-test ;; release) T="vst-v$VERSION" ;; *) T="draft-${GITHUB_REF_NAME//\//-}" ;; esac
-          gh release upload "$T" "$PKG.zip" --clobber
+          gh release delete vst-test --cleanup-tag -y || true
+          gh release create vst-test pkg/*.zip --prerelease --target "$GITHUB_SHA" \
+            --title "LOAF BREAKER VST TEST ($VERSION, firmware $FWV)" \
+            --notes "A test build (Windows: VST3 for Ableton, and Standalone), replaced at the next push. $(git log -1 --format=%s)"
+      - name: A draft of its own (next, perso/custom; the one before it replaced)
+        if: github.ref_name != 'main' && github.ref_name != 'release'
+        run: |
+          # (a draft: only the repository's owner sees it. Found by its name: a draft has no tag yet)
+          TITLE="$NAME VST DRAFT (${GITHUB_REF_NAME//\//-})"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" -q ".[] | select(.draft and .name == \"$TITLE\") | .id" |
+            while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
+          gh release create "draft-${GITHUB_REF_NAME//\//-}" pkg/*.zip --draft --target "$GITHUB_SHA" --title "$TITLE" \
+            --notes "$VERSION, firmware $FWV inside$NOMAC. $(git log -1 --format=%s)"
+      - name: Release (release branch, FLEXOR's go)
+        if: github.ref_name == 'release'
+        run: |
+          if gh release view "vst-v$VERSION" > /dev/null 2>&1; then
+            gh release upload "vst-v$VERSION" pkg/*.zip --clobber
+          else
+            gh release create "vst-v$VERSION" pkg/*.zip --latest --target "$GITHUB_SHA" \
+              --title "LOAF BREAKER VST $VERSION (firmware $FWV)" \
+              --notes "LOAF BREAKER as a plugin (Windows: VST3 for Ableton, and Standalone; Mac: VST3, AU and Standalone), the FM-1's firmware [$FWV](https://github.com/FLEXOR-R/loaf-breaker/releases/tag/loaf-v$FWV) inside: what is new there is new here. The plugin has numbers of its own since 0.9.138."
+          fi

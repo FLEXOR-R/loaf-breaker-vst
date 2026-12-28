@@ -64,6 +64,7 @@ int main(int argc, char** argv)
     struct Part { const char* name; int (*fn)(const juce::StringArray&); };
     static const Part ALL[] = { { "serve", partServe }, { "host", partHost }, { "library", partLibrary }, { "export", partExport }, { "breaks", partBreaks } };
     juce::ScopedJuceInitialiser_GUI gui;
+    juce::ScopedLowPowerModeDisabler awake;   // (a Mac puts a program without a window to sleep: a wait of 20 ms then lasts seconds)
     std::setvbuf(stdout, nullptr, _IOLBF, 1024);
     juce::StringArray args;
     for (int i = 2; i < argc; ++i) args.add(argv[i]);
