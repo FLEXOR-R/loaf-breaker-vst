@@ -21,6 +21,7 @@ class Library;
 class Exporter;
 class Fm1State;
 class Fm1Ear;
+class Fm1Live;
 class OwnBreaks;
 
 class LoafBreakerProcessor : public juce::AudioProcessor
@@ -205,6 +206,11 @@ public:
     std::unique_ptr<Exporter> exporter;          // sound and notes dragged out
     std::unique_ptr<Fm1State> fm1State;          // where the FM-1 is, what differs from it
     std::unique_ptr<Fm1Ear> fm1Ear;              // AS ON THE FM-1: what would be sent, heard before it is
+    std::unique_ptr<Fm1Live> fm1Live;            // LIVE: a knob of the kick turned here turns there
+    // what the kick's knobs are really turned by, whoever turns them, while wanted: the audio thread notes it, the message thread reads it (gone: more than it holds)
+    std::atomic<bool> turnsWanted { false };
+    int turnsRead(lb_xrun_t* out, int max, bool& gone);
+    void turnsClear() { lb_xrun_t r[64]; bool g; while (turnsRead(r, 64, g) > 0) {} }
     float tempoNow();                            // the one it plays at: the DAW's to the last digit, or its own
 
     // the FM-1 (FLEXOR: "envoyer ce que j'ai fait sur le VST sur la machine"): the state as an FM-1 backup image
@@ -327,6 +333,11 @@ private:
     std::vector<ProjectPart*> projectParts();    // those with something of their own in a project
     struct Strange { uint32_t tag; juce::MemoryBlock b; };
     std::vector<Strange> strange;                // a project's pieces this version doesn't know, written again as they were
+    juce::AbstractFifo turnFifo { 1024 };
+    std::array<lb_xrun_t, 1024> turnBuf {};
+    std::atomic<bool> turnsGone { false };
+    bool turnsOn = false;                // (the audio thread's)
+    void turnsOut();
     juce::CriticalSection strangeLock;
     void partsOut(juce::OutputStream& out);
     void partsIn(const std::vector<Strange>& pieces);

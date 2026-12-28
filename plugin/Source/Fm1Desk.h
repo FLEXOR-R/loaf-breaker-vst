@@ -42,7 +42,7 @@ public:
     bool clear();
     juce::File libTo;                                        // the folder the library's new kicks go into
 
-    void read();                                             // over USB; the plan stays
+    void read(std::function<void(bool)> then = {});                                           // over USB; the plan stays
     bool open(const juce::File& bak);                        // a .bak in the FM-1's place
     void apply(const juce::File& bak = {});                  // the plan (bak: where to, when a .bak is in the FM-1's place)
     bool toBak() const;                                      // (that file is wanted)
@@ -50,6 +50,7 @@ public:
     void getAll();                                           // the FM-1 whole into the VST
     bool getFile(const juce::File& bak);                     // a .bak into the VST
     void sendFile(const juce::File& bak);                    // a .bak to the FM-1 as it is: what it had, put back
+    void putBack(const Image& i);                            // this, that it had
     void putBack();                                          // what the FM-1 had before the last send
     bool canPutBack() const { return had != nullptr; }
     void again(bool stopIt);                                 // the last thing asked of the FM-1, once more (stopIt: a playing FM-1 stopped first: the player's own word)
@@ -115,7 +116,8 @@ public:
 
 private:
     void tell(const juce::String& t, int pct = -1, bool bad = false);
-    void ended(const juce::String& t, bool bad) { working = false; if (asided) { plan = aside; aside.clear(); asided = false; } tell(t, -1, bad); }
+    void ended(const juce::String& t, bool bad) { working = false; if (asided) { plan = aside; aside.clear(); asided = false; } tell(t, -1, bad); if (auto f = std::exchange(readThen, {})) f(! bad); }
+    std::function<void(bool)> readThen;                    // (of a reading: whoever asked for it)
     bool begin(bool fm1 = true);                             // (false: something is under way, said)
     void took(const juce::MemoryBlock& i, bool isFile);
     void fetch(std::function<void()> then, bool toSend = false);   // the FM-1 read (img it), then (toSend: it can't be playing)

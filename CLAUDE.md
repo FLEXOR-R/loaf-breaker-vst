@@ -47,6 +47,16 @@ sound; the TRACKS arranger out of the window (lot B; what a saved project holds 
 - **`lblink FM1.bak`** (plugin/Test/LinkTest.cpp; not on Windows: gcc's C): the plugin's own link and desk against a pretended FM-1 made of the machine's real transfer code (storage.c, ota.c, backup.c, Fm1Pretend.c), cable
   pulled out, pieces lost, port taken, power gone, HOME, nobody, playing, changed since; `lblink FM1.bak pics DIR`: the windows during it. **Never tried on a real FM-1**: the first thing to do, with a backup made on the site first.
 
+**Working with the real FM-1** (28 Dec 2026; no window yet: the one window shows them; all the message thread's but where said):
+- `Fm1State` (`proc.fm1State`, "LBF1" in a project): where it is, what differs from it since the last exchange, the one useful thing to do; asked for when it appears, never read by itself (a stopped one saves when it is read).
+- `Fm1Desk::prepare` then `go`: the shortest ways, their lists first; `sides`, `chosen`, `hear`: kick by kick, pattern by pattern, piece by piece (LB_PIECE_*), here, the last exchange, there. Only what is picked goes; EFFECTS 2's settings
+  go with the KEYS piece (they live in kx2.wk).
+- `Fm1Ear` (`proc.fm1Ear`): AS ON THE FM-1: a third core with the FM-1's own breaks alone, made and played ahead on a thread, put in at the loop's start, crossed at the half loops in 2 ms; never in a bounce.
+- `Fm1Live` (`proc.fm1Live`): LIVE: the detents the core counts (`lb_x_runs`, core/lbfm1.c, said as ED_KNOB can: a band of MID TYPE is a knob of its page, an EQ's c its band, K4 BAND left out) go to the same knob there, one question
+  at a time, added up; a hand at rest, names and values compared; what the FM-1 held back (0.3 s at OFF, at 40 HZ) gets there by the list of its values. Knobs go by steps: a value between two of them (a preset's) is not reached: said.
+  UNDO and REDO follow; MAKE, DICE, presets don't. It starts only on the same version's knobs and the same kick to the byte. An EQ's BAND, an effect's wheel, MID TYPE's bands: a message a detent, never added up.
+- Tests: `lblink BAK` (all but LIVE), `lblink BAK live` (a thousand turns, then the kick to the byte), `lblink BAK ears`; core/livetest.c the same in C on two cores (seconds; Windows too).
+
 *Two rules it cost a day to learn*: a function of lbcore.h must be DEFINED after `#include "lbcore.h"` (clang keeps it hidden otherwise, and the Mac's plugin has no core at all: build_core.sh now looks for every name); and a
 save of before 1.0.0 comes out as 1.0.0 makes it (ARP's three old effects), so byte for byte is only for today's (core/fm1_full.bak).
 

@@ -19,7 +19,7 @@ public:
     // progress 0..100 (-1: a message only), the message; done: ok, the message, the image (a backup's; after a restore, what the FM-1 now holds)
     using Progress = std::function<void(int, const juce::String&)>;
     using Done = std::function<void(bool, const juce::String&, const juce::MemoryBlock&)>;
-    enum Phase { Idle, Reading, Sending, Asking, Restarting, Checking, Looking };
+    enum Phase { Idle, Reading, Sending, Asking, Restarting, Checking, Looking, Live };
     // why the last one ended as it did (`text` says it to the player)
     enum class Why { Done, NotThere, Taken, OtherWindow, Deaf, NotOurs, TooOld, Occupied, WentAway, Lost, Damaged, Playing, SaidNo, Nobody, GivenUp, Refused,
                      NotTaken, NotBack, NotAsSent, OneAtATime };
@@ -37,6 +37,8 @@ public:
         struct Part { int number; juce::String name; };
         std::vector<Part> parts;         // its kick's pages: the numbers a knob is turned by (LIVE)
     };
+    static std::vector<Who::Part> partsOf(const uint8_t* info, size_t n, size_t* end = nullptr);   // (INFO's data: its pages)
+    static std::vector<uint8_t> dataOf(const uint8_t* sysex, size_t n);   // (an answer of the Studio's, F0 to F7: its data)
     struct Need { bool stopped, stopIt; };   // of a reading before a send: it must be stopped; stop it (the player asked)
     explicit Fm1Link(std::unique_ptr<Fm1Cable> c = {}) : juce::Thread("FM-1 link"), cable(c ? std::move(c) : fm1UsbCable()) {}
     ~Fm1Link() override { *alive = false; stopTimer(); stopped = true; signalThreadShouldExit(); got.signal(); stopThread(4000); shut(); }   // (never killed as it waits)
@@ -60,6 +62,11 @@ public:
     void fetch(Progress p, Done d) { fetch(std::move(p), std::move(d), { false, false }); }
     void fetch(Progress p, Done d, Need n);                  // the FM-1's backup (a stopped FM-1 saves itself first)
     void send(const juce::MemoryBlock& image, Progress p, Done d);   // a restore
+    // LIVE (Fm1Live): the port held, one of the Studio's questions at a time and its answer; nobody else has the FM-1 until `cancel`, or until it is gone
+    void live(Done d) { begin(Live, {}, std::move(d)); }
+    bool question(uint8_t cmd, const std::vector<uint8_t>& data, double ms = 700.0);   // false: the one before isn't answered yet
+    std::function<void(bool, const std::vector<uint8_t>&)> onAnswer;   // (the message thread) false: none came
+    bool liveLast() const { return lastly == Live; }
     bool cancel();                                           // given up, nothing changed; false: too late, the question is on the FM-1 (HOME there)
     bool there() { return cable->there(); }
     void use(std::unique_ptr<Fm1Cable> c) { if (! busy() && c) { shut(); cable = std::move(c); } }   // (the tests': another cable)
@@ -89,6 +96,7 @@ private:
     void doLook();
     void doFetch();
     void doSend();
+    void doLive();
     void progress(int pct, const juce::String& t);
     static double nowMs() { return juce::Time::getMillisecondCounterHiRes(); }
 
@@ -104,6 +112,7 @@ private:
                                                              // read once it has ended)
     Who known;
     Why whyLast = Why::Done;
+    struct { bool is = false; uint32_t n = 0; uint8_t cmd = 0; std::vector<uint8_t> data; double ms = 0.0; } ask;   // (under qLock)
     Need need { false, false };
     Phase lastly = Idle;
     std::atomic<double> askedAt { 0.0 };

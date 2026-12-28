@@ -527,7 +527,7 @@ LB_API int lb_bank_swap(const uint8_t *p, uint32_t n);
 /* ---- a real FM-1 beside it (lbfm1.c) ---- */
 /* HAND: the detents lb_x_turn, step, put and pick have really turned since it was last asked, in their order, as runs of one knob one way: what an FM-1
  * whose kick is the same has to be turned by to stay the same. Up to `max` runs, 0 none; more: *lost 1, some were not written down (256 wait at most) */
-typedef struct { lb_xaddr_t ad; int8_t knob; int16_t n; } lb_xrun_t;
+typedef struct { lb_xaddr_t ad; int8_t knob; uint8_t kick; int16_t n; } lb_xrun_t;   /* kick: 1 + the one in hand; an EQ's c: 1 + its band */
 LB_API int lb_x_runs(lb_xrun_t *out, int max, int *lost);
 /* READ, on the audio thread between two lb_audio_ex: a 16th begun in the engine's last block: its number since PLAY, and how many frames ago it was (< 0: still
  * to come, in the frames handed out next); 0 none in that block (at most one a block, a block 256 frames) */

@@ -4,6 +4,7 @@
 #include "Exporter.h"
 #include "Fm1State.h"
 #include "Fm1Ear.h"
+#include "Fm1Live.h"
 #include "HostSide.h"
 #include "Library.h"
 #include "OwnBreaks.h"
@@ -52,6 +53,7 @@ LoafBreakerProcessor::LoafBreakerProcessor()
     exporter = std::make_unique<Exporter>(*this);
     fm1State = std::make_unique<Fm1State>(*this);
     fm1Ear = std::make_unique<Fm1Ear>(*this);
+    fm1Live = std::make_unique<Fm1Live>(*this);
     boot();
     startWorker();
     ctl.paused = [this] { return link.busy(); };
@@ -225,6 +227,7 @@ void LoafBreakerProcessor::drainCommands()
         }
     }
     drainX();
+    turnsOut();
     const auto scope = cmdFifo.read(cmdFifo.getNumReady());
     auto run = [this](const CmdItem& it) {
         gesture(it.cmd == CmdKey || (it.cmd == CmdButton && it.a == LB_PLAY) ? 1 : 2);
@@ -346,6 +349,7 @@ void LoafBreakerProcessor::perfDrain(int from, int until, double ratio)
 // ---- the FM-1 as the controller (Fm1Ctl.h says the messages) ----
 void LoafBreakerProcessor::setController(bool on)
 {
+    if (on && fm1Live && fm1Live->isOn()) fm1Live->off();   // (one or the other: it silences the FM-1)
     ctlWant = on;
     ui::settings().getUserSettings()->setValue("fm1ctl", on);
     if (on)
@@ -1083,6 +1087,31 @@ void LoafBreakerProcessor::drainX()
         if (o.abs == 0 && o.steps == 0 && o.dets == 0) ++done;
     }
     xRun.drop(done);
+}
+
+// (28 Dec 2026) LIVE's: what the core has noted of its knobs' turns since the last block, handed over (nothing waited for)
+void LoafBreakerProcessor::turnsOut()
+{
+    const bool w = turnsWanted.load(std::memory_order_relaxed);
+    if (! w && ! turnsOn) return;
+    lb_xrun_t r[64];
+    int lost = 0;
+    const int n = core.xRuns(r, 64, &lost);
+    if (w && turnsOn) {                  // (those of before it was wanted: not its own)
+        const auto s = turnFifo.write(n);
+        for (int i = 0; i < s.blockSize1; ++i) turnBuf[(size_t) (s.startIndex1 + i)] = r[i];
+        for (int i = 0; i < s.blockSize2; ++i) turnBuf[(size_t) (s.startIndex2 + i)] = r[s.blockSize1 + i];
+        if (lost || s.blockSize1 + s.blockSize2 < n) turnsGone = true;
+    }
+    turnsOn = w;
+}
+int LoafBreakerProcessor::turnsRead(lb_xrun_t* out, int max, bool& gone)
+{
+    gone = turnsGone.exchange(false);
+    const auto s = turnFifo.read(juce::jmin(max, turnFifo.getNumReady()));
+    for (int i = 0; i < s.blockSize1; ++i) out[i] = turnBuf[(size_t) (s.startIndex1 + i)];
+    for (int i = 0; i < s.blockSize2; ++i) out[s.blockSize1 + i] = turnBuf[(size_t) (s.startIndex2 + i)];
+    return s.blockSize1 + s.blockSize2;
 }
 
 void LoafBreakerProcessor::xOrder(const XOp& x)

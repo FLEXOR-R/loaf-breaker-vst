@@ -149,9 +149,10 @@ juce::String Fm1Desk::differs(const juce::MemoryBlock& x, const juce::MemoryBloc
     return s.joinIntoString(", ");
 }
 
-void Fm1Desk::read()
+void Fm1Desk::read(std::function<void(bool)> then)
 {
-    if (! begin()) return;
+    if (! begin()) { if (then) then(false); return; }
+    readThen = std::move(then);
     order = [this] { read(); };
     fetch([this] { ended("FM-1 read, a dated copy kept. Listen to its kicks (>), drag what you want from one side to the other.", false); });
 }
@@ -383,6 +384,7 @@ void Fm1Desk::sendFile(const juce::File& bak)
     sendImage(b);
 }
 
+void Fm1Desk::putBack(const Image& i) { if (i != nullptr) sendImage(*i); }
 void Fm1Desk::putBack()
 {
     if (had == nullptr) { tell("Nothing was sent since this window's project was opened: its dated copies are all there.", -1, true); return; }

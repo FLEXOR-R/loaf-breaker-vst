@@ -6,7 +6,18 @@ static uint8_t x_run_lost;
 static void x_ran(int knob, int d)       /* (one detent, or an effect's wheel: lb_x_turn1's) */
 {
     lb_xrun_t *r = x_run_n ? &x_run[x_run_n - 1u] : 0;
-    if (r && r->knob == knob && !memcmp(&r->ad, &x_ad_now, sizeof r->ad) && (r->n > 0) == (d > 0) && r->n > -9999 && r->n < 9999) {
+    /* (said as a message of the FM-1's Studio can: the band in hand is its page's K4's to choose, a band of MID TYPE is a knob of its page) */
+    if (knob >= 0 && knob < 4 && (x_fix >> knob & 1))
+        return;
+    if (x_ad_now.kind == 1u && x_mty())
+        x_ad_now.c = 0u, knob = x_band - 1;
+    else if (x_ad_now.kind == 1u && x_bands(x_ad_now) && pg_part() != KD_MTY) {
+        if (knob == 3)
+            return;
+        x_ad_now.c = (uint8_t)(1u + (pg_part() == KD_MID ? me_band & 3u : kq_b[pg_part() == KD_EQ]));
+    } else if (x_fx())
+        x_ad_now.c = ui.fx_page;
+    if (r && r->knob == knob && r->kick == (uint8_t)(ks_now() + 1u) && !memcmp(&r->ad, &x_ad_now, sizeof r->ad) && (r->n > 0) == (d > 0) && r->n > -9999 && r->n < 9999) {
         r->n = (int16_t)(r->n + d);
         return;
     }
@@ -15,7 +26,7 @@ static void x_ran(int knob, int d)       /* (one detent, or an effect's wheel: l
         return;
     }
     r = &x_run[x_run_n++];
-    r->ad = x_ad_now, r->knob = (int8_t)knob, r->n = (int16_t)d;
+    r->ad = x_ad_now, r->knob = (int8_t)knob, r->kick = (uint8_t)(ks_now() + 1u), r->n = (int16_t)d;
 }
 LB_API int lb_x_runs(lb_xrun_t *out, int max, int *lost)
 {

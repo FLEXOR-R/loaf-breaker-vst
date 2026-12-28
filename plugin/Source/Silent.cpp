@@ -4,6 +4,7 @@
 #include "Exporter.h"
 #include "Fm1State.h"
 #include "Fm1Ear.h"
+#include "Fm1Live.h"
 #include "HostSide.h"
 #include "Library.h"
 #include "OwnBreaks.h"
@@ -837,6 +838,7 @@ void LoafBreakerProcessor::history(Hist h)
         if (h == HistUndo) step(6, 0, 0, 0, 0);
         return;
     }
+    if (fm1Live) fm1Live->undone();
     histAsk[h - 1]++;
     if (worker) worker->notify();
 }
@@ -1324,6 +1326,7 @@ void LoafBreakerProcessor::startWorker()
 LoafBreakerProcessor::~LoafBreakerProcessor()
 {
     ctlWant = false;
+    fm1Live->stop();
     fm1State->stop();
     ctl.stop();
     if (worker) worker->stopThread(4000);

@@ -1,11 +1,12 @@
 // lblink: the exchange with an FM-1 (Fm1Link, Fm1Desk), the processor's own, against a pretended one: the machine's transfer code itself (Fm1Pretend.c) on
 // a thread of its own, its cable two queues, its hands and its bad luck this test's (28 Dec 2026). lblink FM1.bak: what that FM-1 holds. Time runs FAST
-// times faster on both sides. lblink FM1.bak pics DIR: the windows as they look during an exchange, as pictures there.
+// times faster on both sides. lblink FM1.bak live: LIVE, a run of its own (each under 40 s). lblink FM1.bak pics DIR: the windows as they look during an exchange, as pictures there.
 #include "../Source/PluginProcessor.h"
 #include "../Source/PluginEditor.h"
 #include "../Source/Exchange.h"
 #include "../Source/Fm1State.h"
 #include "../Source/Fm1Ear.h"
+#include "../Source/Fm1Live.h"
 #include "Fm1Pretend.h"
 #include <cstdio>
 #include <cstring>
@@ -59,6 +60,9 @@ static struct Brain
     Core c;
     juce::MemoryBlock img { 200000 };
     bool on = false;
+    uint32_t at = 0;
+    int heard = 0;                                           // the Studio's questions
+    std::atomic<bool> odd { false };
     void run(int ms) { float lr[2 * 64]; for (int i = 0; i < ms; ++i) { c.ms(0); c.audio(lr, 44); } }
     void start()
     {
@@ -91,7 +95,11 @@ static struct Brain
     {
         static uint8_t o[65536];
         play(M.playing);
-        const uint32_t n = c.fm1Says(v.data(), (uint32_t) v.size(), o, sizeof o);
+        const uint32_t t = mMs();                            // (its own clock goes on between two questions)
+        run((int) juce::jlimit(0u, 400u, t - at)), at = t;
+        ++heard;
+        uint32_t n = c.fm1Says(v.data(), (uint32_t) v.size(), o, sizeof o);
+        if (odd && v[3] == 7) for (uint32_t i = 0; i + 5 < n; ++i) if (std::memcmp(o + i, "PUNCH", 5) == 0) o[i] = 'L';
         for (uint32_t i = 0, a = 0; i < n; ++i) if (o[i] == 0xF7) { mSend(o + a, i + 1 - a); a = i + 1; }
         run(8);
         M.playing = c.playing() != 0;
@@ -235,6 +243,182 @@ struct Seen : juce::ChangeListener       // every state it went through
     ~Seen() override { p.fm1State->removeChangeListener(this); }
     void changeListenerCallback(juce::ChangeBroadcaster*) override { at.insert(p.fm1State->now().at); }
 };
+// LIVE: a thousand turns of the kick's knobs made here, each at once on the FM-1; then its kick, saved by itself, is the one here to the byte. And every way it
+// can not start, or stop
+template <class Holds, class Kick>
+static void live(P& p, juce::String& text, Holds holds, Kick kick)
+{
+    using L = Fm1Live;
+    L& v = *p.fm1Live;
+    L::Now n;
+    auto until = [&](std::function<bool()> f, double ms = 15000.0) {
+        for (const double t = nowMs(); nowMs() - t < ms; juce::Thread::sleep(2)) { msg([&] { n = v.now(); }); if (f()) return true; }
+        return false;
+    };
+    auto is = [&](L::At a, const char* word, const char* what) { const bool ok = until([&] { return n.at == a && n.word.contains(word); }); check(ok, juce::String(what) + ": " + n.word + " / " + n.text); return ok; };
+    auto on = [&] { msg([&] { v.on(); }); };
+    auto no = [&](const char* why, const char* what) { on(); check(until([&] { return n.at == L::At::Refused; }) && n.text.contains(why) && ! n.canKeep, juce::String(what) + ": " + n.word + " / " + n.text); };
+    auto now = [&] { lb_model_t m {}; msg([&] { p.silent(false, [&](Core& c) { c.model(&m); }); }); return m.kslot - 1; };
+    auto over = [&](std::function<void()> f) {
+        M.asked = -1.0e9;
+        msg(f);
+        for (bool b = true; b; juce::Thread::sleep(3)) msg([&] { b = p.desk.busy() || p.link.busy(); text = p.desk.text; });
+    };
+    msg([&] { p.desk.getAll(); });
+    until([&] { bool b = false; msg([&] { b = p.desk.busy() || p.link.busy() || ! p.fm1State->still(); }); return ! b; });
+    const int k = now();
+
+    // it doesn't start
+    msg([&] { p.setController(true); });
+    no("CONTROLLER is on", "with CONTROLLER");
+    msg([&] { p.setController(false); });
+    M.plugged = false;
+    no("not found", "not plugged in");
+    M.plugged = true, M.taken = true;
+    no("taken by another program", "held by another program");
+    M.taken = false, M.mute = true;
+    no("doesn't take a knob", "a CUSTOM without the Studio");
+    M.mute = false;
+    { const juce::ScopedLock sl(M.c); M.id = "FM-1_2623020950"; }
+    no("too old", "too old");
+    { const juce::ScopedLock sl(M.c); M.id = ""; }
+    B.odd = true;                                            // (a version with a page called otherwise)
+    no("doesn't have the same knobs", "another version's knobs");
+    B.odd = false;
+    const auto other = kick(nullptr, (k + 1) % 20);
+    msg([&] { p.putKicksVst({ other }, { (uint8_t) k }); });
+    no("Send it first", "another kick here");
+    check(n.sendFirst && n.kick == k, "which to send: " + juce::String(n.kick));
+    D::Lists l;
+    juce::WaitableEvent e;
+    msg([&] { p.desk.prepare({ D::Way::SendKick, n.kick }, [&](const D::Lists& q) { l = q; e.signal(); }); });
+    e.wait(20000);
+    M.press = 1;
+    over([&] { p.desk.go(l); });
+
+    // a thousand turns, of every kind, on every page, as fast as the audio takes them
+    on();
+    if (! is(L::At::Same, "SAME ON THE FM-1", "sent, it starts")) return;
+    check(! n.canKeep && ! n.canPutBack, "nothing turned, nothing to keep");
+    std::vector<lb_xpart_t> x(128);
+    auto lst = std::make_unique<lb_xlist_t>();
+    msg([&] { p.silent(false, [&](Core& c) { x.resize((size_t) c.xParts(0, x.data(), (int) x.size())); }); });
+    juce::Random r(7);
+    int same = 0, parted = 0, rests = 0;
+    const double t0 = nowMs();
+    for (int i = 0; i < 1000;) {
+        lb_xaddr_t a = x[(size_t) r.nextInt((int) x.size())].ad;
+        if (a.a == 65) continue;   // (MAKE: it draws)
+        const bool fx = a.a == 13 || a.a == 14;
+        int q = r.nextInt(fx ? 6 : 4), d = r.nextInt(41) - 20;
+        if (a.a == 64 && x[0].kname[q][0] == 'P') continue;  // (PRESET: another kick)
+        if (fx) a.c = (uint8_t) r.nextInt(3);
+        else if (a.a >= 89 && a.a <= 92) a.c = (uint8_t) r.nextInt(a.a == 89 ? 4 : 5);
+        const int how = r.nextInt(5);
+        if (how == 2 && q < 4) { bool ok = false; msg([&] { p.silent(false, [&](Core& c) { ok = c.xList(a, q, lst.get()) > 0 && lst->o.n > 0; }); }); if (! ok) continue; }
+        msg([&] {
+            if (how == 0 && q < 4) p.xStep(a, q, d / 4);
+            else if (how == 1 && q < 4) p.xPut(a, q, (float) r.nextInt(101) / 100.0f);
+            else if (how == 2 && q < 4) p.xPick(a, q, juce::String(lst->o.v[r.nextInt(lst->o.n)]), 0);
+            else p.xTurn(a, q, q == 5 ? 1 : d);
+        });
+        if (++i % 100) { if (i % 3 == 0) juce::Thread::sleep(1); continue; }
+        ++rests;                                             // (the hand rests: it says the same)
+        juce::Thread::sleep(20);
+        if (until([&] { return n.at == L::At::Same; })) ++same; else if (++parted > 2) break; else { std::printf("  %s\n", n.text.toRawUTF8()); }
+    }
+    check(same == rests && parted == 0, "a thousand turns: the same at each of " + juce::String(rests) + " rests: " + juce::String(same));
+    if (juce::SystemStats::getEnvironmentVariable("LBLINK_LAPS", {}).isNotEmpty()) std::printf("         1000 turns in %.1f s, %d messages\n", (nowMs() - t0) / 1000.0, B.heard);
+    check(n.canKeep && n.canPutBack, "to keep, or to put back");
+    auto here = kick(nullptr, k);
+    { bool ok = false; juce::MemoryBlock b { here.getSize() }; itself([&] { ok = B.c.kickRead(nullptr, 0, k, static_cast<uint8_t*>(b.getData())) != 0; }); check(ok && b == here, "the kick it plays is the one here, to the byte"); }
+    msg([&] { v.keep(); });
+    check(until([&] { return n.kept && n.at == L::At::Same; }) && ! n.canKeep, "kept: " + n.text);
+
+    // UNDO and REDO, a hand on the FM-1's own knob
+    auto turn = [&](int d) { msg([&] { p.xTurn({ 1, 80, 0, 0 }, 0, d); }); juce::Thread::sleep(20); is(L::At::Same, "SAME", "turned"); };
+    auto there = [&] { lb_xknob_t q[4] {}; const lb_xaddr_t a { 1, 80, 0, 0 }; itself([&] { B.c.xRead(&a, 1, q); }); return juce::String(q[0].val); };
+    auto val = [&] { lb_xknob_t q[4] {}; const lb_xaddr_t a { 1, 80, 0, 0 }; msg([&] { p.silent(false, [&](Core& c) { c.xRead(&a, 1, q); }); }); return juce::String(q[0].val); };
+    turn(-60), turn(9);
+    const auto v9 = val();
+    juce::Thread::sleep(900), turn(-3);
+    const auto v6 = val();
+    msg([&] { p.history(P::HistUndo); });
+    check(until([&] { return n.at == L::At::Same && val() == v9 && there() == v9; }) && v6 != v9, "UNDO follows: " + v6 + " " + val() + " " + there() + " / " + n.text);
+    msg([&] { p.history(P::HistRedo); });
+    check(until([&] { return n.at == L::At::Same && val() == v6 && there() == v6; }), "REDO too: " + val() + " " + there() + " / " + n.text);
+    itself([&] { B.c.xTurn({ 1, 80, 0, 0 }, 0, 4, nullptr); });   // (a hand on the FM-1's own knob, then one here on that page)
+    msg([&] { p.xTurn({ 1, 80, 0, 0 }, 0, 2); });
+    juce::Thread::sleep(20);
+    is(L::At::Same, "SAME", "turned there too: brought back");
+    here = kick(nullptr, k);
+    check(p.fm1State->now().at == Fm1State::At::Live || until([&] { return p.fm1State->now().at == Fm1State::At::Live; }), "the FM-1's own place says LIVE");
+    bool taken = true;
+    msg([&] { p.desk.read(); taken = p.desk.busy(); });
+    check(! taken && p.link.where() == Fm1Link::Live, "no exchange in the middle of it");
+    msg([&] { v.keep(); });
+    until([&] { return n.kept; });
+    msg([&] { v.off(); });
+    is(L::At::Off, "LIVE IS OFF", "off");
+    const auto after = holds();
+    check(kick(&after, k) == here, "what it kept is the kick here, to the byte");
+
+    on();
+    is(L::At::Same, "SAME", "on again");
+    // what no knob turned: said, then followed
+    msg([&] { p.putKicksVst({ other }, { (uint8_t) k }); });
+    check(until([&] { return n.at == L::At::Parted && n.canFollow; }) && n.text.contains("presets aren't live"), "another kick put here: " + n.word + " / " + n.text);
+    msg([&] { v.follow(); });
+    check(until([&] { return (n.at == L::At::Same || (n.at == L::At::Parted && n.sendFirst)) && ! n.canFollow; }, 20000.0), "made to follow, as far as knobs go: " + n.word + " / " + n.text);
+    msg([&] { p.history(P::HistUndo); });
+    is(L::At::Same, "SAME", "undone: the same again");
+    juce::Thread::sleep(900);
+    msg([&] { p.xTurn({ 1, 65, 0, 0 }, 0, 2); });            // (MAKE's BASE)
+    check(until([&] { return n.at == L::At::Parted; }) && n.text.contains("MAKE"), "MAKE isn't live, and it is said: " + n.word + " / " + n.text);
+    msg([&] { p.history(P::HistUndo); });
+    is(L::At::Same, "SAME", "undone too");
+    msg([&] { v.off(); });
+    is(L::At::Off, "LIVE IS OFF", "off");
+    over([&] { p.desk.getAll(); });
+
+    // it goes away, in a turn, in the save; back as it was
+    for (int at : { 3, 60 }) {
+        on();
+        is(L::At::Same, "SAME", "on again");
+        M.given = 0, M.cut = at;
+        for (int i = 0; i < 60 && M.plugged; ++i) { msg([&] { p.xTurn({ 1, 80, 0, 0 }, 0, i & 1 ? 3 : -3); }); juce::Thread::sleep(3); }
+        is(L::At::Off, "LIVE STOPPED", "unplugged in the middle");
+        check(n.text.contains("went away") && ! p.turnsWanted, "why: " + n.text);
+        M.cut = -1;
+        M.plugged = true;
+        over([&] { p.desk.getAll(); });
+    }
+    on();
+    is(L::At::Same, "SAME", "on again");
+    juce::MemoryBlock had;
+    msg([&] { had = *p.desk.image(); });
+    msg([&] { p.xTurn({ 1, 80, 0, 0 }, 0, 6); });
+    juce::Thread::sleep(20);
+    is(L::At::Same, "SAME", "turned");
+    M.press = 1, M.asked = -1.0e9;
+    msg([&] { v.putBack(); });
+    until([&] { return p.desk.busy(); });
+    over([] {});
+    const auto back = holds();
+    check(kick(&back, k) == kick(&had, k), "put back as LIVE found it (" + text + ")");
+    over([&] { p.desk.getAll(); });
+    M.deaf = true;
+    on();
+    check(until([&] { return n.at == L::At::Refused; }), "it says nothing: refused: " + n.text);
+    M.deaf = false;
+    on();
+    is(L::At::Same, "", "on");
+    M.mute = true;
+    msg([&] { p.xTurn({ 1, 80, 0, 0 }, 0, 2); });
+    is(L::At::Off, "LIVE STOPPED", "it stops answering");
+    check(n.text.contains("doesn't answer"), "why: " + n.text);
+    M.mute = false;
+}
 template <class Done, class Holds, class Kick, class Same>
 static void states(P& p, juce::String& text, Done done, Holds holds, const juce::MemoryBlock&, const juce::MemoryBlock& first, Kick kick, Same same)
 {
@@ -739,6 +923,9 @@ static int run(const char* bakPath, const char* keep, const char* picsTo)
         home.deleteRecursively();
         return 0;
     }
+
+    auto shut = [&] { daw.reset(); msg([&] { pp.reset(); }); M.over = true; M.t.join(); home.deleteRecursively(); std::printf("%d ok, %d FAIL\n", oks, fails); return fails ? 1 : 0; };
+    if (keep != nullptr && juce::String(keep) == "live") { settled(); lap("live"); live(p, text, holds, kick); return shut(); }
 
     // ------------------------------------------------------------------------------------------------- reading ---
     lap("reading");

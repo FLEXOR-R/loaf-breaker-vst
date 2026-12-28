@@ -1,6 +1,7 @@
 // Fm1State.h says what this is
 #include "PluginProcessor.h"
 #include "Fm1State.h"
+#include "Fm1Live.h"
 
 using Why = Fm1Link::Why;
 using PhaseOf = Fm1Link::Phase;
@@ -179,11 +180,12 @@ void Fm1State::transferOver()
         }
         return;
     }
+    if (w == Why::Done && proc.link.liveLast()) nextLook = t + 200.0 * k;   // (LIVE over: is something not saved there?)
     looked = looked || w == Why::Done;
     const bool is = w == Why::Done || (w != Why::NotThere && proc.link.there());
     if (isThere && ! is) left();
     isThere = is;
-    bad = ! (w == Why::Done || w == Why::GivenUp || w == Why::Taken || w == Why::OtherWindow || w == Why::NotThere || w == Why::NotOurs || w == Why::TooOld);
+    bad = ! (proc.link.liveLast() || w == Why::Done || w == Why::GivenUp || w == Why::Taken || w == Why::OtherWindow || w == Why::NotThere || w == Why::NotOurs || w == Why::TooOld);
     badWhy = w;
     badText = {};
     deskBad = false;
@@ -226,6 +228,11 @@ Fm1State::Now Fm1State::make()
         case PhaseOf::Reading:
             n.percent = desk.percent;
             return is(At::Reading, Tone::Busy, "READING " + juce::String(juce::jmax(0, desk.percent)) + "%", "Nothing changes on the FM-1.", Act::Cancel, "CANCEL");
+        case PhaseOf::Live: {
+            const auto& v = proc.fm1Live->now();
+            using L = Fm1Live::At;
+            return is(At::Live, v.at == L::Same ? Tone::Fine : v.at == L::Parted ? Tone::Look : Tone::Busy, v.word.isEmpty() ? juce::String("LIVE") : v.word, v.text, Act::LiveOff, "LIVE OFF");
+        }
         case PhaseOf::Idle: case PhaseOf::Looking: break;
     }
     n.asking = ph == PhaseOf::Looking;
@@ -319,6 +326,7 @@ Fm1State::Act Fm1State::act()
         case Act::TryAgain: ask(); return Act::Nothing;
         case Act::Cancel: desk.cancel(); return Act::Nothing;
         case Act::GiveBack: proc.setController(false); break;
+        case Act::LiveOff: proc.fm1Live->off(); return Act::Nothing;
         case Act::Again: desk.again(false); return Act::Nothing;
         case Act::StopAndSend: desk.again(true); return Act::Nothing;
         case Act::Compare: {

@@ -185,7 +185,7 @@ void Fm1Link::begin(Phase ph, Progress p, Done d)
 
 Fm1Cable::Opened Fm1Link::plug()
 {
-    { const juce::ScopedLock sl(qLock); queue.clear(); }
+    { const juce::ScopedLock sl(qLock); queue.clear(); ask = {}; }
     if (! cable->there()) return Fm1Cable::Absent;
     if (! Fm1Port::take(this)) return Fm1Cable::Taken;
     const auto o = cable->open([this](const uint8_t* p, size_t n) {
@@ -229,7 +229,7 @@ void Fm1Link::ended()
     waitForThreadToExit(1000);
     const juce::MemoryBlock img = out.img;
     if (out.asked) { known = out.who; known.at = nowMs(); }
-    if (ph == Looking) { finish(out.why, out.text); return; }
+    if (ph == Looking || ph == Live) { finish(out.why, out.text); return; }
     if (stopped && ! out.ok) {           // (given up by the player)
         finish(ph == Checking ? Why::NotBack : Why::GivenUp, ph == Reading ? "Stopped." : ph == Checking ? "The FM-1 took it and restarted. Not read back: read it to see what it has." : "Stopped: nothing changed.");
         return;
@@ -313,7 +313,7 @@ void Fm1Link::finish(Why w, const juce::String& t, const juce::MemoryBlock& img)
 // ---------------------------------------------------------------------------------------------- the link's thread ---
 void Fm1Link::run()
 {
-    if (phase == Sending) doSend(); else if (phase == Looking) doLook(); else doFetch();
+    if (phase == Sending) doSend(); else if (phase == Looking) doLook(); else if (phase == Live) doLive(); else doFetch();
     auto a = alive;
     juce::MessageManager::callAsync([a, this] { if (*a) ended(); });
 }
@@ -423,6 +423,21 @@ static juce::String textAt(const std::vector<uint8_t>& a, size_t at, size_t n)
     return t;
 }
 
+std::vector<uint8_t> Fm1Link::dataOf(const uint8_t* p, size_t n) { return n > 7 ? unstudio7(p + 6, n - 7) : std::vector<uint8_t>(); }
+std::vector<Fm1Link::Who::Part> Fm1Link::partsOf(const uint8_t* p, size_t size, size_t* end)
+{
+    const std::vector<uint8_t> a(p, p + size);
+    std::vector<Who::Part> v;
+    size_t k = 4;
+    for (int s = 0; size > 4 && s < a[3] && k + 9 <= size; ++s) {
+        const int n = a[k + 8];
+        k += 9;
+        for (int i = 0; i < n && k + 14 <= size; ++i, k += 14) v.push_back({ a[k], textAt(a, k + 1, 12) });
+    }
+    if (end != nullptr) *end = k;
+    return v;
+}
+
 bool Fm1Link::info(Who& w)
 {
     std::vector<uint8_t> a;
@@ -430,13 +445,8 @@ bool Fm1Link::info(Who& w)
     w.talks = true;
     w.kick = a[1];
     w.playing = a[2] ? 1 : 0;
-    w.parts.clear();
-    size_t k = 4;
-    for (int s = 0; s < a[3] && k + 9 <= a.size(); ++s) {
-        const int n = a[k + 8];
-        k += 9;
-        for (int i = 0; i < n && k + 14 <= a.size(); ++i, k += 14) w.parts.push_back({ a[k], textAt(a, k + 1, 12) });
-    }
+    size_t k = 0;
+    w.parts = partsOf(a.data(), a.size(), &k);
     if (k + 2 <= a.size() && a[k] == 0xC5) w.edition = a[k + 1] & 0x80 ? 1 : 2;
     else if (w.number > 0 && w.number < 1000000) w.edition = 1;   // (0.9.138 and before say nothing of it; a CUSTOM of then said what it had not)
     return true;
@@ -481,6 +491,41 @@ void Fm1Link::doLook()
     else if (! w.ours) end(Why::NotOurs, NOT_OURS);
     else if (w.old) end(Why::TooOld, TOO_OLD);
     else end(Why::Done, "");
+}
+
+bool Fm1Link::question(uint8_t cmd, const std::vector<uint8_t>& data, double ms)
+{
+    const juce::ScopedLock sl(qLock);
+    if (phase != Live || ask.is) return false;
+    ask.is = true, ++ask.n, ask.cmd = cmd, ask.data = data, ask.ms = ms;
+    got.signal();
+    return true;
+}
+
+void Fm1Link::doLive()
+{
+    auto a = alive;
+    uint32_t n = 0;                                          // the last one asked
+    while (! gone && ! stopped && ! threadShouldExit()) {
+        uint8_t cmd = 0;
+        std::vector<uint8_t> data, answer;
+        double ms = 0.0;
+        {
+            const juce::ScopedLock sl(qLock);
+            if (ask.is && ask.n != n) n = ask.n, cmd = ask.cmd, data = ask.data, ms = ask.ms;
+        }
+        if (cmd == 0) { got.wait(50.0); continue; }
+        { const juce::ScopedLock sl(qLock); queue.clear(); } // (an answer that came too late is no answer to this one)
+        const bool ok = studio(cmd, data, answer, ms);
+        juce::MessageManager::callAsync([a, this, ok, answer] {
+            if (! *a || phase != Live) return;
+            { const juce::ScopedLock sl(qLock); ask.is = false; }
+            if (onAnswer) onAnswer(ok, answer);
+        });
+    }
+    out.why = gone ? Why::WentAway : Why::Done;
+    out.ok = ! gone;
+    out.text = gone ? "The FM-1 went away." : "";
 }
 
 void Fm1Link::doFetch()

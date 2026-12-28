@@ -14,11 +14,11 @@
 class Fm1State : public ProjectPart, public juce::ChangeBroadcaster, private juce::Timer, private juce::ChangeListener, private juce::Thread
 {
 public:
-    enum class At { None, Held, Other, Old, There, Reading, Same, Here, Moved, Both, Sending, Press, Restart, Done, Failed, Controller };
+    enum class At { None, Held, Other, Old, There, Reading, Same, Here, Moved, Both, Sending, Press, Restart, Done, Failed, Controller, Live };
     enum class Tone { Nothing, Fine, Look, Busy, Wrong };    // what the colour says
     // what one click does. The window's own to do: OpenBackup (a file asked for), Install and Update (the site), How (where SEL and HOME are), Compare once
     // the FM-1 has been read (the two sides shown); SendThese, Get, PutBack (Fm1Desk::prepare's lists shown, then its go); the others act() does
-    enum class Act { Nothing, OpenBackup, TryAgain, Install, Update, Compare, Cancel, SendThese, Get, PutBack, How, Again, StopAndSend, GiveBack };
+    enum class Act { Nothing, OpenBackup, TryAgain, Install, Update, Compare, Cancel, SendThese, Get, PutBack, How, Again, StopAndSend, GiveBack, LiveOff };
     struct Item { int kind, i; juce::String name; };         // kind 0 a kick, 1 a pattern, 3 a piece of the rest (LB_PIECE_*, named)
     struct Now
     {
