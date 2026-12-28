@@ -8,6 +8,7 @@
 #include "Core.h"
 #include "Fm1Link.h"
 #include "Fm1Ctl.h"
+#include "History.h"
 
 class LoafBreakerProcessor : public juce::AudioProcessor
 {
@@ -29,7 +30,7 @@ public:
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram(int) override {}
-    const juce::String getProgramName(int) override { return {}; }
+    const juce::String getProgramName(int) override { return "LOAF BREAKER"; }   // (never empty: Steinberg's validator, 28 Dec 2026)
     void changeProgramName(int, const juce::String&) override {}
     void getStateInformation(juce::MemoryBlock&) override;
     void setStateInformation(const void*, int) override;
@@ -65,9 +66,20 @@ public:
     bool bseqIfNew(uint32_t& serial, lb_bseq_t& out);   // (4 Dec 2026) HOME › BRK SEQ (lb_bseq), 30 a second while shown
     void bseqEdit(int op, int a, int b);         // an edit through BRK SEQ's own code (lb_bseq_edit)
     std::atomic<bool> bseqWanted { false };
+    // the window: open or not (the editor's own count); nothing is worked out for it while it is shut
+    void windowOpen(bool on) { windows += on ? 1 : -1; if (worker) worker->notify(); }
+    // UNDO, REDO, A | B (28 Dec 2026, FLEXOR: "undo / redo global, A/B"): everything a SAVE keeps, a hand's gesture a step, done while the
+    // music goes on (Silent.cpp). Asked here, done a moment later by the worker; histIfNew says where it stands
+    enum Hist { HistUndo = 1, HistRedo, HistAB, HistCopy };
+    void history(Hist h);
+    struct HistView { bool undo = false, redo = false; juce::String undoWhat, redoWhat; int ab = 0; bool abSame = true; juce::String said; uint32_t serial = 0; };
+    bool histIfNew(uint32_t& serial, HistView& out);
+    void editName(const juce::String& s);        // what the hand is on, for the step's name (the window, as it turns something)
+    // a project opened from the window (a preset, a .lbpreset): put in place while it plays when it can be, a step for UNDO
+    bool openProject(const juce::MemoryBlock& b, const juce::String& name);
     bool viewIfNew(uint32_t& serial, lb_view_t& out);   // (ABI 23) the page's own view (lb_view), 30 a second while shown
     void viewEdit(int kind, int op, int a, int b, int c);
-    bool ownEdition() const { return core.edition != nullptr && core.edition() != 0; }   // (FLEXOR's own core: the CUSTOM BLACK's EFFECTS 2, fourth row)
+    bool ownEdition() const { return own; }   // (FLEXOR's own core: the CUSTOM BLACK's EFFECTS 2, fourth row)
     std::atomic<int> viewWanted { 0 };   // the view's kind shown, 0 none
     bool patternsIfNew(uint32_t& serial, uint8_t* out /* 64 x 40 */);   // the 64 patterns' pictures
     void meters(float& l, float& r);     // the output's peaks since the last call
@@ -164,22 +176,113 @@ private:
 
     Core core;
     juce::CriticalSection lock;
-    // the pictures' thread: lb_pic reads the sound's settings only (the core's other functions stay the audio thread's);
-    // picLife held while it works, and by whatever unloads the core
-    struct PicThread : juce::Thread {
-        explicit PicThread(LoafBreakerProcessor& p) : juce::Thread("LOAF pictures"), proc(p) {}
+    bool own = false;
+    std::vector<BreakInfo> brkList;      // the breaks there are (read once a core is up)
+    juce::CriticalSection brkLock;
+    std::atomic<int> brkNow { -1 };
+    juce::MidiBuffer events;             // (the block's, its room kept: nothing allocated in it)
+    // ---- the silent core (28 Dec 2026, Silent.cpp) ----
+    // The core that plays does nothing but play: a second copy of it, never heard, is made the same as it is (lbcore lb_twin_*: a plain copy
+    // of its variables, tens of microseconds, taken by the audio thread between two of the core's milliseconds into a buffer made ready), and
+    // every list, picture, kick to listen to, saved project and undone step is worked out there, by one worker thread or by who asks.
+    struct Clone { std::vector<uint8_t> b; uint32_t gen = 0, cmds = 0, ext = 0; uint64_t sound = 0; uint8_t tag = 0, hands = 0; };
+    enum : uint8_t { TagBefore = 1, TagAfter = 2 };
+    static constexpr int NCLONE = 5;
+    Clone clones[NCLONE], askClone;      // (askClone: the one taken at once for who asks, freshTwin)
+    juce::AbstractFifo freeQ { NCLONE + 1 }, readyQ { NCLONE + 1 };
+    int freeI[NCLONE + 1] {}, readyI[NCLONE + 1] {};
+    std::vector<uint8_t> soundBuf;       // the break's sound on its way: one at a time
+    uint64_t soundBufId = 0, soundGiven = 0;   // (which core's, which sound: coreGen << 32 | lb_twin_serial)
+    std::atomic<bool> soundFull { false }, soundAsk { false };   // (soundAsk: the silent core started again, it has none)
+    std::atomic<uint32_t> coreGen { 0 }; // a core started again: what was taken from the one before is nothing any more
+    std::atomic<int> twinState { 0 };    // 0 not tried yet, 1 there, 2 can't be (all is done in the core that plays, as until 0.9.138)
+    bool pushClone(uint8_t tag);         // under `lock`; false: none free
+    // the hand's gesture (under `lock`): open at its first command, shut a moment after its last
+    bool gestOpen = false;
+    double gestLast = 0.0;
+    uint32_t cmdsDone = 0, extDone = 0, heldOct = 0;
+    uint8_t gestHands = 0;               // 1 keys and PLAY, 2 anything else
+    void gesture(uint8_t hands);
+    void gestureTick();
+    // a job done in the core that plays, between two blocks (or at once, under `lock`, when no audio runs): any thread but the audio's
+    struct CoreJob { void (*fn)(Core&, void*); void* arg; std::atomic<bool> done { false }; };
+    std::atomic<CoreJob*> jobAsk { nullptr };
+    juce::CriticalSection jobLock;
+    bool onCoreRaw(void (*fn)(Core&, void*), void* arg);
+    template <class F> bool onCore(F& f) { return onCoreRaw([](Core& c, void* a) { (*static_cast<F*>(a))(c); }, &f); }
+    void runJob();                       // under `lock`
+    Core twin;
+    juce::CriticalSection twinLock;      // whoever uses `twin` (never the audio thread)
+    uint64_t twinSound = 0, twinImage = 0;
+    std::vector<uint8_t> imageBuf;
+    bool twinReady();                    // twinLock held: the second core there (made the first time)
+    bool twinPut(const Clone& c);
+    bool freshTwin(bool image, bool* cut = nullptr);   // twinLock held: the silent core as the playing one is this instant (cut: the hand's gesture ended there; was there one)
+    template <class F> bool onSilent(bool image, F f);   // f(core), in the silent one if it can be
+    juce::MemoryBlock silentImage(Core& c);
+    bool placeImage(const juce::MemoryBlock& image, int roles, bool keep, const juce::String& what, const juce::String& parFrom, const juce::String& parTo);
+    void parseMacros();
+    void startWorker();
+    // the worker: what the window shows, and the history
+    struct Worker : juce::Thread {
+        explicit Worker(LoafBreakerProcessor& p) : juce::Thread("LOAF BREAKER"), proc(p) {}
         LoafBreakerProcessor& proc;
-        void run() override;
+        void run() override { proc.work(*this); }
     };
-    std::unique_ptr<PicThread> picThread;
-    juce::CriticalSection picLife;
+    std::unique_ptr<Worker> worker;
+    std::atomic<int> windows { 0 };
+    void work(Worker& t);
+    bool popClone(int& i);               // (twinLock held)
+    void freeClone(int i);
+    void serveWindow(Core& c, uint32_t cmds, bool soundThere);   // everything the window reads, from the core given (its own data's locks: moments)
+    void servePictures(Core& c);
+    struct Served;                       // (what it works in, made once)
+    std::unique_ptr<Served> sv;
+    juce::SpinLock dataLock;             // the window's data: worker to window
+    History hist;
+    juce::CriticalSection histLock;      // hist and what follows: the worker, the message thread (after twinLock when both)
+    std::vector<uint8_t> stRaw, stPlain, stOut, stA, stB, stC, stD;
+    bool histOpen = false, histLate = false, histMade = false;
+    uint32_t histExt = 0;
+    double histAt = 0.0;
+    StateFull histBefore;
+    juce::String histName;
+    std::atomic<int> histAsk[4] {};      // UNDO, REDO, A | B, COPY: how many asked
+    std::atomic<int> histWhole { 0 };    // (one that starts the core again: the message thread's)
+    StateBlob abSide[2];
+    int abNow = 0;
+    juce::String parWant;                // (a project's parameters to put back: the message thread, macroPoll)
+    HistView histView;
+    void histClone(const Clone& c);      // (the silent core just made this one)
+    void histClose(uint32_t ext, uint8_t hands);
+    void histEval(uint32_t ext);
+    void histNow();                      // the silent core's state, in stRaw and stPlain
+    void histKeep(StateFull& s, const StateFull* like);
+    void histDo(int what);
+    void histDrain();                    // the gestures' clones still waiting
+    void histSay(const juce::String& s);
+    void histReset();
+    juce::String histKinds(uint32_t d) const;
+    juce::SpinLock nameLock;
+    char nameNow[48] {};
+    struct DirtyMark : juce::AsyncUpdater {
+        explicit DirtyMark(LoafBreakerProcessor& p) : proc(p) {}
+        LoafBreakerProcessor& proc;
+        std::atomic<bool> changed { false };
+        void mark() { changed = true; triggerAsyncUpdate(); }
+        void handleAsyncUpdate() override
+        {
+            if (const int w = proc.histWhole.exchange(0)) proc.histDo(w);
+            if (changed.exchange(false)) proc.updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
+        }
+    } dirtyMark { *this };
+    int rolesWant = 1;                   // the slices told as on the FM-1 (1, a new project) or as this plugin did until 0.9.138 (0, a project of then)
     juce::SpinLock picLock;
     PicView picBuf;
     std::atomic<int> picWhat { -1 }, picMs { 400 }, picN { 1000 };
     std::atomic<bool> ready { false };
     juce::String error;
     juce::MemoryBlock pendingFlash;
-    std::atomic<bool> reloadWanted { false };
 
     // the core's clock
     uint64_t coreFrames = 0, coreMsDone = 0;
@@ -230,17 +333,15 @@ private:
     uint8_t ledBuf[64] {};
     std::atomic<int> playingNow { 0 };
     std::atomic<int> nBreaks { 0 };
-    int msSinceScreen = 0;
     lb_model_t modelBuf {};
     uint32_t modelSerial = 0;
     WaveView waveBuf;
     lb_seq_t seqBuf {};
     uint32_t seqSerial = 0;
     uint8_t patsBuf[64 * 40] {};
-    uint32_t patsSerial = 0, patsAge = 0;
-    bool patsWanted = true;
+    uint32_t patsSerial = 0;
     lb_track_t tracksBuf[8] {};
-    uint32_t tracksSerial = 0, tracksAge = 0;
+    uint32_t tracksSerial = 0;
     juce::SpinLock trackLock;
     lb_track_t trackOut[8] {};
     uint8_t trackPending = 0;            // (one bit a track: several written in a row, each kept)
@@ -248,18 +349,16 @@ private:
     lb_part_t partsBuf[MAX_PARTS] {};
     int nParts = 0;
     char fxNames[32][16] {};
-    int nFx = 0, fxCur = 0, fxAge = 0;
-    uint32_t partsSerial = 0, partsAge = 0;
-    bool partsWanted = true;
+    int nFx = 0, fxCur = 0;
+    uint32_t partsSerial = 0;
     juce::SpinLock menuLock;
     struct OptAsk { int id = -1, part = 0, knob = 0; char pname[24] {}, kname[16] {}; };
     struct OptAnswer { int id = -1; bool ok = false; lb_opts_t o {}; };
     OptAsk asks[16];
     int nAsks = 0, nextAsk = 1;
     std::unique_ptr<OptAnswer[]> answers { new OptAnswer[16] };
-    void serveMenus();
-    // mode X's service (the audio thread's, through try-locks)
-    void serveX();
+    // mode X
+    void drainX();                       // (its edits, in the core that plays)
     juce::SpinLock xLock;
     lb_xaddr_t xAds[XMAX] {};
     int xN = 0;
@@ -280,9 +379,8 @@ private:
     // a kick heard (kickHear): its 44.1 kHz frames, played over the output
     juce::SpinLock previewLock;
     std::vector<float> preview;
+    size_t previewN = 0;                 // (its frames still to be heard, 0 none)
     double previewAt = 0.0;
-    int lastPat = -1;
-    uint32_t coreWaveSerial = 0;
     std::atomic<float> peakL { 0.0f }, peakR { 0.0f };
     std::vector<float> scopeRing = std::vector<float>(4096, 0.0f);
     std::atomic<int> scopeAt { 0 };

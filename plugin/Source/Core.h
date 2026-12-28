@@ -91,6 +91,22 @@ public:
     int (*xStep)(lb_xaddr_t ad, int knob, int steps, lb_xknob_t* after) = nullptr;
     int (*xOptions)(lb_xaddr_t ad, int knob, lb_opts_t* o) = nullptr;
     int (*xParts)(int what, lb_xpart_t* out, int max) = nullptr;
+    // (ABI 34, 28 Dec 2026) this core's whole state handed to another copy of the library, never heard (core/lbtwin.c), and what a SAVE keeps
+    // as one block, for UNDO, REDO, A | B and a project opened while it plays (core/lbstate.c)
+    uint32_t (*flashStore)() = nullptr;
+    uint32_t (*twinSize)(int what) = nullptr;
+    uint32_t (*twinSerial)(int what) = nullptr;
+    void (*twinTake)(int what, uint8_t* b) = nullptr;
+    int (*twinPut)(int what, const uint8_t* b) = nullptr;
+    uint32_t (*stateSize)() = nullptr;
+    void (*stateGet)(uint8_t* raw, uint8_t* plain) = nullptr;
+    uint32_t (*stateDiff)(const uint8_t* a, const uint8_t* b) = nullptr;
+    void (*stateStep)(uint8_t* out, const uint8_t* nowRaw, const uint8_t* nowPlain, const uint8_t* fromRaw, const uint8_t* fromPlain,
+                      const uint8_t* toRaw, const uint8_t* toPlain) = nullptr;
+    void (*stateWhole)(uint8_t* out, const uint8_t* nowRaw, const uint8_t* toRaw, int keep) = nullptr;
+    int (*statePut)(const uint8_t* b, int how) = nullptr;
+    void (*roles)(int asFm1) = nullptr;
+    int (*rolesNow)() = nullptr;
     int (*fm1Take)(const uint8_t* fm1, uint32_t n, const lb_pick_t* p, int np, char* rep, uint32_t rcap) = nullptr;
     // the break bank beside the library (breaks.bank: every break, 44.1 kHz 16-bit), read once, shared by every instance
     static const juce::MemoryBlock& bankFile();

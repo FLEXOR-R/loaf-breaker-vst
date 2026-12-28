@@ -102,6 +102,7 @@ LB_API uint32_t lb_leds(uint8_t *out, uint32_t n);   /* the LEDs (columns x line
 LB_API void lb_lights(uint32_t *o);
 LB_API int lb_playing(void);
 LB_API uint32_t lb_flash_size(void);
+LB_API uint32_t lb_flash_store(void);     /* (ABI 34) its first bytes, the saved objects; past them the player's own breaks, which a state (below) hasn't */
 LB_API uint32_t lb_flash_get(uint8_t *out, uint32_t n);   /* the saved objects as the FM-1 keeps them */
 LB_API int lb_flash_set(const uint8_t *in, uint32_t n);   /* before lb_init */
 LB_API void lb_bank(const uint8_t *p, uint32_t n);   /* the break bank (breaks.bank), before lb_init; kept alive by the caller */

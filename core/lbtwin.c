@@ -63,6 +63,8 @@ static int tw_ready(void)                /* 0: this library wasn't linked as it 
     int nh = 0, i;
     if (tw_n >= 0)
         return tw_n > 0;
+    if (!brk_get_break())                /* (before lb_init: not known yet) */
+        return 0;
     tw_n = 0;
     tw_total = 0;
     if (!snap_total)

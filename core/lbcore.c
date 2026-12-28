@@ -39,8 +39,8 @@ int plat_cpu2_set(int on) { (void)on; return -1; }
 #include "lbcore.h"
 #include "fm1sync.c"
 #include "lbsnap.c"
-static uint8_t tw_stale;
-extern uint8_t brk_roles_half;            /* (dsp/brk.c) */                 /* (the flash image is older than the store: written out again when it is asked for, lb_flash_get) */
+static uint8_t tw_stale;                 /* (the flash image is older than the store: written out again when it is asked for, lb_flash_get) */
+extern uint8_t brk_roles_half;           /* (dsp/brk.c) */
 void lb_bank(const uint8_t *p, uint32_t n) { lb_bank_ptr = n >= 16u ? p : 0; lb_bank_len = n; }
 int lb_abi(void) { return LB_ABI; }
 static uint32_t lb_now;
@@ -320,6 +320,7 @@ void lb_lights(uint32_t *o)
 }
 int lb_playing(void) { return playing_now(); }
 uint32_t lb_flash_size(void) { return RF_FLASH_SIZE; }
+uint32_t lb_flash_store(void) { return PLAT_XDATA0_LO; }
 uint32_t lb_flash_get(uint8_t *out, uint32_t n)
 {
     if (tw_stale)
@@ -1689,10 +1690,11 @@ static void x_rest_text(int k, char *t, size_t n)
 }
 static void x_rest_turn(int k, int d)
 {
-    uint32_t v = x_rest_v(k), was = v;
     const uint32_t lo = XREST[x_rest][k].lo, hi = XREST[x_rest][k].hi, st = XREST[x_rest][k].st;
-    if (!XREST[x_rest][k].v)
+    uint32_t v, was;
+    if (!XREST[x_rest][k].v)             /* (no fourth one there) */
         return;
+    v = was = x_rest_v(k);
     v = d > 0 ? v + st > hi ? hi : v + st : v < lo + st ? lo : v - st;
     if (v == was)
         return;

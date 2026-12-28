@@ -4369,6 +4369,7 @@ struct LoafBreakerEditor::Root : Part
 // ------------------------------------------------------------------------------------------------ the editor ---
 LoafBreakerEditor::LoafBreakerEditor(LoafBreakerProcessor& p) : AudioProcessorEditor(&p), proc(p)
 {
+    proc.windowOpen(true);
     showMachine = ui::settings().getUserSettings()->getBoolValue("machine", true);
     machineSep = ui::settings().getUserSettings()->getBoolValue("machineSep", false);
     waveStyleB = juce::jlimit(0, ui::WAVE_N - 1, ui::settings().getUserSettings()->getIntValue("waveStyleB", 0));
@@ -4411,7 +4412,7 @@ void LoafBreakerEditor::openManager()
     o.launchAsync();
 }
 
-LoafBreakerEditor::~LoafBreakerEditor() { stopTimer(); machineWin.reset(); masterWin.reset(); }
+LoafBreakerEditor::~LoafBreakerEditor() { stopTimer(); proc.windowOpen(false); machineWin.reset(); masterWin.reset(); }
 
 void LoafBreakerEditor::relayout() { root->resized(); root->repaint(); }
 
