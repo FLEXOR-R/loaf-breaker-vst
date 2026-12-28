@@ -59,9 +59,23 @@ const std::map<juce::String, std::pair<juce::String, juce::String>>& Core::break
     return idx;
 }
 
+void Core::give(Bank b)
+{
+    bank(static_cast<const uint8_t*>(b->getData()), (uint32_t) b->getSize());
+    bankHeld = std::move(b);
+}
+
+bool Core::swapTo(Bank& b)
+{
+    if (! bankSwap(static_cast<const uint8_t*>(b->getData()), (uint32_t) b->getSize())) return false;
+    std::swap(bankHeld, b);
+    return true;
+}
+
 void Core::unload()
 {
     lib.reset();
+    bankHeld.reset();
     if (copy.existsAsFile())
         copy.deleteFile();
     copy = juce::File();
@@ -113,6 +127,7 @@ bool Core::load(juce::String& error)
     LB_FN(patOwns, "lb_pat_owns") LB_FN(patOwn, "lb_pat_own") LB_FN(chains, "lb_chains") LB_FN(chainDo, "lb_chain_do") LB_FN(kkeys, "lb_kkeys") LB_FN(kkeysDo, "lb_kkeys_do")
     LB_FN(drumSize, "lb_drum_size") LB_FN(drumRead, "lb_drum_read") LB_FN(drumPut, "lb_drum_put") LB_FN(drumRender, "lb_drum_render") LB_FN(drumName, "lb_drum_name") LB_FN(pieceCrc, "lb_piece_crc")
     LB_FN(kickPicOf, "lb_kick_pic_of") LB_FN(kickName, "lb_kick_name") LB_FN(kickPut, "lb_kick_put") LB_FN(kickMix, "lb_kick_mix") LB_FN(bankSwap, "lb_bank_swap")
+    LB_FN(heard, "lb_heard") LB_FN(heardOut, "lb_heard_out") LB_FN(loop16, "lb_loop16") LB_FN(heardPlay, "lb_heard_play")
 #undef LB_FN
     if (abi() != LB_ABI) {
         error = "LOAF BREAKER: the core's version does not match the plugin's";

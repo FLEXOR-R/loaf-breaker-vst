@@ -147,11 +147,23 @@ public:
     int (*kickPut)(int k, const uint8_t* blob) = nullptr;
     int (*kickMix)(const uint8_t* from, const uint8_t* keep, uint32_t parts, uint8_t* out) = nullptr;
     int (*bankSwap)(const uint8_t* p, uint32_t n) = nullptr;
+    void (*heard)(int on) = nullptr;     // what is played, hit by hit (core/lbheard.c), and the loop's length: a core of the asker's own
+    int (*heardOut)(lb_hit_t* o, int max) = nullptr;
+    int (*loop16)(float* bpm) = nullptr;
+    void (*heardPlay)(int on) = nullptr;
     // the break bank beside the library (breaks.bank: every break, 44.1 kHz 16-bit), read once, shared by every instance
     static const juce::MemoryBlock& bankFile();
+    // (28 Dec 2026, OwnBreaks.h) a core holds the bank it reads for as long as it reads it: the plugin's, or that one and the project's own breaks after it
+    using Bank = std::shared_ptr<const juce::MemoryBlock>;
+    static Bank plugins() { return { Bank(), &bankFile() }; }   // (the file's: nobody's to let go of)
+    void give(Bank b);                   // before init, or to a core whose whole state comes next (twinPut)
+    bool swapTo(Bank& b);                // to the one that plays (bankSwap); done: b is the one of before, its asker's to let go of
+    const Bank& held() const { return bankHeld; }
+    static int slots(const Bank& b) { return b == nullptr || b->getSize() < 16 ? 0 : (int) juce::ByteOrder::littleEndianShort(static_cast<const char*>(b->getData()) + 6); }
     static const std::map<juce::String, std::pair<juce::String, juce::String>>& breakIndex();
 
 private:
     std::unique_ptr<juce::DynamicLibrary> lib;
     juce::File copy;
+    Bank bankHeld;
 };

@@ -525,6 +525,23 @@ LB_API int lb_kick_mix(const uint8_t *from, const uint8_t *keep, uint32_t parts,
  * (34 MB): what isn't one is refused, 0, the old one stays. The core that plays first, then the silent one; the old one can go once both have the new and a
  * hand-over (lb_twin_put) taken after it */
 LB_API int lb_bank_swap(const uint8_t *p, uint32_t n);
+
+/* ---- what is played, hit by hit (lbheard.c): the MIDI clip dragged out. A core of the asker's own, never the one that plays ---- */
+/* everything the voices are given from now on, the sequencer's and the hand's, each with its frame since then (0 ends it). A slice that nothing follows runs on
+ * into the next ones: each as it begins (LB_HIT_RUN); the break silent from there: LB_HIT_REST */
+enum { LB_HIT_STEP, LB_HIT_KICK, LB_HIT_SNARE, LB_HIT_HAT, LB_HIT_CLAP, LB_HIT_OPEN, LB_HIT_SLICE, LB_HIT_RUN, LB_HIT_REST };
+typedef struct {
+    uint32_t at;
+    uint8_t what;
+    int8_t n;                            /* a 16th begun (STEP): its place in four bars, 0..63; a slice: which, 0.. */
+    int8_t semi;                         /* the kick's NOTE as it fell, semitones */
+    uint8_t rev;                         /* the slice backwards */
+} lb_hit_t;
+LB_API void lb_heard(int on);
+LB_API int lb_heard_out(lb_hit_t *o, int max);   /* the next ones, in the order of the blocks (128 kept); how many */
+/* READ: the pattern in hand once round, its longest lane's or the break's loop, in 16ths of the tempo; the tempo itself, as the engine has it */
+LB_API int lb_loop16(float *bpm);
+LB_API void lb_heard_play(int on);       /* PLAY from the first step, or stop: no clock followed, whatever page it is on */
 #ifdef __cplusplus
 }
 #endif

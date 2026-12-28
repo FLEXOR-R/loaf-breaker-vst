@@ -22,6 +22,10 @@ void lb_tap_perc_hit(uint32_t voice);
 #define perc_pic_step lb_tap_perc_pic_step
 int lb_tap_kick_pic_step(uint32_t ticks);
 int lb_tap_perc_pic_step(uint32_t ticks);
+#define kick_render lb_tap_kick_render   /* (28 Dec 2026: all that is played, for the MIDI clip dragged out: lbheard.c) */
+#define kick_pitches lb_tap_kick_pitches
+#define perc_render lb_tap_perc_render
+#define brk_render lb_tap_brk_render
 #ifdef _WIN32                            /* (26 Dec 2026: the simulator's scan of every setting, ui/studio.c `edxscan`, a scenario's and never the
                                           * plugin's, tries each in a copy of the process: Windows has no fork, and the library didn't link) */
 #define fork lb_no_fork
@@ -41,6 +45,14 @@ int lb_no_waitpid(int p, int *st, int o) { (void)p; (void)o; *st = 0; return -1;
 #undef perc_pic_step
 int kick_pic_step(uint32_t ticks);
 int perc_pic_step(uint32_t ticks);
+#undef kick_render
+#undef kick_pitches
+#undef perc_render
+#undef brk_render
+void kick_render(float *out, uint32_t n, const uint16_t *at, uint32_t nat);
+void kick_pitches(const float *pm);
+void perc_render(float *out, uint32_t n, const uint16_t *at, const uint8_t *who, uint32_t nat);
+void brk_render(float *out, uint32_t n);
 static uint8_t lb_blind;                 /* (the FM-1's screen not shown: lb_eyes) */
 /* (28 Dec 2026) a page's picture of its sound, 3 to 4 ms of the kick or of a drum heard: the FM-1 works out a slice a frame, by the
  * clock, which stands still during a frame here: the whole of it in one, on the audio thread. Its page's own slices (256 ticks; the
@@ -250,6 +262,7 @@ int lb_midi_out(uint32_t *pkt) { return rf_midi_out_take(pkt); }
  * MIDI in's own notes, so a clip recorded from them plays the VST the same way); each with the frame it came at */
 static struct { uint64_t f; uint32_t m; } lb_pf[256];
 static uint32_t lb_pf_w, lb_pf_r, lb_sl_on;
+static void hd_hand(uint32_t what);      /* (lbheard.c) */
 static void lb_pf_put(uint32_t st, uint32_t note, uint32_t vel)
 {
     if (lb_pf_w - lb_pf_r >= 256u)       /* (nobody reading: the oldest dropped) */
@@ -278,6 +291,7 @@ void lb_tap_kick_hit(void)
 {
     lb_pf_put(0x99u, 36u, 110u);
     lb_pf_put(0x89u, 36u, 0u);
+    hd_hand(LB_HIT_KICK);
     kick_hit();
 }
 void lb_tap_perc_hit(uint32_t voice)
@@ -285,6 +299,7 @@ void lb_tap_perc_hit(uint32_t voice)
     static const uint8_t N[4] = { 38u, 42u, 39u, 46u };   /* PV_SNARE PV_HAT PV_CLAP, PV_STAB the hat open */
     lb_pf_put(0x99u, N[voice & 3u], 110u);
     lb_pf_put(0x89u, N[voice & 3u], 0u);
+    hd_hand(LB_HIT_SNARE + (voice & 3u));
     perc_hit(voice);
 }
 int lb_perf_out(uint32_t *msg, uint32_t *ago)
@@ -2255,3 +2270,4 @@ int lb_x_step(lb_xaddr_t ad, int knob, int steps, lb_xknob_t *after)
     return done;
 }
 #include "lbwin.c"
+#include "lbheard.c"
