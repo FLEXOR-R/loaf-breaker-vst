@@ -426,7 +426,11 @@ void XModel::set(Ad a, int k, int i)
     named(a, k);
     auto at = [&](int j) { return j >= 0 && j < (int) l->at.size() ? l->at[(size_t) j] : -1.0f; };
     const float g = at(i);
-    if (g >= 0.0f && g != at(i - 1) && g != at(i + 1)) proc.xPut(a, k, g);   // (its gauge is that value's alone: a bounded turn)
+    // (28 Dec 2026: a kick's END has AIR on one side, ms on the other, OFF between: its gauge goes down, then up; 10 % and 200 MS are at one place of it)
+    bool down = false, up = false;
+    for (int j = 1; j < (int) l->at.size(); ++j) down = down || at(j) < at(j - 1), up = up || at(j) > at(j - 1);
+    if (down && up && from >= 0) proc.xStep(a, k, i - from);
+    else if (g >= 0.0f && ! (down && up) && g != at(i - 1) && g != at(i + 1)) proc.xPut(a, k, g);   // (its gauge is that value's alone: a bounded turn)
     else proc.xPick(a, k, l->v[i], from >= 0 ? i - from : 0);
     hold(a, k, l->v[i], g >= 0.0f ? g : l->v.size() > 1 ? (float) i / (float) (l->v.size() - 1) : -1.0f, i);
 }
