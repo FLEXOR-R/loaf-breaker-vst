@@ -446,8 +446,9 @@ LB_API uint32_t lb_pat_size(void);
 LB_API int lb_pat_read(const uint8_t *img, uint32_t n, int p, uint8_t *blob);
 typedef struct {
     int bars;                            /* 1, 2 or 4 */
-    int hits[5];                         /* KICK SN HH CP: their notes; the break's steps */
-    int kick, brk, bseq;                 /* its own: 0 none; 1 + the kick 0..19; 1 + the break (this core's number for its name); 1 + BRK SEQ's */
+    int hits[5];                         /* KICK SN HH CP: their notes; the break's steps that are written (0: it plays as it is) */
+    int kick, brk, bseq;                 /* its own: 0 none; 1 + the kick 0..19; 1 + the break (this core's number for its name, 0 too when
+                                          * it isn't here: brkname says it still); 1 + BRK SEQ's, 255 THE BREAK */
     char brkname[16], bseqname[16];
     uint8_t pic[40];                     /* its picture, as lb_patterns' */
 } lb_patinfo_t;
@@ -455,7 +456,10 @@ LB_API int lb_pat_info(const uint8_t *blob, lb_patinfo_t *o);          /* READ; 
 /* HAND: the block in pattern p's place, whatever plays (p playing: heard from its next step, as a PASTE); blob 0: the pattern cleared */
 LB_API int lb_pat_put(int p, const uint8_t *blob);
 LB_API uint32_t lb_fm1_put_pats(const uint8_t *fm1, uint32_t n, const uint8_t *blobs, const uint8_t *to, int np, uint8_t *out, uint32_t cap);
-/* READ: the block played once from its first step with this core's sounds and mix, stereo 44.1 kHz; the frames written */
+/* READ: the same sound or pattern, wherever it was read: one number for a pattern's, a kick's or a drum's block, whatever a break is numbered and however loud
+ * its kick was heard; 0 not a block. (Two blocks of one core are the same to the byte when what they hold is) */
+LB_API uint32_t lb_piece_crc(const uint8_t *blob);
+/* READ: the block played once from its first step with this core's sounds and mix, stereo 44.1 kHz; the frames written (its length, or `frames`) */
 LB_API uint32_t lb_pat_render(const uint8_t *blob, float *lr, uint32_t frames);
 /* READ: the 64 patterns' own KICK, BREAK, BRK SEQ as in lb_patinfo_t (64 x 3); HAND: pattern p's own what (0, 1, 2) put to v */
 LB_API void lb_pat_owns(uint8_t *out);
@@ -499,7 +503,9 @@ LB_API int lb_kick_put(int k, const uint8_t *blob);
 enum { LB_KP_HIT = 1, LB_KP_PUNCH = 2, LB_KP_SUB = 4, LB_KP_TAIL = 8, LB_KP_DIRT = 16, LB_KP_EQ = 32, LB_KP_LEVEL = 64 };
 LB_API int lb_kick_mix(const uint8_t *from, const uint8_t *keep, uint32_t parts, uint8_t *out);
 /* HAND: another bank of breaks (the one there is and the project's own after its last: the numbers of before keep theirs) with the music going
- * on; p stays alive until another is given or the core is gone */
+ * on; p stays alive until another is given or the core is gone. Whole, 4-byte aligned, the breaks of before first and under their names; its sum isn't worked out
+ * (34 MB): what isn't one is refused, 0, the old one stays. The core that plays first, then the silent one; the old one can go once both have the new and a
+ * hand-over (lb_twin_put) taken after it */
 LB_API int lb_bank_swap(const uint8_t *p, uint32_t n);
 #ifdef __cplusplus
 }
