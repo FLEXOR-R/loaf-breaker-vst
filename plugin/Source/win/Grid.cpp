@@ -1,5 +1,6 @@
 // Grid.h says what this is
 #include "Grid.h"
+#include "Waves.h"
 
 namespace win
 {
@@ -8,8 +9,8 @@ static double nowMs() { return juce::Time::getMillisecondCounterHiRes(); }
 static juce::Rectangle<float> R(float x, float y, float w, float h) { return { x, y, w, h }; }
 static uint64_t hashOf(uint64_t h, const void* p, size_t n) { auto* b = static_cast<const uint8_t*>(p); for (size_t i = 0; i < n; ++i) h = (h ^ b[i]) * 1099511628211ull; return h; }
 template <class T> static uint64_t hashOf(uint64_t h, const T& v) { return hashOf(h, &v, sizeof v); }
-static Role sliceRole(int bits) { return bits & 1 ? Role::kick : bits & 2 ? Role::snare : bits & 4 ? Role::hat : Role::perc; }
-static const char* sliceName(int bits) { return bits & 1 ? "KICK" : bits & 2 ? "SNARE" : bits & 4 ? "HAT" : "PERC"; }
+static Role sliceRole(int bits) { return roleOf((uint8_t) bits); }          // (the picture above says the same)
+static const char* sliceName(int bits) { return roleName(roleOf((uint8_t) bits)); }
 // who decided a step of the break (lb_look): its line over the wave, its words at the foot
 static Role whoRole(int w) { static const Role N[6] = { Role::N, Role::value, Role::hit, Role::punch, Role::fx, Role::tok }; return N[juce::jlimit(0, 5, w)]; }
 static const char* whoName(int w) { static const char* const N[6] = { "AS THE LOOP", "WRITTEN HERE", "BRK SEQ", "SPLIT", "CHAOS", "FILL" }; return N[juce::jlimit(0, 5, w)]; }
