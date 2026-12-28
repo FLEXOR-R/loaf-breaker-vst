@@ -43,6 +43,9 @@ target_sources(LoafBreaker PRIVATE Source/Core.cpp Source/Fm1Link.cpp Source/Fm1
     Source/Ui.cpp Source/KeyMap.cpp
         Source/Exchange.cpp
     Source/HostSide.cpp Source/Library.cpp Source/Exporter.cpp Source/Fm1State.cpp Source/OwnBreaks.cpp Source/XModel.cpp)
+# the one window's parts (28 Dec 2026), a file each: taken by themselves
+file(GLOB WIN_PARTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Source/win/*.cpp")
+target_sources(LoafBreaker PRIVATE ${WIN_PARTS})
 target_include_directories(LoafBreaker PRIVATE ../core)
 target_compile_definitions(LoafBreaker PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0)
@@ -75,6 +78,14 @@ target_sources(lbparts PRIVATE Test/PartsMain.cpp Test/PartServe.cpp Test/PartHo
 target_include_directories(lbparts PRIVATE ../core $<TARGET_PROPERTY:LoafBreaker,INCLUDE_DIRECTORIES>)
 target_compile_definitions(lbparts PRIVATE $<TARGET_PROPERTY:LoafBreaker,COMPILE_DEFINITIONS>)
 target_link_libraries(lbparts PRIVATE LoafBreaker)
+
+# the one window's parts opened, driven by a mouse and pictured (Test/Win.h): lbwin [NAME [DIR]], the core and the bank beside it. Each Test/Win*.cpp puts itself in the list
+file(GLOB WIN_TESTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Test/Win*.cpp")
+juce_add_console_app(lbwin PRODUCT_NAME "lbwin")
+target_sources(lbwin PRIVATE ${WIN_TESTS})
+target_include_directories(lbwin PRIVATE ../core $<TARGET_PROPERTY:LoafBreaker,INCLUDE_DIRECTORIES>)
+target_compile_definitions(lbwin PRIVATE $<TARGET_PROPERTY:LoafBreaker,COMPILE_DEFINITIONS>)
+target_link_libraries(lbwin PRIVATE LoafBreaker)
 
 # the exchange with an FM-1, against a pretended one that runs the machine's own transfer code (Test/LinkTest.cpp, Fm1Pretend.c): lblink FM1.bak, the
 # core beside it (that code is for gcc and clang)

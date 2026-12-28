@@ -1,0 +1,98 @@
+// lbwin: the one window's parts, each opened, driven by a real mouse and keyboard, counted and pictured (28 Dec 2026). Each in its own file, WinNAME.cpp, which puts
+// itself in the list:
+//     static int go(const juce::StringArray& args) { .. return 0; }
+//     static wins::Test t { "NAME", go };
+// lbwin [all | NAME [DIR]]: DIR takes the PNGs (none: none written). The test runs on a thread of its own, the messages on the main one, as in a DAW: whatever touches a
+// component goes through msg(); the hands (move, down, drag, up ..) do that by themselves.
+#pragma once
+#include "../Source/win/Controls.h"
+#include <cstdio>
+#include <functional>
+
+namespace wins
+{
+using P = LoafBreakerProcessor;
+struct Test
+{
+    Test(const char* n, int (*f)(const juce::StringArray&));
+    const char* name;
+    int (*fn)(const juce::StringArray&);
+    Test* next;
+};
+extern int oks, fails;
+void check(bool ok, const juce::String& what);       // (a line only when it fails)
+void same(const juce::String& got, const juce::String& want, const juce::String& what);
+double nowMs();
+void msg(const std::function<void()>& f);            // done on the message thread
+
+// what the window would have been told (Actions)
+struct Said : win::Actions
+{
+    juce::StringArray said, asked;
+    win::Hand h;
+    juce::String opened;
+    win::HelpLine* line = nullptr;
+    win::Hand hand() const override { return h; }
+    void take(const win::Hand& x) override { h = x; }
+    void group(const juce::String& s) override { opened = s; }
+    void say(const juce::String& s, win::Tone t) override { said.add(s); if (line != nullptr) line->say(s, t); }
+    void ask(juce::Component& o, const juce::String& t, const juce::String& s, const juce::StringArray& a, std::function<void(int)> f) override { asked.add(t); win::Ask::open(o, t, s, a, std::move(f)); }
+    void rename(juce::Component& o, const juce::String& n, std::function<void(juce::String)> f) override { asked.add("NAME"); win::Ask::name(o, "NAME", n, 24, std::move(f)); }
+};
+
+// a plugin without a DAW, its sound card (a block every 5.8 ms), and a window on the screen with one part in it
+struct Rig
+{
+    explicit Rig(const juce::File& pictures = {}, const juce::MemoryBlock* project = nullptr);
+    ~Rig();
+    std::unique_ptr<P> pp;
+    P& p;
+    std::unique_ptr<XModel> xp;
+    XModel& x;
+    std::unique_ptr<win::HelpLine> helpLine;
+    win::HelpLine& help;
+    Said go;
+    win::Ctx c;
+    std::unique_ptr<win::Root> root;     // the parts go in it: rig.show(part, w, h)
+
+    void run(double ms, const std::function<void()>& each = {});   // time goes by, sound and messages
+    bool until(double ms, const std::function<bool()>& f);         // (f on the message thread)
+    void block();                        // one block, at once
+    void show(juce::Component& part, int w, int h, float zoom = 1.0f);   // alone in the window, the help line under it; its size in its own units
+    void skin(int i);                    // 0 LOAF LORD, 1 BLOOD, 2 TOXIC, 3 ICE, 5 PAPER (the user's own setting put back at the end)
+
+    // the hands: places in the component's own coordinates; `mods` SHIFT and the like
+    void move(juce::Component&, juce::Point<float>);
+    void down(juce::Component&, juce::Point<float>, int mods = 0, bool right = false);
+    void drag(juce::Component&, juce::Point<float> to, int steps = 8, int mods = -1);   // from where it is, the button held
+    void up();
+    void click(juce::Component&, juce::Point<float>, int mods = 0);
+    void click(juce::Component&);        // in its middle
+    void right(juce::Component&, juce::Point<float>);
+    void twice(juce::Component&, juce::Point<float>);
+    void wheel(juce::Component&, juce::Point<float>, float by);
+    void key(const juce::KeyPress&);
+    void type(const juce::String&);
+    void pull(juce::Component&, juce::Point<float> from, juce::Point<float> by, int mods = 0, int steps = 8);   // down, drag, up
+    void undo();                         // and waits until it is done
+
+    void count();                        // the paints counted from now
+    int paints(const juce::String& name = {}) const;   // of a component's name; "": all of them
+    juce::String painted() const;        // "dial 3, help 1"
+    double cpu() const;                  // the message thread's own time, ms (-1: not told here)
+    juce::File png(const juce::String& name, float scale = 1.0f);   // NAME.png in the pictures' folder
+private:
+    struct Window;
+    std::unique_ptr<Window> w;
+    void mouse(juce::Point<float> inWindow, int buttons, int mods);
+    juce::Point<float> place(juce::Component&, juce::Point<float>);
+    juce::File dir;
+    std::map<juce::String, int> counted;
+    juce::AudioBuffer<float> buf;
+    juce::Point<float> at;
+    int held = 0, shift = 0, skin0 = 0;
+    juce::int64 clock;
+    bool gone = false;
+    void* thread = nullptr;
+};
+}
