@@ -1,0 +1,38 @@
+# A Mac to try things on (28 Dec 2026): the branch mac-lab alone, no draft made. The core, the breaks and the firmware's generated headers come from a build
+# of `next` that is done (RUN).
+name: Mac lab
+on:
+  push:
+    branches: [mac-lab]
+permissions:
+  contents: read
+  actions: read
+env:
+  RUN: 52382974582
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git submodule update --init --depth 50 firmware
+          git -C firmware submodule update --init --depth 1 base
+          git -C firmware/base submodule update --init --depth 1 bsp
+      - uses: actions/download-artifact@v4
+        with: { name: gen, path: firmware/app, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: core, path: build, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
+      - run: |
+          core/build_core.sh build/liblbcore.dylib clang
+          command -v ninja > /dev/null || brew install ninja
+          cmake -S plugin -B build/cmake -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLB_OWN=OFF -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+          cmake --build build/cmake --target lblink -j4
+          D=$(dirname "$(find build/cmake/lblink_artefacts -name lblink -type f)"); cp build/liblbcore.dylib build/breaks.bank build/breaks.index "$D/"; echo "D=$PWD/$D" >> "$GITHUB_ENV"
+      - name: "lblink, twice by itself, once under lldb"
+        run: |
+          cd "$D"
+          for i in 1 2; do "$GITHUB_WORKSPACE/.github/within.sh" 300 ./lblink "$GITHUB_WORKSPACE/core/fm1_full.bak" || echo "RESULT $?"; done
+          sudo DevToolsSecurity -enable || true
+          "$GITHUB_WORKSPACE/.github/within.sh" 400 lldb -b -o run -k "thread info" -k "bt all" -k "register read" -k quit -- ./lblink "$GITHUB_WORKSPACE/core/fm1_full.bak" || true
+          sleep 5; ls -t ~/Library/Logs/DiagnosticReports | head; exit 0

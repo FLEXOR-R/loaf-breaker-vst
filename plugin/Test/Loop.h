@@ -5,8 +5,16 @@
 #if JUCE_MAC
 namespace juce { void initialiseNSApplication(); }
 #endif
+// fallen (28 Dec 2026: a check that fell as it ended said nothing of where): the thread's own calls, and out
+static void fallen(void*)
+{
+    std::printf("FAIL: it fell, on the %s thread:\n%s\n", juce::MessageManager::existsAndIsCurrentThread() ? "message" : "check's or another", juce::SystemStats::getStackBacktrace().toRawUTF8());
+    std::fflush(stdout);
+    std::_Exit(4);
+}
 template <class F> static int besideTheLoop(F run)
 {
+    juce::SystemStats::setApplicationCrashHandler(fallen);
     juce::ScopedJuceInitialiser_GUI gui;
    #if JUCE_MAC
     juce::initialiseNSApplication();          // (28 Dec 2026: JUCE makes it for an application alone; without it the loop below ends at once, and whoever waits for it waits for ever)
