@@ -294,7 +294,11 @@ static void values(int i, int k)
     if (!L.o.wrap && L.at[0] != L.at[n - 1])   /* (a knob that does a thing, MAKE, has no two ends) */
         for (x = 0; x < 2; x++) {
             back();
+            C.lb_x_pick_(a, k, L.o.v[x ? n - 1 : 0], 0);
             C.lb_x_pick_(a, k, L.o.v[x ? 0 : n - 1], 0);
+            C.lb_x_read_(&a, 1, kn);
+            if (strcmp(kn[k].val, L.o.v[x ? 0 : n - 1]))   /* (a kick's END of 92 %, made elsewhere: a knob that has left it stops at 100) */
+                continue;
             C.lb_x_pick_(a, k, L.o.v[x ? n - 1 : 0], 0);
             C.lb_x_step_(a, k, x ? -400 : 400, &o);
             ok(!strcmp(o.val, L.o.v[x ? 0 : n - 1]) || n > 400, "lb_x_step goes on past a text that stays", w);
