@@ -452,7 +452,8 @@ void lb_save(void) { store_all(); }   /* the FM-1's SAVE, without its screen: in
 void lb_sync(int on) { set.clk_in = (uint8_t)(on != 0); }   /* follow the MIDI clock in (the host's) */
 LB_API uint32_t lb_debug(void) { return (uint32_t)set.tut | (uint32_t)set.novice << 8 | (uint32_t)ui.page << 16 | (uint32_t)(ui.lobo_t != 0) << 24; }
 /* a few of the firmware's values, for the tests and the window: 0 the break playing, 1 the breaks, 2 the per-break data
- * saved (bytes), 3 the break's length (samples), 4 its rate */
+ * saved (bytes), 3 the break's length (samples), 4 its rate, 5 CHAOS; 6 the kick in hand (0..19), 7 the pattern playing, or the next one
+ * (0..63), 8 the drop: 0 none, 1 asked, 2 building, 9 BRK SEQ: 1 heard, 0 off, 2 nothing written in it, 10 a bit each: KICKS OFF, KILL BREAK, ROLL 1/8 1/16 1/32, CHAOS FILL */
 LB_API int lb_get(int what)
 {
     const brk_break_t *b = brk_get_break();
@@ -463,6 +464,18 @@ LB_API int lb_get(int what)
     case 3: return b ? (int)b->len : 0;
     case 4: return b ? (int)b->rate : 0;
     case 5: return kx2.chaos[0];
+    case 6: return (int)ks_now();        /* (28 Dec 2026: what the DAW's automation follows, read many times a second) */
+    case 7: return pat_next >= 0 ? pat_next : (int)pat_cur();
+    case 8: return build_p >= 0.0f ? 2 : build_wait ? 1 : 0;
+    case 9: return poly_heard() ? 1 : !pl_bare && pl_empty(poly_now, polyx_now) ? 2 : 0;
+    case 10: {
+        brk_status_t st;
+        int i, m = (kick_hold != 0u) | (kbrk_hold != 0u) << 1 | (brk_bcore_moving() != 0u) << 5;
+        brk_status(&st);
+        for (i = 0; i < 3; i++)
+            m |= bkf_lit(PAD_ROLL8 + (uint32_t)i, &st) << (2 + i);
+        return m;
+    }
     }
     return -1;
 }
@@ -1800,10 +1813,11 @@ static uint8_t lb_xnov;
 static const struct { const char *name; uint8_t *v; uint8_t lo, hi, st; } XREST[2][4] = {
     {{"RATIO", &set.comp_ratio, 0u, 7u, 1u}, {"ATTACK", &set.comp_att, 0u, 100u, 2u}, {"RELEASE", &set.comp_rel, 0u, 100u, 2u},
      {"DUCK ATT", &set.duck_att, 0u, 100u, 2u}},
-    {{"DRUMS", &set.drums_chain, 0u, 1u, 1u}, {"SWING", &set.swing, 50u, 75u, 1u}, {"KICK SWITCH", &set.rsv, 0u, KSW_N - 1u, 1u}, {0, 0, 0u, 0u, 0u}}};
+    {{"DRUMS", &set.drums_chain, 0u, 1u, 1u}, {"SWING", &set.swing, 50u, 75u, 1u}, {"KICK SWITCH", &set.rsv, 0u, KSW_N - 1u, 1u},
+     {"PITCH", (uint8_t *)&set.pitch, 0u, 48u, 1u}}};   /* (28 Dec 2026: the breaks', OCT- and OCT+ on the FM-1: -24 .. +24, kept here from 0) */
 static uint32_t x_rest_v(int k)          /* (KICK SWITCH's byte holds its tag too: app.c ksw_mode; SWING under 50: none) */
 {
-    uint32_t v = XREST[x_rest][k].v == &set.rsv ? ksw_mode() : *XREST[x_rest][k].v;
+    uint32_t v = XREST[x_rest][k].v == &set.rsv ? ksw_mode() : XREST[x_rest][k].v == (uint8_t *)&set.pitch ? (uint32_t)(set.pitch + 24) : *XREST[x_rest][k].v;
     return v < XREST[x_rest][k].lo ? XREST[x_rest][k].lo : v > XREST[x_rest][k].hi ? XREST[x_rest][k].hi : v;
 }
 static void x_rest_text(int k, char *t, size_t n)
@@ -1813,6 +1827,8 @@ static void x_rest_text(int k, char *t, size_t n)
     const float ms = x_rest || !k ? 0.0f : k == 2 ? 20.0f * exp2f(0.0532f * (float)v) : 0.1f * exp2f(0.0825f * (float)v);
     if (!x_rest && k)
         snprintf(t, n, ms < 9.95f ? "%.1fMS" : "%.0fMS", (double)ms);
+    else if (x_rest && k == 3)
+        snprintf(t, n, v == 24u ? "0 ST" : "%+d ST", (int)v - 24);
     else if (x_rest && k == 1 && v > 50u)
         snprintf(t, n, "%u%%", (unsigned)v);
     else
@@ -1828,7 +1844,7 @@ static void x_rest_turn(int k, int d)
     v = d > 0 ? v + st > hi ? hi : v + st : v < lo + st ? lo : v - st;
     if (v == was)
         return;
-    *XREST[x_rest][k].v = (uint8_t)(XREST[x_rest][k].v == &set.rsv ? 0x50u | v : v);
+    *XREST[x_rest][k].v = (uint8_t)(XREST[x_rest][k].v == &set.rsv ? 0x50u | v : x_rest && k == 3 ? v - 24u : v);
     changed();
 }
 /* (28 Dec 2026) c on the KICK's PRE EQ, MID EQ, MID TYPE and KICK EQ: 1 + the band asked, whichever the player has in hand (kq_b, me_band:
@@ -2078,6 +2094,8 @@ int lb_x_turn(lb_xaddr_t ad, int knob, int detents, lb_xknob_t *after)
  * 0: 0.3 s, against a turn too quick): a value asked for by name or by its place gets there without them */
 static void x_rested(void)
 {
+    lock_brk.dir = lock_drum.dir = 0;    /* (the filters at OFF and BRK MIX at 0 dB: half a second before their other side) */
+    BMX_LK = 0u;
     xo_last = plat_ms() - XO_GUARD_MS;
 #if LB_AG
     ag.zt = plat_ms() - OFF_GUARD_MS;

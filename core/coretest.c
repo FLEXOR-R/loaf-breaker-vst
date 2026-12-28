@@ -79,7 +79,7 @@ static void addresses(void)
     check(!strcmp(a.dom, b.dom) && a.tab_on == b.tab_on && !strcmp(a.part, b.part) && !memcmp(a.kname, b.kname, sizeof a.kname),
           "the page shown as it was after them all");
     {
-        static const char *const W[2][4] = {{"RATIO", "ATTACK", "RELEASE", "DUCK ATT"}, {"DRUMS", "SWING", "KICK SWITCH", ""}};
+        static const char *const W[2][4] = {{"RATIO", "ATTACK", "RELEASE", "DUCK ATT"}, {"DRUMS", "SWING", "KICK SWITCH", "PITCH"}};
         int ok = 1;
         for (i = 0; i < 2; i++) {
             lb_xaddr_t x = {4, (uint8_t)i, 0, 0};
@@ -88,7 +88,7 @@ static void addresses(void)
             for (k = 0; k < 4; k++)
                 ok &= !strcmp(q[k].name, W[i][k]);
         }
-        check(ok, "the seven settings no FM-1 page turns, at their address");
+        check(ok, "the eight settings no FM-1 page turns, at their address");
         {
             lb_xaddr_t x = {3, 2, 6, 0};     /* (PG_FX's sixth: SPACE, not the first slot's effect) */
             lb_xknob_t q[4], r;

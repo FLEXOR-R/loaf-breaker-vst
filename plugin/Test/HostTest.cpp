@@ -3,6 +3,8 @@
 // host stops and it must stop. Writes the sound to a WAV beside it. lbtest PATH.vst3 OUT.wav
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_formats/juce_audio_formats.h>
+#include "../Source/HostTable.h"
+#include <cstring>
 
 struct PlayHead : juce::AudioPlayHead
 {
@@ -29,6 +31,45 @@ static double rms(const juce::AudioBuffer<float>& b)
         for (int i = 0; i < b.getNumSamples(); ++i)
             s += (double) b.getSample(c, i) * b.getSample(c, i);
     return std::sqrt(s / (nc * b.getNumSamples()));
+}
+
+// (28 Dec 2026) what can be automated, read as the DAW does, through the VST3: the eleven of before then HostTable.h's, in that order, their ids,
+// names, values, texts; one of them moved, heard by the FM-1, and read again
+static bool settings(juce::AudioPluginInstance& p, const std::function<void(int)>& run)
+{
+    static const char* const FIRST[11] = { "Volume", "Host sync", "DAW mode", "MACRO 1", "MACRO 2", "MACRO 3", "MACRO 4", "MACRO 5", "MACRO 6", "MACRO 7", "MACRO 8" };
+    const auto& all = p.getParameters();
+    int bad = 0;
+    auto check = [&](bool ok, const juce::String& what) { if (! ok) { ++bad; std::printf("FAIL: %s\n", what.toRawUTF8()); } };
+    check(all.size() >= 11 + host::N, "settings: " + juce::String(all.size()));
+    if (bad) return false;
+    // (after ours, JUCE's own: its bypass, its MIDI CC of sixteen channels. A setting added without its line in the table is seen here)
+    for (int i = 11 + host::N; i < all.size(); ++i)
+        check(all[i]->getName(100).startsWith("MIDI CC") || all[i]->getName(100) == "Bypass", "one too many: " + all[i]->getName(100));
+    juce::StringArray ids;
+    for (int i = 0; i < 11 + host::N; ++i) {
+        const auto* d = i < 11 ? nullptr : &host::TABLE[i - 11];
+        const juce::String name(d ? d->name : FIRST[i]);
+        auto* q = all[i];
+        check(q->getName(100) == name, "setting " + juce::String(i) + ": " + q->getName(100) + ", not " + name);
+        if (auto* h = dynamic_cast<juce::HostedAudioProcessorParameter*>(q)) {
+            // (the DAW's id is the hash of ours: the same as long as ours is)
+            if (d) check(h->getParameterID() == juce::String(juce::String(d->id).hashCode() & 0x7FFFFFFF), name + ": its id, " + h->getParameterID());
+            check(ids.addIfNotAlreadyThere(h->getParameterID()), name + ": an id of its own");
+        }
+        if (d == nullptr) continue;
+        check(std::abs(q->getValue() - d->def) < 0.006f, name + ": " + juce::String(q->getValue(), 3) + " on a new one, not " + juce::String(d->def, 3));
+        check(q->getCurrentValueAsText().isNotEmpty() && q->getCurrentValueAsText().length() < 40, name + ": its text");
+    }
+    auto text = [&](const char* id) { for (int i = 0; i < host::N; ++i) if (std::strcmp(host::TABLE[i].id, id) == 0) return all[11 + i]; return all[0]; };
+    check(text("sub_decay")->getCurrentValueAsText() == "578 MS" && text("disto")->getCurrentValueAsText() == "OFF", "as the FM-1 writes them: " + text("sub_decay")->getCurrentValueAsText());
+    text("disto")->setValue(0.5f);
+    run(40);
+    check(text("disto")->getCurrentValueAsText() == "50%" && std::abs(text("disto")->getValue() - 0.5f) < 0.011f, "KICK DISTO at 0.5: " + text("disto")->getCurrentValueAsText());
+    text("disto")->setValue(0.0f);
+    run(40);
+    std::printf("settings: %d, %d wrong\n", all.size(), bad);
+    return bad == 0;
 }
 
 int main(int argc, char** argv)
@@ -70,6 +111,10 @@ int main(int argc, char** argv)
     const int seconds = 12;
     juce::AudioBuffer<float> all(2, (int) rate * seconds), buf(nch, block);
     juce::MidiBuffer midi;
+    const bool named = settings(*p, [&](int blocks) {
+        ph.playing = false;
+        for (int i = 0; i < blocks; ++i) { buf.clear(); p->processBlock(buf, midi); }
+        ph.playing = true; });
     double cpu = 0;
     for (int at = 0; at + block <= all.getNumSamples(); at += block) {
         buf.clear();
@@ -226,8 +271,8 @@ int main(int argc, char** argv)
     if (ctlP != nullptr) { ctlP->setValue("fm1ctl", false); ctlP->saveIfNeeded(); }
     std::printf("the DAW's notes sent back: %d\n", dawEcho);
     const bool perfOk = ctlP == nullptr || (perfOn == 1 && perfOff == 1 && perfOther == 0);
-    const bool ok = level > 0.01 && bigLevel > 0.01 && after < 0.01 && ctlOn > 0.005 && ctlOff < 0.005 && perfOk && dawEcho == 0 &&
+    const bool ok = named && level > 0.01 && bigLevel > 0.01 && after < 0.01 && ctlOn > 0.005 && ctlOff < 0.005 && perfOk && dawEcho == 0 &&
                     dawQuiet < 0.001 && dawOpen > 0.01 && dawShut < 0.001 && stMain > 0.01 && stBrk > 0.005;
-    std::puts(ok ? "OK" : "FAIL: no sound while the host plays, sound after it stopped, or the controller's key not heard");
+    std::puts(ok ? "OK" : "FAIL: a setting, no sound while the host plays, sound after it stopped, or the controller's key not heard");
     return ok ? 0 : 1;
 }
