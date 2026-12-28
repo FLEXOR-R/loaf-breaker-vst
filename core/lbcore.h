@@ -529,6 +529,9 @@ LB_API int lb_bank_swap(const uint8_t *p, uint32_t n);
  * whose kick is the same has to be turned by to stay the same. Up to `max` runs, 0 none; more: *lost 1, some were not written down (256 wait at most) */
 typedef struct { lb_xaddr_t ad; int8_t knob; int16_t n; } lb_xrun_t;
 LB_API int lb_x_runs(lb_xrun_t *out, int max, int *lost);
+/* READ, on the audio thread between two lb_audio_ex: a 16th begun in the engine's last block: its number since PLAY, and how many frames ago it was (< 0: still
+ * to come, in the frames handed out next); 0 none in that block (at most one a block, a block 256 frames) */
+LB_API int lb_step_at(uint32_t *step, int *ago);
 /* a test: this core as the FM-1 at the other end of the cable: a SysEx to it (F0 and F7 off), what it sends back, whole messages one after another; their length */
 LB_API uint32_t lb_fm1_says(const uint8_t *in, uint32_t n, uint8_t *out, uint32_t cap);
 #ifdef __cplusplus

@@ -20,6 +20,7 @@ class HostSide;
 class Library;
 class Exporter;
 class Fm1State;
+class Fm1Ear;
 class OwnBreaks;
 
 class LoafBreakerProcessor : public juce::AudioProcessor
@@ -203,6 +204,8 @@ public:
     std::unique_ptr<Library> library;            // kicks, patterns, drums, presets, breaks: kept, found, heard, loaded
     std::unique_ptr<Exporter> exporter;          // sound and notes dragged out
     std::unique_ptr<Fm1State> fm1State;          // where the FM-1 is, what differs from it
+    std::unique_ptr<Fm1Ear> fm1Ear;              // AS ON THE FM-1: what would be sent, heard before it is
+    float tempoNow();                            // the one it plays at: the DAW's to the last digit, or its own
 
     // the FM-1 (FLEXOR: "envoyer ce que j'ai fait sur le VST sur la machine"): the state as an FM-1 backup image
     // (the breaks translated, core/fm1sync.c) and back; the USB link
@@ -424,6 +427,7 @@ public:
     std::atomic<float> lufsM { -100.0f }, lufsS { -100.0f }, lufsI { -100.0f }, tpDb { -100.0f };
     std::atomic<bool> loudResetWanted { false };
 private:
+    std::atomic<float> hostBpm { 0.0f };         // the DAW's tempo as the core has it (0: its own)
     double hostRate = 44100.0;
     std::vector<float> tmpL, tmpR, chunk;
 

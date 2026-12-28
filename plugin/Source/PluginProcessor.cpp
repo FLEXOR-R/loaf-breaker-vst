@@ -3,6 +3,7 @@
 #include "PluginEditor.h"
 #include "Exporter.h"
 #include "Fm1State.h"
+#include "Fm1Ear.h"
 #include "HostSide.h"
 #include "Library.h"
 #include "OwnBreaks.h"
@@ -50,6 +51,7 @@ LoafBreakerProcessor::LoafBreakerProcessor()
     library = std::make_unique<Library>(*this);
     exporter = std::make_unique<Exporter>(*this);
     fm1State = std::make_unique<Fm1State>(*this);
+    fm1Ear = std::make_unique<Fm1Ear>(*this);
     boot();
     startWorker();
     ctl.paused = [this] { return link.busy(); };
@@ -284,6 +286,7 @@ void LoafBreakerProcessor::produceCore(int n)
         }
         const int m = (int) std::min<uint64_t>((uint64_t) std::min(n, 256), nextMs - coreFrames);
         core.audioEx(chunk.data(), schunk.data(), (uint32_t) m);
+        fm1Ear->mix(core, chunk.data(), schunk.data(), m, coreFrames, isNonRealtime());
         float pk[3] = {};                // (KICK, DRUMS, BREAK for the window's levels: the largest since it last looked)
         for (int i = 0; i < m; ++i)
             for (int c = 0; c < 3; ++c) pk[c] = juce::jmax(pk[c], std::abs(schunk[(size_t) (3 * i + c)]));
@@ -459,7 +462,7 @@ void LoafBreakerProcessor::hostClock(int numSamples, juce::MidiBuffer& out)
     // (3 Dec 2026, FLEXOR: "sur ableton mac le bpm ne se synchronise pas et ne s'actualise pas correctement"): the
     // host's tempo itself, every block, playing or stopped; the core no longer measures it from the clock's ticks
     if (pos->getBpm().hasValue() && core.hostTempo != nullptr)
-        core.hostTempo((float) bpm);
+        core.hostTempo((float) bpm), hostBpm = (float) bpm;
     const auto ppqOpt = pos->getPpqPosition();
     if (! playing || ! ppqOpt.hasValue()) {
         if (clockRunning || hostWasPlaying)
@@ -508,7 +511,7 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     if (params.getRawParameterValue("sync")->load() > 0.5f)
         hostClock(n, events);
     else if (core.hostTempo != nullptr)
-        core.hostTempo(0.0f);            // (SYNC off: the VST's own tempo)
+        core.hostTempo(0.0f), hostBpm = 0.0f;   // (SYNC off: the VST's own tempo)
     core.sync(params.getRawParameterValue("sync")->load() > 0.5f);
     if (core.skSet != nullptr)           // (3 Dec 2026) the macros: a host value moved, its function moved there
         for (int i = 0; i < NMACRO; ++i) {

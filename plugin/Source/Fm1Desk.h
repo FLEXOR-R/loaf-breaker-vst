@@ -110,6 +110,7 @@ public:
     static void keep(const juce::MemoryBlock& image);        // a dated copy, unless it is what the last one has
     static juce::Array<juce::File> copies();                 // the dated copies, the newest first
     static juce::String when(const juce::File& copy);        // "28 Dec 2026  18:42"
+    static juce::StringArray notThere(const juce::String& report);   // exportFm1's report: the breaks the FM-1 doesn't have, and what plays there instead
     juce::String differs(const juce::MemoryBlock& a, const juce::MemoryBlock& b);   // "K4, P12, its settings"; empty: the same
 
 private:

@@ -42,7 +42,7 @@ juce_add_binary_data(LoafAssets SOURCES Resources/BarlowCondensed-Medium.ttf Res
 target_sources(LoafBreaker PRIVATE Source/Core.cpp Source/Fm1Link.cpp Source/Fm1Desk.cpp Source/Fm1Ctl.cpp Source/PluginProcessor.cpp Source/Silent.cpp Source/PluginEditor.cpp Source/XMode.cpp
     Source/Ui.cpp Source/KeyMap.cpp
         Source/Exchange.cpp
-    Source/HostSide.cpp Source/Library.cpp Source/Exporter.cpp Source/Fm1State.cpp Source/OwnBreaks.cpp Source/XModel.cpp)
+    Source/HostSide.cpp Source/Library.cpp Source/Exporter.cpp Source/Fm1State.cpp Source/Fm1Ear.cpp Source/OwnBreaks.cpp Source/XModel.cpp)
 target_include_directories(LoafBreaker PRIVATE ../core)
 target_compile_definitions(LoafBreaker PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0)

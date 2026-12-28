@@ -27,6 +27,19 @@ LB_API int lb_x_runs(lb_xrun_t *out, int max, int *lost)
     x_run_lost = 0u;
     return n;
 }
+/* (28 Dec 2026) the last 16th begun in what the engine has made: its number since PLAY, and how many of the frames handed out since are behind it (less than
+ * 0: it is in the block being handed out, still to come). Two cores put in step to the frame */
+LB_API int lb_step_at(uint32_t *step, int *ago)
+{
+    uint16_t off[8];
+    uint8_t idx[8];
+    uint32_t n = lb_blk_at <= APP_BLOCK && rf_booted ? brk_step_events(off, idx, 8u) : 0u;
+    if (!n || !playing_now())
+        return 0;
+    *step = brk_play_n();
+    *ago = (int)lb_blk_at - (int)off[n - 1u];
+    return 1;
+}
 LB_API uint32_t lb_fm1_says(const uint8_t *in, uint32_t n, uint8_t *out, uint32_t cap)
 {
     hsx_n = 0u;

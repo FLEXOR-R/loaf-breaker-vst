@@ -5,6 +5,7 @@
 #include "../Source/PluginEditor.h"
 #include "../Source/Exchange.h"
 #include "../Source/Fm1State.h"
+#include "../Source/Fm1Ear.h"
 #include "Fm1Pretend.h"
 #include <cstdio>
 #include <cstring>
@@ -559,6 +560,94 @@ static void states(P& p, juce::String& text, Done done, Holds holds, const juce:
     msg([&] { seen.reset(); p.windowOpen(false); });
 }
 
+// AS ON THE FM-1: a project of its own, the core that plays driven here: what is heard compared with what it gave, to the frame
+static void ears()
+{
+    using E = Fm1Ear;
+    std::unique_ptr<P> q;
+    msg([&] { q = std::make_unique<P>(); });
+    E& e = *q->fm1Ear;
+    std::vector<uint8_t> f;
+    auto place = [&](int brk) { q->breakGo(brk); juce::Thread::sleep(120); q->silent(true, [&](Core& c) { c.save(); f.resize(c.flashSize()); c.flashGet(f.data(), (uint32_t) f.size()); }); };
+    q->hand("KICKS", [](Core& c) { for (int i = 0; i < 64; i += 4) if (i != 28) c.step(1, 0, i, 0, 0); return true; });
+    place(60);
+    Core k;
+    juce::String err;
+    const auto& bank = Core::bankFile();
+    check(k.load(err), "a core to play beside it");
+    k.flashSet(f.data(), (uint32_t) f.size());
+    k.bank(static_cast<const uint8_t*>(bank.getData()), (uint32_t) bank.getSize());
+    k.roles(1), k.init(2500), k.master(1023), k.sync(1);
+    uint64_t at = 0, msDone = 0;
+    std::vector<float> own, out, ks, es;                     // left alone: before, after; the KICK's stem: before, after
+    float lr[2 * 64], st[3 * 64];
+    auto play = [&](double seconds, std::function<bool()> until, bool bounce = false) {
+        own.clear(), out.clear(), ks.clear(), es.clear();
+        for (uint64_t end = at + (uint64_t) (seconds * 44100.0); at < end && ! (until && until());) {
+            const uint64_t due = (msDone + 1) * 441u / 10u;
+            if (at >= due) { k.ms(0); if (++msDone % 4 == 0) juce::Thread::sleep(1); continue; }
+            const int m = (int) std::min<uint64_t>(64, due - at);
+            k.audioEx(lr, st, (uint32_t) m);
+            for (int i = 0; i < m; ++i) own.push_back(lr[2 * i]), ks.push_back(st[3 * i]);
+            e.mix(k, lr, st, m, at, bounce);
+            for (int i = 0; i < m; ++i) out.push_back(lr[2 * i]), es.push_back(st[3 * i]);
+            at += (uint64_t) m;
+        }
+        return ! until || until();
+    };
+    auto button = [&] { k.button(LB_PLAY, 1), k.ms(0), k.button(LB_PLAY, 0), k.ms(0); };
+    auto now = [&] { E::Now n; msg([&] { n = e.now(); }); return n; };
+    auto comes = [&](E::At a, double seconds = 30.0) { int n = 0; bool is = false; return play(seconds, [&] { if (! is && ++n % 64 == 0) is = now().at == a; return is; }); };
+    auto off = [&](const std::vector<float>& a, const std::vector<float>& b, int lag) {   // (what is left of b once a, `lag` frames later, is taken from it, against b)
+        double d = 0.0, w = 0.0;
+        for (size_t i = 64; i + 64 < b.size(); ++i) { const double u = a[(size_t) ((int) i + lag)], v = b[i]; d += (u - v) * (u - v), w += v * v; }
+        return w > 0.0 ? d / w : 1.0;
+    };
+    play(0.2, {});
+    check(own == out && now().at == E::At::Off && ! e.made(), "not asked for: nothing touched, no core made");
+    msg([&] { e.on(); });
+    check(now().at == E::At::Making, "asked for: being made (" + now().text + ")");
+    check(comes(E::At::Ready), "stopped: ready for PLAY (" + now().text + ")");
+    check(now().replaced.size() == 1 && now().replaced[0].contains("isn't on the FM-1: "), "what isn't the same there: " + now().replaced.joinIntoString("; "));
+    button();
+    check(comes(E::At::Heard, 2.0), "PLAY: heard (" + now().text + ")");
+    play(1.5, {});
+    const double kick = off(ks, es, 0), beside = juce::jmin(off(ks, es, 8), off(ks, es, -8)), all = off(own, out, 0);
+    check(kick < 1.0e-3 && kick < beside * 0.1, "in step to the frame: its kick is this one's (" + juce::String(kick, 7) + " apart; 8 frames aside " + juce::String(beside, 5) + ")");
+    check(all > 0.01, "and its break isn't: the FM-1's own plays (" + juce::String(all, 4) + ")");
+    msg([&] { e.off(); });
+    play(0.05, {});
+    check(own != out && now().at == E::At::Leaving, "off: until the loop's end (" + now().text + ")");
+    check(comes(E::At::Off, 8.0), "back at the loop's end");
+    play(0.3, {});
+    check(own == out && e.made(), "the plugin's own again, that core kept a while");
+    msg([&] { e.on(); });
+    check(comes(E::At::Heard), "asked again as it plays: from a loop's end");
+    play(1.5, {});
+    check(off(ks, es, 0) < 1.0e-3, "and in step (" + juce::String(off(ks, es, 0), 7) + ")");
+    k.tempo(7);
+    check(play(20.0, [&] { return own.size() > 4410 && std::equal(own.end() - 4096, own.end(), out.end() - 4096); }), "another tempo: never heard out of step");
+    q->hand("TEMPO", [](Core& c) { c.tempo(7); return true; });
+    check(comes(E::At::Heard, 60.0), "made again at that tempo (" + now().text + ")");
+    play(1.5, {});
+    check(off(ks, es, 0) < juce::jmin(off(ks, es, 8), off(ks, es, -8)) * 0.3, "in step again (" + juce::String(off(ks, es, 0), 7) + ")");
+    button();
+    play(0.3, {});
+    check(std::equal(own.end() - 4096, own.end(), out.end() - 4096), "stopped: the plugin's own");
+    check(comes(E::At::Ready), "ready for the next PLAY");
+    button();
+    check(comes(E::At::Heard, 3.0), "heard again");
+    play(0.2, {}, true);
+    check(std::equal(own.end() - 4096, own.end(), out.end() - 4096), "a bounce: never in it");
+    E::keepMs = 60.0;
+    msg([&] { e.off(); });
+    check(play(20.0, [&] { return ! e.made(); }), "off for a while: its core is gone");
+    E::keepMs = 60000.0;
+    msg([&] { e.on(std::make_shared<const juce::MemoryBlock>("nothing", 7), {}); });
+    check(comes(E::At::Failed), "not a save: told (" + now().text + ")");
+    msg([&] { q.reset(); });
+}
+
 static int run(const char* bakPath, const char* keep, const char* picsTo)
 {
     const auto home = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("lblink-" + juce::String::toHexString(juce::Random::getSystemRandom().nextInt()));
@@ -816,6 +905,9 @@ static int run(const char* bakPath, const char* keep, const char* picsTo)
     lap("the state, always known");
     states(p, text, done, holds, bak, first, kick, same);
 
+    lap("as on the FM-1");
+    ears();
+
     // -------------------------------------------------------------------------- the VST shut in the middle of it ---
     lap("the VST shut in the middle of it");
     msg([&] { p.desk.read(); });
@@ -833,6 +925,14 @@ static int run(const char* bakPath, const char* keep, const char* picsTo)
 
 int main(int argc, char** argv)
 {
+    if (argc > 2 && juce::String(argv[2]) == "ears") {       // (that part alone)
+        juce::ScopedJuceInitialiser_GUI gui;
+        std::thread t([&] { ears(); juce::MessageManager::getInstance()->stopDispatchLoop(); });
+        juce::MessageManager::getInstance()->runDispatchLoop();
+        t.join();
+        std::printf("%d ok, %d FAIL\n", oks, fails);
+        return fails ? 1 : 0;
+    }
     juce::ScopedJuceInitialiser_GUI gui;
     juce::ScopedLowPowerModeDisabler awake;   // (a Mac puts a program without a window to sleep: a wait of 20 ms then lasts seconds)
     std::setvbuf(stdout, nullptr, _IOLBF, 1024);

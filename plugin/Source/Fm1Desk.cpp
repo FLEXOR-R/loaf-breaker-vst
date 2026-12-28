@@ -489,11 +489,13 @@ void Fm1Desk::taken(Lists& l, const juce::MemoryBlock& from)
 }
 
 // the core's words of a save made: the breaks that aren't on the FM-1, wherever they are set (the one playing, a DROP's, a split's, a pattern's)
-static void instead(Fm1Desk::Lists& l, const juce::String& rep)
+juce::StringArray Fm1Desk::notThere(const juce::String& rep)
 {
-    if (! rep.contains("->")) return;
-    for (auto& p : juce::StringArray::fromTokens(rep.fromFirstOccurrenceOf("BREAKS NOT ON THE FM-1: ", false, false), ",", ""))
-        l.changed.add("The break " + p.upToFirstOccurrenceOf("->", false, false).trim() + " isn't on the FM-1: " + p.fromFirstOccurrenceOf("->", false, false).trim() + " there");
+    juce::StringArray v;
+    if (rep.contains("->"))
+        for (auto& p : juce::StringArray::fromTokens(rep.fromFirstOccurrenceOf("BREAKS NOT ON THE FM-1: ", false, false), ",", ""))
+            v.add("The break " + p.upToFirstOccurrenceOf("->", false, false).trim() + " isn't on the FM-1: " + p.fromFirstOccurrenceOf("->", false, false).trim() + " there");
+    return v;
 }
 
 static const char* const PRESS = "SEL is pressed on the FM-1, it restarts and is read back. What it has now is kept, dated.";
@@ -512,7 +514,7 @@ Fm1Desk::Lists Fm1Desk::lists(const std::vector<Change>& picks, const Image& on,
         if (! build(picks, *on, out, why)) { l.what = why; return l; }
         l.out = std::make_shared<const juce::MemoryBlock>(out);
         said(l, out);
-        instead(l, why);
+        l.changed.addArray(notThere(why));
         to = ! none(diff(*on, out));
     }
     if (from) taken(l, *on);
@@ -572,7 +574,7 @@ Fm1Desk::Lists Fm1Desk::make(const Ask& a, const Image& on, const juce::String& 
         if (out.isEmpty()) return l;
         l.out = std::make_shared<const juce::MemoryBlock>(out);
         said(l, out);
-        instead(l, rep);
+        l.changed.addArray(notThere(rep));
         l.ok = ! none(diff(*on, out));
         l.what = ! l.ok ? juce::String("The FM-1 has all of it already.") : a.way == Way::PutBack ? juce::String("What the FM-1 had before the last send, back on it")
                : a.way == Way::SendFile ? a.file.getFileNameWithoutExtension() + ", to the FM-1 as it is" : juce::String("All this project has, to the FM-1");

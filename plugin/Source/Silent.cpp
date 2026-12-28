@@ -3,6 +3,7 @@
 #include "Served.h"
 #include "Exporter.h"
 #include "Fm1State.h"
+#include "Fm1Ear.h"
 #include "HostSide.h"
 #include "Library.h"
 #include "OwnBreaks.h"
@@ -1131,6 +1132,15 @@ bool LoafBreakerProcessor::exportFm1(juce::MemoryBlock& image, juce::String& rep
     return n > 0;
 }
 
+float LoafBreakerProcessor::tempoNow()
+{
+    float b = hostBpm.load();
+    if (b >= 40.0f && b <= 300.0f) return b;
+    lb_model_t m {};
+    onSilent(false, [&](Core& c) { c.model(&m); });
+    return m.bpm > 0.0f ? m.bpm : 170.0f;
+}
+
 bool LoafBreakerProcessor::importFm1(const juce::MemoryBlock& image, juce::String& report, bool only)
 {
     juce::MemoryBlock flash;
@@ -1317,6 +1327,7 @@ LoafBreakerProcessor::~LoafBreakerProcessor()
     fm1State->stop();
     ctl.stop();
     if (worker) worker->stopThread(4000);
+    fm1Ear->stop();                      // (after whoever plays the core)
     dirtyMark.cancelPendingUpdate();
     const juce::ScopedLock tl(twinLock);
     twin.unload();
