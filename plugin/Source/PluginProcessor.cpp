@@ -1123,17 +1123,18 @@ bool LoafBreakerProcessor::xSaysIfNew(uint32_t& serial, std::vector<lb_xsay_t>& 
     return true;
 }
 
-int LoafBreakerProcessor::xAsk(lb_xaddr_t a, int knob, bool say)
+int LoafBreakerProcessor::xAsk(lb_xaddr_t a, int knob, uint8_t what)
 {
     const juce::SpinLock::ScopedLockType sl(xLock);
     if (xNasks >= XASKS) return -1;
     XAsk& q = xAsks[xNasks++];
-    q = { xNextAsk++, a, knob, say };
+    q = { xNextAsk++, a, knob, what };
     xAnswers[q.id % XASKS].id = -1;
     return q.id;
 }
-int LoafBreakerProcessor::xAskList(lb_xaddr_t a, int knob) { return xAsk(a, knob, false); }
-int LoafBreakerProcessor::xAskSay(lb_xaddr_t a, int knob) { return xAsk(a, knob, true); }
+int LoafBreakerProcessor::xAskList(lb_xaddr_t a, int knob) { return xAsk(a, knob, AskList); }
+int LoafBreakerProcessor::xAskSay(lb_xaddr_t a, int knob) { return xAsk(a, knob, AskSay); }
+int LoafBreakerProcessor::xAskEffects(lb_xaddr_t a) { return xAsk(a, 4, AskEffects); }
 
 bool LoafBreakerProcessor::xTakeList(int id, lb_xlist_t& out)
 {

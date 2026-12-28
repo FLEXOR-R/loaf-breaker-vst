@@ -4571,24 +4571,31 @@ void LoafBreakerEditor::timerCallback()
     if (root->viewKind != 0 && proc.viewIfNew(root->view.serial, root->view.v)) root->view.repaint();
     const double nowMs = juce::Time::getMillisecondCounterHiRes();
     const lb_model_t before = m;
+    const bool firstModel = modelSerial == 0;
     if (proc.modelIfNew(modelSerial, m)) {
         {                                        // where a move landed: the domain, the tab, the part (any hand)
             if (juce::String(before.dom) != m.dom) navAt[0] = nowMs;
             if (before.tab_on != m.tab_on || juce::String(before.dom) != m.dom) navAt[1] = nowMs;
             if (juce::String(before.part) != m.part) navAt[2] = nowMs;
         }
-        root->header.repaint();
-        root->cats.repaint();
-        root->tabs.repaint();
-        root->pads.repaint();
-        root->wave.repaint();
-        root->hero.repaint();
-        if (ui::fm1SkinIs(m.skin)) root->repaint();   // (the VST follows the FM-1's skin: it changed)
-        if (juce::String(m.dom) != lastDom) { lastDom = m.dom; opts.clear(); asked.clear(); }   // (another domain: its lists looked at again)
-        {
-            const juce::String lk = juce::String(m.dom) + "|" + (m.tab_on >= 0 && m.tab_on < m.ntabs ? juce::String(m.tabs[m.tab_on]) : juce::String());
-            if (seqView() != root->seqShown || songView() != root->songShown || heroKind() != root->heroShown || lk != layoutKey) { layoutKey = lk; root->resized(); }
+        lb_model_t was = before;                 // (28 Dec 2026: the music's place alone moved: the break's wave and the pads, not the whole window)
+        was.step = m.step, was.bar16 = m.bar16, was.slice = m.slice, was.pos = m.pos, was.ch_at = m.ch_at;
+        if (before.step != m.step || before.slice != m.slice || before.ch_at != m.ch_at) root->wave.repaint();
+        if (before.slice != m.slice) root->pads.repaint();
+        if (firstModel || std::memcmp(&was, &m, sizeof m) != 0) {
+            root->header.repaint();
+            root->cats.repaint();
+            root->tabs.repaint();
+            root->pads.repaint();
+            root->wave.repaint();
+            root->hero.repaint();
+            if (ui::fm1SkinIs(m.skin)) root->repaint();   // (the VST follows the FM-1's skin: it changed)
+            if (juce::String(m.dom) != lastDom) { lastDom = m.dom; opts.clear(); asked.clear(); }   // (another domain: its lists looked at again)
         }
+    }
+    if (modelSerial != 0) {              // (looked at each time: a view may be another by a click here)
+        const juce::String lk = juce::String(m.dom) + "|" + (m.tab_on >= 0 && m.tab_on < m.ntabs ? juce::String(m.tabs[m.tab_on]) : juce::String());
+        if (seqView() != root->seqShown || songView() != root->songShown || heroKind() != root->heroShown || lk != layoutKey) { layoutKey = lk; root->resized(); }
     }
     // a source asked for (SOUNDS: KICK, DRUMS, BREAK): EDIT (again: KICK > DRUMS > BREAK > KICK) until it is the one, a
     // press every 250 ms (27 Nov 2026, FLEXOR: "sur drum je clique sur kick, ça va sur break": DRUMS to KICK takes two)

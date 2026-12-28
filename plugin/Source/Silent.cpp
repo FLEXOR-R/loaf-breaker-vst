@@ -447,12 +447,23 @@ void LoafBreakerProcessor::serveX(Core& c, uint32_t cmds)
             xNasks--;
         }
         char t[sizeof XAnswer::say] {};
-        const bool ok = a.say ? c.xVsay(a.a, a.knob, t, (int) sizeof t) > 0 : c.xList(a.a, a.knob, &v.l) > 0;
+        bool ok;
+        if (a.what == AskSay) ok = c.xVsay(a.a, a.knob, t, (int) sizeof t) > 0;
+        else if (a.what == AskList) ok = c.xList(a.a, a.knob, &v.l) > 0;
+        else {
+            char names[64][16] {};
+            int cur = -1;
+            v.l.o.n = juce::jlimit(0, 64, c.xFxList(a.a, names, 64, &cur));
+            v.l.o.wrap = v.l.o.more = 0;
+            for (int i = 0; i < v.l.o.n; ++i) std::memcpy(v.l.o.v[i], names[i], juce::jmin(sizeof v.l.o.v[i], sizeof names[i]));
+            v.l.at[0] = (float) cur;
+            ok = v.l.o.n > 0;
+        }
         const juce::SpinLock::ScopedLockType tl(xLock);
         auto& r = xAnswers[a.id % XASKS];
         r.id = a.id;
         r.ok = ok;
-        if (a.say) std::memcpy(r.say, t, sizeof t);
+        if (a.what == AskSay) std::memcpy(r.say, t, sizeof t);
         else if (ok) r.l = v.l;
     }
     for (int w = 0; w < 4; ++w)
@@ -477,6 +488,13 @@ uint64_t LoafBreakerProcessor::PicAsk::key() const
     return of == Block && block != nullptr ? hashOf(block->getData(), block->getSize(), h) : h;
 }
 
+static void measure(LoafBreakerProcessor::Pic& p)   // its peak and its length
+{
+    for (int i = 0; i < p.n; ++i) p.peak = juce::jmax(p.peak, -p.c[(size_t) i * 5], p.c[(size_t) i * 5 + 1]);
+    for (int i = p.n; --i >= 0 && p.len == 0;)
+        if (juce::jmax(-p.c[(size_t) i * 5], p.c[(size_t) i * 5 + 1]) > p.peak * 0.005f) p.len = p.ms * (i + 1) / p.n;
+}
+
 // lr: `frames` of it, stereo; the bands as the FM-1's own coloured waves have them (kick_rgb: under 200 Hz, between, over 2.5 kHz, each followed 15 ms down)
 static std::shared_ptr<LoafBreakerProcessor::Pic> pictureOf(const float* lr, int frames, int ms, int n)
 {
@@ -496,10 +514,8 @@ static std::shared_ptr<LoafBreakerProcessor::Pic> pictureOf(const float* lr, int
             for (int j = 0; j < 3; ++j) { e[j] = d[j] > e[j] ? d[j] : e[j] * 0.9985f; o[2 + j] = juce::jmax(o[2 + j], e[j]); }
         }
         if (o[1] < o[0]) o[0] = o[1] = 0.0f;
-        p->peak = juce::jmax(p->peak, -o[0], o[1]);
     }
-    for (int i = n; --i >= 0 && p->len == 0;)
-        if (juce::jmax(-p->c[(size_t) i * 5], p->c[(size_t) i * 5 + 1]) > p->peak * 0.005f) p->len = ms * (i + 1) / n;
+    measure(*p);
     return p;
 }
 
@@ -570,14 +586,14 @@ void LoafBreakerProcessor::drawPictures(Core& c, uint32_t cmds)
                 std::vector<float> t((size_t) q.n * 5);
                 if (c.pic(d + 1, q.n, q.ms, t.data())) {
                     p = std::make_shared<Pic>();
-                    p->ms = q.ms, p->n = q.n, p->len = q.ms;
+                    p->ms = q.ms, p->n = q.n;
                     p->c.resize(t.size());
                     for (int i = 0; i < q.n; ++i) {
                         const float* a = t.data() + i * 5;
                         float* o = p->c.data() + i * 5;
                         o[0] = -a[4], o[1] = a[4], o[2] = a[1], o[3] = a[2], o[4] = a[3];
-                        p->peak = juce::jmax(p->peak, a[4]);
                     }
+                    measure(*p);
                 }
             }
             news = true;

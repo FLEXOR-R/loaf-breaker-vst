@@ -667,7 +667,7 @@ struct SoundPic : Component
         if (p == nullptr) return;
         if (p != pic) { pic = p; repaint(); }
         const int fit = jlimit(200, 3200, (p->len * 23 / 20 + 49) / 50 * 50);   // (its tail and a little more)
-        const int to = p->len >= p->ms ? jmin(3200, p->ms * 2) : p->len < p->ms / 2 ? fit : ms;
+        const int to = p->len >= p->ms ? jmin(3200, p->ms * 2) : p->len < p->ms * 3 / 4 ? fit : ms;
         if (to != ms) { ms = to; ask(); }
     }
     void paint(Graphics& g) override
@@ -691,11 +691,11 @@ struct SoundPic : Component
         g.fillRect(pr.getX(), cy, pr.getWidth(), 1.0f);
         if (pic != nullptr) {
             const int n = pic->n;
-            const float w = jmax(1.0f, pr.getWidth() / (float) n);
+            const float w = jmax(1.0f, pr.getWidth() / (float) n), full = 0.96f / jmax(0.05f, pic->peak);   // (as high as there is room: its shape, not its level)
             g.setColour(col.withAlpha(0.9f));
             for (int i = 0; i < n; ++i) {
                 const float* c = pic->c.data() + i * 5;
-                const float x = pr.getX() + pr.getWidth() * (float) i / (float) n, hi = jlimit(-1.0f, 1.0f, c[1]) * amp, lo = jlimit(-1.0f, 1.0f, c[0]) * amp;
+                const float x = pr.getX() + pr.getWidth() * (float) i / (float) n, hi = jlimit(-1.0f, 1.0f, c[1] * full) * amp, lo = jlimit(-1.0f, 1.0f, c[0] * full) * amp;
                 g.fillRect(x, cy - hi, w, jmax(1.0f, hi - lo));
             }
         }

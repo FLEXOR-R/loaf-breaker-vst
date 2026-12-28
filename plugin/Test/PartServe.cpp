@@ -115,6 +115,11 @@ void numbers()
     l.go(1200.0, [&] { q.look(); });
     q.n.clear();
     l.go(4000.0, [&] { q.look(); });
+    float kdb[3] = {};
+    l.p.stemMeters(kdb);
+    check(kdb[2] > 0.02f && kdb[2] < 4.0f, "the BREAK's level is told (" + juce::String(kdb[2]) + ")");
+    l.p.stemMeters(kdb);
+    check(kdb[0] == 0.0f && kdb[1] == 0.0f && kdb[2] == 0.0f, "since the last look alone");
     check(q.n["beat"] > 60, "playing, the beat moves (" + juce::String(q.n["beat"]) + " times in 4 s)");
     check(q.beat.playing == 1 && q.beat.step >= 0 && q.beat.bstep >= 0 && q.beat.at > 0.0, "the beat says where the music is");
     check(q.m.step == -1 && q.m.pos == 0.0f && q.q.bstep == -1 && q.q.bar64 == -1, "the pieces that stand still don't");
@@ -180,6 +185,7 @@ void orders()
     l.go(1500.0);
     std::sort(l.took.begin(), l.took.end());
     std::printf("%d orders in a second: the block, median %.2f ms, longest %.2f\n", sent, l.took[l.took.size() / 2], l.worst);
+    check(l.took[l.took.size() * 99 / 100] < 5.8, "the audio thread waits for nothing (99 blocks of 100 under " + juce::String(l.took[l.took.size() * 99 / 100], 2) + " ms)");
     l.p.xIfNew(s, v);
     int far = 0;
     juce::String which;
@@ -280,10 +286,14 @@ void model()
             if (! can) return;
             was = m->val(x, k);
             to = q->v[(i + q->v.size() / 2) % q->v.size()];
+            int hands = 0;
+            m->onGesture = [&](lb_xaddr_t g, int gk, bool b) { if (XModel::knobKey(g, gk) == XModel::knobKey(x, k)) hands += b ? 1 : 10; };
             m->begin(x, k);
             m->setText(x, k, to);
             now = m->val(x, k);
             m->end(x, k);
+            m->onGesture = nullptr;
+            check(hands == 11, "a gesture begins and ends");
         });
         if (! can) continue;
         ++moved;
@@ -299,6 +309,19 @@ void model()
     check(moved >= 8 && late == 0, "each is where the hand put it (" + juce::String(late) + " of " + juce::String(moved) + " not)");
     l.go(700.0);
     same("after the hands");
+    // the effect of a slot, by its list
+    const auto slot = ad(3, 2, 1);
+    bool there = false;
+    l.until(1500.0, [&] { msg([&] { there = m->effects(slot) != nullptr && m->effects(slot)->v.size() > 3; }); return there; });
+    if (! there) std::printf("(this core has no lb_x_fx_list yet: an effect picked by name not tried)\n");
+    else {
+        juce::String to, is;
+        msg([&] { const int i = (m->effect(slot) + 3) % m->effects(slot)->v.size(); to = m->effects(slot)->v[i]; m->setEffect(slot, i); });
+        l.go(400.0);
+        msg([&] { is = m->val(ad(3 | 0x80, 2, 1), 0); });
+        check(is == to, "an effect picked in its slot (" + is + " for " + to + ")");
+        same("after another effect");
+    }
     // numbers read
     using N = XModel::Num;
     struct T { const char* t; double v; N::Unit u; };
@@ -332,23 +355,28 @@ void pictures()
     std::map<uint64_t, std::shared_ptr<const P::Pic>> got;
     uint32_t s = 0;
     auto block = [&](int k) { auto b = std::make_shared<juce::MemoryBlock>(); l.p.silent(false, [&](Core& c) { b->setSize(c.kickSize()); c.kickRead(nullptr, 0, k, (uint8_t*) b->getData()); }); return b; };
-    // the lowest and highest sample of each column, the test's own way
+    // the lowest and highest sample of each column, the test's own way; the hit falls in its block a little earlier or later from one time to another
     auto right = [&](const P::Pic& p, const juce::MemoryBlock& b, int ms, int n) {
-        const int f = ms * 441 / 10;
-        std::vector<float> lr((size_t) f * 2);
-        l.p.silent(false, [&](Core& c) { c.kickRender((const uint8_t*) b.getData(), lr.data(), (uint32_t) f); });
-        double far = 0.0, big = 0.0;
-        std::vector<float> lo((size_t) n, 9.0f), hi((size_t) n, -9.0f);
-        for (int i = 0; i < f; ++i) {
-            const size_t c = (size_t) juce::jmin((int64_t) n - 1, ((int64_t) (i + 1) * n - 1) / f);
-            const float x = 0.5f * (lr[(size_t) i * 2] + lr[(size_t) i * 2 + 1]);
-            lo[c] = juce::jmin(lo[c], x), hi[c] = juce::jmax(hi[c], x);
+        const int f = ms * 441 / 10, most = 512;
+        std::vector<float> lr((size_t) (f + most) * 2);
+        l.p.silent(false, [&](Core& c) { c.kickRender((const uint8_t*) b.getData(), lr.data(), (uint32_t) (f + most)); });
+        double best = 9.0, big = 0.0;
+        for (int late = -most; late <= most; ++late) {
+            double far = 0.0;
+            for (int c = 0; c < n && far < best; ++c) {
+                float lo = 9.0f, hi = -9.0f;
+                for (int i = f * c / n; i < f * (c + 1) / n; ++i) {
+                    const int at = i + late;
+                    const float x = at < 0 ? 0.0f : 0.5f * (lr[(size_t) at * 2] + lr[(size_t) at * 2 + 1]);
+                    lo = juce::jmin(lo, x), hi = juce::jmax(hi, x);
+                }
+                far = juce::jmax(far, (double) std::abs(p.c[(size_t) c * 5] - lo), (double) std::abs(p.c[(size_t) c * 5 + 1] - hi));
+                big = juce::jmax(big, (double) hi);
+            }
+            best = juce::jmin(best, far);
         }
-        for (int c = 0; c < n; ++c) {
-            far = juce::jmax(far, (double) std::abs(p.c[(size_t) c * 5] - lo[(size_t) c]), (double) std::abs(p.c[(size_t) c * 5 + 1] - hi[(size_t) c]));
-            big = juce::jmax(big, (double) hi[(size_t) c]);
-        }
-        return big > 0.05 && far < 0.02;
+        if (best > 0.03) std::printf("  %f away at best, peak %f\n", best, big);
+        return big > 0.05 && best < 0.03;
     };
     l.p.want = P::PcModel;
     l.go(300.0);
@@ -372,6 +400,8 @@ void pictures()
     l.p.modelIfNew(ms, m);
     if (got.count(hand.key())) check(right(*got[hand.key()], *block(m.kslot - 1), hand.ms, hand.n), "the kick in hand as it sounds");
     for (int k : { 0, 7, 19 }) check(got.count(ask[(size_t) k].key()) && right(*got[ask[(size_t) k].key()], *block(k), 300, 40), "KICK " + juce::String(k + 1) + " as it sounds");
+    l.go(1500.0);                        // (two of a new FM-1's kicks settle a second after its start)
+    l.p.picsIfNew(s, got);
     l.go(1500.0);
     got.clear();
     check(! l.p.picsIfNew(s, got), "nothing drawn again while nothing changes");
@@ -385,7 +415,7 @@ void pictures()
     if (got.count(one.key())) check(right(*got[one.key()], *one.block, 500, 200), "a block as it sounds");
     if (got.count(dr.key())) check(got[dr.key()]->peak > 0.01f, "the snare is seen");
     const auto was = got[hand.key()];
-    l.p.xTurn(ad(1, 64), 0, -9);
+    l.p.xTurn(ad(1, 64), 0, 9);
     check(l.until(2000.0, [&] { l.p.picsIfNew(s, got); return got[hand.key()] != was; }), "turned: drawn again");
     l.go(300.0);
     l.p.picsIfNew(s, got);

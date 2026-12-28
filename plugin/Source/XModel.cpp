@@ -204,7 +204,7 @@ void XModel::settings()
         const Ad a = adOf((uint32_t) (it->first >> 8));
         const int k = (int) (it->first & 255);
         if (id == -2) {
-            id = it->second ? proc.xAskSay(a, k) : proc.xAskList(a, k);
+            id = it->second ? proc.xAskSay(a, k) : k == 4 ? proc.xAskEffects(a) : proc.xAskList(a, k);
             if (id < 0) { id = -2; break; }
             if (it->second) q.sayOf = text(q.v.val); else q.old = false;
             ++it;
@@ -296,6 +296,23 @@ int XModel::index(Ad a, int k)
     if (! q.have) return -1;
     if (q.held && q.hIndex >= 0) return juce::jmin(q.hIndex, q.l.v.size() - 1);
     return q.l.v.indexOf(text(q.v.val));
+}
+const XModel::List* XModel::effects(Ad a) { Ad s; return slotOf(a, s) ? list(s, 4) : nullptr; }
+int XModel::effect(Ad a)
+{
+    Ad s;
+    const auto* l = effects(a);
+    return l != nullptr && slotOf(a, s) ? l->v.indexOf(val(s, 0)) : -1;
+}
+void XModel::setEffect(Ad a, int i)
+{
+    const auto* l = effects(a);
+    const int at = effect(a);
+    if (l == nullptr || at < 0 || i < 0 || i >= l->v.size() || i == at) return;
+    a.c = 0;
+    proc.editName((a.kind == 1 ? "KICK FX " : "FX ") + l->v[i]);
+    proc.xTurn(a, 4, i - at);
+    awake();
 }
 bool XModel::action(Ad a, int k)
 {

@@ -184,6 +184,7 @@ public:
     bool xTakeList(int id, lb_xlist_t& out);        // (n 0: no such setting)
     int xAskSay(lb_xaddr_t a, int knob);            // the sentence of the value it has, later (xTakeSay); -1 as above
     bool xTakeSay(int id, juce::String& out);
+    int xAskEffects(lb_xaddr_t a);                  // those its slot goes through, as knob 4 turns them (xTakeList: the texts; at[0] the one in use)
     bool xParts(int what, std::vector<lb_xpart_t>& out);   // what 0 the kick's parts, 1..3 a drum's: false until read
 
     juce::AudioProcessorValueTreeState params;
@@ -517,11 +518,12 @@ private:
     lb_xsay_t xSays[XMAX] {};
     uint32_t xSerial = 0, xSaySerial = 0;
     static constexpr int XASKS = 16;
-    struct XAsk { int id; lb_xaddr_t a; int knob; bool say; };
+    enum : uint8_t { AskList, AskSay, AskEffects };
+    struct XAsk { int id; lb_xaddr_t a; int knob; uint8_t what; };
     struct XAnswer { int id = -1; bool ok = false; lb_xlist_t l {}; char say[96] {}; };
     XAsk xAsks[XASKS] {};
     int xNasks = 0, xNextAsk = 1;
-    int xAsk(lb_xaddr_t a, int knob, bool say);
+    int xAsk(lb_xaddr_t a, int knob, uint8_t what);
     std::unique_ptr<XAnswer[]> xAnswers { new XAnswer[XASKS] };
     lb_xpart_t xPartBuf[4][64] {};
     int xPartN[4] { -1, -1, -1, -1 };

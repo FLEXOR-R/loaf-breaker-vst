@@ -91,6 +91,9 @@ public:
     void whenListed(Ad a, int k, std::function<void()> f);   // at once if it is there
     int index(Ad a, int k);              // where it is in its list, -1
     bool action(Ad a, int k);            // it does something at each turn (MAKE, MUTATE, RESET): one value, or none; a detent does it
+    const List* effects(Ad a);           // those of its slot (an FX page's address), as the FM-1 goes through them (null: not there yet, or no slot)
+    int effect(Ad a);                    // the one in it, in that list; -1
+    void setEffect(Ad a, int i);
     juce::String startVal(Ad a, int k);  // as on a new FM-1 (that kick's own; "" not there yet, or there is none)
 
     // ---- a hand on it ----
