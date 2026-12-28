@@ -9,14 +9,14 @@ namespace win
 {
 struct Item
 {
-    juce::String text, right;            // (right: its figure or its key, small)
-    std::function<void()> act;           // done when picked, the list already gone
+    juce::String text {}, right {};      // (right: its figure or its key, small)
+    std::function<void()> act {};        // done when picked, the list already gone
     bool on = false, dim = false;        // the present one; one that can't be picked now
-    juce::String why;                    // dim: why, said at the foot
+    juce::String why {};                 // dim: why, said at the foot
     bool rule = false, title = false;    // a thin line before it; a title, not picked
     Role c = Role::ink;
-    std::vector<Item> sub;               // a branch; or made when it opens
-    std::function<std::vector<Item>()> later;
+    std::vector<Item> sub {};            // a branch; or made when it opens
+    std::function<std::vector<Item>()> later {};
 };
 struct MenuAsk
 {
@@ -41,6 +41,7 @@ public:
     int size() const;
     void paint(juce::Graphics&) override {}
     void parentSizeChanged() override;
+    void parentHierarchyChanged() override;   // (its window shut under it: gone too)
     void mouseDown(const juce::MouseEvent&) override;
     bool keyPressed(const juce::KeyPress&) override;
     void inputAttemptWhenModal() override {}

@@ -74,6 +74,7 @@ Ask::Ask(juce::Component& ov, const juce::String& title, const juce::String& say
     fl.addAndMakeVisible(*this);
     toFront(false);
     grabKeyboardFocus();
+    atEnd([] { open_.reset(); });
 }
 Ask::~Ask() { if (hasKeyboardFocus(true) && focus != nullptr && focus->isShowing()) focus->grabKeyboardFocus(); }
 void Ask::resized()                      // over the middle of what it speaks of, whole in the window
@@ -127,6 +128,10 @@ void Ask::done(int i)
     if (! there) return;                 // (what it was about is gone, and what it would have done with it)
     if (f) f(i);
     if (n && i == 0 && s.isNotEmpty()) n(s);
+}
+void Ask::parentHierarchyChanged()
+{
+    if (getParentComponent() == nullptr) juce::MessageManager::callAsync([s = juce::Component::SafePointer<Ask>(this)] { if (s != nullptr && s == open_.get()) open_.reset(); });
 }
 void Ask::mouseDown(const juce::MouseEvent&) { done(card->answers.size() - 1); }
 bool Ask::keyPressed(const juce::KeyPress& k)

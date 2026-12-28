@@ -16,6 +16,7 @@ public:
     void paint(juce::Graphics&) override;
     void parentSizeChanged() override { setBounds(getParentComponent()->getLocalBounds()); }
     void resized() override;
+    void parentHierarchyChanged() override;   // (its window shut under it: gone too)
     void mouseDown(const juce::MouseEvent&) override;
     bool keyPressed(const juce::KeyPress&) override;
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;

@@ -88,6 +88,21 @@ uint32_t skinStamp() { return Palette::now().stamp; }
 void skinChanged(juce::Component& root) { root.sendLookAndFeelChange(); root.repaint(); }
 
 // ---- letters ----
+// what is kept of the letters goes with JUCE, before the module does (a DAW that unloads the plugin)
+struct Laid { juce::GlyphArrangement g; float w = 0.0f; };
+struct TextKey { juce::String s; int k; bool operator==(const TextKey& o) const { return k == o.k && s == o.s; } };
+struct TextHash { size_t operator()(const TextKey& k) const { return (size_t) (k.s.hashCode64() * 31 + k.k); } };
+struct Kept : juce::DeletedAtShutdown
+{
+    std::map<std::pair<int, int>, juce::Font> fonts;
+    std::unordered_map<TextKey, Laid, TextHash> texts;
+    juce::Typeface::Ptr faces[3];
+    std::vector<void (*)()> ends;
+    static Kept*& at() { static Kept* k = nullptr; return k; }
+    static Kept& get() { if (at() == nullptr) at() = new Kept; return *at(); }
+    ~Kept() override { for (auto f : ends) f(); at() = nullptr; }
+};
+void atEnd(void (*f)()) { auto& e = Kept::get().ends; if (std::find(e.begin(), e.end(), f) == e.end()) e.push_back(f); }
 static juce::Typeface::Ptr typeface(int weight)
 {
     static const auto load = [](const char* file) -> juce::Typeface::Ptr {
@@ -99,25 +114,24 @@ static juce::Typeface::Ptr typeface(int weight)
             }
         return nullptr;
     };
-    static const juce::Typeface::Ptr t[3] = { load("BarlowCondensed-Medium.ttf"), load("BarlowCondensed-SemiBold.ttf"), load("BarlowCondensed-Bold.ttf") };
-    return t[weight >= Bold ? 2 : weight >= Semi ? 1 : 0];
+    const int i = weight >= Bold ? 2 : weight >= Semi ? 1 : 0;
+    auto& t = Kept::get().faces[i];
+    if (t == nullptr) t = load(i == 2 ? "BarlowCondensed-Bold.ttf" : i == 1 ? "BarlowCondensed-SemiBold.ttf" : "BarlowCondensed-Medium.ttf");
+    return t;
 }
 juce::Font font(float size, int weight)
 {
-    static std::map<std::pair<int, int>, juce::Font> made;
+    auto& made = Kept::get().fonts;
     const std::pair<int, int> k { juce::roundToInt(size * 16.0f), weight };
     if (auto it = made.find(k); it != made.end()) return it->second;
     auto o = typeface(weight) != nullptr ? juce::FontOptions(typeface(weight)) : juce::FontOptions();
     // (its line is 1.2 of the letters' em; the drawings put 0.015 em between two letters; its own figures of one width)
     return made.emplace(k, juce::Font(o.withHeight(size * 1.2f).withKerningFactor(0.0125f).withFeatureEnabled("tnum"))).first->second;
 }
-struct Laid { juce::GlyphArrangement g; float w = 0.0f; };
 static const Laid& laid(const juce::String& s, float size, int weight)
 {
-    struct Key { juce::String s; int k; bool operator==(const Key& o) const { return k == o.k && s == o.s; } };
-    struct Hash { size_t operator()(const Key& k) const { return (size_t) (k.s.hashCode64() * 31 + k.k); } };
-    static std::unordered_map<Key, Laid, Hash> kept;
-    Key k { s, juce::roundToInt(size * 16.0f) * 16 + weight / 100 };
+    auto& kept = Kept::get().texts;
+    TextKey k { s, juce::roundToInt(size * 16.0f) * 16 + weight / 100 };
     if (auto it = kept.find(k); it != kept.end()) return it->second;
     if (kept.size() > 6000) kept.clear();
     Laid l;

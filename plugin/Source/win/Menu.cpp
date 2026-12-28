@@ -29,7 +29,9 @@ struct Menu::Box : juce::Component
     static bool branch(const Item& i) { return ! i.sub.empty() || i.later != nullptr; }
     void lay()
     {
-        const auto all = m.getLocalBounds().reduced(4);
+        auto all = m.getLocalBounds().reduced(4);
+        if (m.help != nullptr && m.help->isShowing())   // (the foot stays in sight: it says what the line under the hand is)
+            if (const int y = m.getLocalPoint(m.help, juce::Point<int>()).y; y > all.getHeight() / 2) all.setBottom(juce::jmin(all.getBottom(), y - 2));
         colW = 30;
         plain = true;
         for (auto& i : items) { colW = juce::jmax(colW, wide(i)); plain = plain && ! i.rule && ! i.title && ! branch(i); }
@@ -209,6 +211,7 @@ Menu::Menu(juce::Component& in, juce::Rectangle<int> area, MenuAsk a, HelpLine* 
     fl.addAndMakeVisible(*this);
     toFront(false);
     grabKeyboardFocus();
+    atEnd([] { open_.reset(); });
 }
 Menu::~Menu()
 {
@@ -235,6 +238,10 @@ void Menu::close()
 void Menu::parentSizeChanged()                     // (the window's size changed under it: it has nothing to hang on any more)
 {
     if (! boxes.empty()) juce::MessageManager::callAsync([s = juce::Component::SafePointer<Menu>(this)] { if (s != nullptr && s == open_.get()) shut(); });
+}
+void Menu::parentHierarchyChanged()
+{
+    if (getParentComponent() == nullptr) juce::MessageManager::callAsync([s = juce::Component::SafePointer<Menu>(this)] { if (s != nullptr && s == open_.get()) open_.reset(); });
 }
 void Menu::mouseDown(const juce::MouseEvent&) { shut(); }
 

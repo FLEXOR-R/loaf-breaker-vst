@@ -129,6 +129,7 @@ public:
 
 // ---- the window's root: under the zoom, over everything: menus, questions, what is carried are put in it ----
 struct Root : juce::Component { Root() { setName("root"); } };
+void atEnd(void (*)());                  // done when JUCE goes (what a file keeps for itself: a list left open)
 Root* rootOf(juce::Component&);          // (a part alone in a test: the outermost Root there is, or null)
 juce::Component& floor(juce::Component&);   // that root, else its top component
 
