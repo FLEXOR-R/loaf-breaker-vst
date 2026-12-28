@@ -86,7 +86,7 @@ struct BreakPics                         // what is drawn of a break: the one in
     bool take(Ctx&);                     // (true: another one)
     float gainA = 1.0f, gainB = 1.0f;
 };
-Role roleOf(uint8_t bits);               // a slice's roles (K 1, S 2, H 4, P 8): the one it is drawn as, a snare's first, as the firmware
+Role roleOf(uint8_t bits);               // a slice's roles (K 1, S 2, H 4, P 8): the one it is drawn as: a snare first, as BREAK MIX turns it (brk.c, app.c); the FM-1's screen writes K for one that is both (screen.c)
 const char* roleName(Role, bool brief = false);
 
 class BreakView : public Touch
