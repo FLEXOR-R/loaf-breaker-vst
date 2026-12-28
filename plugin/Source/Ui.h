@@ -27,7 +27,7 @@ juce::Font label(float h);              // Barlow Condensed SemiBold: the labels
 juce::Font labelBold(float h);          // Barlow Condensed Bold
 juce::Font value(float h);              // Barlow Condensed Medium: the values, the numbers
 juce::Image face();                      // LOAF LORD's face
-juce::Image title();                     // the gothic LOAF LORD
+void name(juce::Graphics&, juce::Rectangle<float> r, juce::Colour);   // LOAF BREAKER in LOAF LORD's own letters, in one colour, r's height, at its left
 
 juce::ApplicationProperties& settings();  // the user's (skin, keys, view)
 

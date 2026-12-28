@@ -80,6 +80,8 @@ static void st_vars(const uint8_t *b)
 }
 static void st_settle(void)              /* (the silent core: everything to its place, as SAVE; nothing of what only lasts) */
 {
+    if ((apply_due || apply_kick) && set2.kps[ks_now()].old[3])   /* (its kick changed, not yet with the engine: to be heard again, ag_sent's mark) */
+        set2.kps[ks_now()].old[3] |= 128u, set2.kps[ks_now()].old[5] = 0u;
     lu_all_stop();
     if (drop_kick_back)
         kick_mem_go(drop_kick_back - 1u);
@@ -416,6 +418,13 @@ int lb_state_put(const uint8_t *b, int how)
     apply_due = apply_kick = apply_fx = 0u;
     chaos_push();
     settings_apply();
+    {                                    /* (how loud its kick is heard: the state's own word, true of the kick it has; ag_sent has just marked it to be
+                                          * heard again, as a kick a knob has changed: an FM-1 taken in went back out a bit another) */
+        uint8_t *v = &set2.kps[ks_now()].old[3];
+        const uint8_t *w = b + st_off(v);
+        v[0] = w[0], v[2] = w[2];
+        ag.need = !v[0] || v[0] & 128u;
+    }
     pat_apply();
     split_push();
     ovl_push();

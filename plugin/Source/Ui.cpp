@@ -183,7 +183,37 @@ juce::Font value(float h)
     return t ? juce::Font(juce::FontOptions(t).withHeight(s)) : juce::Font(juce::FontOptions(s));
 }
 juce::Image face() { static auto i = image("loaflord_face.png"); return i; }
-juce::Image title() { static auto i = image("loaflord_title.png"); return i; }
+// (28 Dec 2026, FLEXOR: "Mets le nouveau lettrage dans le VST aussi") the firmware's lb_title.png (tools/make_lettering.py there), its shape alone:
+// a picture of the words, the font's file isn't here and never goes in. Fine points at any size: halved from 900 px as often as it takes, once
+static juce::Image half(const juce::Image& i)
+{
+    juce::Image o(juce::Image::ARGB, i.getWidth() / 2, i.getHeight() / 2, true);
+    const juce::Image::BitmapData a(i, juce::Image::BitmapData::readOnly);
+    juce::Image::BitmapData b(o, juce::Image::BitmapData::writeOnly);
+    for (int y = 0; y < o.getHeight(); ++y)
+        for (int x = 0; x < o.getWidth(); ++x) {
+            int n = 0;
+            for (int k = 0; k < 4; ++k) n += a.getPixelColour(2 * x + (k & 1), 2 * y + (k >> 1)).getAlpha();
+            b.setPixelColour(x, y, juce::Colours::white.withAlpha((uint8_t) ((n + 2) / 4)));
+        }
+    return o;
+}
+void name(juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
+{
+    static const auto sizes = [] {
+        std::vector<juce::Image> v { image("loafbreaker_name.png").convertedToFormat(juce::Image::ARGB) };
+        while (v.back().getWidth() > 200) v.push_back(half(v.back()));
+        return v;
+    }();
+    const float px = r.getHeight() * g.getInternalContext().getPhysicalPixelScaleFactor();
+    size_t k = sizes.size() - 1;
+    while (k > 0 && (float) sizes[k].getHeight() < px) --k;
+    g.saveState();
+    g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+    g.setColour(c);
+    g.drawImage(sizes[k], r, juce::RectanglePlacement::xLeft | juce::RectanglePlacement::yMid, true);
+    g.restoreState();
+}
 
 void grain(juce::Graphics& g, juce::Rectangle<int> r, float amount)
 {

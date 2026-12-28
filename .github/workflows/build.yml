@@ -103,6 +103,7 @@ jobs:
         run: |
           git clone -q --depth 1 --branch v3.8.1_build_84 https://github.com/steinbergmedia/vst3sdk.git sdk
           git -C sdk submodule update -q --init --depth 1 base cmake pluginterfaces public.sdk
+          echo "add_subdirectory(validator)" > sdk/public.sdk/samples/vst-hosting/CMakeLists.txt   # (its other example wants GTK)
           cmake -S sdk -B sdkb -G Ninja -DCMAKE_BUILD_TYPE=Release -DSMTG_ENABLE_VST3_PLUGIN_EXAMPLES=OFF -DSMTG_ENABLE_VST3_HOSTING_EXAMPLES=ON -DSMTG_ENABLE_VSTGUI_SUPPORT=OFF > /dev/null
           cmake --build sdkb --target validator -j4 | tail -1
           xvfb-run -a "$(find sdkb -name validator -type f | head -1)" -e "$PWD/build/cmake/LoafBreaker_artefacts/Release/VST3/$NAME.vst3" > val.log || { grep -B3 -A3 -i "failed" val.log | head -40; exit 1; }

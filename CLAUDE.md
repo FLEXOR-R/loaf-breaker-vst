@@ -26,6 +26,11 @@ sound; the TRACKS arranger out of the window (lot B; what a saved project holds 
 - **The slices' roles** (`lb_roles`): a new project has the FM-1's own; one saved before (no "LBX1" at its end) keeps those it was heard with; a whole FM-1 brought in, the FM-1's; the BLACK always the FM-1's.
 - **The pages' pictures** (a kick's, a drum's hit; another break's strip): the FM-1 works them out a slice a frame by the clock, which stands still during a frame here, so whole in one, 3 to 8 ms on the audio
   thread. Now between the frames, a few slices a millisecond (lbcore.c `lb_pic_go`, `lb_ms`), and not at all while nobody looks at the FM-1's screen (`lb_eyes`). A page's new picture made that way in the firmware: cut it here too.
+- **An FM-1's save in, then out, is the same to the byte** (lbsafe looks at it, stopped and playing): how loud AUTO GAIN heard each kick is no setting (set2.kps old[3], old[5], written
+  by whoever plays it): the FM-1's own go back to it for a kick that is still its (fm1sync.c `sy_heard`), and a state put in doesn't mark its kick to be heard again (lbstate.c `lb_state_put`).
+- **The name in LOAF LORD's own letters** (28 Dec 2026, FLEXOR: "Mets le nouveau lettrage dans le VST aussi"), in both windows, in the skin's colour: Ui.cpp `ui::name`, Resources/loafbreaker_name.png, the shape
+  of the firmware's app/site/img/lb_title.png (tools/make_lettering.py there: the recipe). The font's file never comes in (personal use alone; its licence before a release is FLEXOR's to settle). The FM-1's
+  start screen has it too: the firmware pinned at 4cbee1f7 (VERSION 40: its screen alone changed).
 - The kick's picture is drawn again when what it shows changes; the FM-1's screen is off until asked for (F9, MENU); P1 to P64 in two rows, COPY, PASTE and CLEAR beside them.
 - *A trap*: gcc drops a write to a static that nobody takes the address of when the bytes are then copied over by hand (the silent core made its 4 MB scratch again at every copy, 35 MB a second): `SNAP_BAR()` around each such
   copy (lbsnap.c, lbtwin.c); twintest looks at it.

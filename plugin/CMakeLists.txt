@@ -38,7 +38,7 @@ juce_add_plugin(LoafBreaker
     ICON_SMALL Resources/icon_small.png
     FORMATS ${FORMATS})
 juce_add_binary_data(LoafAssets SOURCES Resources/BarlowCondensed-Medium.ttf Resources/BarlowCondensed-SemiBold.ttf
-    Resources/BarlowCondensed-Bold.ttf Resources/loaflord_face.png Resources/loaflord_title.png)
+    Resources/BarlowCondensed-Bold.ttf Resources/loaflord_face.png Resources/loafbreaker_name.png)
 target_sources(LoafBreaker PRIVATE Source/Core.cpp Source/Fm1Link.cpp Source/Fm1Ctl.cpp Source/PluginProcessor.cpp Source/Silent.cpp Source/PluginEditor.cpp Source/XMode.cpp
     Source/Ui.cpp Source/KeyMap.cpp
         Source/Exchange.cpp)

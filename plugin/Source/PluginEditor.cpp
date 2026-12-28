@@ -284,12 +284,10 @@ struct Header : Part
             g.drawImage(f, juce::Rectangle<float>(10, 4, 78, 78), juce::RectanglePlacement::centred);
             g.setOpacity(1.0f);
         }
-        g.setColour(sk.hot);
-        g.setFont(ui::labelBold(30.0f));
-        g.drawText("LOAF BREAKER", 98, 12, 280, 36, juce::Justification::centredLeft);
+        ui::name(g, { 98.0f, 4.0f, 270.0f, 58.0f }, sk.hot);
         const bool told = juce::Time::getMillisecondCounterHiRes() < ed.toastUntil;   // (what was just done, said under the name)
         g.setColour(told ? sk.hot : sk.dim);
-        ui::fitText(g, told ? ed.toastText : juce::String(ed.proc.ownEdition() ? "BLACK  -  BY FLEXOR" : "BY FLEXOR"), { 100.0f, 47.0f, 270.0f, 18.0f },
+        ui::fitText(g, told ? ed.toastText : juce::String(ed.proc.ownEdition() ? "BLACK  -  BY FLEXOR" : "BY FLEXOR"), { 100.0f, 63.0f, 270.0f, 18.0f },
                     told ? ui::labelBold(14.0f) : ui::label(10.0f), juce::Justification::centredLeft);
         // tempo
         const auto& m = ed.m;

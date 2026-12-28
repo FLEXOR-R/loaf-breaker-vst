@@ -2004,18 +2004,16 @@ struct Main : Component
         g.fillAll(bg());
         g.setColour(panel());
         g.fillRect(0, 0, getWidth(), 62);
-        g.setColour(ink());
-        g.setFont(ui::labelBold(32.0f));
-        g.drawText("LOAF BREAKER", 16, 6, 220, 34, Justification::centredLeft, false);
+        ui::name(g, { 16.0f, 2.0f, 210.0f, 41.0f }, ink());
         g.setColour(accent());
         g.setFont(font(13, 2));
         const bool told = Time::getMillisecondCounterHiRes() < m.ed.toastUntil;   // (what was just done: the window's one line for it)
-        g.drawText(told ? m.ed.toastText : String("MODE X  -  BY FLEXOR"), 18, 38, told ? 272 : 180, 18, Justification::centredLeft, true);
+        g.drawText(told ? m.ed.toastText : String("MODE X  -  BY FLEXOR"), 18, 44, told ? 272 : 180, 17, Justification::centredLeft, true);
         // the FM-1's message, the meters (right of the title)
         g.setColour(dim());
         g.setFont(font(12, 1));
         const String say = String(m.m.say[0]) + (m.m.say[1][0] ? "  " + String(m.m.say[1]) : String());
-        if (! told) g.drawText(say, 200, 42, 100, 18, Justification::centredLeft, true);
+        if (! told) g.drawText(say, 200, 44, 100, 17, Justification::centredLeft, true);
         for (int c = 0; c < 2; ++c) {
             const float v = jlimit(0.0f, 1.0f, lvl[c]);
             auto r = Rectangle<float>(236.0f + (float) c * 8, 10, 5, told ? 26.0f : 44.0f);

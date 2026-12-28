@@ -236,9 +236,11 @@ static int run(uint32_t seed, int G, const char* keep)
         check(view(p).undoWhat == "PRESET" && ask(p, P::HistUndo) && J.diff(b, image(project(p))) == 0, "UNDO of a preset opened");
         std::printf("a preset opened in %.0f ms, longest silence %.0f ms (before %.0f)\n", took, (double) pl->longest * 256.0 / 44.1, (double) s0 * 256.0 / 44.1);
     }
-    // the sound's big picture while everything goes on (28 Dec 2026: drawn with holes 6 openings of 13)
+    // the sound's big picture while everything goes on (28 Dec 2026: drawn with holes 6 openings of 13): the right one, soon (0.4 s when only a second
+    // look tells, more on a machine that has much to do)
     {
         int good = 0, all = 0;
+        double slow = 0.0;
         P::PicView v;
         std::vector<float> want;
         for (int i = 0; i < 14; ++i) {
@@ -246,39 +248,56 @@ static int run(uint32_t seed, int G, const char* keep)
             const int what = i % 7 == 6 ? 1 + r(3) : 0, ms = MS[r(4)];
             p.picWant(what, ms, 1000);
             for (int k = 0; k < 6; ++k) { p.xTurn(what ? lb_xaddr_t { 2, 0, (uint8_t) what, 0 } : lb_xaddr_t { 1, (uint8_t) (64 + r(6)), 0, 0 }, r(4), r(7) - 3); wait(20); }
-            wait(600);
-            uint32_t s = 0;
-            p.picIfNew(s, v);
+            const double t = nowMs();
+            wait(250);
             J.picture(image(project(p)), what, 1000, ms, want);
-            ++all;
-            if (v.what == what && v.ms == ms && v.cols == want) ++good;
-            else {
-                int bad = 0, at = -1;
-                float most = 0.0f;
-                for (size_t j = 0; j < want.size() && j < v.cols.size(); ++j) if (const float d = std::abs(v.cols[j] - want[j]); d > 0.0f) { bad++; if (d > most) most = d, at = (int) j; }
-                std::printf("picture %d: asked %d %d ms, had %d %d ms, %d values differ of %d, most %.4f (column %d, value %d)\n", i, what, ms, v.what, v.ms, bad, (int) want.size(), most, at / 5, at % 5);
-                p.picWant(what, ms + 1, 1000); wait(200); p.picWant(what, ms, 1000); wait(200);
+            double far = 1.0;
+            for (bool right = false; ! right && nowMs() - t < 3000.0; ) {
+                uint32_t s = 0;
                 p.picIfNew(s, v);
-                std::vector<float> w2;
-                J.picture(image(project(p)), what, 1000, ms, w2);
-                std::printf("  drawn again: %s; the judge again: %s\n", v.cols == want ? "right" : "wrong", w2 == want ? "same" : "other");
+                right = v.what == what && v.ms == ms && v.cols.size() == want.size();
+                far = 0.0;                   // (a drum's hit is made of noise drawn at random: two pictures of one sound are near, never the same)
+                for (size_t j = 0; right && j < want.size(); ++j) far += std::abs((double) v.cols[j] - want[j]);
+                far /= (double) juce::jmax((size_t) 1, want.size());
+                right = right && (what ? far < 0.02 : v.cols == want);
+                if (right) { ++good; slow = juce::jmax(slow, nowMs() - t); } else wait(40);
             }
+            ++all;
+            if (good != all) std::printf("picture %d: asked %d %d ms, had %d %d ms, %.4f off\n", i, what, ms, v.what, v.ms, far);
         }
-        check(good == all, ("the picture is the sound's: " + juce::String(good) + " of " + juce::String(all)).toRawUTF8());
+        check(good == all, ("the picture is the sound's: " + juce::String(good) + " of " + juce::String(all) + ", the slowest " + juce::String((int) slow) + " ms").toRawUTF8());
     }
-    // the FM-1: out, in, the same
+    // the FM-1: out, in, the same, to the byte: stopped, then as it plays (a kick then writes down by itself how loud AUTO GAIN hears it, here and
+    // on an FM-1, set2.kps old[3] and old[5]: the FM-1's own are kept for a kick that is still its)
     {
         juce::MemoryBlock bak, bak2;
         juce::String rep;
-        check(p.exportFm1(bak, rep), ("an FM-1's backup made: " + rep).toRawUTF8());
-        bool did = false;
-        msg([&] { did = p.importFm1(bak, rep); });
-        check(did, ("and taken in: " + rep).toRawUTF8());
-        check(p.exportFm1(bak2, rep, &bak), "and out again");
-        check(bak == bak2, "to the byte");
+        const bool went = p.status().startsWith("PLAYING");
+        for (int i = 0; i < 2; ++i) {
+            if (p.status().startsWith("PLAYING") != (i != 0)) press(p, LB_PLAY);
+            wait(700);
+            check(p.status().startsWith("PLAYING") == (i != 0), i ? "it plays" : "stopped");
+            check(p.exportFm1(bak, rep), ("an FM-1's backup made: " + rep).toRawUTF8());
+            bool did = false;
+            msg([&] { did = p.importFm1(bak, rep); });
+            check(did, ("and taken in: " + rep).toRawUTF8());
+            if (i) wait(1500);
+            check(p.exportFm1(bak2, rep, &bak), "and out again");
+            if (bak != bak2) {               // (said, so that a run on another machine tells which)
+                const auto* x = (const uint8_t*) bak.getData();
+                const auto* y = (const uint8_t*) bak2.getData();
+                int n = 0;
+                for (size_t b = 0; b < juce::jmin(bak.getSize(), bak2.getSize()); ++b) if (x[b] != y[b] && n++ < 24) std::printf("byte %06x: %02x, then %02x\n", (unsigned) b, x[b], y[b]);
+                std::printf("%d bytes differ (%d and %d long)\n", n, (int) bak.getSize(), (int) bak2.getSize());
+                if (const char* d = std::getenv("LBSAFE_KEEP")) { juce::File(d).getChildFile("a.bak").replaceWithData(x, bak.getSize()); juce::File(d).getChildFile("b.bak").replaceWithData(y, bak2.getSize()); }
+            }
+            check(bak == bak2, i ? "to the byte, playing" : "to the byte");
+        }
+        if (! went) press(p, LB_PLAY);
         const auto k = p.kickRead(nullptr, 0);
         check(k.getSize() > 8, "a kick read");
         const auto b = image(project(p));
+        bool did = false;
         msg([&] { did = p.putKicksVst({ k }, { 5 }); });
         check(did && ask(p, P::HistUndo) && J.diff(b, image(project(p))) == 0, "a kick put in place 6, undone");
         p.kickHear(k);

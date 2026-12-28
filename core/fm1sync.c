@@ -504,6 +504,7 @@ static void sy_kfxm_vsave(const uint8_t *b, int32_t n)   /* the VST's OBJ_KFXM a
 /* the VST's state as an FM-1 backup image (out: room for it, 16 + 20 x (8 + 3840) + 4 bytes); its length, 0 failed.
  * report: what was translated, in words */
 static int sy_parse(const uint8_t *img, uint32_t n);
+static void sy_heard(int fm1, int put);
 /* (28 Dec 2026) fm1: the backup of the FM-1 it goes to, read just before (0: none known): which firmware it is on, so whose break numbers, and its
  * own breaks, each found by its name; one the VST hasn't keeps its keys and its split there */
 uint32_t lb_fm1_export_for(const uint8_t *fm1, uint32_t fn, uint8_t *out, uint32_t cap, char *report, uint32_t rcap)
@@ -530,6 +531,7 @@ uint32_t lb_fm1_export_for(const uint8_t *fm1, uint32_t fn, uint8_t *out, uint32
         if (sy_wasn[i] > 0)
             memcpy(sy_was[i], sy_buf[k], (uint32_t)sy_wasn[i]);
     }
+    sy_heard(fm1 != 0, 0);
     six = (uint8_t)(known ? sy_six : !sy_black);
     for (i = 0; i < SY_N; i++) {
         int z = plat_store_size(SY_OBJS[i]);
@@ -558,6 +560,7 @@ uint32_t lb_fm1_export_for(const uint8_t *fm1, uint32_t fn, uint8_t *out, uint32
         for (i = 0; i < sy_unn; i++)
             memcpy(s2->uname[i], sy_unm[i], 12);
     }
+    sy_heard(fm1 != 0, 1);
     if (cap < 20u)
         return 0;
     memcpy(out, "LBRK", 4);
@@ -867,6 +870,33 @@ static void sy_kick_get(const sy_kobjs_t *o, uint32_t n, sy_kick_t *c)
         c->ps = o->S2->kps[n];
         memcpy(c->skx, live ? o->S2->skx : o->S2->skxm[n], 4);
     }
+}
+/* (28 Dec 2026) AUTO GAIN's own notes, how loud each kick was heard (kps old[3], old[5]), written down by whoever plays it: a kick that is the FM-1's to
+ * the last setting keeps the FM-1's, so what it is sent back is what it gave, whatever was heard here. put 0: its kicks, from its save, sy_buf;
+ * 1: the save made for it, in sy_buf now */
+static void sy_heard(int fm1, int put)
+{
+    static sy_kick_t was[KICK_MEMS];
+    static uint8_t had;
+    sy_kobjs_t o;
+    uint32_t n;
+    if (!put)
+        had = 0u;
+    if (!fm1 || (put && !had) || !sy_kobjs(1, &o) || !o.S2)
+        return;
+    for (n = 0; n < KICK_MEMS; n++) {
+        static sy_kick_t c;
+        uint8_t h[2];
+        memset(put ? &c : &was[n], 0, sizeof c);
+        sy_kick_get(&o, n, put ? &c : &was[n]);
+        if (!put)
+            continue;
+        h[0] = was[n].ps.old[3], h[1] = was[n].ps.old[5];
+        c.ps.old[3] = h[0], c.ps.old[5] = h[1];
+        if (!memcmp(&c, &was[n], sizeof c))
+            o.S2->kps[n].old[3] = h[0], o.S2->kps[n].old[5] = h[1];
+    }
+    had = (uint8_t)!put;
 }
 static int sy_any(const void *p, uint32_t n)
 {
