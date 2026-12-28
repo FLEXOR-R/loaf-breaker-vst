@@ -1131,18 +1131,21 @@ bool LoafBreakerProcessor::exportFm1(juce::MemoryBlock& image, juce::String& rep
     return n > 0;
 }
 
-bool LoafBreakerProcessor::importFm1(const juce::MemoryBlock& image, juce::String& report)
+bool LoafBreakerProcessor::importFm1(const juce::MemoryBlock& image, juce::String& report, bool only)
 {
     juce::MemoryBlock flash;
     int r = -1;
     char rep[1024] = {};
     if (! onSilent(true, [&](Core& c) {
+            if (only && &c != &twin) return;   // (no silent core: nothing is tried in the one that plays)
             r = c.fm1Import(static_cast<const uint8_t*>(image.getData()), (uint32_t) image.getSize(), rep, sizeof rep);
             if (r != 0) return;
             flash.setSize(c.flashSize());
-            c.flashGet(static_cast<uint8_t*>(flash.getData()), (uint32_t) flash.getSize()); }))
+            c.flashGet(static_cast<uint8_t*>(flash.getData()), (uint32_t) flash.getSize());
+            if (only) twinImage = 0; }))   // (the silent core's store is another's now: the project's put back in it the next time)
         return false;
     report = r == 0 ? juce::String(rep) : r == 1 ? juce::String("This is not a LOAF BREAKER backup.") : juce::String("Damaged backup.");
+    if (only) return r == 0;
     return r == 0 && placeImage(flash, 1, false, "MY FM-1 IN", {}, {});   // (its slices told as it tells them)
 }
 

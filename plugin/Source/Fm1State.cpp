@@ -321,7 +321,6 @@ Fm1State::Act Fm1State::act()
         case Act::GiveBack: proc.setController(false); break;
         case Act::Again: desk.again(false); return Act::Nothing;
         case Act::StopAndSend: desk.again(true); return Act::Nothing;
-        case Act::PutBack: desk.putBack(); return Act::Nothing;
         case Act::Compare: {
             bool has;
             { const juce::ScopedLock sl(c); has = last != nullptr; }
@@ -374,8 +373,32 @@ void Fm1State::run()
         if (over && ! threadShouldExit()) compare();         // (always once what waited is done)
         working--;
         auto a = alive;
-        juce::MessageManager::callAsync([a, this] { if (*a) tell(); });
+        juce::MessageManager::callAsync([a, this] { if (*a) { tell(); whenStill({}); } });
     }
+}
+
+void Fm1State::whenStill(std::function<void()> f, bool again)
+{
+    if (again) { const juce::ScopedLock sl(c); push({ Job::Compare }); moved = 0.0; }
+    if (f) waiting.push_back(std::move(f));
+    if (! still() || waiting.empty()) return;
+    const auto w = std::move(waiting);
+    waiting.clear();
+    tell();
+    for (auto& g : w) g();
+}
+
+Fm1State::Image Fm1State::known(juce::String& asOf) const
+{
+    {
+        const juce::ScopedLock sl(c);
+        asOf = {};
+        if (last != nullptr) return last;
+        if (cur < 0) return {};
+        asOf = date(mem[(size_t) cur].when);
+    }
+    auto b = base(cur);
+    return b.isEmpty() ? Image() : std::make_shared<const juce::MemoryBlock>(std::move(b));
 }
 
 juce::MemoryBlock Fm1State::base(int k) const

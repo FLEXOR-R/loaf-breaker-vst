@@ -17,7 +17,7 @@ public:
     enum class At { None, Held, Other, Old, There, Reading, Same, Here, Moved, Both, Sending, Press, Restart, Done, Failed, Controller };
     enum class Tone { Nothing, Fine, Look, Busy, Wrong };    // what the colour says
     // what one click does. The window's own to do: OpenBackup (a file asked for), Install and Update (the site), How (where SEL and HOME are), Compare once
-    // the FM-1 has been read (the two sides shown); the others act() does
+    // the FM-1 has been read (the two sides shown); SendThese, Get, PutBack (Fm1Desk::prepare's lists shown, then its go); the others act() does
     enum class Act { Nothing, OpenBackup, TryAgain, Install, Update, Compare, Cancel, SendThese, Get, PutBack, How, Again, StopAndSend, GiveBack };
     struct Item { int kind, i; juce::String name; };         // kind 0 a kick, 1 a pattern, 2 the rest (its settings)
     struct Now
@@ -58,6 +58,8 @@ public:
     struct Memory { int edition = 0; juce::String version; juce::int64 when = 0; juce::MemoryBlock z; };   // (z: its backup, deflated)
     std::vector<Memory> memories() const { const juce::ScopedLock sl(c); return mem; }
     bool still() const { return working.load() == 0; }       // nothing being worked out
+    void whenStill(std::function<void()> f, bool again = false);   // done once it is (the message thread; again: compared once more first)
+    Image known(juce::String& asOf) const;                   // what the FM-1 has: just read (asOf empty), or as the last exchange left it; none
 
 private:
     struct Job { enum { See, Exchanged, Compare } kind; Image img; int edition = 0; juce::String version; std::vector<Item> items; bool whole = false; };
@@ -102,5 +104,6 @@ private:
     Found found;
     std::atomic<int> working { 0 };
     juce::WaitableEvent more;
+    std::vector<std::function<void()>> waiting;
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>>(true);
 };

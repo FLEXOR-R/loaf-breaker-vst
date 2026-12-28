@@ -313,7 +313,8 @@ static void states(P& p, juce::String& text, Done done, Holds holds, const juce:
     check(seen->at.count(S::At::Sending) && seen->at.count(S::At::Restart), "sending and restarting were said");
     check(n.act == S::Act::PutBack, "what it had can be put back");
     M.asked = -1.0e9;
-    act();
+    check(act() == S::Act::PutBack, "what it will do is shown first");
+    msg([&] { p.desk.putBack(); });
     check(until([&] { return ! p.desk.busy() && (n.at == S::At::Here || n.at == S::At::Done); }) && same(holds(), was).isEmpty(), "put back: " + n.word + " / " + same(holds(), was));
     itself([&] { B.play(true); M.playing = true; });
     msg([&] { p.desk.sendAll(); });
@@ -404,6 +405,110 @@ static void states(P& p, juce::String& text, Done done, Holds holds, const juce:
     msg([&] { p.desk.read(); });
     check(until([&] { return ! p.desk.busy() && s.still() && n.at != S::At::Reading; }) && s.memories().size() == 2, "the first one again: its own memory: " + n.word + " " + n.line);
     check(done([&] { p.desk.getAll(); }), "for what follows (" + text + ")");
+
+    // ---------------------------------------------------------------------------------- the shortest ways, one call each ---
+    using W = D::Way;
+    D::Lists l;
+    auto prep = [&](D::Ask a) {
+        juce::WaitableEvent e;
+        msg([&] { p.desk.prepare(a, [&](const D::Lists& x) { l = x; e.signal(); }); });
+        check(e.wait(20000), "the lists come");
+        return l.ok;
+    };
+    auto all = [](const juce::StringArray& a) { return a.joinIntoString("; "); };
+    auto go = [&](bool stopIt = false) { return done([&] { p.desk.go(l, stopIt); }); };
+    auto put = [&](int from, int to) { msg([&] { p.putKicksVst({ p.kickRead(&first, from) }, { (uint8_t) to }); }); };
+    M.press = 1;
+    until([&] { return n.at == S::At::Same && s.still(); });
+    juce::MemoryBlock b0 = holds();
+    put(1, 2), put(6, 9);
+    check(prep({ W::SendKick, 2, 4 }) && l.goes.size() == 1 && l.goes[0].startsWith("K5 ") && l.replaces.size() == 1 && l.replaces[0].startsWith("K5 ") && l.changed.isEmpty(),
+          "one kick: " + l.what + " / " + all(l.goes) + " / " + all(l.replaces) + " / " + all(l.changed) + " / " + all(l.stays));
+    check(holds() == b0, "shown: nothing has moved");
+    msg([&] { p.desk.add({ 0, D::VST, 0, D::FM1, 19, {}, "K1", "", {} }); });
+    check(go() && same(b0, holds()) == "K5", "sent, and only that: " + text + " / " + same(b0, holds()));
+    check(p.desk.planned().size() == 1, "the manager's own plan is still there");
+    check(prep({ W::SendKick, 2, 4 }) == false && l.what.contains("already"), "again: nothing to do (" + l.what + ")");
+    msg([&] { p.desk.clear(); });
+    check(until([&] { return n.at == S::At::Here && s.still(); }), "what else is not the same: " + n.line);
+    check(prep({ W::SendChanged }) && l.goes.size() == (int) n.here.size(), "what changed: " + l.what + " / " + all(l.goes));
+    check(go() && until([&] { return n.at == S::At::Done; }), "sent: " + text + " / " + n.word + " " + n.line);
+    {                                                        // a pattern whose break the FM-1 hasn't, its own kick another's
+        int br = -1;
+        juce::String name;
+        const auto list = p.breaks();
+        msg([&] {
+            juce::String rep;
+            for (int i = 0; i < (int) list.size() && br < 0; ++i) {
+                p.breakGo(i);
+                juce::Thread::sleep(60);
+                juce::MemoryBlock t;
+                p.exportFm1(t, rep, &b0);
+                if (rep.contains("->")) br = i, name = list[(size_t) i].name;
+            }
+        });
+        check(br >= 0, "a break the FM-1 hasn't: " + name);
+        prep({ W::SendAll });
+        check(all(l.changed).contains(name.substring(0, 11)), "the whole: " + all(l.changed) + " / " + all(l.goes) + " / " + all(l.stays));
+        msg([&] { p.hand("PATTERN", [&](Core& c) { return c.patOwn(5, 1, br + 1) != 0; }); });
+        check(prep({ W::SendPattern, 5, 40 }) && l.changed.size() == 1 && l.changed[0].startsWith("P41: its break " + name.substring(0, 11)), "a pattern: " + all(l.goes) + " / " + all(l.changed) + " / " + all(l.stays));
+        const auto b1 = holds();
+        check(go() && same(b1, holds()) == "P41", "sent, and only that: " + same(b1, holds()));
+        msg([&] { p.breakGo(0); });
+    }
+    check(prep({ W::PutBack }) && all(l.goes) == "P41", "back: " + l.what + " / " + all(l.goes) + " / " + all(l.replaces));
+    const auto b2 = holds();
+    check(go() && same(b2, holds()) == "P41", "put back: " + text);
+    put(7, 12);
+    prep({ W::SendKick, 12, 12 });
+    juce::MemoryBlock b3 = holds();
+    msg([&] { p.putKicksFm1(b3, { p.kickRead(&first, 3) }, { 12 }); });
+    itsOwn(b3);
+    const int asks = M.asks;
+    check(! go() && text.contains("has changed since you looked: K13 is now") && M.asks == asks, "changed since the lists: nothing sent (" + text + ")");
+    becomes(S::At::Failed, "LOOK FIRST", "and what to do");
+    prep({ W::SendKick, 12, 12 });
+    itself([&] { B.play(true); M.playing = true; });
+    msg([&] { s.ask(); });
+    until([&] { return n.playing == 1; });
+    check(prep({ W::SendKick, 12, 12 }) && l.playing, "it plays: said before");
+    check(! go() && text.contains("is playing") && M.playing, "and not stopped: " + text);
+    M.cut = -1;
+    check(go(true) && ! M.playing, "stopped when asked: " + text);
+    put(8, 13);
+    prep({ W::SendKick, 13, 13 });
+    const auto b4 = holds();
+    M.press = 2, M.asked = -1.0e9;
+    check(! go() && holds() == b4, "refused: " + text);
+    M.press = 1;
+    check(done([&] { p.desk.again(false); }) && same(b4, holds()) == "K14", "the same once more: " + text);
+    M.given = 0, M.cut = 30;
+    put(9, 13);
+    prep({ W::SendKick, 13, 13 });
+    const auto b5 = holds();
+    M.given = 0;
+    check(! go() && text.contains("went away"), "unplugged: " + text);
+    M.cut = -1, M.plugged = true;
+    check(holds() == b5, "it has what it had");
+    until([&] { return n.at != S::At::None && ! n.asking; });
+    {                                                        // from it
+        juce::MemoryBlock b6 = holds();
+        msg([&] { p.desk.sendAll(); });
+        until([&] { return ! p.desk.busy() && n.at == S::At::Done; });
+        b6 = holds();
+        msg([&] { p.putKicksFm1(b6, { p.kickRead(&first, 11), p.kickRead(&first, 12) }, { 1, 3 }); });
+        itsOwn(b6);
+        msg([&] { p.desk.read(); });
+        until([&] { return n.at == S::At::Moved && s.still(); });
+        check(prep({ W::GetChanged }) && l.goes.size() == 2 && l.replaces.size() == 2 && l.then.contains("UNDO"), "what changed there: " + all(l.goes) + " / " + all(l.replaces));
+        check(go() && until([&] { return n.at == S::At::Same; }), "got: " + text + " " + n.word);
+        put(1, 5);
+        check(prep({ W::GetAll }) && l.goes.size() == 1 && l.replaces.size() == 1 && l.replaces[0].contains("K6 "), "all of it: " + all(l.goes) + " / " + all(l.replaces) + " / " + all(l.changed) + " / " + all(l.stays));
+        const auto had6 = kick(nullptr, 5);
+        check(go() && until([&] { return n.at == S::At::Same; }) && kick(nullptr, 5) != had6, "got: " + text);
+        msg([&] { p.history(P::HistUndo); });
+        check(until([&] { return n.at == S::At::Here; }) && kick(nullptr, 5) == had6, "undone");
+    }
     msg([&] { seen.reset(); p.windowOpen(false); });
 }
 
@@ -576,12 +681,13 @@ static int run(const char* bakPath, const char* keep, const char* picsTo)
     const int asks = M.asks;
     check(done([&] { p.desk.sendAll(); }) && said("already") && M.asks == asks && M.boots == 1, "sent again: nothing to do, nothing asked (" + text + ")");
     {
-        std::thread hand([&] { while (p.link.where() != Fm1Link::Asking) juce::Thread::sleep(1); M.back = false; });
+        std::thread hand([&] { while (p.link.where() != Fm1Link::Asking) juce::Thread::sleep(1); M.back = false; Fm1Link::patience = 1.0 / 60.0; });   // (a minute of waiting)
         juce::MemoryBlock old;
         D::copies().getLast().loadFileAsData(old);
         check(old == first, "the first copy is still there");
         check(! done([&] { p.desk.sendFile(D::copies().getLast()); }) && said("not come back"), "gone after SEL and never back: told (" + text + ")");
         hand.join();
+        Fm1Link::patience = 1.0 / FAST;
         M.back = true;
     }
     settled();

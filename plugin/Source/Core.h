@@ -144,6 +144,7 @@ public:
     int (*kickPut)(int k, const uint8_t* blob) = nullptr;
     int (*kickMix)(const uint8_t* from, const uint8_t* keep, uint32_t parts, uint8_t* out) = nullptr;
     int (*bankSwap)(const uint8_t* p, uint32_t n) = nullptr;
+    uint32_t (*pieceCrc)(const uint8_t* blob) = nullptr;
     int (*xRuns)(lb_xrun_t* out, int max, int* lost) = nullptr;   // what its knobs were turned by: for a real FM-1 that follows
     uint32_t (*fm1Says)(const uint8_t* in, uint32_t n, uint8_t* out, uint32_t cap) = nullptr;   // (the tests': this core as the FM-1)
     // the break bank beside the library (breaks.bank: every break, 44.1 kHz 16-bit), read once, shared by every instance

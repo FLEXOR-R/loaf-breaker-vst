@@ -206,7 +206,7 @@ public:
     // the FM-1 (FLEXOR: "envoyer ce que j'ai fait sur le VST sur la machine"): the state as an FM-1 backup image
     // (the breaks translated, core/fm1sync.c) and back; the USB link
     bool exportFm1(juce::MemoryBlock& image, juce::String& report, const juce::MemoryBlock* fm1 = nullptr);   // (fm1: the machine it goes to, just read)
-    bool importFm1(const juce::MemoryBlock& image, juce::String& report);
+    bool importFm1(const juce::MemoryBlock& image, juce::String& report, bool only = false);   // (only: what it would say, nothing taken)
     // the pick (FLEXOR: "exporter ou importer des choses, patterns ou tracks ou kicks"): some kicks, patterns, tracks
     bool listFm1(const juce::MemoryBlock* image, lb_list_t& out);   // nullptr: the VST's own
     bool fm1Diff(const juce::MemoryBlock& a, const juce::MemoryBlock& b, lb_diff_t& d);   // what is not the same in two backups (false: not told, d as it was)
