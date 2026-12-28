@@ -332,7 +332,7 @@ void LoafBreakerProcessor::coreMs()
                     waveBuf.slices.assign(sl, sl + ns);
                     waveBuf.mm.resize(2 * WAVE_COLS);
                     core.waveMM(waveBuf.mm.data(), WAVE_COLS);
-                    waveBuf.serial = ws;
+                    waveBuf.serial++;     // (the plugin's own count: a fresh core, an FM-1 taken in, counts from the start again: the old waveform stayed)
                     coreWaveSerial = ws;
                 }
             }
