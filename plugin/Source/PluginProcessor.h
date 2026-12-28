@@ -27,7 +27,8 @@ public:
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported(const BusesLayout&) const override;
-    void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void processBlock(juce::AudioBuffer<float>& b, juce::MidiBuffer& m) override { block(b, m, false); }
+    void processBlockBypassed(juce::AudioBuffer<float>& b, juce::MidiBuffer& m) override { block(b, m, true); }   // (silent, and still in time: it plays on unheard)
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -194,7 +195,9 @@ private:
     void coreMs();                       // one core millisecond
     void produceCore(int n);             // n more 44.1 kHz frames into the core FIFO
     void sendMidi(uint32_t pkt);
-    void hostClock(int numSamples, juce::MidiBuffer& out);   // the host's transport as MIDI clock messages
+    void block(juce::AudioBuffer<float>&, juce::MidiBuffer&, bool bypassed);
+    void hostClock(int numSamples, juce::MidiBuffer& out);   // the host's transport as MIDI clock messages (a project of 0.9.138 or before; else HostSide's)
+    void startHere();                    // the core's next block of sound begun at this very sample, what was left of the last one fading out over it
     void drainCommands();
 
     Core core;
@@ -318,6 +321,8 @@ private:
 
     // the core's clock
     uint64_t coreFrames = 0, coreMsDone = 0;
+    std::vector<float> tail = std::vector<float>(2 * 256, 0.0f), stail = std::vector<float>(3 * 256, 0.0f);   // (startHere)
+    int tailN = 0, tailAt = 0;
     // (9 Dec 2026, FLEXOR: "quand je rec dans Ableton ... rien n'est dessiné dedans") what the player plays, out to the
     // DAW as notes (lbcore lb_perf_out): perfOut drains it into the block's MIDI; the host's own notes, fed to the core,
     // are not sent back (echo: their count a note, and when, in host samples)
@@ -431,6 +436,8 @@ private:
     std::atomic<bool> ctlWant { false };
     // DAW mode (the "daw" parameter): the gate, open while a clip sends notes (dawOpen shown in the header)
     bool dawGate = false;
+    int dawLines = 0;                    // (the bar lines since its last note)
+    float bypGain = 1.0f;                // (bypassed: out and in over 5 ms)
     double dawLastPpq = 0.0;
     int64_t dawSince = 0;
     float dawGain = 1.0f;

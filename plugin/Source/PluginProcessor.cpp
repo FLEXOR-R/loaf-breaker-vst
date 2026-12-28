@@ -8,6 +8,7 @@
 #include "OwnBreaks.h"
 
 static constexpr double CORE_RATE = 44100.0;
+static constexpr uint32_t BOOT_MS = 5000, CORE_BLOCK = 256;   // (the core works its sound out by blocks of 256 samples)
 static uint32_t pktRT(uint8_t b) { return 0x0Fu | (uint32_t) b << 8; }
 
 static juce::AudioProcessorValueTreeState::ParameterLayout layout()
@@ -84,7 +85,7 @@ bool LoafBreakerProcessor::boot()
     const auto& bank = Core::bankFile();     // (every break, HD: the FM-1's eight compressed ones without it)
     core.bank(static_cast<const uint8_t*>(bank.getData()), (uint32_t) bank.getSize());
     core.roles(rolesWant);
-    core.init(5000);                     // the start screen run through silently (5 s of the core's time)
+    core.init(BOOT_MS);                  // the start screen run through silently (5 s of the core's time)
     core.master(1023);
     nBreaks = core.breaks();
     own = core.edition() != 0;
@@ -109,6 +110,7 @@ bool LoafBreakerProcessor::boot()
     coreFrames = 0;
     coreMsDone = 0;
     fifoN = 0;
+    tailN = tailAt = 0;
     clockRunning = false;
     hostWasPlaying = false;
     coreScreenWrites = 0xFFFFFFFFu;
@@ -244,6 +246,7 @@ void LoafBreakerProcessor::drainCommands()
         gesture(it.cmd == CmdKey || (it.cmd == CmdButton && it.a == LB_PLAY) ? 1 : 2);
         if (it.cmd == CmdButton && (it.a == LB_OCTDN || it.a == LB_OCTUP))   // (held, it repeats: one gesture until it is let go)
             heldOct = it.b ? heldOct | 1u << it.a : heldOct & ~(1u << it.a);
+        if (it.cmd == CmdButton && it.a == LB_PLAY && it.b && hostSide->playPressed(core, params.getRawParameterValue("sync")->load() > 0.5f)) return;
         if (it.cmd == CmdButton) core.button(it.a, it.b);
         else if (it.cmd == CmdKey && it.a < 0) core.drumHit(-1 - it.a);   // (a sound heard alone: drumHit)
         else if (it.cmd == CmdKey) core.key(it.a, it.b != 0, it.b > 0 ? it.b : 100);
@@ -302,10 +305,27 @@ void LoafBreakerProcessor::produceCore(int n)
         core.audioEx(chunk.data(), schunk.data(), (uint32_t) m);
         std::copy(chunk.begin(), chunk.begin() + 2 * m, fifo.begin() + 2 * fifoN);
         std::copy(schunk.begin(), schunk.begin() + 3 * m, sfifo.begin() + 3 * fifoN);
+        for (int i = 0; tailAt < tailN && i < m; ++i, ++tailAt) {   // (startHere)
+            const float g = 1.0f - (float) (tailAt + 1) / (float) tailN;
+            for (int c = 0; c < 2; ++c) fifo[(size_t) (2 * (fifoN + i) + c)] += g * tail[(size_t) (2 * tailAt + c)];
+            for (int c = 0; c < 3; ++c) sfifo[(size_t) (3 * (fifoN + i) + c)] += g * stail[(size_t) (3 * tailAt + c)];
+        }
         fifoN += m;
         coreFrames += (uint64_t) m;
         n -= m;
     }
+}
+
+// (28 Dec 2026) The core hears a START when its next block of 256 begins, up to 7 ms after it, and takes some beats to catch up. So that its bar 1 is on the
+// DAW's line, the block it is in ends here: the rest of it, worked out already, fades out over the new one
+void LoafBreakerProcessor::startHere()
+{
+    const auto gone = (uint32_t) (((uint64_t) BOOT_MS * 441u / 10u + coreFrames) % CORE_BLOCK);
+    tailN = tailAt = 0;
+    if (gone == 0) return;
+    core.audioEx(tail.data(), stail.data(), CORE_BLOCK - gone);
+    coreFrames += CORE_BLOCK - gone;
+    tailN = (int) (CORE_BLOCK - gone);
 }
 
 void LoafBreakerProcessor::sendMidi(uint32_t pkt) { core.midiIn(pkt); }
@@ -373,7 +393,7 @@ void LoafBreakerProcessor::ctlApply(uint32_t msg)
         if (a < 14) {                    // a button (LB_* = B_*)
             gesture(a == LB_PLAY ? 1 : 2);
             if (a == LB_OCTDN || a == LB_OCTUP) heldOct = down ? heldOct | 1u << a : heldOct & ~(1u << a);
-            core.button(a, down ? 1 : 0);
+            if (! (a == LB_PLAY && down && hostSide->playPressed(core, params.getRawParameterValue("sync")->load() > 0.5f))) core.button(a, down ? 1 : 0);
             if (down) { fm1EvKind = 1; fm1EvIdx = a; fm1EvD = 0; fm1EvN++; }
             ctlBtns = down ? ctlBtns.load() | 1u << a : ctlBtns.load() & ~(1u << a);
         } else if (a >= 16 && a < 43) {  // a key, F3 .. G5
@@ -503,11 +523,13 @@ void LoafBreakerProcessor::hostClock(int numSamples, juce::MidiBuffer& out)
     }
 }
 
-void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+void LoafBreakerProcessor::block(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, bool bypassed)
 {
     juce::ScopedNoDenormals noDenormals;
     const int n = buffer.getNumSamples();
     buffer.clear();
+    std::optional<juce::ScopedLock> whole;   // (a render: nobody listens, and no block may be missing from the file)
+    if (isNonRealtime()) whole.emplace(lock);
     const juce::ScopedTryLock sl(lock);
     if (! sl.isLocked() || ! ready || ! core.loaded()) {
         midi.clear();                    // (9 Dec 2026: the VST gives MIDI out now: the host's own never handed back)
@@ -516,11 +538,17 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     lastAudioMs = juce::Time::getMillisecondCounterHiRes();
     drainCommands();
     events.clear();
-    if (params.getRawParameterValue("sync")->load() > 0.5f)
-        hostClock(n, events);
-    else if (core.hostTempo != nullptr)
-        core.hostTempo(0.0f);            // (SYNC off: the VST's own tempo)
-    core.sync(params.getRawParameterValue("sync")->load() > 0.5f);
+    const bool synced = params.getRawParameterValue("sync")->load() > 0.5f, asBefore = hostSide->asBefore();
+    const bool pressed = hostSide->look(n, hostRate, getPlayHead());   // (where the DAW is in this block)
+    if (! asBefore) {
+        if (pressed) loudResetWanted = true;
+        hostSide->clock(core, synced, events);
+    } else {
+        if (synced) hostClock(n, events);
+        else core.hostTempo(0.0f);       // (SYNC off: the VST's own tempo)
+        hostSide->sayDoing(synced, hostWasPlaying, clockRunning);
+    }
+    core.sync(synced);
     if (core.skSet != nullptr)           // (3 Dec 2026) the macros: a host value moved, its function moved there
         for (int i = 0; i < NMACRO; ++i) {
             const int fn = macroFn[i].load();
@@ -550,6 +578,7 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
                 if (auto q = pos->getPpqPosition()) ppq = *q;
             }
         bool note = false;
+        if (! asBefore) dawLines += hostSide->barLines();
         for (const auto m : midi) {
             const auto& msg = m.getMessage();
             if (msg.isNoteOn() && ! (ctlOn && msg.getChannel() == 16)) note = true;
@@ -561,10 +590,13 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
                 dawGate = true;
                 dawLastPpq = ppq;
                 dawSince = 0;
+                dawLines = 0;
             } else if (dawGate) {
                 dawSince += n;
                 // off at the bar line once a whole bar has passed without a note (no position: two seconds)
-                if (ppq >= 0.0 && dawLastPpq >= 0.0 ? ppq >= (std::floor(dawLastPpq / 4.0) + 2.0) * 4.0 : dawSince > (int64_t) (2.0 * hostRate))
+                // (28 Dec 2026: its own bars, 3/4 and the others, counted: the DAW's loop going back is on its way too)
+                if (! asBefore && ppq >= 0.0 ? dawLines >= 2
+                    : ppq >= 0.0 && dawLastPpq >= 0.0 ? ppq >= (std::floor(dawLastPpq / 4.0) + 2.0) * 4.0 : dawSince > (int64_t) (2.0 * hostRate))
                     dawGate = false;
             }
             dawTo = dawGate ? 1.0f : 0.0f;
@@ -582,6 +614,7 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             continue;                    // (channel 16 is the FM-1's while it plays the VST: never notes)
         }
         events.addEvent(m.getMessage(), m.samplePosition);
+        if (! asBefore) hostSide->note(d, m.getMessage().getRawDataSize(), m.samplePosition, events);
     }
     midi.clear();
     ctlServe();
@@ -605,12 +638,15 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     while (done < n) {
         // the events due now, to the core; then the samples up to the next one
         int until = n;
+        bool begins = false;
         while (it != events.cend() && (*it).samplePosition <= done) {
             const auto msg = (*it).getMessage();
             const auto* d = msg.getRawData();
             const int len = msg.getRawDataSize();
-            if (len >= 1 && d[0] >= 0xF8)
+            if (len >= 1 && d[0] >= 0xF8) {
+                if ((d[0] == 0xFA || d[0] == 0xFC) && ! asBefore) { begins = true; startHere(); }
                 sendMidi(pktRT(d[0]));
+            }
             else if (len >= 2 && d[0] >= 0x80 && d[0] < 0xF0) {
                 if (len > 2 && (d[0] & 0xE0) == 0x80) echoNote(d[0], d[1], d[2]);
                 extDone++;
@@ -619,6 +655,7 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             }
             ++it;
         }
+        if (begins) coreMs();            // (its START, its STOP heard now, before its next block)
         if (it != events.cend())
             until = juce::jmax(done + 1, (*it).samplePosition);
         // (26 Nov 2026, FLEXOR: "compatible avec Ableton et FL Studio": FL Studio, among others, may hand a block longer
@@ -692,6 +729,13 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             if (previewAt >= (double) previewN) previewN = 0;
         }
     }
+    if (bypassed || bypGain != 1.0f) {
+        const float to = bypassed ? 0.0f : 1.0f, st = (float) (1.0 / (0.005 * hostRate));
+        for (int i = 0; i < n; ++i) {
+            bypGain += juce::jlimit(-st, st, to - bypGain);
+            for (int c = 0; c < buffer.getNumChannels(); ++c) buffer.getWritePointer(c)[i] *= bypGain;
+        }
+    }
     {                                    // the meters and the scope
         float pl = 0.0f, pr = 0.0f;
         int at = scopeAt.load();
@@ -717,7 +761,7 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     while (core.midiOut(&pkt))           // (the core's MIDI out: not passed on yet)
         ;
     // (9 Dec 2026) what the player played, out to the DAW: Ableton records it on a MIDI track whose MIDI From is this one
-    midi.addEvents(perfMidi, 0, n, 0);
+    if (! bypassed) midi.addEvents(perfMidi, 0, n, 0);
     perfMidi.clear();
     hostSamples += n;
     gestureTick();
