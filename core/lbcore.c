@@ -118,6 +118,7 @@ void lb_bank(const uint8_t *p, uint32_t n) { lb_bank_ptr = n >= 16u ? p : 0; lb_
 int lb_abi(void) { return LB_ABI; }
 static uint32_t lb_now;
 static int lb_snap_ready(void);
+static void lb_fn_in(void), lb_fn_out(void);   /* (lbwin.c lb_fn: a function pressed by itself) */
 static int32_t lb_nav[3];                /* SELECT, ALGORITHM, PRESET: detents still to hand over, one at a time (the
                                           * pages move a tab a reading, whatever its count) */
 void lb_ms(int frame)
@@ -134,6 +135,7 @@ void lb_ms(int frame)
             rf_panel.enc[rf_panel.enc_id[r]] += s * rf_panel.enc_dir[r];
         }
     rf_tick(++lb_now);
+    lb_fn_in();
     if (rf_store_seen != store_writes)   /* (a SAVE: the flash image, its repacking and its checksum, 0.4 ms, waits until it is asked for,
                                           * lb_flash_get: never on the audio thread) */
         tw_stale = 1u, rf_store_seen = store_writes;
@@ -149,6 +151,7 @@ void lb_ms(int frame)
                 ;
         }
     }
+    lb_fn_out();
 }
 void lb_init(uint32_t ms)
 {

@@ -656,5 +656,145 @@ LB_API void lb_drop(lb_drop_t *o)
     o->empty = !pat_wrote((uint32_t)o->to);
     memcpy(pfull, full, sizeof full);
 }
-LB_API int lb_fn(int f, int down) { (void)f; (void)down; return 0; }
-LB_API int lb_fn_on(uint8_t *on, int max) { memset(on, 0, (uint32_t)(max > 0 ? max : 0)); return 0; }
+
+/* ---- a black key's function by itself. The firmware asks its keys "who does f, is it down" (ui/common.c bkf_mask), and counts two more than the FM-1 has:
+ * SEL + OCT- and SEL + OCT+, keys 27 and 28. A function is put on one of them from its press to the pass its release is seen in, and pressed there: main.c's
+ * input() does the rest, latches, focus, message. What the player has given those two (set2.oct) is theirs again the moment a pass ends: no save, no UNDO,
+ * no copy to the other core sees ours. ARP and NTE are the key's own (its effect, its note): that key's ---- */
+static uint8_t fn_at[2];                 /* the function on key 27, on 28: 1 + BKF_*, 0 none */
+static uint8_t fn_dn, fn_tap;            /* (which are down, a bit each; pressed since the last pass: down for one, as a key's tap) */
+static uint8_t fn_had[2], fn_got[2];     /* (what the player has there, what this pass put) */
+static uint32_t fn_btn, fn_wr;           /* (the buttons of the pass before; the SAVEs) */
+static int8_t fn_arp = -1, fn_nte = -1;  /* the ARP key down by lb_fn, the NTE key; as the app has heard of them */
+static int8_t fn_arp_h = -1, fn_nte_h = -1, fn_arp_t = -1, fn_nte_t = -1;
+static void fn_own(int8_t k, int8_t *h, int8_t *t, void (*key)(uint32_t, int))
+{
+    k = *t >= 0 ? *t : k, *t = -1;
+    if (k == *h)
+        return;
+    if (*h >= 0)
+        key((uint32_t)*h, 0);
+    if (k >= 0)
+        key((uint32_t)k, 1);
+    *h = k, ui.redraw |= RG_FOOT;
+}
+static void lb_fn_in(void)               /* (lb_ms: before the app's pass) */
+{
+    const uint32_t b = held_btn;
+    int i;
+    for (i = 0; i < 2 && (fn_at[0] | fn_at[1]); i++)
+        if (fn_at[i]) {
+            const uint32_t oct = 1u << (i ? B_OCTUP : B_OCTDN);
+            fn_had[i] = set2.oct[i], set2.oct[i] = fn_got[i] = fn_at[i];
+            bk_sel_dn |= (uint16_t)(1u << (11 + i));
+            if (b & ~fn_btn & oct) {     /* (that OCT pressed: main.c lay_key looks for its own layer there and takes ours away. The keys' functions as they are
+                                          * for this pass, read before it: bkf_mask's own memory, its numbers those it will ask for) */
+                bkm_at = bkm_seq + 1u;
+                (void)bkf_mask(BKF_N);
+                bk_sel_dn &= (uint16_t)~(1u << (11 + i));
+                bkm_sel = bk_sel_dn, bkm_at = bkm_seq + 1u;
+            }
+            if ((fn_dn | fn_tap) >> i & 1u)
+                held_keys |= 1u << (OCT_KBIT + (uint32_t)i);
+        }
+    fn_own(fn_arp, &fn_arp_h, &fn_arp_t, ovl_pad_key), fn_own(fn_nte, &fn_nte_h, &fn_nte_t, ntk_key);
+    fn_tap = 0u, fn_btn = b, fn_wr = store_writes;
+}
+static void lb_fn_out(void)              /* (.. and after it) */
+{
+    int i, was = 0;
+    for (i = 0; i < 2; i++)
+        if (fn_at[i]) {
+            was = 1;
+            if (set2.oct[i] == fn_got[i])   /* (else the player has just chosen another there) */
+                set2.oct[i] = fn_had[i];
+            if (!((fn_dn | fn_tap) >> i & 1u) && !(ui.keys >> (OCT_KBIT + (uint32_t)i) & 1u))
+                fn_at[i] = 0u;           /* (its release is seen) */
+        }
+    if (was && fn_wr != store_writes)    /* (a SAVE in that very pass: with what the player has there) */
+        (void)klab_save();
+}
+static int fn_there(uint32_t f)          /* (f exists here, and does something without a key of its own) */
+{
+    if (!BK_THERE(f) || f == BKF_MBD || (f >= BKF_KCK && f <= BKF_CLP && f - BKF_KCK >= NDR_UI) || (LB_CUT_DRUMS && f >= BKF_KDR && f <= BKF_KCP) || (LB_CUT_MOTION && f == BKF_MOT))
+        return 0;
+    switch (f) {                         /* (switches the FM-1 hears only where a key can undo them: app.c bk_has) */
+    case BKF_DST: case BKF_DRV: case BKF_SUB: case BKF_HRM: case BKF_SCR: case BKF_SCK: case BKF_DPL: case BKF_WRK: case BKF_DEN: case BKF_PNC: case BKF_GRT:
+    case BKF_CLK: case BKF_MEQ: case BKF_ARP: case BKF_NTE:
+#if LB_KM2
+    case BKF_MOD: case BKF_RSB:
+#endif
+        return bk_has(f);
+    case BKF_KDR: case BKF_KSN: case BKF_KHH: case BKF_KCP:
+        return KDR_LAT_OFF(f - BKF_KDR) || bk_has(f);
+    default:
+        return 1;
+    }
+}
+static int fn_key(uint32_t f, uint32_t foc)   /* (the key of f: the one touched last, else the first that has it) */
+{
+    uint32_t j;
+    if (bk_does(foc % 11u, f))
+        return (int)(foc % 11u);
+    for (j = 0; j < 11u; j++)
+        if (bk_does(j, f))
+            return (int)j;
+    return -1;
+}
+LB_API int lb_fn(int f, int down)
+{
+    int i;
+    if (f < 0 || f >= (int)BKF_N)
+        return 0;
+    if (f == BKF_ARP || f == BKF_NTE) {
+        int8_t *k = f == BKF_ARP ? &fn_arp : &fn_nte;
+        if (!down == (*k < 0))
+            return *k >= 0;              /* (down already; up already) */
+        i = down ? fn_key((uint32_t)f, f == BKF_ARP ? arp_foc : nte_foc) : *k;
+        if (i < 0)
+            return 0;
+        *k = (int8_t)(down ? i : -1);
+        if (down)
+            *(f == BKF_ARP ? &fn_arp_t : &fn_nte_t) = *k;
+        return 1;
+    }
+    for (i = 0; i < 2; i++)
+        if (fn_at[i] == f + 1 && (fn_dn >> i & 1u) != (uint32_t)(down != 0)) {
+            if (down)                    /* (pressed again before its release was seen: the same key can't, the other may) */
+                continue;
+            fn_dn &= (uint8_t)~(1u << i);
+            return 1;
+        } else if (fn_at[i] == f + 1 && down)
+            return 1;                    /* (down already) */
+    if (!down || !fn_there((uint32_t)f))
+        return 0;
+    for (i = 0; i < 2; i++)
+        if (!fn_at[i] && !(ui.keys >> (OCT_KBIT + (uint32_t)i) & 1u)) {
+            fn_at[i] = (uint8_t)(f + 1);
+            fn_dn |= (uint8_t)(1u << i), fn_tap |= (uint8_t)(1u << i);
+            return 1;
+        }
+    return 0;                            /* (two down at once, no more) */
+}
+LB_API int lb_fn_on(uint8_t *on, int max)
+{
+    brk_status_t st;
+    uint32_t f, j, n = max < 0 ? 0u : max < (int)BKF_N ? (uint32_t)max : BKF_N;
+    memset(on, 0, max > 0 ? (size_t)max : 0u);
+    if (!n || !wn_keep())
+        return 0;
+    brk_status(&st);
+    for (f = 0; f < n; f++) {
+        if (!BK_THERE(f))
+            continue;
+        if (f == BKF_ARP)
+            for (j = 0; j < 11u; j++)
+                on[f] |= (uint8_t)(arpk_on(j) != 0);
+        else if (f >= BKF_KCK && f <= BKF_CLP)
+            on[f] = (ui.keys & bkf_mask(f)) != 0u || (fn_at[0] == f + 1u && fn_dn & 1u) || (fn_at[1] == f + 1u && fn_dn & 2u);
+        else
+            on[f] = bkf_lit(f, &st) != 0;
+    }
+    wn_back();
+    return (int)n;
+}
