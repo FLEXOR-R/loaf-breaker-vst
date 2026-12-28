@@ -73,7 +73,8 @@ static const pz_row_t PZ_KLAB[] = {
 static const pz_row_t PZ_DX[] = {PZ_R(dx_t, air, mofn, PZ_KEYS), {0, 0, PZ_OWN}};
 #endif
 #define PZ_KX2(t) PZ_R(t, selk, rsv, PZ_KEYS), PZ_R(t, sp_tag, ch_sw, PZ_BREAK), PZ_R(t, selrec, selrec, PZ_KEYS), PZ_R(t, px_rsv, px_rsv, PZ_KEYS), PZ_R(t, kkb_tag, kkb, PZ_KEYS)
-static const pz_row_t PZ_KX2F[] = {PZ_KX2(kx2_fm1_t), PZ_R(kx2_fm1_t, wk, wks, PZ_BREAK), {0, 0, PZ_OWN}};   /* (the FM-1's own layouts, whole) */
+static const pz_row_t PZ_KX2F[] = {PZ_KX2(kx2_fm1_t), {offsetof(kx2_fm1_t, wk[FM1_WK_NB]), 2u * BRK_KEYS, PZ_KEYS},   /* (EFFECTS 2's settings in that row) */
+                                   PZ_R(kx2_fm1_t, wk, wks, PZ_BREAK), {0, 0, PZ_OWN}};   /* (the FM-1's own layouts, whole) */
 static const pz_row_t PZ_KFXMF[] = {PZ_R(kfxm_t, bchn, bchn, PZ_CHAIN), {KFXM_SPL, FM1_KFXM_WV - KFXM_SPL, PZ_BREAK},
                                     {FM1_KFXM_SC + 2u * NPAT_ALL, sizeof kfxm.cth, PZ_CHAIN}, {FM1_KFXM_MY, FM1_KFXM_BLK - FM1_KFXM_MY, PZ_KEYS}, {0, 0, PZ_OWN}};
 static const pz_row_t PZ_KX2V[] = {PZ_R(kx2_t, selk, rsv, PZ_KEYS), PZ_R(kx2_t, ch_tag, ch_sw, PZ_BREAK), PZ_R(kx2_t, selrec, selrec, PZ_KEYS),   /* (the VST's: the splits */
@@ -178,6 +179,8 @@ static int pz_into(int fm1, uint32_t mask)
                 kx2.wk[v][j] = pz.kx.wk[v][j], kx2.wks[v][j] = pz.kx.wks[v][j];
             kfxm.spg[v] = pz.kf.spg[v], kfxm.spd[v] = pz.kf.spd[v], kfxm.spl[v] = pz.kf.spl[v];
         }
+    if (mask >> PZ_KEYS & 1u)
+        memcpy(kx2.wk[WK_SPLIT], pz.kx.wk[WK_SPLIT], sizeof kx2.wk[WK_SPLIT]);
     v = (uint32_t)sy_at(OBJ_KFXM);       /* (saved from its object: lb_fm1_take) */
     if (sy_vlen[v] > 0)
         memcpy(sy_vbuf[v], &kfxm, (size_t)sy_vlen[v] < sizeof kfxm ? (size_t)sy_vlen[v] : sizeof kfxm);
