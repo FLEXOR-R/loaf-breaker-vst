@@ -123,6 +123,7 @@ public:
     virtual void refreshed() {}                      // (it did)
     void typing();                                   // its number written by hand
     bool isTyping() const { return field != nullptr; }
+    bool pulling() const { return held; }            // a hand has it now (a picture doesn't change its ruler under it)
     void listed(bool withValues = true);             // the right click's list: COPY, PASTE, AS IT CAME and all its values
     Help helpNow() override;
     bool keyPressed(const juce::KeyPress&) override;
