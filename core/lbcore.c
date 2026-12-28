@@ -99,6 +99,7 @@ int plat_cpu2_set(int on) { (void)on; return -1; }
 #endif
 #include "lbcore.h"
 #include "fm1sync.c"
+#include "lbitem.c"
 #include "lbsnap.c"
 static uint8_t tw_stale;                 /* (the flash image is older than the store: written out again when it is asked for, lb_flash_get) */
 extern uint8_t brk_roles_half;           /* (dsp/brk.c) */

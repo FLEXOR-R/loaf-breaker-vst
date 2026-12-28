@@ -8,6 +8,7 @@
 #include "Core.h"
 #include "Fm1Link.h"
 #include "Fm1Ctl.h"
+#include "Fm1Desk.h"
 #include "History.h"
 
 class LoafBreakerProcessor : public juce::AudioProcessor
@@ -117,6 +118,7 @@ public:
     bool importFm1(const juce::MemoryBlock& image, juce::String& report);
     // the pick (FLEXOR: "exporter ou importer des choses, patterns ou tracks ou kicks"): some kicks, patterns, tracks
     bool listFm1(const juce::MemoryBlock* image, lb_list_t& out);   // nullptr: the VST's own
+    bool fm1Diff(const juce::MemoryBlock& a, const juce::MemoryBlock& b, lb_diff_t& d);   // what is not the same in two backups (false: not told, d as it was)
     bool putFm1(const juce::MemoryBlock& fm1, const std::vector<lb_pick_t>& picks, juce::MemoryBlock& out, juce::String& report);
     bool takeFm1(const juce::MemoryBlock& fm1, const std::vector<lb_pick_t>& picks, juce::String& report);
     // the breaks (FLEXOR: "une playlist de break rangeable dans n'importe quel ordre ... next break et previous break ...
@@ -140,6 +142,7 @@ public:
     bool putKicksFm1(juce::MemoryBlock& fm1, const std::vector<juce::MemoryBlock>& blobs, const std::vector<uint8_t>& to);
     bool putKicksVst(const std::vector<juce::MemoryBlock>& blobs, const std::vector<uint8_t>& to);
     Fm1Link link;
+    Fm1Desk desk { *this };              // the exchange: the FM-1 as last read, the plan, everything sent and fetched (the menu's and the manager's)
     // the FM-1 as the controller (Fm1Ctl.h): on / off (kept in the user's settings), its state (0 off, 1 waiting for
     // the FM-1, 2 playing it), the keys (bit k: key k, 0..26) and buttons (bit B_*) it holds now, for the pads
     // a key's own settings (FLEXOR: "gérer les paramètres des touches du clavier en faisant un clic gauche dessus"): the key

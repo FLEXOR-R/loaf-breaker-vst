@@ -57,7 +57,7 @@ typedef struct {
 } lb_model_t;
 enum { LB_FX, LB_SEL, LB_ENV, LB_LFO, LB_EDIT, LB_GLO, LB_HOME, LB_SAVE, LB_ARP, LB_SEQ, LB_PLAY, LB_REC, LB_OCTDN, LB_OCTUP };
 enum { LB_SELECT, LB_ALGO, LB_PRESET, LB_K1, LB_K2, LB_K3, LB_K4 };
-#define LB_ABI 35
+#define LB_ABI 36
 LB_API int lb_abi(void);
 /* boot (with the saved flash image given before, or a new FM-1's), then run up to `ms` simulated milliseconds silently
  * (the start screen; the mode question answered EXPERT) */
@@ -225,6 +225,10 @@ LB_API uint32_t lb_fm1_put(const uint8_t *fm1, uint32_t n, const lb_pick_t *p, i
                            char *report, uint32_t rcap);   /* VST -> the FM-1's backup: the new image's length */
 LB_API int lb_fm1_take(const uint8_t *fm1, uint32_t n, const lb_pick_t *p, int np, char *report, uint32_t rcap);
                                          /* the FM-1's backup -> the VST's store (then a fresh core): the picks taken */
+/* (ABI 36, 28 Dec 2026) two backups of an FM-1 piece by piece: what is not the same (lbitem.c): a bit a kick, a bit a pattern, a bit an object of
+ * the save its kicks and patterns aside (the settings, the mix, the keys ..); 0 done, 1 not a backup, 2 damaged */
+typedef struct { uint32_t kick, pat[2], rest; } lb_diff_t;
+LB_API int lb_fm1_diff(const uint8_t *a, uint32_t na, const uint8_t *b, uint32_t nb, lb_diff_t *o);
 /* one kick whole as a blob (the plugin's library: each a file, named, in folders): its size; read from kick memory k of
  * an FM-1 backup (img) or the VST's (img 0); heard alone (stereo 44.1 kHz frames, the core as it was after); put into
  * an FM-1 backup's memories (the new image) or the VST's (its store, then a fresh core) */

@@ -763,9 +763,12 @@ bool LoafBreakerProcessor::exportFm1(juce::MemoryBlock& image, juce::String& rep
     uint32_t n = 0;
     char rep[1024] = {};
     image.setSize(100000);
+    const bool daw = params.getRawParameterValue("sync")->load() > 0.5f;
     if (! onSilent(true, [&](Core& c) {
+            c.sync(0);                   // (the DAW's clock followed here is not the FM-1's SYNC: its own is kept, a new one's is off)
             n = c.fm1ExportFor(fm1 ? static_cast<const uint8_t*>(fm1->getData()) : nullptr, fm1 ? (uint32_t) fm1->getSize() : 0u,
-                               static_cast<uint8_t*>(image.getData()), (uint32_t) image.getSize(), rep, sizeof rep); }))
+                               static_cast<uint8_t*>(image.getData()), (uint32_t) image.getSize(), rep, sizeof rep);
+            c.sync(daw ? 1 : 0); }))
         return false;
     image.setSize(n);
     report = juce::String(rep);
@@ -792,6 +795,17 @@ bool LoafBreakerProcessor::listFm1(const juce::MemoryBlock* image, lb_list_t& ou
     int r = -1;
     return onSilent(true, [&](Core& c) { r = c.fm1List(image ? static_cast<const uint8_t*>(image->getData()) : nullptr, image ? (uint32_t) image->getSize() : 0u, &out); })
            && r == 0;
+}
+
+bool LoafBreakerProcessor::fm1Diff(const juce::MemoryBlock& a, const juce::MemoryBlock& b, lb_diff_t& d)
+{
+    lb_diff_t o {};
+    int r = -1;
+    if (! onSilent(false, [&](Core& c) { r = c.fm1Diff(static_cast<const uint8_t*>(a.getData()), (uint32_t) a.getSize(),
+                                                       static_cast<const uint8_t*>(b.getData()), (uint32_t) b.getSize(), &o); }) || r != 0)
+        return false;
+    d = o;
+    return true;
 }
 
 bool LoafBreakerProcessor::putFm1(const juce::MemoryBlock& fm1, const std::vector<lb_pick_t>& picks, juce::MemoryBlock& out, juce::String& report)

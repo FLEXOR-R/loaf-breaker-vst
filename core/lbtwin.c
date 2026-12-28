@@ -5,7 +5,7 @@
  *
  * What is copied: everything between lb_lo.c's and lb_hi.c's variables (the first and last object files linked: the C
  * library's own stay out; on a Mac this library's own sections), but the holes: the break's sound, the flash image, the DELAY's line, the screen's pixels, the
- * scratch of the FM-1's exchange. The first two are handed over on their own when they change (LB_TWIN_SOUND, LB_TWIN_IMAGE).
+ * scratch of the FM-1's exchange (and of lbitem.c's comparison). The first two are handed over on their own when they change (LB_TWIN_SOUND, LB_TWIN_IMAGE).
  * The addresses a variable holds (the break playing, a page's list ..) are the first library's: moved to the second's as they are
  * put (both are the same file, loaded at two places). Included by lbcore.c after lbsnap.c. */
 #ifdef __APPLE__                         /* (the linker's own bounds: the initialised, the static zeroed, the shared zeroed) */
@@ -81,6 +81,7 @@ static int tw_ready(void)                /* 0: this library wasn't linked as it 
     TW_HOLE(cv_px);
     TW_HOLE(sy_buf);
     TW_HOLE(sy_vbuf);
+    TW_HOLE(it_pair);
     TW_HOLE(rf_ring);
 #undef TW_HOLE
     if (!tw_lo || !tw_span)

@@ -35,7 +35,22 @@ sound; the TRACKS arranger out of the window (lot B; what a saved project holds 
 - *A trap*: gcc drops a write to a static that nobody takes the address of when the bytes are then copied over by hand (the silent core made its 4 MB scratch again at every copy, 35 MB a second): `SNAP_BAR()` around each such
   copy (lbsnap.c, lbtwin.c); twintest looks at it.
 
-**The net** (build.yml; all of it stops the build): coretest; `twintest` (core/twintest.c: the silent core against the playing one, a thousand comparisons a seed); lbtest; `lbsafe SEED GESTURES` (plugin/Test/SafeTest.cpp:
+**The FM-1's exchange, done again** (28 Dec 2026; what lot A's users would have met: a send that works told as a failure, a plan forgotten, no copy of the machine kept):
+- `Fm1Desk` (one a processor, no window): the FM-1 as last read, the plan, and their carrying out; the manager (Exchange.cpp), the MENU and the bar across the window's foot (`MsgBar.h`: every word of an exchange, how far it
+  is, CANCEL) only show it. Shut the window or the manager in the middle: it goes on, and is there when opened again.
+- *Its rules*: the FM-1 is read again just before it is written, only what is planned changes in it, and a place somebody changed on it since stops it all, named; nothing is said done that was not read back once it has
+  restarted; refused, lost or stopped, nothing has changed anywhere and the plan is still there; what comes from the FM-1 is what was heard when it was picked.
+- *Every FM-1 read is kept*: Documents/LOAF BREAKER/Backups, dated, none when it is what the last one has; MENU, FM-1 machine, "Put back what the FM-1 had" sends one back as it is.
+- An FM-1 sent everything keeps what nobody sets here (fm1sync.c `sy_marks`): SYNC (the plugin follows the DAW with that very setting), where its tutorial is, WHAT'S NEW seen; and how loud AUTO GAIN heard its own kicks.
+- `lb_fm1_diff` (core/lbitem.c): two backups compared piece by piece, what an FM-1 changes by itself at a restart aside (measured on the firmware's own host build: PITCH 0, two objects longer, its breaks' names).
+- After a transfer cut in the middle the FM-1 waits for its piece, then for an answer to its "failed": half a minute deaf. The link gives it an empty piece, it stops at once, nothing changed (`Fm1Link::letGo`).
+- **`lblink FM1.bak`** (plugin/Test/LinkTest.cpp; not on Windows: gcc's C): the plugin's own link and desk against a pretended FM-1 made of the machine's real transfer code (storage.c, ota.c, backup.c, Fm1Pretend.c), cable
+  pulled out, pieces lost, port taken, power gone, HOME, nobody, playing, changed since; `lblink FM1.bak pics DIR`: the windows during it. **Never tried on a real FM-1**: the first thing to do, with a backup made on the site first.
+
+*Two rules it cost a day to learn*: a function of lbcore.h must be DEFINED after `#include "lbcore.h"` (clang keeps it hidden otherwise, and the Mac's plugin has no core at all: build_core.sh now looks for every name); and a
+save of before 1.0.0 comes out as 1.0.0 makes it (ARP's three old effects), so byte for byte is only for today's (core/fm1_full.bak).
+
+**The net** (build.yml; all of it stops the build): coretest; `lblink` (above); `twintest` (core/twintest.c: the silent core against the playing one, a thousand comparisons a seed); lbtest; `lbsafe SEED GESTURES` (plugin/Test/SafeTest.cpp:
 random gestures undone and done again byte for byte, projects saved and opened as it plays, two instances, both windows); pluginval at level 10 with the window (5 without it before); Steinberg's validator, `-e` (Linux).
 `lbrender PLUGIN PROJECT OUT` (RenderTest.cpp) renders a project the same way each time: two builds compared sample for sample. pluginval itself falls about once in thirty on Linux as a window shuts: a handler of its
 own JUCE (8.0.3) called after it is gone, which JUCE has repaired since; the workflow starts it again only when the kernel says it fell in its own code.

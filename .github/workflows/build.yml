@@ -85,7 +85,7 @@ jobs:
             libxinerama-dev libxcursor-dev libxext-dev libxi-dev libxcomposite-dev libxrender-dev libgl1-mesa-dev \
             libglu1-mesa-dev xvfb ninja-build
           cmake -S plugin -B build/cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DLB_OWN=$LB_OWN
-          cmake --build build/cmake --target LoafBreaker_VST3 lbtest lbsafe -j4
+          cmake --build build/cmake --target LoafBreaker_VST3 lbtest lbsafe lblink -j4
           A=build/cmake/LoafBreaker_artefacts/Release; T=build/cmake/lbsafe_artefacts/Release
           cp build/liblbcore.so "$A/VST3/$NAME.vst3/Contents/x86_64-linux/"
           mkdir -p "$A/VST3/$NAME.vst3/Contents/Resources"
@@ -93,6 +93,8 @@ jobs:
           xvfb-run -a build/cmake/lbtest_artefacts/Release/lbtest "$PWD/$A/VST3/$NAME.vst3" linux.wav
           cp build/liblbcore.so build/breaks.bank build/breaks.index "$T/"
           (cd "$T" && xvfb-run -a ./lbsafe 1 14)   # (UNDO, REDO, A | B, projects opened, the FM-1 in and out, the pictures: while it plays)
+          L=build/cmake/lblink_artefacts/Release; cp build/liblbcore.so build/breaks.bank build/breaks.index "$L/"
+          (cd "$L" && xvfb-run -a ./lblink "$GITHUB_WORKSPACE/core/fm1_full.bak")   # (the USB exchange, with the FM-1's own transfer code at the other end)
           curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Linux.zip
           unzip -q pv.zip && chmod +x pluginval
           # its window opened and shut too (28 Dec 2026). pluginval itself falls about once in thirty on Linux as a window shuts (a handler of
@@ -230,7 +232,7 @@ jobs:
           command -v ninja > /dev/null || brew install ninja
           cmake -S plugin -B build/cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DLB_OWN=$LB_OWN -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
-          cmake --build build/cmake --target LoafBreaker_VST3 LoafBreaker_AU LoafBreaker_Standalone lbtest lbsafe -j4
+          cmake --build build/cmake --target LoafBreaker_VST3 LoafBreaker_AU LoafBreaker_Standalone lbtest lbsafe lblink -j4
       - name: The core and the breaks inside each bundle, signed (ad hoc); the checks
         run: |
           A="build/cmake/LoafBreaker_artefacts/Release"
@@ -245,6 +247,8 @@ jobs:
           "build/cmake/lbtest_artefacts/Release/lbtest" "$PWD/$A/VST3/$NAME.vst3" mac.wav
           T=build/cmake/lbsafe_artefacts/Release; cp build/liblbcore.dylib build/breaks.bank build/breaks.index "$T/"
           (cd "$T" && ./lbsafe 3 14)
+          L=build/cmake/lblink_artefacts/Release; cp build/liblbcore.dylib build/breaks.bank build/breaks.index "$L/"
+          (cd "$L" && ./lblink "$GITHUB_WORKSPACE/core/fm1_full.bak")   # (the USB exchange, with the FM-1's own transfer code at the other end)
           curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
           unzip -q pv.zip
           pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --timeout-ms 300000 --validate "$PWD/$A/VST3/$NAME.vst3"

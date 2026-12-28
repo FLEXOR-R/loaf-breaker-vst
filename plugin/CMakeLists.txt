@@ -39,7 +39,7 @@ juce_add_plugin(LoafBreaker
     FORMATS ${FORMATS})
 juce_add_binary_data(LoafAssets SOURCES Resources/BarlowCondensed-Medium.ttf Resources/BarlowCondensed-SemiBold.ttf
     Resources/BarlowCondensed-Bold.ttf Resources/loaflord_face.png Resources/loafbreaker_name.png)
-target_sources(LoafBreaker PRIVATE Source/Core.cpp Source/Fm1Link.cpp Source/Fm1Ctl.cpp Source/PluginProcessor.cpp Source/Silent.cpp Source/PluginEditor.cpp Source/XMode.cpp
+target_sources(LoafBreaker PRIVATE Source/Core.cpp Source/Fm1Link.cpp Source/Fm1Desk.cpp Source/Fm1Ctl.cpp Source/PluginProcessor.cpp Source/Silent.cpp Source/PluginEditor.cpp Source/XMode.cpp
     Source/Ui.cpp Source/KeyMap.cpp
         Source/Exchange.cpp)
 target_include_directories(LoafBreaker PRIVATE ../core)
@@ -67,3 +67,15 @@ target_sources(lbsafe PRIVATE Test/SafeTest.cpp)
 target_include_directories(lbsafe PRIVATE ../core $<TARGET_PROPERTY:LoafBreaker,INCLUDE_DIRECTORIES>)
 target_compile_definitions(lbsafe PRIVATE $<TARGET_PROPERTY:LoafBreaker,COMPILE_DEFINITIONS>)
 target_link_libraries(lbsafe PRIVATE LoafBreaker)
+
+# the exchange with an FM-1, against a pretended one that runs the machine's own transfer code (Test/LinkTest.cpp, Fm1Pretend.c): lblink FM1.bak, the
+# core beside it (that code is for gcc and clang)
+if(NOT MSVC)
+    juce_add_console_app(lblink PRODUCT_NAME "lblink")
+    target_sources(lblink PRIVATE Test/LinkTest.cpp Test/Fm1Pretend.c)
+    set_source_files_properties(Test/Fm1Pretend.c PROPERTIES COMPILE_OPTIONS "-std=gnu99;-w"
+        INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/../firmware/base/include;${CMAKE_CURRENT_SOURCE_DIR}/../firmware/app;${CMAKE_CURRENT_SOURCE_DIR}/../firmware/app/dsp")
+    target_include_directories(lblink PRIVATE ../core $<TARGET_PROPERTY:LoafBreaker,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(lblink PRIVATE $<TARGET_PROPERTY:LoafBreaker,COMPILE_DEFINITIONS>)
+    target_link_libraries(lblink PRIVATE LoafBreaker)
+endif()

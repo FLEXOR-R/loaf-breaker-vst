@@ -31,6 +31,7 @@ private:
     void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage&) override;
     void openPorts();
     void closePorts();
+    bool plugged() const;                 // (the ports it holds are still in the computer's list)
 
     std::unique_ptr<juce::MidiInput> in;
     std::unique_ptr<juce::MidiOutput> out;

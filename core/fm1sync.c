@@ -505,6 +505,7 @@ static void sy_kfxm_vsave(const uint8_t *b, int32_t n)   /* the VST's OBJ_KFXM a
  * report: what was translated, in words */
 static int sy_parse(const uint8_t *img, uint32_t n);
 static void sy_heard(int fm1, int put);
+static void sy_marks(int fm1, int put);
 /* (28 Dec 2026) fm1: the backup of the FM-1 it goes to, read just before (0: none known): which firmware it is on, so whose break numbers, and its
  * own breaks, each found by its name; one the VST hasn't keeps its keys and its split there */
 uint32_t lb_fm1_export_for(const uint8_t *fm1, uint32_t fn, uint8_t *out, uint32_t cap, char *report, uint32_t rcap)
@@ -532,6 +533,7 @@ uint32_t lb_fm1_export_for(const uint8_t *fm1, uint32_t fn, uint8_t *out, uint32
             memcpy(sy_was[i], sy_buf[k], (uint32_t)sy_wasn[i]);
     }
     sy_heard(fm1 != 0, 0);
+    sy_marks(fm1 != 0, 0);
     six = (uint8_t)(known ? sy_six : !sy_black);
     for (i = 0; i < SY_N; i++) {
         int z = plat_store_size(SY_OBJS[i]);
@@ -561,6 +563,7 @@ uint32_t lb_fm1_export_for(const uint8_t *fm1, uint32_t fn, uint8_t *out, uint32
             memcpy(s2->uname[i], sy_unm[i], 12);
     }
     sy_heard(fm1 != 0, 1);
+    sy_marks(fm1 != 0, 1);
     if (cap < 20u)
         return 0;
     memcpy(out, "LBRK", 4);
@@ -897,6 +900,31 @@ static void sy_heard(int fm1, int put)
             o.S2->kps[n].old[3] = h[0], o.S2->kps[n].old[5] = h[1];
     }
     had = (uint8_t)!put;
+}
+/* (28 Dec 2026) the machine's own, which nobody sets in the VST: what its clock follows (SYNC; the plugin writes the DAW's in its place at each block),
+ * where its tutorial is, BEGINNER, WHAT'S NEW seen: an FM-1 sent everything keeps its own. put 0: from its save, sy_buf; 1: into the one made for it */
+static void sy_marks(int fm1, int put)
+{
+    static uint8_t w[4], had;            /* (had: 1 the clock's, 2 the two others, 4 the news') */
+    settings_t *S = (settings_t *)sy_ob(1, OBJ_SETTINGS, offsetof(settings_t, clk_in) + 1u);
+    uint8_t *b = sy_ob(1, OBJ_KLAB, sizeof(klab_obj_t) + offsetof(set2_t, news) + 1u);
+    set2_t *s2 = b && ((set2_t *)(b + sizeof(klab_obj_t)))->magic == S2_MAGIC ? (set2_t *)(b + sizeof(klab_obj_t)) : 0;
+    if (!put) {
+        had = 0u;
+        if (fm1 && S)
+            w[0] = S->clk_in, had = 1u;
+        if (fm1 && sy_ob(1, OBJ_SETTINGS, offsetof(settings_t, tut) + 1u))
+            w[1] = S->tut, w[2] = S->novice, had |= 2u;
+        if (fm1 && s2)
+            w[3] = s2->news, had |= 4u;
+        return;
+    }
+    if (S && had & 1u)
+        S->clk_in = w[0];
+    if (S && had & 2u)
+        S->tut = w[1], S->novice = w[2];
+    if (s2 && had & 4u)
+        s2->news = w[3];
 }
 static int sy_any(const void *p, uint32_t n)
 {

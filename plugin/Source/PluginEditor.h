@@ -10,7 +10,7 @@
 #include "PluginProcessor.h"
 #include "KeyMap.h"
 
-class LoafBreakerEditor : public juce::AudioProcessorEditor, private juce::Timer
+class LoafBreakerEditor : public juce::AudioProcessorEditor, private juce::Timer, private juce::ChangeListener
 {
 public:
     explicit LoafBreakerEditor(LoafBreakerProcessor&);
@@ -46,12 +46,13 @@ public:
     void key(bool black, int i, bool down);
     void goDomain(int d);
     void goSource(const juce::String& label);   // SOUNDS: KICK, DRUMS, BREAK
-    void toast(const juce::String& t);
+    void toast(const juce::String& t, double seconds = 6.0);   // (said under the name; too long for there: on the bar across the foot, MsgBar.h)
     juce::String toastText;
     double toastUntil = 0.0;
     bool showMachine = true;
     void menu();
     juce::Array<juce::File> presetList;   // (the presets the MENU listed, by its ids)
+    juce::Array<juce::File> copyList;     // (the dated copies of the FM-1 it listed)
     void toggleMachine();
     void relayout();                             // (the page laid out again: a view shown or hidden)
     void machineSeparate(bool separate);         // the FM-1's screen in a window of its own
@@ -98,6 +99,7 @@ public:
     std::unique_ptr<Root> root;
     // mode X (8 Dec 2026, FLEXOR: VST-X's design over the firmware's core, XMode.cpp): the window instead of root
     std::unique_ptr<juce::Component> xview;
+    std::unique_ptr<struct MsgBar> msg;          // (over both)
     void setXMode(bool on);
 
     void pickDrum(int d) { pendingDrum = d; drumTries = 0; drumNext = 0.0; }   // 1..3 SN HH CP: their tabs
@@ -105,6 +107,9 @@ private:
     int pendingDrum = 0, drumTries = 0;
     double drumNext = 0.0;
     void timerCallback() override;
+    void changeListenerCallback(juce::ChangeBroadcaster*) override;   // (the exchange with the FM-1 says where it is)
+    uint32_t deskSeen = 0;
+    juce::Component::SafePointer<juce::DialogWindow> manager;         // (one; it goes with this window: its plan stays the desk's)
     uint32_t modelSerial = 0, waveSerial = 0, picSerial = 0, partsSerial = 0, seqSerial = 0, patsSerial = 0, tracksSerial = 0;
     juce::String lastDom, layoutKey;
     int ctlShown = 0;                    // (the controller's state as last said)

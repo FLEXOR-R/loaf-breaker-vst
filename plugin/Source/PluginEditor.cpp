@@ -1,5 +1,6 @@
 #include "PluginEditor.h"
 #include "HistBar.h"
+#include "MsgBar.h"
 #include "Ui.h"
 #include "Exchange.h"
 #include "XMode.h"
@@ -4384,11 +4385,17 @@ LoafBreakerEditor::LoafBreakerEditor(LoafBreakerProcessor& p) : AudioProcessorEd
     padsOpen = ui::settings().getUserSettings()->getBoolValue("padsOpen", false);
     root = std::make_unique<Root>(*this);
     addAndMakeVisible(*root);
+    msg = std::make_unique<MsgBar>();
+    msg->onCancel = [this] { proc.desk.cancel(); };
+    addChildComponent(*msg);
     setWantsKeyboardFocus(true);
     setResizable(true, true);
     setResizeLimits(960, 600, 7680, 4320);
     setSize(1200, 750);
     startTimerHz(30);
+    deskSeen = proc.desk.serial;
+    if (proc.desk.busy()) { --deskSeen; changeListenerCallback(nullptr); }   // (opened again while it goes on)
+    proc.desk.addChangeListener(this);
     if (! ui::settings().getUserSettings()->getBoolValue("importAsked", false)
         && juce::SystemStats::getEnvironmentVariable("LOAF_TEST_OPEN", {}).isEmpty())   // (the first opening: the FM-1 in?)
         juce::Timer::callAfterDelay(1800, [self = juce::Component::SafePointer<LoafBreakerEditor>(this)] { if (self) self->importWizard(); });
@@ -4408,6 +4415,7 @@ LoafBreakerEditor::LoafBreakerEditor(LoafBreakerProcessor& p) : AudioProcessorEd
 
 void LoafBreakerEditor::openManager()
 {
+    if (manager != nullptr) { manager->toFront(true); return; }
     juce::DialogWindow::LaunchOptions o;
     o.content.setOwned(new ExchangeView(proc));
     o.dialogTitle = "LOAF BREAKER - MANAGER (VST, LIBRARY, FM-1)";
@@ -4415,10 +4423,27 @@ void LoafBreakerEditor::openManager()
     o.escapeKeyTriggersCloseButton = true;
     o.useNativeTitleBar = true;
     o.resizable = false;
-    o.launchAsync();
+    manager = o.launchAsync();
 }
 
-LoafBreakerEditor::~LoafBreakerEditor() { stopTimer(); proc.windowOpen(false); machineWin.reset(); masterWin.reset(); }
+// the exchange with the FM-1 (Fm1Desk), whoever started it: said where the window says things, for as long as it lasts
+void LoafBreakerEditor::changeListenerCallback(juce::ChangeBroadcaster*)
+{
+    const auto& d = proc.desk;
+    if (deskSeen == d.serial) return;
+    deskSeen = d.serial;
+    msg->say(d.text, d.percent < 100 ? d.percent : -1, d.failed, d.busy(), d.failed ? 60.0 : 12.0);
+}
+
+LoafBreakerEditor::~LoafBreakerEditor()
+{
+    stopTimer();
+    proc.desk.removeChangeListener(this);
+    manager.deleteAndZero();
+    proc.windowOpen(false);
+    machineWin.reset();
+    masterWin.reset();
+}
 
 void LoafBreakerEditor::relayout() { root->resized(); root->repaint(); }
 
@@ -4462,6 +4487,7 @@ void LoafBreakerEditor::resized()
     root->setTransform(juce::AffineTransform::scale(sc));
     root->setBounds(0, 0, lw, lh);
     root->resized();
+    if (msg != nullptr) msg->place(getWidth(), getHeight());
 }
 
 void LoafBreakerEditor::paint(juce::Graphics& g) { g.fillAll(ui::cur().bg); }
@@ -4483,6 +4509,7 @@ void LoafBreakerEditor::timerCallback()
             machineWin->setAlwaysOnTop(fg);
     }
     root->cats.hist.tick();
+    msg->tick();
     if (xview != nullptr) { xTick(*xview); return; }   // (mode X: its own window, nothing of root's)
     {                                    // the FM-1 as the controller: its state said, its hands on the pads
         const int cs = proc.controllerState();
@@ -5004,10 +5031,11 @@ void LoafBreakerEditor::goSource(const juce::String& label)
     sourceTries = 0;
     sourceNext = juce::Time::getMillisecondCounterHiRes() + 150.0;   // (after the EDIT above, if any)
 }
-void LoafBreakerEditor::toast(const juce::String& t)
+void LoafBreakerEditor::toast(const juce::String& t, double seconds)
 {
+    if (juce::GlyphArrangement::getStringWidth(ui::labelBold(14.0f), t) > 268.0f) { msg->say(t, -1, false, false, seconds + 2.0); return; }
     toastText = t;
-    toastUntil = juce::Time::getMillisecondCounterHiRes() + 6000.0;
+    toastUntil = juce::Time::getMillisecondCounterHiRes() + seconds * 1000.0;
     root->header.repaint();
 }
 
@@ -5038,6 +5066,17 @@ void LoafBreakerEditor::menu()
     fm1.addItem(202, "Get everything from the FM-1");
     fm1.addItem(203, "Export an FM-1 backup (.bak)...");
     fm1.addItem(204, "Import an FM-1 backup (.bak)...");
+    fm1.addSeparator();
+    {                                    // (28 Dec 2026) every FM-1 read is kept: what it had, sent back to it as it was
+        juce::PopupMenu was;
+        copyList = Fm1Desk::copies();
+        for (int i = 0; i < copyList.size() && i < 20; ++i)
+            was.addItem(2900 + i, Fm1Desk::when(copyList[i]), ! proc.desk.busy());
+        if (copyList.isEmpty()) was.addItem(2999, "(none yet: one is kept each time the FM-1 is read)", false);
+        was.addSeparator();
+        was.addItem(208, "Open the folder of the copies");
+        fm1.addSubMenu("Put back what the FM-1 had", was);
+    }
     juce::PopupMenu mm;
     mm.addItem(210, "IMPORT MY FM-1 (USB or .bak)...");
     mm.addItem(3, "MANAGER: VST, kick library, FM-1...");
@@ -5075,7 +5114,7 @@ void LoafBreakerEditor::menu()
         pr.addItem(61, "Open the presets folder");
         pr.addSeparator();
         std::map<juce::String, juce::PopupMenu> folders;
-        for (int i = 0; i < presetFiles.size() && i < 800; ++i) {
+        for (int i = 0; i < presetFiles.size() && i < 800; ++i) {   // (2000-2799)
             const auto rel = presetFiles[i].getParentDirectory().getRelativePathFrom(dir);
             auto& m = rel == "." ? pr : folders[rel];
             m.addItem(2000 + i, presetFiles[i].getFileNameWithoutExtension());
@@ -5105,7 +5144,9 @@ void LoafBreakerEditor::menu()
     juce::Component::SafePointer<LoafBreakerEditor> self(this);
     mm.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&root->header), [self](int r) {
         if (! self || r == 0) return;
-        if (r >= 2000 && r - 2000 < self->presetList.size()) {   // a preset: the VST as it was saved
+        if (r >= 2900 && r - 2900 < self->copyList.size()) { self->proc.desk.sendFile(self->copyList[r - 2900]); return; }
+        if (r == 208) { Fm1Desk::backups().createDirectory(); Fm1Desk::backups().startAsProcess(); return; }
+        if (r >= 2000 && r < 2800 && r - 2000 < self->presetList.size()) {   // a preset: the VST as it was saved
             juce::MemoryBlock b;
             if (self->presetList[r - 2000].loadFileAsData(b)) {
                 const auto nm = self->presetList[r - 2000].getFileNameWithoutExtension();
@@ -5164,19 +5205,8 @@ void LoafBreakerEditor::fm1Action(int r)
 {
     juce::Component::SafePointer<LoafBreakerEditor> self(this);
     auto& p = self->proc;
-    auto progress = [self](int pct, const juce::String& t) { if (self) self->toast(pct >= 0 && pct < 100 ? t + " " + juce::String(pct) + "%" : t); };
-    if (r == 201) {                      // (28 Dec 2026: the machine read first: which firmware it is on, its own breaks' keys kept)
-        p.link.fetch(progress, [self, progress](bool ok, const juce::String& t, const juce::MemoryBlock& was) {
-            if (! self) return;
-            if (! ok) { self->toast(t); return; }
-            juce::MemoryBlock img;
-            juce::String rep;
-            if (! self->proc.exportFm1(img, rep, &was)) { self->toast(rep.isEmpty() ? juce::String("EXPORT FAILED") : rep); return; }
-            juce::MessageManager::callAsync([self, progress, img, rep] {
-                if (! self) return;
-                self->proc.link.send(img, progress, [self, rep](bool k, const juce::String& u, const juce::MemoryBlock&) { if (self) self->toast(k ? u + " " + rep : u); });
-            });
-        });
+    if (r == 201) {
+        p.desk.sendAll();
     } else if (r == 203) {
         juce::MemoryBlock img;
         juce::String rep;
@@ -5189,22 +5219,15 @@ void LoafBreakerEditor::fm1Action(int r)
                 if (self && f != juce::File()) self->toast(f.replaceWithData(img.getData(), img.getSize()) ? "EXPORTED: " + f.getFileName() : "COULD NOT WRITE");
             });
     } else if (r == 202) {
-        p.link.fetch(progress, [self](bool ok, const juce::String& t, const juce::MemoryBlock& img) {
-            if (! self) return;
-            if (! ok) { self->toast(t); return; }
-            juce::String rep;
-            self->toast(self->proc.importFm1(img, rep) ? t : rep);
-        });
+        p.desk.getAll();
     } else if (r == 204) {
+        const auto dir = Fm1Desk::backups();
         self->chooser = std::make_unique<juce::FileChooser>("Import an FM-1 backup",
-            juce::File::getSpecialLocation(juce::File::userDocumentsDirectory), "*.bak");
+            dir.isDirectory() ? dir : juce::File::getSpecialLocation(juce::File::userDocumentsDirectory), "*.bak");
         self->chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
             [self](const juce::FileChooser& fc) {
-                auto f = fc.getResult();
-                juce::MemoryBlock img;
-                if (! self || ! f.loadFileAsData(img)) return;
-                juce::String rep;
-                self->toast(self->proc.importFm1(img, rep) ? "IMPORTED" : rep);
+                const auto f = fc.getResult();
+                if (self && f != juce::File()) self->proc.desk.getFile(f);
             });
     }
 }
@@ -5220,7 +5243,7 @@ void LoafBreakerEditor::importWizard()
         .withTitle("IMPORT MY FM-1")
         .withMessage("Everything your FM-1 holds in memory goes into the VST: kicks, patterns, tracks, drops, BRK SEQ, "
                      "black keys and their SEL and REC layers, motions, effects, settings. What the VST had is replaced.\n\n"
-                     "Over USB: the FM-1 plugged in and stopped (not in PLAY). Or a .bak file from the Backup page of the site.")
+                     "Over USB: the FM-1 plugged in. Or a .bak file from the Backup page of the site.")
         .withButton("OVER USB", 1)
         .withButton("FROM A .BAK", 2)
         .withButton("LATER", 0)

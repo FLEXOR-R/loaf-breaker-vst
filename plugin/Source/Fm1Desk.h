@@ -1,0 +1,91 @@
+// LOAF BREAKER VST: what goes between the VST, the FM-1 and the kicks' library (28 Dec 2026, out of the manager's window: shut, it took the plan and
+// what it had read with it). One a processor, no window: the FM-1 as it was last read, the changes planned, and their carrying out.
+// The rules, FLEXOR's and the exchange's own faults of before:
+//  - the FM-1 is read again just before it is written, and only what is planned changes in it; what somebody changed on it since it was read, at a
+//    place the plan writes, stops it all: named, looked at first
+//  - every FM-1 read is kept, dated (Documents/LOAF BREAKER/Backups): what it had can always be put back, as it is
+//  - nothing is said done that was not read back; refused, or lost on the way: nothing has changed anywhere, the plan is still there
+//  - what comes from the FM-1 is what was seen and heard when it was picked, whatever is read after
+#pragma once
+#include <juce_events/juce_events.h>
+#include "lbcore.h"
+#include <functional>
+#include <memory>
+#include <vector>
+
+class LoafBreakerProcessor;
+
+class Fm1Desk : public juce::ChangeBroadcaster
+{
+public:
+    enum { VST, FM1, LIB };                                  // the three sides
+    using Image = std::shared_ptr<const juce::MemoryBlock>;
+    struct Change                                            // a kick (kind 0), a pattern (1), a track (2) put somewhere
+    {
+        int kind, src, from, dst, to;                        // (to a library: to -1)
+        juce::File file;                                     // from the library
+        juce::String name, was;                              // what goes there, what it replaces
+        Image img;                                           // from the FM-1: as it was picked
+    };
+    explicit Fm1Desk(LoafBreakerProcessor& p) : proc(p) {}
+    ~Fm1Desk() override { *alive = false; }
+
+    // the FM-1 as last read (or a .bak in its place)
+    bool have() const { return img != nullptr; }
+    bool fromFile() const { return file; }
+    Image image() const { return img; }
+    const lb_list_t& list() const { return have1; }
+    // the plan (the message thread's, as everything here): never changed while it is being carried out
+    const std::vector<Change>& planned() const { return plan; }
+    bool add(const Change& c);                               // (at a place already planned: in its stead)
+    bool drop(int kind, int dst, int to);
+    bool clear();
+    juce::File libTo;                                        // the folder the library's new kicks go into
+
+    void read();                                             // over USB; the plan stays
+    bool open(const juce::File& bak);                        // a .bak in the FM-1's place
+    void apply(const juce::File& bak = {});                  // the plan (bak: where to, when a .bak is in the FM-1's place)
+    bool toBak() const;                                      // (that file is wanted)
+    void sendAll();                                          // the VST whole to the FM-1
+    void getAll();                                           // the FM-1 whole into the VST
+    bool getFile(const juce::File& bak);                     // a .bak into the VST
+    void sendFile(const juce::File& bak);                    // a .bak to the FM-1 as it is: what it had, put back
+    bool busy() const { return working; }
+    void cancel();
+
+    juce::String text;                                       // what is going on, or how it ended
+    int percent = -1;                                        // of it (-1: none)
+    bool failed = false;
+    uint32_t serial = 0;                                     // moves with each text
+
+    static juce::String label(int kind, int i) { return (kind == 0 ? "K" : kind == 1 ? "P" : "TRACK ") + juce::String(i + 1); }
+    static juce::String name(const lb_list_t& l, int kind, int i);
+    static juce::File home();                                // Documents/LOAF BREAKER
+    static juce::File kicks() { return home().getChildFile("Kicks"); }
+    static juce::File backups() { return home().getChildFile("Backups"); }
+    static juce::File homeAt;                                // (the tests': another one)
+    static void keep(const juce::MemoryBlock& image);        // a dated copy, unless it is what the last one has
+    static juce::Array<juce::File> copies();                 // the dated copies, the newest first
+    static juce::String when(const juce::File& copy);        // "28 Dec 2026  18:42"
+    juce::String differs(const juce::MemoryBlock& a, const juce::MemoryBlock& b);   // "K4, P12, its settings"; empty: the same
+
+private:
+    void tell(const juce::String& t, int pct = -1, bool bad = false);
+    void ended(const juce::String& t, bool bad) { working = false; tell(t, -1, bad); }
+    bool begin();                                            // (false: something is under way, said)
+    void took(const juce::MemoryBlock& i, bool isFile);
+    void fetch(std::function<void()> then);                  // the FM-1 read (img it), then
+    void put(const juce::MemoryBlock& i, const juce::String& after, std::function<void(const juce::String&)> then);
+    bool build(const juce::MemoryBlock& on, juce::MemoryBlock& out, juce::String& said);
+    lb_diff_t diff(const juce::MemoryBlock& a, const juce::MemoryBlock& b);
+    void carry(const juce::String& first);                   // the library's and the VST's part of the plan
+    static bool none(const lb_diff_t& d) { return (d.kick | d.pat[0] | d.pat[1] | d.rest) == 0u; }
+    static bool has(const lb_diff_t& d, const Change& c) { return c.kind == 0 ? (d.kick >> c.to & 1u) != 0 : c.kind == 1 ? (d.pat[c.to >> 5 & 1] >> (c.to & 31) & 1u) != 0 : d.rest != 0; }
+
+    LoafBreakerProcessor& proc;
+    std::vector<Change> plan;
+    Image img;
+    lb_list_t have1 {};
+    bool file = false, working = false;
+    std::shared_ptr<bool> alive = std::make_shared<bool>(true);
+};

@@ -67,6 +67,13 @@ void Fm1Ctl::openPorts()
             }
 }
 
+bool Fm1Ctl::plugged() const
+{
+    auto has = [](const auto& list, const juce::String& id) { for (auto& d : list) if (d.identifier == id) return true; return false; };
+    return (in == nullptr || has(juce::MidiInput::getAvailableDevices(), in->getIdentifier()))
+           && (out == nullptr || has(juce::MidiOutput::getAvailableDevices(), out->getIdentifier()));
+}
+
 void Fm1Ctl::closePorts()
 {
     inOpen = outOpen = false;
@@ -76,13 +83,17 @@ void Fm1Ctl::closePorts()
 
 void Fm1Ctl::run()
 {
-    double lastLook = 0.0;
+    double lastLook = 0.0, lastSeen = 0.0;
     while (! threadShouldExit()) {
         const double now = juce::Time::getMillisecondCounterHiRes();
         if (paused && paused()) {        // (a backup or a restore: its ports)
             closePorts();
             wait(50);
             continue;
+        }
+        if ((in != nullptr || out != nullptr) && now - lastSeen > 2000.0) {   // (28 Dec 2026: unplugged, its ports stayed open, dead, and it was
+            lastSeen = now;                                                   // never found again: let go, looked for as it comes back)
+            if (! plugged()) closePorts();
         }
         if ((in == nullptr || out == nullptr) && now - lastLook > 1000.0) {   // (plugged in later, or freed)
             lastLook = now;

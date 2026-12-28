@@ -186,6 +186,30 @@ static void words(void)
     check(ok, "a white key's settings: its slice on PERFORM, TIMING and REPEAT on KICKS' sixteenth");
     home();
 }
+/* (ABI 36) two backups of an FM-1 piece by piece: what is not the same is told, and nothing else */
+static void pieces(void)
+{
+    static uint8_t a[90000], b[90000], blob[4096];
+    char rep[600];
+    lb_diff_t d;
+    lb_pick_t p = {LB_PICK_PATTERN, 0, 39, 0};
+    uint8_t to = 4;
+    uint32_t n = lb_fm1_export(a, sizeof a, rep, sizeof rep), m;
+    check(n && lb_fm1_diff(a, n, a, n, &d) == 0 && !d.kick && !d.pat[0] && !d.pat[1] && !d.rest, "pieces: a backup is itself");
+    lb_kick_read(a, n, 2, blob);
+    m = lb_fm1_put_kicks(a, n, blob, &to, 1, b, sizeof b);
+    check(m && lb_fm1_diff(a, n, b, m, &d) == 0 && d.kick == 1u << 4 && !d.pat[0] && !d.pat[1] && !d.rest, "pieces: another kick on K5, K5 alone");
+    m = lb_fm1_put(a, n, &p, 1, b, sizeof b, rep, sizeof rep);
+    check(m && lb_fm1_diff(a, n, b, m, &d) == 0 && !d.kick && !d.pat[0] && d.pat[1] == 1u << 7 && !d.rest, "pieces: P1 on P40, P40 alone");
+    lb_tempo(3);
+    run(100);
+    m = lb_fm1_export(b, sizeof b, rep, sizeof rep);
+    check(m && lb_fm1_diff(a, n, b, m, &d) == 0 && !d.kick && !d.pat[0] && !d.pat[1] && d.rest == 1u, "pieces: the tempo, the settings alone");
+    lb_tempo(-3);
+    run(100);
+    b[1000] ^= 1u;
+    check(lb_fm1_diff(a, n, b, m, &d) == 2 && lb_fm1_diff(blob, 200, a, n, &d) == 1, "pieces: a damaged one, not one");
+}
 int main(int argc, char **argv)          /* coretest: the core; coretest core/fm1_full.bak: that backup in and out */
 {
     lb_part_t p[32], q[32];
@@ -716,6 +740,7 @@ int main(int argc, char **argv)          /* coretest: the core; coretest core/fm
         }
     }
     addresses();
+    pieces();
     printf("%s\n", bad ? "FAILED" : "OK");
     return bad != 0;
 }

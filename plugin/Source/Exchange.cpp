@@ -5,18 +5,36 @@ static const char* DECK[3] = { "THE VST", "THE FM-1", "MY LIBRARY" };
 static const char* DSHORT[3] = { "VST", "FM-1", "LIBRARY" };
 static const char* KIND[3] = { "KICKS", "PATTERNS", "TRACKS" };
 
-ExchangeView::ExchangeView(LoafBreakerProcessor& p) : proc(p)
+ExchangeView::ExchangeView(LoafBreakerProcessor& p) : proc(p), desk(p.desk)
 {
     setSize(1420, 708);
     libRoot().createDirectory();
-    libSel = libRoot();
+    libSel = desk.libTo.isDirectory() ? desk.libTo : libRoot();
     refreshVst();
     scanLib();
+    if (desk.busy()) say(desk.text);
+    else if (const auto n = desk.planned().size()) say(juce::String((int) n) + " change(s) planned and not applied yet: APPLY, or UNDO ALL.");
+    heard = desk.serial;
+    desk.addChangeListener(this);
 }
 
-juce::File ExchangeView::libRoot()
+ExchangeView::~ExchangeView() { desk.removeChangeListener(this); }
+
+juce::File ExchangeView::libRoot() { return Fm1Desk::kicks(); }
+
+// the desk has something to say: how far it is, or how it ended (then both sides are read again)
+void ExchangeView::changeListenerCallback(juce::ChangeBroadcaster*)
 {
-    return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("LOAF BREAKER").getChildFile("Kicks");
+    if (heard != desk.serial) {
+        heard = desk.serial;
+        say(desk.percent >= 0 && desk.percent < 100 ? desk.text + " " + juce::String(desk.percent) + "%" : desk.text, desk.failed);
+    }
+    if (desk.busy()) return;
+    sel.clear();
+    scanLib();
+    refreshVst();
+    juce::Component::SafePointer<ExchangeView> self(this);
+    juce::Timer::callAfterDelay(700, [self] { if (self) self->refreshVst(); });   // (what the VST was given is in place)
 }
 
 void ExchangeView::scanLib()
@@ -52,22 +70,19 @@ int ExchangeView::count(int deck) const
 
 juce::String ExchangeView::itemLabel(int i) const
 {
-    return kind == 0 ? "K" + juce::String(i + 1) : kind == 1 ? "P" + juce::String(i + 1) : "TRACK " + juce::String(i + 1);
+    return Fm1Desk::label(kind, i);
 }
 
 juce::String ExchangeView::itemName(int deck, int i) const
 {
     if (deck == D_LIB)
         return i >= 0 && i < (int) lib.size() ? lib[(size_t) i].file.getFileNameWithoutExtension() : juce::String();
-    const auto& L = deck == D_FM1 ? fm1 : vst;
-    if (kind == 0) return juce::String(L.kick[i]);
-    if (kind == 1) return L.pat[i] == 2 ? "NOTES" : "EMPTY";
-    return L.trk[i] ? juce::String(L.trk[i]) + " ITEMS" : "EMPTY";
+    return Fm1Desk::name(deck == D_FM1 ? desk.list() : vst, kind, i);
 }
 
 const ExchangeView::Change* ExchangeView::changeAt(int to) const
 {
-    for (auto& c : cart)
+    for (auto& c : desk.planned())
         if (c.kind == kind && c.dst == dst && c.to == to) return &c;
     return nullptr;
 }
@@ -75,38 +90,46 @@ const ExchangeView::Change* ExchangeView::changeAt(int to) const
 void ExchangeView::place(const std::vector<int>& from, int to)
 {
     if (src == dst) return;
+    if (desk.busy()) { say("Wait for the end of it: " + desk.text); return; }
     if (kind != 0 && (src == D_LIB || dst == D_LIB)) { say("The library only keeps kicks."); return; }
     if (! deckReady(src) || ! deckReady(dst)) { say("Read the FM-1 first (or open a .bak backup)."); return; }
     int n = 0, t = to;
     for (int f : from) {
         if (src == D_LIB && (f < 0 || f >= (int) lib.size() || lib[(size_t) f].folder)) continue;
-        Change c { kind, src, f, dst, -1, src == D_LIB ? lib[(size_t) f].file : juce::File(), itemName(src, f), {} };
+        Change c { kind, src, f, dst, -1, src == D_LIB ? lib[(size_t) f].file : juce::File(), itemName(src, f), {}, {} };
         if (dst == D_LIB) {
             c.name = itemName(src, f) + " (" + DSHORT[src] + " K" + juce::String(f + 1) + ")";
-            cart.push_back(c);
+            desk.add(c);
             n++;
             continue;
         }
         if (t < 0 || t >= count(dst)) break;
-        cart.erase(std::remove_if(cart.begin(), cart.end(), [&](const Change& x) { return x.kind == kind && x.dst == dst && x.to == t; }), cart.end());
         c.to = t;
         c.was = itemName(dst, t);
-        cart.push_back(c);
+        desk.add(c);
         n++;
         t++;
     }
     if (n)
-        say(juce::String(n) + " item(s) planned for " + DECK[dst] + ". Nothing is written before APPLY (right click on a red box: undo).");
+        say(juce::String(n) + " item(s) planned for " + DECK[dst] + ". Nothing is written before APPLY (right click on a planned box: taken out).");
     repaint();
 }
 
-void ExchangeView::hear(int deck, int i)
+void ExchangeView::hear(int deck, int i, const Change* c)
 {
     juce::MemoryBlock b;
+    if (c != nullptr) {
+        if (c->src != D_LIB) b = proc.kickRead(c->img.get(), c->from);
+        else if (! c->file.loadFileAsData(b)) { say(c->name + " is not in the library any more.", true); return; }
+        if (! b.getSize()) return;
+        proc.kickHear(b);
+        say("Listening: " + c->name + ", planned here in the place of " + c->was);
+        return;
+    }
     if (deck == D_LIB) {
         if (i < 0 || i >= (int) lib.size() || lib[(size_t) i].folder || ! lib[(size_t) i].file.loadFileAsData(b)) return;
     } else
-        b = proc.kickRead(deck == D_FM1 ? &fm1Img : nullptr, i);
+        b = proc.kickRead(deck == D_FM1 ? desk.image().get() : nullptr, i);
     if (! b.getSize()) return;
     proc.kickHear(b);
     say("Listening: " + juce::String(DECK[deck]) + (deck == D_LIB ? juce::String(" ") : " K" + juce::String(i + 1) + " ") + itemName(deck, i));
@@ -167,11 +190,13 @@ void ExchangeView::paint(juce::Graphics& g)
     for (int k = 0; k < 3; ++k)
         ui::button(g, kindChip(k), KIND[k], kind == k, kindChip(k).contains(mouse), 14.0f);
     g.setColour(sk.dim);
+    const bool haveFm1 = desk.have(), fm1FromFile = desk.fromFile();
     ui::fitText(g, haveFm1 ? (fm1FromFile ? juce::String("FM-1: A .BAK BACKUP OPEN") : juce::String("FM-1: READ OVER USB"))
                            : juce::String("FM-1: NOT READ YET"),
                 { 500.0f, 14.0f, 480.0f, 30.0f }, ui::label(13.0f), juce::Justification::centredRight);
     ui::button(g, topBtn(0), haveFm1 && ! fm1FromFile ? "READ THE FM-1 AGAIN (USB)" : "READ THE FM-1 (USB)", false, topBtn(0).contains(mouse), 13.0f);
     ui::button(g, topBtn(1), "OPEN A .BAK", false, topBtn(1).contains(mouse), 13.0f);
+    const auto& cart = desk.planned();
 
     for (int side = 0; side < 2; ++side) {
         const int deck = side ? dst : src;
@@ -186,7 +211,7 @@ void ExchangeView::paint(juce::Graphics& g)
         if (! deckReady(deck)) {
             g.setColour(sk.dim);
             g.setFont(ui::label(15.0f));
-            ui::fitText(g, "Read the FM-1 (plugged in over USB, stopped) or open a .bak backup.",
+            ui::fitText(g, "Read the FM-1 (plugged in over USB) or open a .bak backup.",
                         { dr.getX() + 20.0f, dr.getCentreY() - 40.0f, dr.getWidth() - 40.0f, 30.0f }, ui::label(15.0f));
             ui::button(g, fm1Btn(side, 0), "READ THE FM-1 (USB)", false, fm1Btn(side, 0).contains(mouse), 13.0f);
             ui::button(g, fm1Btn(side, 1), "OPEN A .BAK", false, fm1Btn(side, 1).contains(mouse), 13.0f);
@@ -255,7 +280,7 @@ void ExchangeView::paint(juce::Graphics& g)
                 g.drawText(itemLabel(i), juce::Rectangle<float>(x, r.getY(), kind == 2 ? 80.0f : 40.0f, r.getHeight()), juce::Justification::centredLeft);
                 x += kind == 2 ? 84.0f : 44.0f;
             }
-            const auto& L = deck == D_FM1 ? fm1 : vst;
+            const auto& L = deck == D_FM1 ? desk.list() : vst;
             const bool live = kind == 0 && deck != D_LIB && ! ch && L.kick_live == i;
             g.setColour(ink);
             ui::fitText(g, name + (live ? "  (PLAYING)" : ""), { x, r.getY(), ch ? 230.0f : r.getRight() - x - 6.0f, r.getHeight() }, ui::label(kind == 2 ? 16.0f : 14.0f), juce::Justification::centredLeft);
@@ -288,10 +313,11 @@ void ExchangeView::paint(juce::Graphics& g)
     g.setColour(cart.empty() ? sk.dim : sk.ink);
     ui::fitText(g, cart.empty() ? juce::String("No change planned.") : juce::String((int) cart.size()) + " CHANGE(S):  " + plan,
                 foot.withHeight(30.0f).translated(10.0f, 4.0f).withWidth(foot.getWidth() - 20.0f), ui::labelBold(14.0f), juce::Justification::centredLeft);
-    g.setColour(sk.dim);
-    ui::fitText(g, status, foot.withTrimmedTop(32.0f).translated(10.0f, 0.0f).withWidth(foot.getWidth() - 20.0f).withHeight(28.0f), ui::label(13.0f), juce::Justification::centredLeft);
-    ui::button(g, undoBtn(), "UNDO ALL", false, undoBtn().contains(mouse) && ! cart.empty(), 14.0f);
-    ui::button(g, applyBtn(), cart.empty() ? juce::String("APPLY") : "APPLY (" + juce::String((int) cart.size()) + ")", ! cart.empty(), applyBtn().contains(mouse), 17.0f);
+    const bool loud = bad || desk.busy();
+    g.setColour(bad ? sk.hot : loud ? sk.ink : sk.dim);
+    ui::fitText(g, status, foot.withTrimmedTop(32.0f).translated(10.0f, 0.0f).withWidth(foot.getWidth() - 20.0f).withHeight(28.0f), loud ? ui::labelBold(15.0f) : ui::label(13.0f), juce::Justification::centredLeft);
+    ui::button(g, undoBtn(), desk.busy() ? "CANCEL" : "UNDO ALL", false, undoBtn().contains(mouse) && (desk.busy() || ! cart.empty()), 14.0f);
+    ui::button(g, applyBtn(), desk.busy() ? juce::String("WAIT") : cart.empty() ? juce::String("APPLY") : "APPLY (" + juce::String((int) cart.size()) + ")", ! cart.empty(), applyBtn().contains(mouse), 17.0f);
     // a drag: what is carried, under the hand
     if (dragging && dragFrom >= 0) {
         const int nsel = sel.count(dragFrom) ? (int) sel.size() : 1;
@@ -324,7 +350,7 @@ void ExchangeView::mouseDown(const juce::MouseEvent& e)
     dragging = false;
     for (int k = 0; k < 3; ++k)
         if (kindChip(k).contains(p)) { kind = k; sel.clear(); repaint(); return; }
-    if (topBtn(0).contains(p)) { readFm1(); return; }
+    if (topBtn(0).contains(p)) { desk.read(); return; }
     if (topBtn(1).contains(p)) { openBak(); return; }
     for (int side = 0; side < 2; ++side)
         for (int d = 0; d < 3; ++d)
@@ -355,12 +381,12 @@ void ExchangeView::mouseDown(const juce::MouseEvent& e)
         return;
     }
     if (swapBtn().contains(p)) { std::swap(src, dst); sel.clear(); repaint(); return; }
-    if (undoBtn().contains(p)) { cart.clear(); say("Nothing planned any more."); return; }
+    if (undoBtn().contains(p)) { if (desk.busy()) desk.cancel(); else { desk.clear(); say("Nothing planned any more."); } return; }
     if (applyBtn().contains(p)) { apply(); return; }
     for (int side = 0; side < 2; ++side) {
         const int deck = side ? dst : src;
         if (! deckReady(deck)) {
-            if (fm1Btn(side, 0).contains(p)) { readFm1(); return; }
+            if (fm1Btn(side, 0).contains(p)) { desk.read(); return; }
             if (fm1Btn(side, 1).contains(p)) { openBak(); return; }
             continue;
         }
@@ -372,19 +398,18 @@ void ExchangeView::mouseDown(const juce::MouseEvent& e)
         if (i < 0) continue;
         if (deck == D_LIB && lib[(size_t) i].folder) {
             if (e.mods.isPopupMenu()) libMenu(lib[(size_t) i]);
-            else { libSel = libSel == lib[(size_t) i].file ? libRoot() : lib[(size_t) i].file; repaint(); }
+            else { libSel = desk.libTo = libSel == lib[(size_t) i].file ? libRoot() : lib[(size_t) i].file; repaint(); }
             return;
         }
         const Change* ch = side && deck != D_LIB ? changeAt(i) : nullptr;
         if (kind == 0 && hearBtn(itemRect(side, i)).contains(p)) {
-            if (ch) hear(ch->src, ch->from); else hear(deck, i);
+            hear(deck, i, ch);
             return;
         }
         if (e.mods.isPopupMenu()) {
             if (ch) {
                 const int to = ch->to;
-                cart.erase(std::remove_if(cart.begin(), cart.end(), [&](const Change& x) { return x.kind == kind && x.dst == dst && x.to == to; }), cart.end());
-                say(itemLabel(to) + " put back as it was.");
+                if (desk.drop(kind, dst, to)) say(itemLabel(to) + " put back as it was.");
             } else if (deck == D_LIB)
                 libMenu(lib[(size_t) i]);
             return;
@@ -465,7 +490,7 @@ void ExchangeView::newFolder()
     w->addButton("Cancel", 0);
     juce::Component::SafePointer<ExchangeView> self(this);
     w->enterModalState(true, juce::ModalCallbackFunction::create([self, w](int r) {
-        if (self && r) { auto d = self->libSel.getChildFile(juce::File::createLegalFileName(w->getTextEditorContents("n"))); d.createDirectory(); self->libSel = d; self->scanLib(); }
+        if (self && r) { auto d = self->libSel.getChildFile(juce::File::createLegalFileName(w->getTextEditorContents("n"))); d.createDirectory(); self->libSel = self->desk.libTo = d; self->scanLib(); }
     }), true);
 }
 
@@ -503,140 +528,30 @@ void ExchangeView::libMenu(const Entry& en)
     });
 }
 
-// ------------------------------------------------------------------------------------------- the FM-1's side ---
-void ExchangeView::readFm1()
-{
-    if (proc.link.busy()) return;
-    juce::Component::SafePointer<ExchangeView> self(this);
-    say("Reading the FM-1 (it must be stopped)...");
-    proc.link.fetch([self](int pct, const juce::String& t) { if (self) self->say(pct >= 0 && pct < 100 ? t + " " + juce::String(pct) + "%" : t); },
-                    [self](bool ok, const juce::String& t, const juce::MemoryBlock& img) {
-                        if (! self) return;
-                        if (! ok) { self->say(t); return; }
-                        self->fm1Img = img;
-                        self->haveFm1 = self->proc.listFm1(&self->fm1Img, self->fm1);
-                        self->fm1FromFile = false;
-                        self->cart.erase(std::remove_if(self->cart.begin(), self->cart.end(), [](const Change& c) { return c.src == D_FM1 || c.dst == D_FM1; }), self->cart.end());
-                        self->say(self->haveFm1 ? "FM-1 read. Listen to its kicks (>), drag what you want from one side to the other." : "Unreadable backup.");
-                    });
-}
-
+// ------------------------------------------------------------------------------------- a .bak, and APPLY ---
 void ExchangeView::openBak()
 {
-    chooser = std::make_unique<juce::FileChooser>("An FM-1 backup", juce::File::getSpecialLocation(juce::File::userDocumentsDirectory), "*.bak");
+    if (desk.busy()) { say("Wait for the end of it: " + desk.text); return; }
+    const auto dir = Fm1Desk::backups();
+    chooser = std::make_unique<juce::FileChooser>("An FM-1 backup", dir.isDirectory() ? dir : juce::File::getSpecialLocation(juce::File::userDocumentsDirectory), "*.bak");
     juce::Component::SafePointer<ExchangeView> self(this);
     chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [self](const juce::FileChooser& fc) {
-        auto f = fc.getResult();
-        if (! self || f == juce::File()) return;
-        juce::MemoryBlock img;
-        if (! f.loadFileAsData(img)) { self->say("Could not read the file."); return; }
-        self->fm1Img = img;
-        self->haveFm1 = self->proc.listFm1(&self->fm1Img, self->fm1);
-        self->fm1FromFile = true;
-        self->cart.erase(std::remove_if(self->cart.begin(), self->cart.end(), [](const Change& c) { return c.src == D_FM1 || c.dst == D_FM1; }), self->cart.end());
-        self->say(self->haveFm1 ? "Backup open: " + f.getFileName() + ". The FM-1 side is this backup." : "This is not a LOAF BREAKER backup.");
+        const auto f = fc.getResult();
+        if (self && f != juce::File()) self->desk.open(f);
     });
 }
 
-void ExchangeView::writeFm1(std::function<void(bool)> done)
-{
-    juce::Component::SafePointer<ExchangeView> self(this);
-    if (fm1FromFile) {
-        chooser = std::make_unique<juce::FileChooser>("Save the backup",
-            juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("LOAF BREAKER.bak"), "*.bak");
-        chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles, [self, done](const juce::FileChooser& fc) {
-            auto f = fc.getResult();
-            if (! self) return;
-            const bool ok = f != juce::File() && f.replaceWithData(self->fm1Img.getData(), self->fm1Img.getSize());
-            self->say(ok ? "Backup saved: " + f.getFileName() : juce::String("Backup not saved."));
-            done(ok);
-        });
-        return;
-    }
-    if (proc.link.busy()) { done(false); return; }
-    say("Writing to the FM-1: confirm on the machine (SEL: yes)...");
-    proc.link.send(fm1Img, [self](int pct, const juce::String& t) { if (self) self->say(pct >= 0 && pct < 100 ? t + " " + juce::String(pct) + "%" : t); },
-                   [self, done](bool ok, const juce::String& t, const juce::MemoryBlock&) {
-                       if (! self) return;
-                       self->say(ok ? "Written to the FM-1: it restarts with it. " + t : t);
-                       done(ok);
-                   });
-}
-
-// ------------------------------------------------------------------------------------------------- APPLIQUER ---
 void ExchangeView::apply()
 {
-    if (cart.empty()) { say("Nothing to apply: first drag an item from the left onto a box on the right."); return; }
-    int n = 0;
-    juce::String err;
-    // 1. into the library: each kick a file, named after it
-    for (auto& c : cart) {
-        if (c.dst != D_LIB) continue;
-        auto b = proc.kickRead(c.src == D_FM1 ? &fm1Img : nullptr, c.from);
-        if (! b.getSize()) continue;
-        auto f = libSel.getNonexistentChildFile(juce::File::createLegalFileName(c.name), ".lbkick", true);
-        if (f.replaceWithData(b.getData(), b.getSize())) n++;
-    }
-    // 2. into the FM-1's backup: the VST's as picks, the library's as kicks
-    bool toFm1 = false;
-    {
-        std::vector<lb_pick_t> v;
-        std::vector<juce::MemoryBlock> blobs;
-        std::vector<uint8_t> to;
-        for (auto& c : cart) {
-            if (c.dst != D_FM1) continue;
-            if (c.src == D_VST) v.push_back({ (uint8_t) c.kind, (uint8_t) c.from, (uint8_t) c.to, 0 });
-            else if (c.src == D_LIB) {
-                juce::MemoryBlock b;
-                if (c.file.loadFileAsData(b)) { blobs.push_back(b); to.push_back((uint8_t) c.to); }
-            }
-        }
-        if (! v.empty()) {
-            juce::MemoryBlock out;
-            juce::String rep;
-            if (proc.putFm1(fm1Img, v, out, rep)) { fm1Img = out; n += (int) v.size(); toFm1 = true; }
-            else err = "FM-1: " + rep;
-        }
-        if (! blobs.empty()) {
-            if (proc.putKicksFm1(fm1Img, blobs, to)) { n += (int) blobs.size(); toFm1 = true; }
-            else err = "FM-1 (library): failed";
-        }
-    }
-    // 3. into the VST: the FM-1's as picks, the library's as kicks
-    bool toVst = false;
-    {
-        std::vector<lb_pick_t> v;
-        std::vector<juce::MemoryBlock> blobs;
-        std::vector<uint8_t> to;
-        for (auto& c : cart) {
-            if (c.dst != D_VST) continue;
-            if (c.src == D_FM1) v.push_back({ (uint8_t) c.kind, (uint8_t) c.from, (uint8_t) c.to, 0 });
-            else if (c.src == D_LIB) {
-                juce::MemoryBlock b;
-                if (c.file.loadFileAsData(b)) { blobs.push_back(b); to.push_back((uint8_t) c.to); }
-            }
-        }
-        juce::String rep;
-        if (! v.empty()) {
-            if (proc.takeFm1(fm1Img, v, rep)) { n += (int) v.size(); toVst = true; }
-            else err = "VST: " + rep;
-        }
-        if (! blobs.empty()) {
-            if (proc.putKicksVst(blobs, to)) { n += (int) blobs.size(); toVst = true; }
-            else err = "VST (library): failed";
-        }
-    }
-    cart.clear();
-    sel.clear();
-    scanLib();
-    if (haveFm1) proc.listFm1(&fm1Img, fm1);
+    if (desk.busy()) { say(desk.text); return; }
+    desk.libTo = libSel;
+    if (! desk.toBak()) { desk.apply(); return; }
+    chooser = std::make_unique<juce::FileChooser>("Save the backup",
+        juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("LOAF BREAKER.bak"), "*.bak");
     juce::Component::SafePointer<ExchangeView> self(this);
-    if (toVst) juce::Timer::callAfterDelay(700, [self] { if (self) self->refreshVst(); });
-    const juce::String done = juce::String(n) + " item(s) put in place." + (err.isNotEmpty() ? "  " + err : juce::String());
-    if (! toFm1) { say(done); return; }
-    say(done + " Writing the FM-1...");
-    writeFm1([self, done](bool ok) {
-        if (! self) return;
-        if (! ok) self->say(done + " The FM-1 was not written: press APPLY again after reading the FM-1 again.");
-    });
+    chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
+        [self](const juce::FileChooser& fc) {
+            const auto f = fc.getResult();
+            if (self) self->desk.apply(f == juce::File() ? f : f.withFileExtension("bak"));
+        });
 }
