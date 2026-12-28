@@ -262,6 +262,7 @@ void LoafBreakerProcessor::coreMs()
             }
         }
         playingNow = core.playing();
+        if (! playingNow.load()) ahead.stop();
         brkNow = core.get(0);
         if ((coreMsDone / 15u) % 2u == 0u && windows.load() > 0) {   // (30 a second while the window is open: all it shows, worked out elsewhere)
             if (twinState.load() == 1) pushClone(0);
@@ -283,6 +284,7 @@ void LoafBreakerProcessor::produceCore(int n)
         }
         const int m = (int) std::min<uint64_t>((uint64_t) std::min(n, 256), nextMs - coreFrames);
         core.audioEx(chunk.data(), schunk.data(), (uint32_t) m);
+        ahead.mix(coreGen.load(), (int64_t) coreFrames, chunk.data(), schunk.data(), m);
         float pk[3] = {};                // (KICK, DRUMS, BREAK for the window's levels: the largest since it last looked)
         for (int i = 0; i < m; ++i)
             for (int c = 0; c < 3; ++c) pk[c] = juce::jmax(pk[c], std::abs(schunk[(size_t) (3 * i + c)]));
@@ -296,7 +298,42 @@ void LoafBreakerProcessor::produceCore(int n)
     }
 }
 
-void LoafBreakerProcessor::sendMidi(uint32_t pkt) { core.midiIn(pkt); }
+void LoafBreakerProcessor::sendMidi(uint32_t pkt)
+{
+    const uint32_t b = pkt >> 8 & 0xFFu;
+    if (b == 0xF8u) ahead.tick = (uint64_t) ++tickN << 44 | (coreFrames & 0xFFFFFFFFFFFull);
+    else if (b >= 0xFAu) { aheadRt++; ahead.stop(); }   // (it starts again, elsewhere: the loop that plays, until the next beat)
+    core.midiIn(pkt);
+}
+
+void LoafBreakerProcessor::aheadWatch()
+{
+    ahead.live = ! isNonRealtime();
+    ahead.epoch = aheadEpoch();
+    if (! ahead.wanted.load()) { aheadBpm = 0.0f; return; }
+    if (auto* ph = getPlayHead())        // (the DAW's tempo turned while the plugin plays by itself: no tick says it)
+        if (auto pos = ph->getPosition())
+            if (const auto b = pos->getBpm(); b.hasValue() && std::abs((float) *b - aheadBpm) > 0.0f) { if (aheadBpm > 0.0f) aheadRt++; aheadBpm = (float) *b; }
+}
+
+// a sound heard alone from the library or a backup, over the output (a DAW mode's silence too)
+void LoafBreakerProcessor::heardOver(float* l, float* r, int n, float gain)
+{
+    const juce::SpinLock::ScopedTryLockType pl(previewLock);
+    if (! pl.isLocked() || (previewN == 0 && std::abs(previewEase[0]) + std::abs(previewEase[1]) <= 0.0f)) return;
+    const double step = CORE_RATE / hostRate;
+    for (int i = 0; i < n; ++i, previewAt += step) {
+        const auto k = (size_t) previewAt;
+        const auto w = (float) (previewAt - (double) k);
+        for (int c = 0; c < 2; ++c) {
+            const float a = k < previewN ? preview[2 * k + (size_t) c] : 0.0f, b = k + 1 < previewN ? preview[2 * k + 2 + (size_t) c] : 0.0f;
+            previewWas[c] = a + (b - a) * w;
+            if (float* o = c == 0 ? l : r) o[i] += (previewWas[c] + previewEase[c]) * gain;
+            previewEase[c] = std::abs(previewEase[c]) < 1.0e-5f ? 0.0f : previewEase[c] * 0.975f;
+        }
+    }
+    if (previewAt >= (double) previewN) previewN = 0;
+}
 
 // (9 Dec 2026) the host's slice and drum notes going into the core: marked, so the core's own report of them (lb_perf_out)
 // is not sent back to the DAW (a clip recorded from the VST's output and played into it would come out twice)
@@ -573,6 +610,7 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     }
     midi.clear();
     ctlServe();
+    aheadWatch();
 
     const double ratio = CORE_RATE / hostRate;
     float* outL = buffer.getWritePointer(0);
@@ -668,18 +706,7 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
                 b.copyFrom(1, 0, b, 0, 0, n);
             }
         }
-    {                                    // a kick heard from the library or a backup, over it
-        const juce::SpinLock::ScopedTryLockType pl(previewLock);
-        if (pl.isLocked() && previewN > 0) {
-            const double step = CORE_RATE / hostRate;
-            for (int i = 0; i < n && previewAt < (double) previewN; ++i, previewAt += step) {
-                const size_t k = (size_t) previewAt;
-                outL[i] += preview[2 * k] * gain;
-                if (outR) outR[i] += preview[2 * k + 1] * gain;
-            }
-            if (previewAt >= (double) previewN) previewN = 0;
-        }
-    }
+    heardOver(outL, outR, n, gain);
     {                                    // the meters and the scope
         float pl = 0.0f, pr = 0.0f;
         int at = scopeAt.load();

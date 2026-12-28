@@ -170,6 +170,26 @@ bool LoafBreakerProcessor::freshTwin(bool image, bool* cut)
     return twinPut(askClone);
 }
 
+// (28 Dec 2026) for the library's own core (Hear.cpp): the one that plays as it is between two blocks, and where it is
+bool LoafBreakerProcessor::aheadSeed(AheadSeed& s)
+{
+    const bool sync = params.getRawParameterValue("sync")->load() > 0.5f;
+    auto take = [&](Core& c) {
+        s.gen = coreGen.load();
+        s.epoch = aheadEpoch();
+        s.frames = coreFrames;
+        s.ms = coreMsDone;
+        s.tick = ahead.tick.load();
+        s.sync = sync;
+        s.playing = c.playing() != 0;
+        c.twinTake(LB_TWIN_STATE, s.state.data());
+        const auto id = [&](int what) { return (uint64_t) (s.gen + 1u) << 32 | c.twinSerial(what); };
+        if (const auto i = id(LB_TWIN_SOUND); i != s.soundId) { c.twinTake(LB_TWIN_SOUND, s.sound.data()); s.soundId = i; }
+        if (const auto i = id(LB_TWIN_IMAGE); i != s.imageId) { c.twinTake(LB_TWIN_IMAGE, s.image.data()); s.imageId = i; }
+    };
+    return onCore(take);
+}
+
 template <class F> bool LoafBreakerProcessor::onSilent(bool image, F f)
 {
     const juce::ScopedLock tl(twinLock);
@@ -874,7 +894,7 @@ void LoafBreakerProcessor::histDo(int what)
     histLate = false;
     auto put = [this](int how) {         // (stOut into the core that plays)
         int r = 0;
-        auto f = [&](Core& c) { r = c.statePut(stOut.data(), how); };
+        auto f = [&](Core& c) { r = c.statePut(stOut.data(), how); aheadRt++; };
         return onCore(f) && r != 0;
     };
     juce::String said;
@@ -969,7 +989,7 @@ bool LoafBreakerProcessor::placeImage(const juce::MemoryBlock& image, int roles,
                 histNow();
                 twin.stateWhole(stOut.data(), stRaw.data(), stC.data(), keep ? 1 : 0);
                 int r = 0;
-                auto f = [&](Core& c) { r = c.statePut(stOut.data(), k < 5 ? 1 : 2); };
+                auto f = [&](Core& c) { r = c.statePut(stOut.data(), k < 5 ? 1 : 2); aheadRt++; };
                 placed = onCore(f) && r != 0;
             }
             if (placed) rolesWant = roles;
@@ -1230,6 +1250,7 @@ void LoafBreakerProcessor::hearOver(std::vector<float>&& lr)
     std::swap(preview, lr);
     previewN = preview.size() / 2;
     previewAt = 0.0;
+    for (int c = 0; c < 2; ++c) { previewEase[c] += previewWas[c]; previewWas[c] = 0.0f; }
 }
 
 bool LoafBreakerProcessor::putKicksFm1(juce::MemoryBlock& fm1, const std::vector<juce::MemoryBlock>& blobs, const std::vector<uint8_t>& to)
@@ -1276,6 +1297,7 @@ LoafBreakerProcessor::~LoafBreakerProcessor()
     ctl.stop();
     if (worker) worker->stopThread(4000);
     dirtyMark.cancelPendingUpdate();
+    library.reset();                     // (its threads ask this plugin)
     const juce::ScopedLock tl(twinLock);
     twin.unload();
     const juce::ScopedLock sl(lock);

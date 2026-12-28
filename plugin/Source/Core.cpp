@@ -111,7 +111,7 @@ bool Core::load(juce::String& error)
     LB_FN(look, "lb_look") LB_FN(lookKeep, "lb_look_keep") LB_FN(drop, "lb_drop") LB_FN(fn, "lb_fn") LB_FN(fnOn, "lb_fn_on")
     LB_FN(patSize, "lb_pat_size") LB_FN(patRead, "lb_pat_read") LB_FN(patInfo, "lb_pat_info") LB_FN(patPut, "lb_pat_put") LB_FN(fm1PutPats, "lb_fm1_put_pats") LB_FN(patRender, "lb_pat_render")
     LB_FN(patOwns, "lb_pat_owns") LB_FN(patOwn, "lb_pat_own") LB_FN(chains, "lb_chains") LB_FN(chainDo, "lb_chain_do") LB_FN(kkeys, "lb_kkeys") LB_FN(kkeysDo, "lb_kkeys_do")
-    LB_FN(drumSize, "lb_drum_size") LB_FN(drumRead, "lb_drum_read") LB_FN(drumPut, "lb_drum_put") LB_FN(drumRender, "lb_drum_render")
+    LB_FN(drumSize, "lb_drum_size") LB_FN(drumRead, "lb_drum_read") LB_FN(drumPut, "lb_drum_put") LB_FN(drumRender, "lb_drum_render") LB_FN(drumName, "lb_drum_name") LB_FN(pieceCrc, "lb_piece_crc")
     LB_FN(kickPicOf, "lb_kick_pic_of") LB_FN(kickName, "lb_kick_name") LB_FN(kickPut, "lb_kick_put") LB_FN(kickMix, "lb_kick_mix") LB_FN(bankSwap, "lb_bank_swap")
 #undef LB_FN
     if (abi() != LB_ABI) {
