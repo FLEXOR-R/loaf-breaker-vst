@@ -593,6 +593,13 @@ static void drums(int round)
     char nm[24], n2[24];
     int v = round & 1 ? round >> 1 & 1 : R(3), i, k, to, from, live, r;
     ok(n && n <= 128, "a drum's size", what);
+    if (round % 3 == 0) {                 /* (the LABs of 0.9.138: still in a save, still heard) */
+        static lb_xpart_t lp[32];
+        for (i = L.lb_x_parts_(v + 1, lp, 32) - 1; i >= 0; i--)
+            if (!strcmp(lp[i].sect, "LAB"))
+                L.lb_x_step_(lp[i].ad, R(4), 5 + R(20), 0);
+        run(&L, SEC / 10);
+    }
     if (round & 1) {             /* (a hit out of a break) */
         static lb_xpart_t dp[32];
         for (i = L.lb_x_parts_(v + 1, dp, 32) - 1; i >= 0 && strcmp(dp[i].part, "BREAK"); i--) {}
@@ -707,13 +714,16 @@ static void banks(uint8_t *was, uint32_t n)   /* a longer one under the music, t
     play(&L, 1);
     L.lb_break_go_(3);
     run(&L, SEC);
-    for (t = 0; t < 2; t++) {             /* playing one break; one coming in */
+    for (t = 0; t < 8; t++) {             /* playing one break; one coming in, its second bar being written (1 .. 7 ms into the loop it begins with) */
         const uint32_t on = t ? n + 168u : n;
         memcpy(old, t ? nb : was, on);
         L.lb_bank_(old, on), Q.lb_bank_(t ? nb : was, on);
         if (t) {
-            L.lb_break_go_(5);
-            run(&L, SEC / 2 + R(SEC / 4));
+            L.lb_break_go_(4 + t);
+            run(&L, SEC / 4);
+            for (i = 0, k = 0; i < 9000 && (L.lb_seq_(&q), !k || q.bstep); i++)   /* (the loop's next first step) */
+                k |= q.bstep == 31, run(&L, SEC / 1000);
+            run(&L, SEC / 1000 * (t - 1));
         }
         twice(&Q, &A);
         A.lb_bank_(old, on);

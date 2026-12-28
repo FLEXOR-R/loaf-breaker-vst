@@ -694,7 +694,7 @@ static void pc_bar_move(bar_rd_t *b, const uint8_t *old, uint32_t on, const uint
 {
     const uint8_t *r = b->r.p;
     uint32_t i;
-    if (b->i >= b->end || !r || (uintptr_t)r - (uintptr_t)old >= on)
+    if (!r || (uintptr_t)r - (uintptr_t)old >= on)   /* (its first bar whole, it may still wait for the loop to read the second from there) */
         return;
     for (i = 0; i < n_bank; i++) {
         const bank_slot_t *a = bank_check(old, on, i), *z = bank_check(p, n, i);
