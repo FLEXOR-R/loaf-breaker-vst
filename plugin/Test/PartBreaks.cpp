@@ -1,6 +1,8 @@
 // lbparts breaks: the player's own breaks (OwnBreaks.h, BreakCut.h). Every sound here is made here: kicks, snares and hats out of sines and noise.
 #include "Parts.h"
 #include "../Source/BreakCut.h"
+#include "../Source/OwnBreaks.h"
+#include <juce_audio_formats/juce_audio_formats.h>
 #include <cmath>
 
 namespace parts
@@ -162,6 +164,250 @@ void cuts()                                       // what is cut: as long as its
     check(breakcut::barsFrom(x.size(), 44100.0, 175.0, 0.0) == 2 && breakcut::barsFrom(x.size(), 44100.0, 175.0, 0.5) == 1 && breakcut::barsFrom(x.size(), 44100.0, 175.0, 60.0) == 0, "the bars there are");
     check(std::abs(breakcut::attackNear(x.data(), x.size(), 44100.0, 0.33, 0.05) - 4 * 15.0 / 175.0) < 0.002, "the nearest hit");
 }
+
+// ---- files, the project, the cores ----
+struct Home                                       // a folder of its own for what the plugin would keep in the player's Documents
+{
+    juce::File was = Fm1Desk::homeAt, dir = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("lbparts-breaks-" + juce::Uuid().toString());
+    Home() { dir.createDirectory(); Fm1Desk::homeAt = dir; }
+    ~Home() { dir.deleteRecursively(); Fm1Desk::homeAt = was; }
+};
+juce::File sound(const juce::File& f, const std::vector<float>& x, double rate, int chans = 1, int bits = 16, float right = 1.0f)
+{
+    f.getParentDirectory().createDirectory();
+    f.deleteFile();
+    juce::AudioFormatManager m;
+    m.registerBasicFormats();
+    std::unique_ptr<juce::OutputStream> o = f.createOutputStream();
+    juce::AudioBuffer<float> b(chans, (int) x.size());
+    for (int c = 0; c < chans; ++c) for (size_t i = 0; i < x.size(); ++i) b.setSample(c, (int) i, c ? right * x[i] : x[i]);
+    auto w = m.findFormatForFileExtension(f.getFileExtension())->createWriterFor(o, juce::AudioFormatWriterOptions().withSampleRate(rate).withNumChannels(chans).withBitsPerSample(bits));
+    check(w != nullptr && w->writeFromAudioSampleBuffer(b, 0, b.getNumSamples()), "written: " + f.getFileName());
+    return f;
+}
+OwnBreaks::Draft drafted(P& p, int id)            // (once it isn't being read, nor added)
+{
+    OwnBreaks::Draft d;
+    for (const double t0 = nowMs(); nowMs() - t0 < 60000.0; wait(2)) {
+        uint32_t n = 0;
+        if (p.ownBreaks->draftIfNew(id, n, d) && d.state != OwnBreaks::Draft::Reading && d.state != OwnBreaks::Draft::Adding) return d;
+    }
+    check(false, "a draft that never ends");
+    return d;
+}
+struct Did { std::atomic<bool> there { false }; bool ok = false; int number = -1; juce::String say; };
+template <class F> std::shared_ptr<Did> did(F f)   // (what answers later)
+{
+    auto d = std::make_shared<Did>();
+    f([d](bool ok, int n, const juce::String& s) { d->ok = ok, d->number = n, d->say = s; d->there = true; });
+    for (const double t0 = nowMs(); ! d->there && nowMs() - t0 < 60000.0;) wait(2);
+    check(d->there, "answered");
+    return d;
+}
+std::shared_ptr<Did> added(P& p, int id) { return did([&](OwnBreaks::Then t) { p.ownBreaks->add(id, t); }); }
+std::shared_ptr<Did> out(P& p, int n) { return did([&](OwnBreaks::Then t) { p.ownBreaks->takeOut(n, t); }); }
+std::vector<float> played(Rig& r, int blocks)
+{
+    std::vector<float> v;
+    r.run(blocks, [&](const juce::AudioBuffer<float>& b, const juce::MidiBuffer&) { for (int i = 0; i < b.getNumSamples(); ++i) v.push_back(b.getSample(0, i)); });
+    return v;
+}
+double loud(const std::vector<float>& v) { double s = 0.0; for (float x : v) s += (double) x * x; return std::sqrt(s / juce::jmax((size_t) 1, v.size())); }
+int inHand(P& p) { int n = -1; p.silent(false, [&](Core& c) { n = c.get(0); }); return n; }
+juce::String nameAt(P& p, int i) { char t[32] = {}; p.silent(false, [&](Core& c) { c.breakName(i, t, sizeof t); }); return juce::String(t).trim(); }
+
+void files(const Home& h, P& p)                   // every format, what is said, the numbers a hand changes
+{
+    using D = OwnBreaks::Draft;
+    auto& o = *p.ownBreaks;
+    const auto dir = h.dir.getChildFile("dropped");
+    const Made m { 176.0, 48000.0 };
+    const auto x = loop(m);
+    int n = 0;
+    for (const char* e : { ".wav", ".aiff", ".flac", ".ogg" }) {
+        const auto f = sound(dir.getChildFile("My Loop" + juce::String(e)), x, m.rate, 2, 16, n++ & 1 ? -1.0f : 1.0f);   // (its sides each other's opposite: still a sound)
+        check(OwnBreaks::reads(f.getFullPathName()), "a sound's name");
+        const int id = o.drop(f);
+        const auto d = drafted(p, id);
+        check(d.state == D::Ready && std::abs(d.bpm - 176.0) <= 0.1 && d.start < 0.002 && d.bars == 2 && d.name == "MYLOOP 176" && d.pic.size() == 2 * OwnBreaks::COLS && d.number < 0,
+              juce::String(e) + ": " + juce::String(d.bpm) + " " + juce::String(d.start) + " " + d.name + " " + d.say);
+        o.close(id);
+    }
+    check(! OwnBreaks::reads("/a/b.txt") && ! OwnBreaks::reads("wav"), "not a sound's name");
+    {   // by hand: at once, said
+        const int id = o.drop(sound(dir.getChildFile("loop90.wav"), loop({ 90.0 }), 44100.0));
+        auto d = drafted(p, id);
+        check(std::abs(d.bpm - 180.0) < 0.05 && d.say == "A loop of 4 bars at 180 BPM, the first two taken.", d.say);
+        o.half(id);
+        d = drafted(p, id);
+        check(std::abs(d.bpm - 90.0) < 0.05 && d.barsThere == 2 && d.bars == 2 && d.name == "LOOP90 90" && d.say == "2 bars from there at 90 BPM.", d.name + " " + d.say);
+        o.twice(id), o.setStart(id, 4 * 15.0 / 180.0 * 16 / 4 * 3 + 0.01);   // (bar 4, a little late)
+        d = drafted(p, id);
+        check(d.bars == 1 && std::abs(d.start - 4.0) < 0.002 && d.say == "1 bar from there at 180 BPM. One bar plays twice.", juce::String(d.start, 4) + " " + d.say);
+        o.setStart(id, d.seconds), o.setBpm(id, 1000.0), o.setName(id, "a name too long for it");
+        d = drafted(p, id);
+        check(d.bpm <= 300.0 && d.name == "A NAME TOO L" && d.barsThere == 0 && d.say.startsWith("Less than one bar"), d.name + " " + d.say);
+        const auto a = added(p, id);
+        check(! a->ok && a->say.startsWith("Less than one bar"), a->say);
+        o.setName(id, "");
+        check(drafted(p, id).name == "LOOP90 300", "its own name again");
+        o.close(id);
+        uint32_t s = 0;
+        check(! o.draftIfNew(id, s, d) && ! added(p, id)->ok, "closed: gone");
+    }
+    {   // what can't be one
+        struct Bad { const char* name; std::function<void(const juce::File&)> make; const char* say; };
+        const Bad BAD[] = {
+            { "silence.wav", [&](auto& f) { sound(f, std::vector<float>(90000, 0.0f), 44100.0); }, "There is no sound in this file." },
+            { "none.wav", [&](auto& f) { sound(f, {}, 44100.0); }, "There is no sound in this file." },
+            { "kick.wav", [&](auto& f) { std::vector<float> k(40000, 0.0f); Noise r; hit(k, 44100.0, 0.0, 0, 0.8f, r); sound(f, k, 44100.0); }, "This is one hit, not a loop." },
+            { "text.wav", [&](auto& f) { f.replaceWithText("not a sound"); }, "This file can't be read." },
+            { "empty.flac", [&](auto& f) { f.create(); }, "This file can't be read." },
+            { "gone.wav", [&](auto&) {}, "The file isn't there any more." },
+            { "long.wav", [&](auto& f) { sound(f, std::vector<float>(4000 * 60 * 12, 0.1f), 4000.0); }, "This file lasts 12 minutes." } };
+        for (auto& b : BAD) {
+            const auto f = dir.getChildFile(b.name);
+            b.make(f);
+            const int id = o.drop(f);
+            const auto d = drafted(p, id);
+            check(d.state == D::Refused && d.say.startsWith(b.say), juce::String(b.name) + ": " + d.say);
+            check(! added(p, id)->ok, "and not added");
+            o.close(id);
+        }
+        // a file cut in its middle: an answer, whatever it is
+        juce::MemoryBlock whole;
+        const auto f = sound(dir.getChildFile("cut.flac"), x, m.rate);
+        f.loadFileAsData(whole);
+        f.replaceWithData(whole.getData(), whole.getSize() / 2);
+        const int id = o.drop(f);
+        check(drafted(p, id).say.isNotEmpty(), "a file cut short: something said");
+        o.close(id);
+    }
+}
+
+void kept(const Home& h)                          // into the project and the cores, played, saved, opened again, taken out
+{
+    const auto dir = h.dir.getChildFile("dropped");
+    Rig a;                                        // a project as it was before there were own breaks: its sound is what it was, to the sample
+    a.press(LB_PLAY);
+    a.run(40);
+    const auto before = project(a.p);
+    const int BANK = (int) a.p.breaks().size();
+    Rig q(44100.0, 256, &before), r(44100.0, 256, &before);
+    q.press(LB_PLAY), r.press(LB_PLAY);
+    auto same = [&](int blocks, const char* what) {
+        const auto x = played(q, blocks), y = played(r, blocks);
+        size_t at = 0;
+        while (at < x.size() && x[at] == y[at]) ++at;
+        check(at == x.size() && loud(x) > 0.01, juce::String(what) + ": not the same from frame " + juce::String((juce::int64) at) + ", loud " + juce::String(loud(x)));
+    };
+    same(300, "two of one project");
+    auto& o = *r.p.ownBreaks;
+    const int id = o.drop(sound(dir.getChildFile("Mine 185bpm.wav"), loop({ 185.0, 48000.0, 0.2 }), 48000.0));
+    auto d = drafted(r.p, id);
+    const auto in = added(r.p, id);
+    check(in->ok && in->number == BANK && in->say == "MINE 185 is in the project.", in->say);
+    same(500, "a break added while it plays");
+    check((int) r.p.breaks().size() == BANK + 1 && r.p.breaks().back().name == "MINE 185" && r.p.breaks().back().cat == "MY BREAKS" && nameAt(r.p, BANK) == "MINE 185" && nameAt(r.p, BANK - 1) == a.p.breaks().back().name,
+          "it has the number after the plugin's last: " + r.p.breaks().back().name + " " + nameAt(r.p, BANK));
+    check(o.list().size() == 1 && o.list()[0].bytes > 1000, "listed");
+    std::printf("a break of 2 bars at 185 BPM: %d KB in a project, %.0f KB as it is\n", (int) o.list()[0].bytes / 1024, 2 * 240.0 / 185.0 * 88.2 / 1.024);
+    d = drafted(r.p, id);
+    check(d.state == OwnBreaks::Draft::Added && d.number == BANK, "its draft says so");
+    {   // the same file again: the same break
+        const int again = o.drop(h.dir.getChildFile("dropped/Mine 185bpm.wav"));
+        d = drafted(r.p, again);
+        check(d.number == BANK && d.say == "Already in this project: MINE 185." && added(r.p, again)->number == BANK && (int) r.p.breaks().size() == BANK + 1, "twice the same: " + d.say);
+        o.setBars(again, 1);                      // cut otherwise: another one, under another name
+        const auto b = added(r.p, again);
+        check(b->ok && b->number == BANK + 1 && r.p.breaks().back().name == "MINE2 185", "cut otherwise: " + b->say + " " + r.p.breaks().back().name);
+        const auto k = o.kept();
+        check(k.size() == 1 && k[0].bpm == 185.0 && k[0].bars == 1 && k[0].name == "MINE2 185", "one file in the folder");
+        o.close(again), o.close(id);
+    }
+    // played
+    r.p.breakGo(BANK);
+    r.run(700);
+    check(inHand(r.p) == BANK, "it plays");
+    float w[2 * 64] {};
+    int bars = 0;
+    r.p.silent(false, [&](Core& c) { c.waveMM(w, 64); lb_model_t m; c.model(&m); bars = c.get(3); });
+    check(bars == (int) std::lround(480.0 / 185.0 * 44100.0), "as long as it was cut: " + juce::String(bars));
+    const auto lone = played(r, 300);
+    check(loud(lone) > 0.01, "and is heard");
+    {   // used: not taken out; the pattern that asks for it is told
+        check(r.p.hand("P5'S BREAK", [&](Core& c) { return c.patOwn(4, 1, BANK + 1) != 0; }), "a pattern's own break");
+        auto t = out(r.p, BANK);
+        check(! t->ok && t->say == "MINE 185 is used by PATTERN 5, THE BREAK IN HAND. Give them another break first.", t->say);
+        t = out(r.p, BANK + 1);
+        check(t->ok && r.p.breaks()[(size_t) BANK + 1].name.isEmpty() && o.list().size() == 1, t->say);
+        check(! out(r.p, BANK + 1)->ok && ! out(r.p, 3)->ok, "nor twice, nor the plugin's");
+    }
+    // saved, opened again: here by another instance, and by one that plays
+    const auto saved = project(r.p);
+    const auto one = played(r, 400);
+    {
+        Rig s(44100.0, 256, &saved);
+        check((int) s.p.breaks().size() == BANK + 2 && s.p.breaks()[(size_t) BANK].name == "MINE 185" && s.p.breaks()[(size_t) BANK + 1].name.isEmpty() && inHand(s.p) == BANK && s.p.ownBreaks->list().size() == 1,
+              "opened again: its breaks at their numbers");
+        s.press(LB_PLAY);
+        s.run(400);
+        check(loud(played(s, 300)) > 0.01, "and heard");
+        const auto pcm = [](P& p, int n) { const auto z = p.ownBreaks->now(); return z->v[(size_t) (n - z->base)].b->pcm; };
+        check(pcm(s.p, BANK) == pcm(r.p, BANK), "the same to the last bit");
+        // another one there: the number taken out isn't given again
+        const int nid = s.p.ownBreaks->drop(sound(dir.getChildFile("Other.wav"), loop({ 200.0 }), 44100.0));
+        const auto n = drafted(s.p, nid);
+        const auto w3 = added(s.p, nid);
+        check(w3->ok && w3->number == BANK + 2 && s.p.breaks().back().name == "OTHER 200", "a number is given once: " + juce::String(w3->number) + " " + w3->say);
+        // the numbers given last time come with the file
+        const int kid = s.p.ownBreaks->drop(h.dir.getChildFile("dropped/Mine 185bpm.wav"));
+        check(drafted(s.p, kid).number == BANK, "known again");
+        check(project(s.p).getSize() > saved.getSize(), "saved with it");
+    }
+    {   // while it plays: the project of before, no own break; UNDO: they are back
+        bool ok = false;
+        msg([&] { ok = r.p.openProject(before, "BEFORE"); });
+        check(ok && o.list().empty() && r.p.breaks()[(size_t) BANK].name.isEmpty() && r.p.corePlays(), "a project without them opened over it, the music going on");
+        const auto b2 = project(r.p);
+        check(b2.getSize() < saved.getSize() - 10000, "nothing of theirs in it");
+        r.p.history(P::HistUndo);
+        for (int k = 0; k < 400 && o.list().empty(); ++k) r.run(1), wait(5);
+        check(o.list().size() == 1 && inHand(r.p) == BANK && r.p.breaks()[(size_t) BANK].name == "MINE 185", "UNDO: its breaks are there again");
+        r.p.history(P::HistRedo);
+        for (int k = 0; k < 400 && ! o.list().empty(); ++k) r.run(1), wait(5);
+        check(o.list().empty(), "DONE AGAIN: gone");
+        msg([&] { ok = r.p.openProject(saved, "SAVED"); });
+        check(ok && o.list().size() == 1 && inHand(r.p) == BANK, "and opened over it");
+    }
+    {   // two breaks for one number: the core starts again on the other project, UNDO goes back
+        Rig z(44100.0, 256, &before);
+        const int zid = z.p.ownBreaks->drop(sound(dir.getChildFile("Third.wav"), loop({ 150.0 }), 44100.0));
+        drafted(z.p, zid);
+        check(added(z.p, zid)->number == BANK, "another project's break at the same number");
+        const auto other = project(z.p);
+        bool ok = false;
+        msg([&] { ok = r.p.openProject(other, "OTHER"); });
+        check(ok && r.p.breaks()[(size_t) BANK].name == "THIRD 150" && nameAt(r.p, BANK) == "THIRD 150" && (int) r.p.breaks().size() == BANK + 1, "opened, its break at that number");
+        r.run(100);
+        r.p.history(P::HistUndo);
+        for (int k = 0; k < 600 && r.p.breaks()[(size_t) BANK].name != "MINE 185"; ++k) r.run(1), wait(5);
+        check(nameAt(r.p, BANK) == "MINE 185" && inHand(r.p) == BANK, "UNDO across it: " + nameAt(r.p, BANK));
+    }
+    // damaged, unknown: opened all the same
+    for (const int cut : { 1, 5, 9, 14, 30, 200, 5000 }) {
+        juce::MemoryBlock b = r.p.ownBreaks->save();
+        b.setSize(juce::jmin(b.getSize(), (size_t) cut));
+        OwnBreaks fresh(q.p);
+        fresh.load(b);
+        check(fresh.wanted() != nullptr && fresh.bankAtStart() != nullptr, "cut at " + juce::String(cut));
+    }
+    juce::MemoryBlock later;
+    { juce::MemoryOutputStream w2(later, false); w2.writeInt(7); w2.writeInt(1234); }
+    OwnBreaks fresh(q.p);
+    fresh.load(later);
+    check(fresh.save() == later, "a later version's own breaks: written again as they came");
+}
 }
 
 int partBreaks(const juce::StringArray&)
@@ -169,6 +415,12 @@ int partBreaks(const juce::StringArray&)
     tempos();
     others();
     cuts();
+    Home h;
+    {
+        Rig r;
+        files(h, r.p);
+    }
+    kept(h);
     return 0;
 }
 }
