@@ -362,6 +362,8 @@ struct Play                                       // one run of the plugin in a 
     }
     void to(int block) { run(block - at()); }
     int at() const { return (int) out.size() / 512; }   // (blocks)
+    // the core's count less the frames given out (at 44.1 kHz: some of the core's may never be, where the DAW starts)
+    int64_t shift() const { return p.ahead.now() - (int64_t) out.size() / 2; }
     void starts() { run(40); r.playing = true; }
     bool listens(const LibSound& s) { bool ok = false; msg([&] { ok = p.library->listen(s); }); return ok; }
 };
@@ -411,7 +413,7 @@ void beat(const juce::String& what, const LibSound& s, const std::function<bool(
     const auto was = project(a.p);
     check(a.listens(s) && waits(a.p, Hear::InTheBeat), what + ": it is heard in the beat");
     const auto& ear = a.p.library->ear();
-    const int64_t f0 = ear.seededAt(), f1 = ear.from();
+    const int64_t f0 = ear.seededAt() - a.shift(), f1 = ear.from() - a.shift();   // (frames given out)
     const double ready = ear.readyMs();
     a.to(L);
     check(ear.loops() == 1, what + ": worked out once (" + juce::String(ear.loops()) + ")");
