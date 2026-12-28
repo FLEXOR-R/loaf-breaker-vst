@@ -3,10 +3,11 @@
 #define ALL(X) X(lb_bank) X(lb_init) X(lb_ms) X(lb_audio_ex) X(lb_abi) X(lb_key) X(lb_button) X(lb_turn) X(lb_step) X(lb_set) X(lb_tempo) X(lb_break_go) \
     X(lb_breaks) X(lb_bseq_edit) X(lb_sk_n) X(lb_sk_set) X(lb_x_parts) X(lb_x_read) X(lb_x_turn) X(lb_x_step) X(lb_x_options) X(lb_x_say) X(lb_x_vsay) \
     X(lb_x_list) X(lb_x_put) X(lb_x_pick) X(lb_x_fx_list) X(lb_pic) X(lb_pic_sig) X(lb_twin_size) X(lb_twin_take) X(lb_twin_put) X(lb_twin_serial) \
-    X(lb_state_size) X(lb_state_get) X(lb_state_at) X(lb_state_diff) X(lb_state_step) X(lb_state_put) X(lb_roles)
+    X(lb_state_size) X(lb_state_get) X(lb_state_at) X(lb_state_diff) X(lb_look) X(lb_look_keep) X(lb_drop) X(lb_model) X(lb_view) X(lb_view_edit) X(lb_seq) X(lb_state_step) X(lb_state_put) X(lb_roles)
 #include "testcore.h"
+#include <stddef.h>
 static core_t C, S;                      /* the one that plays; the silent one, which says what a SAVE keeps */
-static uint8_t *A, *B, *D, *raw[4], *plain[4];   /* the whole state, before, after, kept; what a SAVE keeps, as it is and to compare */
+static uint8_t *A, *B, *D, *NEW, *raw[4], *plain[4];   /* the whole state, before, after, kept; what a SAVE keeps, as it is and to compare */
 static uint32_t nst;
 static double ms_now(void)
 {
@@ -125,6 +126,8 @@ static lb_xlist_t L, M;
 static double t_list, t_worst;
 static long n_list;
 static const char *w_worst = "";
+static double t_look;
+static long n_look;
 static void reads(void)
 {
     static lb_xsay_t say[256];
@@ -172,6 +175,18 @@ static void reads(void)
     for (k = 0; k < 4; k++)
         C.lb_pic_sig_(k);
     same("lb_pic_sig", "the four");
+    {
+        static lb_look_t lk;
+        lb_drop_t dr;
+        double t = ms_now();
+        for (k = 0; k < 10; k++)
+            C.lb_look_(&lk);
+        t_look += ms_now() - t, n_look += 10;
+        same("lb_look", "it");
+        C.lb_drop_(&dr);
+        same("lb_drop", "it");
+        ok(dr.to >= 0 && dr.to < 64 && dr.sel >= 0 && dr.sel < 8, "a drop lands on a pattern", "lb_drop");
+    }
 }
 
 /* ---- the values: listed whole, reached by their place and by their text, from anywhere ---- */
@@ -227,6 +242,8 @@ static void values(int i, int k)
     back();
     n = C.lb_x_list_(a, k, &L);
     snprintf(w, sizeof w, "%s, K%d %s", AD[i].name, k + 1, kn[k].name);
+    if (!strcmp(kn[k].name, "TRIM"))     /* (an old save's: the FM-1 takes the knob away once it is at 0) */
+        return;
     ok(n > 0 && n == L.o.n && L.o.cur >= 0 && L.o.cur < n && !strcmp(L.o.v[L.o.cur], kn[k].val), "the value in place is in its list", w);
     if (n < 2 || L.o.more)
         return;
@@ -426,6 +443,193 @@ static void pictures(void)
         }
 }
 
+/* ---- the break as it will be heard: played, step by step ---- */
+static long nstep, nlate, nwho[6], nkept, ncant;
+static lb_model_t md;
+static void pick(lb_xaddr_t a, int k, int i)   /* (value i of its list) */
+{
+    if (C.lb_x_list_(a, k, &M) > 0)
+        C.lb_x_pick_(a, k, M.o.v[i % M.o.n], 0);
+}
+static const lb_xaddr_t GEN = {3, 1, 0, 0}, SPL = {3, 12, 1, 0}, CH1 = {3, 13, 1, 0}, CH2 = {3, 13, 2, 0}, FIL = {3, 13, 3, 0}, BRKT = {3, 3, 1, 0};
+static void seq_on(int on)
+{
+    C.lb_model_(&md);
+    if ((md.bp_state != 0) != on)
+        C.lb_bseq_edit_(5, 0, 0);
+}
+#define STEP_N (offsetof(lb_look_t, s[0].who) - offsetof(lb_look_t, s[0]))   /* (a step but who decided it) */
+static int hard(const lb_look_t *l, int i) { return l->s[i].slice == -1 || l->s[i].cut || l->s[i].stop; }
+static void looks(int rounds)
+{
+    static lb_look_t l, m;
+    static lb_view_t v;
+    static lb_seq_t sq;
+    int r, i, k, fill, stp;
+    for (r = 0; r < rounds; r++) {
+        char w[96], what[160];
+        lb_xknob_t kn[8];
+        const int seq = R(3) > 0, ch = R(3) > 0, sp = R(3) == 0, pat = R(2);
+        let_go(&C), C.lb_twin_put_(LB_TWIN_STATE, NEW);   /* (a new FM-1: no black key latched, RND or a roll, that no look ahead can know) */
+        C.lb_break_go_(R(C.lb_breaks_())), run(&C, 44100);
+        C.lb_x_put_(GEN, 3, 0.0f, 400, 0);   /* (the GENERATOR's FILL: a loop in four thrown in the air as it plays, nobody can say it ahead) */
+        C.lb_step_(12, 0, 0, 0, 0);
+        for (i = 0; pat && i < 12; i++)
+            C.lb_step_(4, 0, R(32), R(4), R(9) - 4);
+        pick(SPL, 0, sp), run(&C, 22050);
+        if (sp)
+            pick(SPL, 2, R(15));
+        for (k = 0; k < 4; k++)
+            pick(CH1, k, ch ? R(100) : 0);
+        pick(CH2, 0, 0), pick(CH2, 1, ch ? R(4) : 0), pick(CH2, 2, ch ? R(3) : 0);
+        fill = R(4) == 0;
+        pick(FIL, 0, fill ? 2 + R(8) : 0), pick(FIL, 1, 2 + R(2)), pick(FIL, 2, R(4)), pick(FIL, 3, R(2));
+        pick(BRKT, 3, R(5) ? 0 : R(4));
+        C.lb_x_read_(&FIL, 1, kn), C.lb_x_read_(&BRKT, 1, kn + 4);
+        snprintf(what, sizeof what, "FILL %s, EVERY %s, %s, %s, BREAK TIME %s", kn[0].val, kn[1].val, kn[2].val, kn[3].val, kn[7].val);
+        for (k = 0; k < 9; k++) {        /* (a ready one with something in it) */
+            if (seq)
+                C.lb_bseq_edit_(2, 1 + R(20), 0);
+            run(&C, 2000);
+            seq_on(seq);
+            run(&C, 2000);
+            if ((C.lb_model_(&md), md.bp_state != 0) == seq)
+                break;
+        }
+        snprintf(w, sizeof w, "round %d:%s%s%s%s%s", r, pat ? " PATTERN" : "", seq ? " BRK SEQ" : "", sp ? " SPLIT" : "", ch ? " CHAOS" : "", fill ? " FILL" : "");
+        ok((C.lb_look_(&l), l.head) == -1, "no place while it is stopped", w);
+        C.lb_button_(LB_PLAY, 1), C.lb_button_(LB_PLAY, 0);
+        for (i = 0; i < 600; i++) {
+            run(&C, 32);
+            C.lb_model_(&md);
+            if (md.step > 1)
+                break;
+        }
+        C.lb_look_(&l);
+        stp = md.step;
+        for (k = 0, i = 0; i < 24000 && k < 70; i++) {   /* (what it said of the step to come, then that step) */
+            run(&C, 32);
+            C.lb_model_(&md);
+            if (md.step == stp) {
+                if (i % 8 == 0)
+                    C.lb_look_(&l);
+                continue;
+            }
+            stp = md.step, k++;
+            run(&C, 160);
+            C.lb_model_(&md);
+            {
+                const int n = l.n ? l.n : 32, j = stp % n;
+                C.lb_look_(&m);
+                if (fill && m.s[j].who == 5 && l.s[j].who != 5)
+                    l = m, nlate++;      /* (a FILL that takes its bar from the first 16th: told as it begins) */
+                if (fill && !j && l.s[j].who == 5 && m.s[j].who != 5)
+                    l = m, nlate++;      /* (a loop of one bar: behind the head, the FILL that has just played) */
+                nstep++, nwho[l.s[j].who]++;
+                ok(m.head == j, "the step playing is its head", w);
+                if (l.s[j].slice >= 0 && !(l.s[j].roll > 7)) {
+                    ok(md.slice == l.s[j].slice, "the slice it said is the one heard", w);
+                    if (verb && md.slice != l.s[j].slice)
+                        printf("   %s\n", what), printf("   step %d: said %d (who %d reps %d roll %d stop %d), heard %d\n", j, l.s[j].slice, l.s[j].who, l.s[j].reps, l.s[j].roll, l.s[j].stop, md.slice);
+                }
+            }
+            C.lb_look_(&l);
+        }
+        ok(k == 70, "it plays", w);
+        /* against the window's other views: the pattern's steps, CHAOS's */
+        C.lb_seq_(&sq);
+        C.lb_view_(4, &v);
+        C.lb_look_(&l);
+        for (i = 0; i < l.n; i++) {
+            if (l.s[i].who == 1 && sq.brk[i][0] >= 2)
+                ok(l.s[i].slice == sq.brk[i][0] - 2 && l.s[i].pitch == (int8_t)sq.brk[i][1] && l.s[i].rev == (sq.brk[i][2] & 1), "a pattern's step is the one SEQ shows", w);
+            if (l.s[i].who == 1 && !sq.brk[i][0])
+                ok(l.s[i].slice == -2, "a step put out in the pattern rings on", w);
+            if (!seq && !fill && !sp && v.ch_heard[i] >= 0)
+                ok(l.s[i].slice == v.ch_heard[i] && l.s[i].rev == v.ch_rev[i] && l.s[i].reps == (v.ch_rat[i] > 1 ? v.ch_rat[i] : 1), "CHAOS's step is the one CHAOS shows", w);
+        }
+        /* written in the pattern, then BRK SEQ and CHAOS out: the same, but what it counted */
+        if (fill)
+            continue;
+        {
+            int cant, was, diff = 0, hd = 0, any = 0;
+            C.lb_button_(LB_PLAY, 1), C.lb_button_(LB_PLAY, 0), run(&C, 9000);
+            C.lb_look_(&l);
+            kept(0);
+            for (i = 0; i < l.n; i++)
+                any |= l.s[i].who == 2 || l.s[i].who == 4, hd += hard(&l, i);
+            cant = C.lb_look_keep_();
+            kept(1);
+            ok((cant < 0) == !any || cant >= 0, "something to write, or nothing done", w);
+            if (cant < 0) {
+                ok(!memcmp(raw[0], raw[1], C.lb_state_size_()), "nothing done, nothing changed", w);
+                continue;
+            }
+            nkept++, ncant += cant;
+            ok(cant >= hd && cant <= l.n, "a silence, a cut, a tape stop counted", w);
+            ok(C.lb_state_diff_(plain[0], plain[1]) == 1u << LB_ST_PATTERN, "the pattern alone is changed", w);
+            if (seq)
+                seq_on(0);
+            pick(CH1, 0, 0), pick(CH1, 2, 0);
+            run(&C, 3000);
+            C.lb_look_(&m);
+            for (i = 0; i < l.n; i++) {
+                was = memcmp(&l.s[i], &m.s[i], STEP_N) != 0;
+                diff += was;
+                if (was && verb && !hard(&l, i) && l.s[i].roll < 8)
+                    printf("   %s step %d: %d %d %d %d roll %d who %d, then %d %d %d %d roll %d who %d\n", w, i, l.s[i].slice, l.s[i].pitch, l.s[i].rev, l.s[i].reps, l.s[i].roll, l.s[i].who,
+                           m.s[i].slice, m.s[i].pitch, m.s[i].rev, m.s[i].reps, m.s[i].roll, m.s[i].who);
+            }
+            ok(diff <= cant, "the pattern alone plays the same steps, but those it counted", w);
+            if (sp) {                    /* (SPLIT out as well: all but its other break's) */
+                pick(SPL, 0, 0), run(&C, 44100);
+                C.lb_look_(&m);
+                for (i = 0, diff = 0; i < l.n && i < m.n; i++)
+                    if (!l.s[i].b && memcmp(&l.s[i], &m.s[i], STEP_N) && ++diff && verb)
+                        printf("   %s step %d: %d %d %d %d roll %d who %d, SPLIT out %d %d %d %d roll %d who %d\n", w, i, l.s[i].slice, l.s[i].pitch, l.s[i].rev, l.s[i].reps, l.s[i].roll, l.s[i].who,
+                               m.s[i].slice, m.s[i].pitch, m.s[i].rev, m.s[i].reps, m.s[i].roll, m.s[i].who);
+                ok(diff <= cant, "and with SPLIT out, all but its other break's", w);
+            }
+        }
+    }
+    let_go(&C), back();
+}
+
+/* ---- a drop comes where lb_drop says, its build as long as it says ---- */
+static void drops(void)
+{
+    static const lb_xaddr_t BLD = {3, 8, 4, 0}, AFT = {3, 8, 2, 0};
+    int r, i;
+    for (r = 0; r < 4; r++) {
+        lb_drop_t a, b;
+        char w[48];
+        float p = 0.0f;
+        int up = 1, seen = 0;
+        C.lb_twin_put_(LB_TWIN_STATE, NEW);
+        pick(AFT, 0, r ? R(67) : 0), pick(BLD, 0, r & 1 ? 0 : 1 + r / 2);
+        C.lb_button_(LB_PLAY, 1), C.lb_button_(LB_PLAY, 0), run(&C, 20000);
+        C.lb_drop_(&a);
+        snprintf(w, sizeof w, "a drop on P%d after %d bars", a.to + 1, a.bars);
+        ok(!a.state && a.prog == 0.0f && a.bars == (r & 1 ? 0 : 1 + r / 2), "nothing asked yet", w);
+        C.lb_view_edit_(6, 2, 0, 0, 0);
+        for (i = 0; i < 3000; i++) {
+            run(&C, 441);
+            C.lb_drop_(&b);
+            if (!b.state && i > 20)
+                break;
+            ok(b.to == a.to && b.bars == a.bars, "it goes on saying where and how long", w);
+            up &= b.state < 2 || b.prog >= p, p = b.state == 2 ? b.prog : p, seen |= b.state == 2;
+        }
+        run(&C, 4410);
+        C.lb_model_(&md);
+        ok(up && (seen || !a.bars), "the build goes from 0 to 1", w);
+        ok(md.pattern == a.to + 1, "it lands where it said", w);
+        if (verb && md.pattern != a.to + 1)
+            printf("   P%d, state %d after %d\n", md.pattern, b.state, i);
+    }
+    C.lb_twin_put_(LB_TWIN_STATE, NEW);
+}
+
 int main(int argc, char **argv)
 {
     static uint8_t *bank;
@@ -453,6 +657,8 @@ int main(int argc, char **argv)
     D = malloc(nst);
     for (i = 0; i < 4; i++)
         raw[i] = malloc(C.lb_state_size_()), plain[i] = malloc(C.lb_state_size_());
+    NEW = malloc(nst);
+    run(&C, 44100), take(NEW);
     addresses();
     printf("%d addresses\n", nad);
     for (r = 0; r < 4; r++) {
@@ -477,6 +683,10 @@ int main(int argc, char **argv)
     printf("  values: %d checks, %d bad, %.1f s\n", checks, bad, (ms_now() - t0) * 1e-3);
     hands(), hands();
     printf("  hands: %d checks, %d bad, %.1f s; %ld changes undone, %ld ways compared with lb_x_turn\n", checks, bad, (ms_now() - t0) * 1e-3, nhand, nturn);
+    looks(20);
+    printf("  looks: %d checks, %d bad, %.1f s; %ld steps heard as said (the break %ld, the pattern %ld, BRK SEQ %ld, SPLIT %ld, CHAOS %ld, FILL %ld, %ld of them as it began); %ld patterns written, "
+           "%ld steps they can't say\n", checks, bad, (ms_now() - t0) * 1e-3, nstep, nwho[0], nwho[1], nwho[2], nwho[3], nwho[4], nwho[5], nlate, nkept, ncant);
+    drops();
     pictures();
     printf("  pictures: %d checks, %d bad, %.1f s; %ld of %ld moved\n", checks, bad, (ms_now() - t0) * 1e-3, nmoved, npic);
     printf("lb_x_list %.3f ms, worst %.2f (%s); lb_x_put %.2f us a detent\n", t_list / (double)n_list, t_worst, w_worst, 1e3 * t_put / (double)detents);
@@ -490,7 +700,8 @@ int main(int argc, char **argv)
         for (i = 0; i < 100; i++)
             C.lb_x_say_(ad, 160, say);
         printf("%ld gauges asked, %ld between two detents\n", nput, near_n);
-        printf("lb_x_say for 160 %.3f ms", (ms_now() - t) * 0.01);
+        printf("lb_look %.3f ms; ", t_look / (double)n_look);
+    printf("lb_x_say for 160 %.3f ms", (ms_now() - t) * 0.01);
         t = ms_now();
         for (i = 0; i < 1000; i++)
             C.lb_pic_sig_(i & 3);

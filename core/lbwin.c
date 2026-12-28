@@ -491,8 +491,170 @@ LB_API int lb_x_fx_list(lb_xaddr_t ad, char (*names)[16], int max, int *cur)
 
 /* TO BUILD: each answers "not there" until then */
 LB_API int lb_x_curve(int what, float *db, int n) { (void)what; memset(db, 0, sizeof *db * (uint32_t)(n > 0 ? n : 0)); return 0; }
-LB_API int lb_look(lb_look_t *o) { memset(o, 0, sizeof *o); o->head = -1; return 0; }
-LB_API int lb_look_keep(void) { return -1; }
-LB_API void lb_drop(lb_drop_t *o) { memset(o, 0, sizeof *o); }
+/* ---- the break as it will be heard ----
+ * the FM-1's own look ahead (dsp/brk.c brk_look, a held key's picture, asked as ui/pads.c bb_set asks it), four times: whole, then with the FILL, the
+ * CHAOS and BRK SEQ out one after the other: a step that isn't the same any more was that one's. The settings put back as the page's own code puts
+ * them (app.c chaos_push) */
+typedef struct { brk_step_t q[32], own[32]; uint8_t who[32], b[32], mv[32]; int n, head; } lk_t;   /* (own: the pattern's and SPLIT's alone; mv: a slice
+                                          * of the pattern's break SPLIT has put elsewhere) */
+static int lk_same(const brk_step_t *x, const brk_step_t *y)
+{
+    const uint32_t rx = x->ratchet > 1u ? x->ratchet : 1u, ry = y->ratchet > 1u ? y->ratchet : 1u;
+    return x->on == y->on && (!x->on || (x->slice == y->slice && x->pitch == y->pitch && !((x->flags ^ y->flags) & 3u) && rx == ry && x->rsv[0] == y->rsv[0]));
+}
+/* A FILL is one bar's: brk_look says it again on the same 16ths of the bars beside it (a picture of one bar needs no better). dt: a step's 16th from now;
+ * 1: it is in a bar where the FILL that plays, or EVERY's, has nothing to do */
+static int lk_past(uint32_t tp, int32_t dt)
+{
+    const uint32_t ev = set2.bc[2], wh = set2.bc[3] >> 4 & 3u;
+    const int32_t b = ((int32_t)tp + dt) >> 4;
+    if (b == (int32_t)(tp >> 4) || wh > 1u || !((ev >= 1u && ev <= 5u) || brk_bcore_moving()))
+        return 0;                        /* (NEXT BEAT may cross the line; one asked by the key and still to come: brk_look knows) */
+    return b < 0 || !(ev >= 1u && ev <= 5u) || ((uint32_t)b + (wh ? 0u : 1u)) % (1u << (ev - 1u)) != 0u;
+}
+static int lk_take(lk_t *o)
+{
+    const brk_break_t *b = brk_get_break();
+    const uint32_t bt = bt_mode();
+    brk_status_t st;
+    brk_step_t q[3][32];
+    uint32_t bits[5], at, tp, pp, i;
+    memset(o, 0, sizeof *o);
+    o->head = -1;
+    if (!b || !b->nslices)
+        return 0;
+    brk_status(&st);
+    at = st.playing && st.step >= 0 ? (uint32_t)st.step & 31u : 0u, tp = st.playing ? st.pat_pos : 0u;
+    pp = bt == 3u ? 2u * tp + (at & 1u) : bt_bpos(tp);   /* (DOUBLE: which of the two by the step itself: phase16 is still under its half as the second begins) */
+    o->n = (int)(pat_len() < 32u ? pat_len() : 32u);
+    if (st.playing && st.step >= 0)
+        o->head = (int)((uint32_t)st.step % (uint32_t)o->n);
+    for (i = 1; i < 5u; i++)
+        bits[i] = brk_look(i, at, pp, tp, o->q);
+    brk_bcore(0u);
+    (void)brk_look(0u, at, pp, tp, q[0]);
+    brk_chaos(0u), brk_chaos2(0u);
+    (void)brk_look(0u, at, pp, tp, q[1]);
+    brk_poly_mix(0u);
+    (void)brk_look(0u, at, pp, tp, o->own);
+    chaos_push();
+    memcpy(q[2], o->own, sizeof q[2]);
+    for (i = 0; i < 32u; i++) {
+        brk_step_t s;
+        int32_t v;
+        int mv;
+        uint8_t w = 0u;
+        brk_step_get(i % (uint32_t)o->n, &s);
+        v = s.slice >= 0 ? s.slice : brk_slice_at(i);
+        if (!s.on || s.slice >= 0 || s.pitch || s.flags || s.ratchet > 1u || s.rsv[0])
+            w = 1u;
+        if (bits[1] >> i & 1u || !lk_same(&q[1][i], &q[2][i]))
+            w = 2u;
+        mv = q[2][i].on && q[2][i].slice != v;
+        if (bits[3] >> i & 1u || mv)
+            w = 3u;
+        if (bits[2] >> i & 1u || !lk_same(&q[0][i], &q[1][i]))
+            w = 4u;
+        v = (int32_t)(i - at);
+        if (lk_past(tp, bt == 1u || bt == 2u ? v * 2 - (int32_t)(tp & 1u) : bt == 3u ? (v + (int32_t)(at & 1u)) >> 1 : v))
+            o->q[i] = q[0][i];
+        if (!lk_same(&o->q[i], &q[0][i]))
+            w = 5u;
+        o->who[i] = w, o->b[i] = bits[3] >> i & 1u, o->mv[i] = mv && !o->b[i];
+    }
+    return 1;
+}
+LB_API int lb_look(lb_look_t *o)
+{
+    lk_t l;
+    int i;
+    const int r = lk_take(&l);
+    memset(o, 0, sizeof *o);
+    o->n = l.n, o->head = l.head;
+    for (i = 0; i < l.n; i++) {
+        const brk_step_t *q = &l.q[i];
+        o->s[i].slice = (int8_t)(q->on & 1u ? q->slice : -2);
+        o->s[i].pitch = q->on & 1u ? q->pitch : 0;
+        o->s[i].rev = q->on & 1u && q->flags & STEP_REVERSE;
+        o->s[i].reps = (uint8_t)(q->on & 1u && q->ratchet > 1u ? q->ratchet : 1u);
+        o->s[i].roll = q->on & 1u && q->slice >= 0 ? q->rsv[0] : 0u;
+        o->s[i].cut = q->on & 1u && q->flags & STEP_CUT;
+        o->s[i].stop = q->on >> 1 & 1u;
+        o->s[i].who = l.who[i];
+        o->s[i].b = l.b[i];
+    }
+    return r;
+}
+/* (through STEP's own way of writing, ui/seq.c step_write, then the step's PITCH, REVERSE, REPEAT, ROLL as its knobs write them: one UNDO for all. A step
+ * the pattern plays by itself already is left as it is, LOOP a LOOP: another break under it goes on as it would) */
+LB_API int lb_look_keep(void)
+{
+    lk_t l, m;
+    const uint8_t at = rec_step, hs = step_hs;
+    const int8_t hk = step_hk;
+    int i, cant = 0, wrote = 0;
+    char t[8] = "P";
+    int any = 0;
+    const int two = brk_get_break() && brk_get_break()->split;   /* (SPLIT in: a LOOP step says another slice once it is out, the two breaks not cut alike) */
+    if (!lk_take(&l))
+        return -1;
+    for (i = 0; i < l.n; i++)
+        any |= !lk_same(&l.q[i], &l.own[i]) || l.mv[i];
+    if (!any)
+        return -1;
+    for (i = 0; i < l.n; i++) {
+        const brk_step_t *q = &l.q[i];
+        uint8_t *b = pat_now()->st[i];
+        if (lk_same(q, &l.own[i]) && !l.mv[i] && !(two && !l.b[i] && b[0] == 1u && (q->slice >= 0 || !(q->on & 1u))))
+            continue;
+        if (!wrote++)
+            undo_what = 0xFFu;           /* (a change of its own, never one with a step written just before) */
+        rec_step = (uint8_t)i;
+        step_write(q->on & 1u && q->slice >= 0 ? (uint32_t)q->slice + 2u : 0u, -1);
+        if (b[0]) {
+            b[1] = (uint8_t)q->pitch;
+            b[2] = (uint8_t)(b[2] | (q->flags & STEP_REVERSE ? 1u : 0u) | (q->ratchet > 1u ? (uint32_t)(q->ratchet - 1u) << 1 & 6u : 0u));
+            sroll_set(set.pattern, (uint32_t)i, q->rsv[0]);
+            pat_step_out((uint32_t)i);
+        }
+    }
+    rec_step = at, step_hs = hs, step_hk = hk;
+    if (!wrote)
+        return -1;
+    (void)lk_take(&m);                   /* (what it says by itself now: a silence, a slice cut short, a tape stop aren't in it, nor a slice CHAOS took from
+                                          * the half A / B keeps for the other break; a roll that climbs or falls is a plain one) */
+    for (i = 0; i < l.n; i++)
+        cant += !lk_same(&l.q[i], &m.own[i]) || (l.q[i].on & 1u && l.q[i].rsv[0] && l.q[i].rsv[1] >= 10u && l.q[i].rsv[1] <= 12u);
+    int_text((int32_t)pat_cur() + 1, t + 1);
+    app_say("WRITTEN IN", t);
+    return cant;
+}
+LB_API void lb_drop(lb_drop_t *o)
+{
+    brk_status_t st;
+    uint8_t full[sizeof pfull];
+    const int8_t dc = ch_dc;
+    const int8_t dr = ch_drow;
+    uint32_t to;
+    brk_status(&st);
+    memcpy(full, pfull, sizeof full);
+    o->sel = (int)drop_sel();
+    o->state = build_p >= 0.0f ? 2 : build_wait ? 1 : 0;
+    o->prog = o->state == 2 ? brk_c01(build_p) : 0.0f;
+    o->bars = o->state ? build_bars : DROP_BARS[set.drop_bars % 5u];
+    to = o->state && ui.drop_pat < NPAT_ALL ? ui.drop_pat : drop_lands();
+    if (!o->state && st.playing) {       /* (a chain playing: one of its own places, drop_start_k's) */
+        uint16_t cat = 0u;
+        int r;
+        ch_drow = ch_dc = -1;
+        r = chain_land(o->bars ? 16u * (uint32_t)o->bars : 1u, &cat);
+        if (r >= 0 && r < 8)
+            to = (uint32_t)set2.chn[ch_dc >= 0 ? ch_dc : ch_run][r] - 1u;
+        ch_drow = dr, ch_dc = dc;
+    }
+    o->to = (int)(to % NPAT_ALL);
+    o->empty = !pat_wrote((uint32_t)o->to);
+    memcpy(pfull, full, sizeof full);
+}
 LB_API int lb_fn(int f, int down) { (void)f; (void)down; return 0; }
 LB_API int lb_fn_on(uint8_t *on, int max) { memset(on, 0, (uint32_t)(max > 0 ? max : 0)); return 0; }
