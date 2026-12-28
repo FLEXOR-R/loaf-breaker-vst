@@ -1,6 +1,7 @@
 // Library.h says what this is
 #include "PluginProcessor.h"
 #include "Library.h"
+#include "Hear.h"
 #include <mutex>
 
 static double nowMs() { return juce::Time::getMillisecondCounterHiRes(); }
@@ -18,10 +19,11 @@ const char* Library::kindName(int kind, int sub)
 static juce::String keyOf(int kind, uint32_t crc) { return juce::String(KINDS[kind].key) + " " + juce::String::toHexString((int) crc).paddedLeft('0', 8).toUpperCase(); }
 juce::File Library::home(int kind) { return kind == LibSound::Kick ? Fm1Desk::kicks() : Fm1Desk::home().getChildFile(KINDS[kind].dir); }
 
-Library::Library(LoafBreakerProcessor& p) : proc(p) {}
+Library::Library(LoafBreakerProcessor& p) : proc(p), hear(std::make_unique<Hear>(p)) {}
 Library::~Library()
 {
     alive->store(false);
+    hear.reset();
     files.signalThreadShouldExit();
     files.notify();
     files.stopThread(20000);
@@ -695,7 +697,15 @@ void Library::load(const juce::MemoryBlock& b)
     }
 }
 
-// ---- taken ----
+// ---- heard, taken ----
+
+bool Library::listen(const LibSound& s)
+{
+    if (! s.there() || s.kind == LibSound::Preset) return false;
+    hear->want(s);
+    return true;
+}
+void Library::leave() { hear->leave(Hear::NextBeat); }
 
 LibSound Library::sound(const LibEntry& e) const
 {
@@ -729,6 +739,7 @@ bool Library::take(const LibSound& s, int place)
         if (at < 0) at = s.kind == LibSound::Kick ? model->kslot - 1 : model->pattern - 1;
         return s.kind == LibSound::Kick ? at < NK && c.kickPut(place < 0 ? -1 : at, b) != 0 : at < NP && c.patPut(at, b) != 0; });
     if (! ok) return false;
+    hear->leave(s.kind == LibSound::Break ? Hear::OnceIn : Hear::NextBeat);   // (it is in the loop that plays now)
     const auto name = s.name.isNotEmpty() ? s.name : juce::String(kindName(s.kind, s.sub));
     proc.editName(s.kind == LibSound::Drum ? juce::String(kindName(s.kind, s.sub)) + ": " + name
                   : s.kind == LibSound::Break ? (place >= 0 ? "PATTERN " + juce::String(place + 1) + "'S BREAK: " : "BREAK: ") + name

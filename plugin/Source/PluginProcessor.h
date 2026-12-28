@@ -11,6 +11,7 @@
 #include "Fm1Desk.h"
 #include "History.h"
 #include "Parts.h"
+#include "Ahead.h"
 
 class HostSide;
 class Library;
@@ -125,7 +126,12 @@ public:
     // a hand's edit in the core that plays, between two blocks, a step of UNDO called `step`; what f answered; any thread but the audio's. f runs on
     // the audio thread: short, nothing allocated, no lock
     bool hand(const juce::String& step, const std::function<bool(Core&)>& f);
-    void hearOver(std::vector<float>&& lr);      // a sound (44.1 kHz stereo) heard over the output, in place of the one heard before
+    void hearOver(std::vector<float>&& lr);      // a sound (44.1 kHz stereo) heard over the output, in place of the one heard before (none: silence)
+    // the loop with a sound of the library in it, worked out ahead and heard in place of the loop that plays (Ahead.h, Hear.cpp); a job in the core that
+    // plays for what it starts from
+    AheadBox ahead;
+    bool aheadSeed(AheadSeed& s);
+    bool corePlays() const { return playingNow.load() != 0; }
     std::unique_ptr<HostSide> hostSide;          // the DAW: its named settings, its transport
     std::unique_ptr<OwnBreaks> ownBreaks;        // breaks made from sound files
     std::unique_ptr<Library> library;            // kicks, patterns, drums, presets, breaks: kept, found, heard, loaded
@@ -412,8 +418,14 @@ private:
     // a kick heard (kickHear): its 44.1 kHz frames, played over the output
     juce::SpinLock previewLock;
     std::vector<float> preview;
-    size_t previewN = 0;                 // (its frames still to be heard, 0 none)
+    size_t previewN = 0;                 // (its frames, 0 none)
     double previewAt = 0.0;
+    float previewWas[2] {}, previewEase[2] {};   // (its last value; one cut short dies away in a few ms: no click)
+    void heardOver(float* l, float* r, int n, float gain);
+    uint32_t aheadRt = 0, tickN = 0;     // (the transport's starts and stops, its clock's ticks)
+    float aheadBpm = 0.0f;
+    uint32_t aheadEpoch() const { return cmdsDone + extDone + aheadRt; }
+    void aheadWatch();                   // each block, its commands in: what was worked out ahead may not be so any more
     std::atomic<float> peakL { 0.0f }, peakR { 0.0f };
     std::vector<float> scopeRing = std::vector<float>(4096, 0.0f);
     std::atomic<int> scopeAt { 0 };

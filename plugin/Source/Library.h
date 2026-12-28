@@ -54,6 +54,7 @@ struct LibAsk
     enum Order { Name, Date, Used } order = Name; // (Date and Used: the latest first)
 };
 
+class Hear;
 class Library : public ProjectPart
 {
 public:
@@ -72,6 +73,13 @@ public:
     void star(const LibEntry& e, bool on);
     void rename(const LibEntry& e, const juce::String& name);
     void tag(const LibEntry& e, const juce::StringArray& words);
+
+    // ---- heard before it is taken (Hear.h): the music plays: in the loop, from the next beat, until another is, take() or leave(); stopped: alone, once.
+    // Nothing of the project moves ----
+    bool listen(const LibSound& s);               // false: not a kind that can be heard so (a preset)
+    bool listen(const LibEntry& e) { return listen(sound(e)); }
+    void leave();                                 // the loop that plays again, on a beat
+    const Hear& ear() const { return *hear; }     // (what is heard, how fast it came)
 
     // ---- taken and kept (the message thread) ----
     LibSound sound(const LibEntry& e) const;      // (a preset: no block, openPreset reads it)
@@ -104,6 +112,7 @@ public:
 
 private:
     LoafBreakerProcessor& proc;
+    std::unique_ptr<Hear> hear;
     // its thread: one thing after the other
     struct Files : juce::Thread {
         explicit Files(Library& l) : juce::Thread("LOAF BREAKER library"), lib(l) {}
