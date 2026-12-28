@@ -489,8 +489,56 @@ LB_API int lb_x_fx_list(lb_xaddr_t ad, char (*names)[16], int max, int *cur)
     return n;
 }
 
-/* TO BUILD: each answers "not there" until then */
-LB_API int lb_x_curve(int what, float *db, int n) { (void)what; memset(db, 0, sizeof *db * (uint32_t)(n > 0 ? n : 0)); return 0; }
+/* ---- an EQ's curve. The engine's formulas (dsp/kick.c kick_eq_q, kick_eq_db: a bell, a low shelf; the high shelf the same turned round), asked where its
+ * digital bands really are: a band made for `hz` answers at f as its analog one at tan(pi f / 44100) / tan(pi hz / 44100), which is what narrows a bell
+ * near the top; the FM-1's own picture leaves that out. A CLIP or a PHASE of the MID EQ is as loud as its bell, what it does past that is no curve ---- */
+static float cv_db(float f, float hz, float gd, float q, int kind)   /* (kind 0 a bell, 1 a low shelf, 2 a high one) */
+{
+    const float w = tanf(3.14159265f * f / (float)BRK_SR) / brk_tan_pi_c(hz / (float)BRK_SR);
+    return kind == 2 ? gd + kick_eq_db(-gd, q, 1, w) : kick_eq_db(gd, q, kind, w);
+}
+LB_API int lb_x_curve(int what, float *db, int n)
+{
+    static const int8_t FLO[3] = {-24, -59, -87}, FHI[3] = {86, 51, 24};   /* (dsp/kick.c KB_FLO, KB_FHI: how far each band of the PRE EQ goes) */
+    const kick_px_t *x = kpx_now();
+    const kick_me_t *m = kme_now();
+    float hz[4], gd[4], q[4], lev = 0.0f;
+    int kind[4], nb = 0, on = 0, i, j;
+    if (what == 0 && !(x->xoff & 2u) && !co_off(KICK_CO_PREEQ))
+        for (j = 0; j < 3; j++) {
+            const int qs = j == 1 ? x->eq_q : x->eq_qe[j >> 1];
+            if (!x->eq_g[j])
+                continue;
+            gd[nb] = (float)clamp(x->eq_g[j], -KICK_PX_DB, KICK_PX_DB), q[nb] = kick_eq_q(j == 1 ? 1.0f : 0.8f, clamp(qs, KICK_EQ_QLO, 12));
+            hz[nb] = KPX_F0[j] * brk_exp2f_c((float)clamp(x->eq_f[j], FLO[j], FHI[j]) * (1.0f / 12.0f)), kind[nb++] = qs <= KICK_EQ_SH;
+        }
+    if (what == 1 && !ko2_off(KO2_MEQ, BKF_MEQ))
+        for (j = 0; j < 4; j++) {
+            const int qs = m->q[j];
+            on |= kick_me_ty(m, (uint32_t)j) != 0u;
+            if (!m->g[j])
+                continue;
+            gd[nb] = (float)clamp(m->g[j], -KICK_ME_DB, KICK_ME_DB), q[nb] = kick_eq_q(0.8f, clamp(qs, KICK_EQ_QLO, 16));
+            hz[nb] = me_hz(m, (uint32_t)j), kind[nb++] = qs <= KICK_EQ_SH;
+        }
+    if (what == 2) {
+        float p[4];
+        for (j = 0; j < 4; j++) {        /* (dsp/brk_fx.c brk_fx_kick_eq_on: all within a hundredth of the middle, it isn't there) */
+            p[j] = brk_c01(set.keq[j == 3 ? 7u : KEQ_G[j]]);
+            on |= p[j] < 0.49f || p[j] > 0.51f;
+        }
+        for (j = 0; on && j < 3; j++)
+            gd[nb] = (p[j] - 0.5f) * 24.0f, hz[nb] = keq_hz((uint32_t)j), q[nb] = keq_qv((uint32_t)j), kind[nb++] = j == 0 ? 1 : j == 2 ? 2 : 0;
+        lev = on ? (p[3] - 0.5f) * 24.0f : 0.0f;
+    }
+    for (i = 0; i < n; i++) {
+        const float f = 20.0f * brk_exp2f_c(9.96578428f * (float)i / (float)(n > 1 ? n - 1 : 1));   /* (20 Hz to 20 kHz: a thousand times) */
+        db[i] = lev;
+        for (j = 0; j < nb; j++)
+            db[i] += cv_db(f, hz[j], gd[j], q[j], kind[j]);
+    }
+    return on || nb;
+}
 /* ---- the break as it will be heard ----
  * the FM-1's own look ahead (dsp/brk.c brk_look, a held key's picture, asked as ui/pads.c bb_set asks it), four times: whole, then with the FILL, the
  * CHAOS and BRK SEQ out one after the other: a step that isn't the same any more was that one's. The settings put back as the page's own code puts
