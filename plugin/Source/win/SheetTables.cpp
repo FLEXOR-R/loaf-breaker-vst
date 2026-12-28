@@ -102,13 +102,13 @@ enum { DST = 13, DRV = 15, XSB = 27, HRM = 38, SCR = 39, WRK = 42 };
 Table dirtTable()                        // the stages, in the order the sound goes through them
 {
     return {
-        { .title = "DRIVE", .w = 1.1f, .head = dial(K(80), 0), .lines = { line(K(80), 2), line(K(76), 2, "TO THE TAIL|TAIL"), line(K(69), 3, "TO THE PUNCH|PUNCH") }, .fn = DRV },
-        { .title = "ENV", .w = 0.86f, .head = dial(K(88), 0), .lines = { line(K(88), 1), line(K(88), 2), pick(K(88), 3, "ON") } },
-        { .title = "DISTO", .w = 1.02f, .head = dial(K(80), 3), .lines = { line(K(81), 0), line(K(81), 1), line(K(81), 2), line(K(81), 3), line(K(105), 1), line(K(105), 2) }, .fn = DST },
-        { .title = "TABLE", .w = 1.1f, .head = pick(K(80), 1), .lines = { line(K(87), 0, "PLACE"), pick(K(87), 3), line(K(87), 2) }, .pic = "WAVE" },
+        { .title = "DRIVE", .w = 1.06f, .head = dial(K(80), 0), .lines = { line(K(80), 2), line(K(76), 2, "TO THE TAIL|TAIL"), line(K(69), 3, "TO THE PUNCH|PUNCH") }, .fn = DRV },
+        { .title = "ENV", .w = 0.92f, .head = dial(K(88), 0), .lines = { line(K(88), 1), line(K(88), 2), pick(K(88), 3, "ON") } },
+        { .title = "DISTO", .w = 0.98f, .head = dial(K(80), 3), .lines = { line(K(81), 0), line(K(81), 1), line(K(81), 2), line(K(81), 3), line(K(105), 1), line(K(105), 2) }, .fn = DST },
+        { .title = "TABLE", .w = 1.24f, .head = pick(K(80), 1), .lines = { line(K(87), 0, "PLACE"), pick(K(87), 3), line(K(87), 2) }, .pic = "WAVE" },
         { .title = "SCREAM", .w = 1.12f, .head = dial(K(82), 0), .lines = { line(K(111), 2), line(K(82), 1, "TO THE HIT|HIT"), line(K(111), 1), line(K(82), 2), line(K(82), 3), line(K(111), 3) }, .fn = SCR },
         { .title = "HARM", .w = 1.0f, .lines = { line(K(83), 0), line(K(83), 1), line(K(83), 2), line(K(83), 3) }, .pic = "HARM", .fn = HRM },
-        { .title = "WRECK", .w = 1.04f, .head = dial(K(84), 0), .lines = { line(K(84), 1), line(K(84), 2), line(K(84), 3) }, .fn = WRK },
+        { .title = "WRECK", .w = 1.0f, .head = dial(K(84), 0), .lines = { line(K(84), 1), line(K(84), 2), line(K(84), 3) }, .fn = WRK },
         { .title = "XSUB", .w = 0.98f, .head = dial(K(85), 1), .lines = { line(K(85), 0, "UNDER"), line(K(85), 2), line(K(85), 3) }, .fn = XSB },
         { .title = "LAST", .w = 1.02f, .head = dial(K(86), 0), .lines = { pick(K(86), 1), line(K(86), 2), pick(K(86), 3), line(K(110), 2), line(K(110), 3) } },
     };

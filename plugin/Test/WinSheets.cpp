@@ -65,7 +65,7 @@ void pictures(Rig& r, Stack& s)
         for (auto [name, h] : { std::pair<const char*, Hand> { "kick", { Hand::Kick } }, { "kick_drive", hand(Hand::Kick, 0, "DRIVE") }, { "kick_eq", hand(Hand::Kick, 0, "EQ") }, { "snare", { Hand::Drum, 1 } },
                                 { "hat", { Hand::Drum, 2 } }, { "clap", { Hand::Drum, 3 } }, { "break", { Hand::Break } }, { "out", { Hand::Out } }, { "brkseq", { Hand::BrkSeq, 0 } } }) {
             show(r, s, h, z);
-            r.run(120.0);
+            r.run(90.0);
             r.png(juce::String(name) + "_" + z.name);
         }
     }
@@ -245,7 +245,7 @@ void turned(Rig& r, SheetView& v)
             h.group = g;
             msg([&] { r.go.h = h; v.show(h); });
             r.show(v, 1140, 260);
-            r.run(60.0);
+            r.run(40.0);
             std::vector<Set> todo;
             for (auto& q : *table(h.kind, h.n, g)) { todo.push_back(q.head); todo.insert(todo.end(), q.lines.begin(), q.lines.end()); }
             for (auto& s : todo) {
@@ -259,14 +259,14 @@ void turned(Rig& r, SheetView& v)
                 const Pt p((float) k->getWidth() * 0.5f, (float) k->getHeight() * 0.5f);
                 bool moved = false;
                 for (const float by : { 34.0f, -60.0f, 160.0f }) {
-                    r.pull(*k, p, { by, 0.0f }, 0, 3);
+                    r.pull(*k, p, { by, 0.0f }, 0, 2);
                     if ((moved = r.until(140.0, [&] { b = r.x.val(s.a, s.k); return a != b; }))) break;
                 }
                 check(moved, juce::String(w.name) + " " + g + ": " + at(s.a, s.k) + " didn't turn from " + a);
                 ++n;
             }
         }
-        back(r, was, w.name);
+        if (w.h.kind != Hand::Drum || w.h.n == 3) back(r, was, w.name);   // (the three drums in one go)
     }
     check(n > 170, "settings turned by the mouse: " + juce::String(n) + " (" + juce::String(deaf) + " can't now)");
     msg([&] { hist.hide(); });
@@ -479,6 +479,7 @@ int go(const juce::StringArray& args)
         std::unique_ptr<Stack> s;
         std::unique_ptr<SheetView> v;
         msg([&] { s = std::make_unique<Stack>(r.c); v = std::make_unique<SheetView>(r.c); });
+        if (only.isNotEmpty()) show(r, *s, hand(Hand::Kick), SIZES[1]);
         part("pictures", [&] { pictures(r, *s); });
         part("lost", [&] { nothingLost(r); });
         part("reached", [&] { reached(r, *v); });
