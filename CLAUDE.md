@@ -7,6 +7,37 @@ linked, not committed, so no build): keep it in step with the site's vst page; i
 banner-light.png: 7 Dec 2026, FLEXOR: "exactement pareil que sur le GitHub du firmware", not the face and LOAF LORD
 title in black boxes). Reply in French.
 
+## The commercial-grade VST, in lots (28 Dec 2026; branches `next` and `perso/custom`, drafts)
+
+FLEXOR: "EXTRA Objectif : faire de LOAF BREAKER VST un plugin de niveau commercial, en t'inspirant des meilleurs plugins existants sans en copier aucun." RULE 1: "la VST et la FM-1 sonnent pareil. Rien ne
+change le son du moteur ni ce qu'un transfert transporte". One lot at a time, a TEST after each, then their word: "Attends mon retour avant le lot suivant". A reliability, B the window, C presets, D the DAW, E the
+FM-1's link, F installers. After each: coretest, lbtest, pluginval, pictures before and after, the CPU, the same sound proven. Nothing public before "publie"; the firmware, VST-X and the site aren't touched for it.
+
+Their answers (their page « Audit du VST »): all fifteen ideas and the three nobody else can do; first "Lot A, plus l'image du kick, le petit écran et COPY"; "Une seule [fenêtre], sur la base du mode X, choisie sur
+images" (lot B: pictures to pick from first, the old window stays until their yes); what counts most: "Préparer des kicks et des patterns pour la FM-1"; the slices' roles right in new projects, old ones left as they
+sound; the TRACKS arranger out of the window (lot B; what a saved project holds of it kept); no paid signing; free, with a support link.
+
+**Lot A, done:**
+- **Two cores**: the one that plays, and a second copy of the same library never heard (core/lbtwin.c, plugin/Source/Silent.cpp). The first gives a copy of its variables (30 a second while a window is open, and around each
+  gesture); lists, pictures, the kick to listen to, the saved project and the history are worked out in the second, on a thread of their own. The locks, in this order: twinLock, histLock, jobLock, lock. No second copy
+  (it didn't load, or its bounds weren't found): all in place as before (twinState 2).
+- **UNDO, REDO, A | B, A > B** in the top bar of both windows (HistBar.h; Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y): everything a project keeps, each step with its name, put back while it plays (`lb_state_*`, core/lbstate.c). A
+  step is a gesture: closed 0.45 s after its last command, unless a key is held. The history and B aren't saved in the project.
+- **The slices' roles** (`lb_roles`): a new project has the FM-1's own; one saved before (no "LBX1" at its end) keeps those it was heard with; a whole FM-1 brought in, the FM-1's; the BLACK always the FM-1's.
+- **The pages' pictures** (a kick's, a drum's hit; another break's strip): the FM-1 works them out a slice a frame by the clock, which stands still during a frame here, so whole in one, 3 to 8 ms on the audio
+  thread. Now between the frames, a few slices a millisecond (lbcore.c `lb_pic_go`, `lb_ms`), and not at all while nobody looks at the FM-1's screen (`lb_eyes`). A page's new picture made that way in the firmware: cut it here too.
+- The kick's picture is drawn again when what it shows changes; the FM-1's screen is off until asked for (F9, MENU); P1 to P64 in two rows, COPY, PASTE and CLEAR beside them.
+- *A trap*: gcc drops a write to a static that nobody takes the address of when the bytes are then copied over by hand (the silent core made its 4 MB scratch again at every copy, 35 MB a second): `SNAP_BAR()` around each such
+  copy (lbsnap.c, lbtwin.c); twintest looks at it.
+
+**The net** (build.yml; all of it stops the build): coretest; `twintest` (core/twintest.c: the silent core against the playing one, a thousand comparisons a seed); lbtest; `lbsafe SEED GESTURES` (plugin/Test/SafeTest.cpp:
+random gestures undone and done again byte for byte, projects saved and opened as it plays, two instances, both windows); pluginval at level 10 with the window (5 without it before); Steinberg's validator, `-e` (Linux).
+`lbrender PLUGIN PROJECT OUT` (RenderTest.cpp) renders a project the same way each time: two builds compared sample for sample. pluginval itself falls about once in thirty on Linux as a window shuts: a handler of its
+own JUCE (8.0.3) called after it is gone, which JUCE has repaired since; the workflow starts it again only when the kernel says it fell in its own code.
+
+**Measured on Linux**, at 64 frames (1.45 ms a block): every page, knob and key for 28 s with the window open: before, 257 blocks late, the worst 13.3 ms; now none, the worst 0.7 to 0.85 ms. Fourteen projects rendered
+before and after, four of them again on the last build: not one sample differs. Validator 537 of 537 (one failed before). *Not tried*: a DAW, Windows and a Mac by hand, a real FM-1.
+
 ## Two editions, at the firmware's VERSION 39 (28 Dec 2026; branches `next` and `perso/custom`, a draft each, nothing released)
 
 FLEXOR: "je veux une version de la VST aussi avancée que notre avancée actuelle (elle devra fonctionner coompletement avec ma custom)". One code, two plugins:
@@ -19,7 +50,7 @@ FLEXOR: "je veux une version de la VST aussi avancée que notre avancée actuell
   window's SEND reads the FM-1 first (fm1Action 201). kfxm's tail (MY KEYS, the fourth row, EFFECTS 2) and EFFECTS 2's row of kx2 go both ways; a row for a break the VST hasn't is kept as it came. The public core keeps what the BLACK has
   more without showing it (coretest: every byte back). FLEXOR's own FM-1's save, in and out: every byte it uses comes back but the numbers of breaks that save no longer names, which become the first.
 - **The drums' BREAK hits** (a snare or a hat out of a break): the breaks here are at 44.1 kHz, the FM-1's at 22: heard at half rate (`brk_roles_half`) so that "SN 3" is the same slice on both: 8 slices of 2,144 differ in one bit of role.
-- ABI 33: `lb_view` 1 has four rows, 0x202 EFFECTS and 0x102 EFFECTS 2 whatever page is shown; `lb_view_edit` 2 op 2 presses effect 0..31. Mode X: drums' address 13 BREAK, page 9 EFFECTS 2; the drums' parts were named one off since BREAK came.
+- ABI 33 (35 since the lot A above): `lb_view` 1 has four rows, 0x202 EFFECTS and 0x102 EFFECTS 2 whatever page is shown; `lb_view_edit` 2 op 2 presses effect 0..31. Mode X: drums' address 13 BREAK, page 9 EFFECTS 2; the drums' parts were named one off since BREAK came.
 - Mended on the way, in 0.9.138 too: the core's temporary copy was named by the time and a count, the same in two programs started in one millisecond (one crashed, or took the other's core): a name of its own now (Core.cpp).
 - Measured on Linux: an old project (fm1_full.bak) played by the core of 0.9.138 and by both new ones, sample for sample the same (main and the three outputs; nothing held, and FN 0 3 6 7 9 held). Not heard on an FM-1 nor in a DAW.
 
@@ -504,7 +535,7 @@ FLEXOR: "je veux une version de la VST aussi avancée que notre avancée actuell
   prepareToPlay's block at a time (its buffers sized for it; FL Studio's blocks vary); lbtest prepares again with a
   longer maximum and hands blocks of 1 .. 4133 samples.
 - Tests: `plugin/Test/HostTest.cpp` (lbtest PATH.vst3 OUT.wav: loads it as a DAW, 48 kHz, host playing 170 BPM: sound,
-  state reload, silence after stop) and pluginval strictness 5, on Linux and Windows in CI.
+  state reload, silence after stop) and pluginval, on Linux, Windows and Mac in CI (the whole net: the lot A at the top).
 - Download links (26 Nov 2026, FLEXOR: "j'apprécie quand tu me mets un lien de téléchargement directement ici"): each
   reply that brings a TEST or a release gives the zip's direct link (the `vst-test` / `vst-vA.B.C` release's asset)
   once its run has finished.

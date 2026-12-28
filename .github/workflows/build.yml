@@ -95,7 +95,10 @@ jobs:
           (cd "$T" && xvfb-run -a ./lbsafe 1 14)   # (UNDO, REDO, A | B, projects opened, the FM-1 in and out, the pictures: while it plays)
           curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Linux.zip
           unzip -q pv.zip && chmod +x pluginval
-          xvfb-run -a ./pluginval --strictness-level 10 --timeout-ms 300000 --validate "$A/VST3/$NAME.vst3"   # (its window opened and shut too: 28 Dec 2026)
+          # its window opened and shut too (28 Dec 2026). pluginval itself falls about once in thirty on Linux as a window shuts (a handler of
+          # its own JUCE, 8.0.3, called after it is gone; JUCE has repaired it since): again then, and only when the kernel says it fell in its own code
+          n=0; until xvfb-run -a ./pluginval --strictness-level 10 --timeout-ms 300000 --validate-in-process --validate "$A/VST3/$NAME.vst3"; do r=$?; n=$((n+1))
+            if [ $r = 139 ] && [ $n -lt 4 ] && sudo dmesg | tail -5 | grep -q "pluginval.* in pluginval\["; then echo "pluginval fell by itself: again"; else exit $r; fi; done
       - name: Steinberg's own validator
         run: |
           git clone -q --depth 1 --branch v3.8.1_build_84 https://github.com/steinbergmedia/vst3sdk.git sdk
