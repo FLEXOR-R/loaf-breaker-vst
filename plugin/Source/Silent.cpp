@@ -535,9 +535,20 @@ static uint64_t hashOf(const void* p, size_t n, uint64_t h = 1469598103934665603
 }
 uint64_t LoafBreakerProcessor::PicAsk::key() const
 {
-    const int a[4] = { of, i, ms, n };
+    const int a[4] = { of, i + (part << 8), ms, n };
     const uint64_t h = hashOf(a, sizeof a);
     return of == Block && block != nullptr ? hashOf(block->getData(), block->getSize(), h) : h;
+}
+
+// the kick in hand with one layer left (28 Dec 2026, the picture's PARTS): the others' LEVEL at 0 in the silent core, read, and the kick put back as it was
+static void alone(Core& c, int slot, int part, std::vector<uint8_t>& blob)
+{
+    static const uint8_t LAYER[4][2] = { { 68, 70 }, { 69, 0 }, { 71, 0 }, { 75, 0 } };
+    const auto whole = blob;
+    for (int j = 0; j < 4; ++j)
+        for (uint8_t a : LAYER[j]) if (j != part - 1 && a != 0) c.xPut({ 1, a, 0, 0 }, 0, 0.0f, 400, nullptr);
+    if (c.kickRead(nullptr, 0, slot, blob.data()) == 0) blob = whole;
+    c.kickPut(-1, whole.data());
 }
 
 static void measure(LoafBreakerProcessor::Pic& p)   // its peak and its length
@@ -619,7 +630,7 @@ void LoafBreakerProcessor::drawPictures(Core& c, uint32_t cmds)
         uint64_t id = q.of == PicAsk::Drum ? v.drumIs[d] : q.of != PicAsk::Block ? v.kickIs[slot]
                       : q.block != nullptr && q.block->getSize() == kn ? hashOf(q.block->getData(), kn) : 0;
         if (id == 0) continue;           // (none there)
-        const int sz[3] = { q.ms, q.n, q.of == PicAsk::InHand ? beat : 0 };   // (a kick whose SUB or tail follows the tempo)
+        const int sz[3] = { q.ms, q.n, q.of == PicAsk::InHand ? beat + (q.part << 20) : 0 };   // (a kick whose SUB or tail follows the tempo)
         id = hashOf(sz, sizeof sz, id);
         used.insert(id);
         auto it = v.drawn.find(id);
@@ -629,6 +640,7 @@ void LoafBreakerProcessor::drawPictures(Core& c, uint32_t cmds)
             std::shared_ptr<Pic> p;
             if (q.of != PicAsk::Drum) {
                 if (q.of == PicAsk::Block ? q.block != nullptr : c.kickRead(nullptr, 0, slot, v.blob.data()) != 0) {
+                    if (q.of == PicAsk::InHand && q.part > 0 && q.part <= 4) alone(c, slot, q.part, v.blob);
                     c.kickRender(q.of == PicAsk::Block ? static_cast<const uint8_t*>(q.block->getData()) : v.blob.data(), v.lr.data(), (uint32_t) f);
                     p = soundPicture(v.lr.data(), f, q.ms, q.n);
                 }
