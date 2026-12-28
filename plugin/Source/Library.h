@@ -57,7 +57,8 @@ struct LibAsk
 std::shared_ptr<LoafBreakerProcessor::Pic> soundPicture(const float* lr, int frames, int ms, int n);
 
 class Hear;
-class Library : public ProjectPart
+// (a change message, on the message thread, when the list or one of the small pictures asked for is new: nobody has to look by itself)
+class Library : public ProjectPart, public juce::ChangeBroadcaster
 {
 public:
     explicit Library(LoafBreakerProcessor& p);
@@ -65,6 +66,7 @@ public:
 
     // ---- the list (any thread but the audio's; none of them waits) ----
     void look();                                  // the folders and the project read again, by its thread; list() moves when something has
+    void again();                                 // the project alone read again (its sounds, their names), not the folders: after an UNDO, a knob turned
     std::shared_ptr<const LibList> list() const;
     static std::vector<int> find(const LibList& l, const LibAsk& a);   // the places in l.all, in order
     static juce::StringArray tags(const LibList& l);                   // the player's words, once each
@@ -101,6 +103,14 @@ public:
     void keep(const LibSound& s, const juce::String& folder, Then then);
     void keepFrom(int kind, int sub, int place, const juce::String& name, Then then);
     void keepPreset(const juce::String& name, Then then);
+    // files, and folders whole, from anywhere on the disk: copied into the library's own folders (a folder keeps its name there). Nothing is written over: another
+    // sound of the same name has a number after it, the same sound isn't there twice
+    static bool brings(const juce::File& f);      // (its name says one of ours, or it is a folder)
+    void bring(const juce::StringArray& paths, Then then);
+    // a file out of the library: it goes to Documents/LOAF BREAKER/Taken out, never deleted; putBack: where it was
+    void takeOut(const LibEntry& e, Then then);
+    void putBack(Then then);                      // (the last one taken out, then the one before)
+    juce::String takenOut() const;                // its name, "" none
 
     // ---- the project's things by name: its 20 kicks and 64 patterns ----
     juce::String nameOf(int kind, int i) const;   // LibSound::Kick or Pattern; "" the player gave none
@@ -134,7 +144,7 @@ private:
     juce::CriticalSection postLock;
     std::deque<Job> jobs;
     std::atomic<int> todo { 0 };
-    std::atomic<bool> looks { false };
+    std::atomic<bool> looks { false }, agains { false };
     std::shared_ptr<std::atomic<bool>> alive { std::make_shared<std::atomic<bool>>(true) };
     void later(Then then, bool ok, const juce::String& s);   // to the message thread
 
@@ -154,6 +164,7 @@ private:
     void publish();
     bool write(const LibSound& s, const juce::String& folder, juce::String& what);
     static juce::File home(int kind);
+    std::vector<std::pair<juce::File, juce::File>> gone;   // (dataLock) where each was, where it is
     std::atomic<bool> stale { false };            // (a name or a tag changed: the list made again)
 
     mutable juce::SpinLock listLock;

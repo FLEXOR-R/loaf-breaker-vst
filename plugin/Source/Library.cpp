@@ -387,8 +387,8 @@ void Library::publish()
     shownSum = sum;
     out->serial = ++serials;
     std::shared_ptr<const LibList> l = out;
-    const juce::SpinLock::ScopedLockType sl(listLock);
-    shown.swap(l);
+    { const juce::SpinLock::ScopedLockType sl(listLock); shown.swap(l); }
+    sendChangeMessage();
 }
 
 void Library::hayOf(LibEntry& e)
@@ -400,6 +400,11 @@ void Library::hayOf(LibEntry& e)
 void Library::look()
 {
     if (! looks.exchange(true)) post([this] { looks = false; scan(); publish(); });
+}
+
+void Library::again()
+{
+    if (! agains.exchange(true)) post([this] { agains = false; publish(); });
 }
 
 std::shared_ptr<const LibList> Library::list() const
@@ -475,7 +480,7 @@ std::shared_ptr<const LoafBreakerProcessor::Pic> Library::small(int kind, int su
         { const juce::ScopedLock pl(picLock); if (smallAsk.empty()) return; w = smallAsk.back(); smallAsk.pop_back(); }
         std::shared_ptr<const LoafBreakerProcessor::Pic> p;
         const bool k = w.kind == LibSound::Kick;
-        const int ms = k ? 700 : 420, n = k ? 220 : 160, f = ms * 441 / 10;
+        const int ms = k ? 500 : 300, n = 240, f = ms * 441 / 10;   // (as Thumb asks)
         if (benchUp() && w.block->getSize() == (k ? bench.kickSize() : bench.drumSize())) {
             std::vector<float> lr((size_t) f * 2);
             if (k) bench.kickRender(bytes(*w.block), lr.data(), (uint32_t) f); else bench.drumRender(w.sub, bytes(*w.block), lr.data(), (uint32_t) f);
@@ -485,6 +490,7 @@ std::shared_ptr<const LoafBreakerProcessor::Pic> Library::small(int kind, int su
         if (smalls.size() > 3000) smalls.clear();
         smalls[w.key] = std::move(p);
         ++nPics;
+        sendChangeMessage();
     });
     return nullptr;
 }
@@ -593,8 +599,8 @@ void Library::change(const Op& o)
                 e = n;
                 l->serial = ++serials;
                 std::shared_ptr<const LibList> c = l;
-                const juce::SpinLock::ScopedLockType sl(listLock);
-                shown.swap(c);
+                { const juce::SpinLock::ScopedLockType sl(listLock); shown.swap(c); }
+                sendChangeMessage();
                 break;
             }
     }
@@ -928,6 +934,79 @@ void Library::keepPreset(const juce::String& name, Then then)
     proc.getStateInformation(s.block);
     keep(s, {}, then);
 }
+
+// ---- brought in from anywhere, taken out ----
+static int kindOfFile(const juce::File& f)
+{
+    for (int k = 0; k < LibSound::KINDS; ++k) if (k != LibSound::Break && f.hasFileExtension(KINDS[k].ext)) return k;
+    return -1;
+}
+bool Library::brings(const juce::File& f) { return f.isDirectory() || kindOfFile(f) >= 0; }
+
+void Library::bring(const juce::StringArray& paths, Then then)
+{
+    post([this, paths, then] {
+        int in = 0, had = 0, no = 0;
+        auto one = [&](const juce::File& f, const juce::String& folder) {
+            const int k = kindOfFile(f);
+            if (k < 0) return;
+            if (f.isAChildOf(home(k))) { ++had; return; }
+            juce::MemoryBlock b;
+            if (f.getSize() > 64 * 1024 * 1024 || ! f.loadFileAsData(b)) { ++no; return; }
+            Raw r;
+            r.s.kind = k, r.s.block = b;
+            if (k == LibSound::Preset) r.good = b.getSize() > 16 && juce::ByteOrder::littleEndianInt(b.getData()) == 0x4C42524Bu; else if (benchUp()) describe(bench, r);
+            if (! r.good) { ++no; return; }
+            for (auto& [path, o] : onDisk) if (r.crc != 0 && o.good && o.crc == r.crc && o.s.kind == k && juce::File(path).existsAsFile()) { ++had; return; }
+            auto dir = home(k);
+            if (folder.isNotEmpty()) dir = dir.getChildFile(legal(folder, "SOUNDS"));
+            const auto to = dir.createDirectory().wasOk() ? dir.getNonexistentChildFile(f.getFileNameWithoutExtension(), KINDS[k].ext, true) : juce::File();
+            if (to == juce::File() || ! f.copyFileTo(to)) { ++no; return; }
+            onDisk[to.getFullPathName()] = r;     // (read again by scan(), with its date)
+            ++in;
+        };
+        for (auto& p : paths) {
+            const juce::File f(p);
+            if (f.isDirectory())
+                for (const auto& it : juce::RangedDirectoryIterator(f, true, "*", juce::File::findFiles, juce::File::FollowSymlinks::noCycles)) { if (files.threadShouldExit()) return; one(it.getFile(), f.getFileName()); }
+            else one(f, {});
+        }
+        scan();
+        publish();
+        auto n = [](int k, const char* s) { return juce::String(k) + (k == 1 ? " SOUND " : " SOUNDS ") + s; };
+        juce::StringArray a;
+        if (in > 0) a.add(n(in, "BROUGHT IN"));
+        if (had > 0) a.add(n(had, "ALREADY HERE"));
+        if (no > 0) a.add(n(no, "CAN'T BE READ"));
+        later(then, in + had > 0, a.isEmpty() ? juce::String("NO SOUND OF THIS PLUGIN IN THERE") : a.joinIntoString(", "));
+    }, true);
+}
+
+void Library::takeOut(const LibEntry& e, Then then)
+{
+    post([this, f = e.file, name = e.name, kind = e.kind, then] {
+        const auto dir = Fm1Desk::home().getChildFile("Taken out").getChildFile(KINDS[kind].dir);
+        const auto to = f.existsAsFile() && dir.createDirectory().wasOk() ? dir.getNonexistentChildFile(f.getFileNameWithoutExtension(), f.getFileExtension(), true) : juce::File();
+        const bool ok = to != juce::File() && f.moveFileTo(to);
+        if (ok) { const juce::ScopedLock sl(dataLock); gone.push_back({ f, to }); }
+        scan();
+        publish();
+        later(then, ok, ok ? name + " IS TAKEN OUT" : name + " CAN'T BE TAKEN OUT: ITS FILE DOESN'T LET ITSELF BE MOVED");
+    }, true);
+}
+void Library::putBack(Then then)
+{
+    post([this, then] {
+        std::pair<juce::File, juce::File> g;
+        { const juce::ScopedLock sl(dataLock); if (gone.empty()) return; g = gone.back(); gone.pop_back(); }
+        const auto to = g.first.existsAsFile() ? g.first.getNonexistentSibling(true) : g.first;
+        const bool ok = to.getParentDirectory().createDirectory().wasOk() && g.second.moveFileTo(to);
+        scan();
+        publish();
+        later(then, ok, ok ? g.first.getFileNameWithoutExtension() + " IS BACK" : "IT CAN'T BE PUT BACK: IT IS IN " + g.second.getParentDirectory().getFullPathName());
+    }, true);
+}
+juce::String Library::takenOut() const { const juce::ScopedLock sl(dataLock); return gone.empty() ? juce::String() : gone.back().first.getFileNameWithoutExtension(); }
 
 // ---- a line of text ----
 // The mark, then letters and digits alone: the bytes in base 62, eight at a time in eleven letters. The first eight are the head: the length packed (12
