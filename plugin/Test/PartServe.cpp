@@ -173,7 +173,7 @@ void pieces()
     one("chains", [](Core& c) { return c.chainDo(1, 0, 0, 5) == 1; }, [](Core& c) { return c.chainDo(1, 0, 1, 7) == 1; },
         [&](Core& c) { uint32_t s = 0; l.p.chainsIfNew(s, ch); c.chains(&wc); wc.pos = wc.round = 0; return std::memcmp(&ch, &wc, sizeof wc) == 0; });
     static lb_kkeys_t kk, wk;
-    one("kkeys", [](Core& c) { return c.kkeysDo(3, 1, 0) == 1; }, [](Core& c) { return c.kkeysDo(0, 2, 3) == 1; },
+    one("kkeys", [](Core& c) { return c.kkeysDo(3, 1, 0) == 1; }, [](Core& c) { return c.kkeysDo(3, 1, 0) == 1 && c.kkeysDo(0, 2, 3) == 1; },
         [&](Core& c) { uint32_t s = 0; l.p.kkeysIfNew(s, kk); c.kkeys(&wk); return std::memcmp(&kk, &wk, sizeof wk) == 0; });
     static P::EqCurve eq;
     static float db[P::EQ_N];
@@ -216,7 +216,7 @@ void orders()
         }
     });
     check(ks.size() >= 20, "twenty knobs with a gauge (" + juce::String((int) ks.size()) + ")");
-    const auto low = [&] { for (int i : ks) l.p.xTurn(a[(size_t) i / 4], i & 3, -1500); l.go(1500.0); };
+    const auto low = [&] { for (int i : ks) l.p.xTurn(a[(size_t) i / 4], i & 3, -500); l.go(900.0); };
     l.p.xPut(a[0], 0, 0.9f);
     l.go(300.0);
     l.p.xIfNew(s, v);
@@ -436,10 +436,12 @@ void pictures()
     uint32_t s = 0;
     auto block = [&](int k) { auto b = std::make_shared<juce::MemoryBlock>(); l.p.silent(false, [&](Core& c) { b->setSize(c.kickSize()); c.kickRead(nullptr, 0, k, (uint8_t*) b->getData()); }); return b; };
     // the lowest and highest sample of each column, the test's own way; the hit falls in its block a little earlier or later from one time to another
-    auto right = [&](const P::Pic& p, const juce::MemoryBlock& b, int ms, int n) {
+    auto right = [&](const P::Pic& p, const juce::MemoryBlock& b, int ms, int n, int drum = -1) {
         const int f = ms * 441 / 10, most = 512;
         std::vector<float> lr((size_t) (f + most) * 2);
-        l.p.silent(false, [&](Core& c) { c.kickRender((const uint8_t*) b.getData(), lr.data(), (uint32_t) (f + most)); });
+        l.p.silent(false, [&](Core& c) {
+            if (drum < 0) c.kickRender((const uint8_t*) b.getData(), lr.data(), (uint32_t) (f + most));
+            else c.drumRender(drum, (const uint8_t*) b.getData(), lr.data(), (uint32_t) (f + most)); });
         double best = 9.0, big = 0.0;
         for (int late = -most; late <= most; ++late) {
             double far = 0.0;
@@ -493,7 +495,11 @@ void pictures()
     l.p.picsWant({ hand, one, dr });
     check(l.until(3000.0, [&] { l.p.picsIfNew(s, got); return got.count(one.key()) && got.count(dr.key()) && got.count(hand.key()); }), "a block's picture, a drum's");
     if (got.count(one.key())) check(right(*got[one.key()], *one.block, 500, 200), "a block as it sounds");
-    if (got.count(dr.key())) check(got[dr.key()]->peak > 0.01f, "the snare is seen");
+    auto drum = [&] { juce::MemoryBlock b; l.p.silent(false, [&](Core& c) { b.setSize(c.drumSize(), true); c.drumRead(0, -1, (uint8_t*) b.getData()); }); return b; };
+    if (got.count(dr.key())) check(got[dr.key()]->peak > 0.01f && right(*got[dr.key()], drum(), 300, 100, 0), "the snare as it sounds");
+    const auto sn = got[dr.key()];
+    l.p.xTurn(ad(2, 11, 1), 1, 9);
+    check(l.until(2000.0, [&] { l.p.picsIfNew(s, got); return got[dr.key()] != sn; }), "the snare turned: drawn again");
     const auto was = got[hand.key()];
     l.p.xTurn(ad(1, 64), 0, 9);
     check(l.until(2000.0, [&] { l.p.picsIfNew(s, got); return got[hand.key()] != was; }), "turned: drawn again");
