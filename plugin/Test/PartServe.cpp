@@ -153,7 +153,14 @@ void pieces()
     // (`has`: the core answers this one; `edit`: the hand)
     auto one = [&](const char* name, const std::function<bool(Core&)>& has, const std::function<bool(Core&)>& edit, const std::function<bool(Core&)>& same) {
         bool there = false, ok = false;
-        l.p.silent(false, [&](Core& c) { there = has(c); });
+        double ms = 0.0;
+        l.p.silent(false, [&](Core& c) {
+            there = has(c);
+            const double t = parts::nowMs();
+            if (there) for (int i = 0; i < 20; ++i) same(c);
+            ms = (parts::nowMs() - t) / 20.0;
+        });
+        if (juce::SystemStats::getEnvironmentVariable("LB_TIMES", {}).isNotEmpty()) std::printf("%s read in %.3f ms\n", name, ms);
         if (! there) { std::printf("(%s: this core doesn't say it yet)\n", name); return; }
         q.n.clear();
         const bool done = l.p.hand({}, edit);
@@ -183,6 +190,10 @@ void pieces()
     static lb_look_t lk, wl;
     one("look", [](Core& c) { return c.look(&wl) == 1 || wl.n > 0; }, [](Core& c) { return c.step(4, 0, 3, 0, 1) == 1; },
         [&](Core& c) { uint32_t s = 0; l.p.lookIfNew(s, lk); c.look(&wl); wl.head = -1; return std::memcmp(&lk, &wl, sizeof wl) == 0; });
+    static lb_drop_t dw, wd;
+    one("drop", [](Core& c) { c.drop(&wd); return wd.bars > 0; },
+        [](Core& c) { c.drop(&dw); for (int k = 0; k < 4; ++k) for (int d : { 1, -1 }) { c.viewEdit(6, 1, 0, k, d); c.drop(&wd); if (wd.bars != dw.bars) return true; } return false; },
+        [&](Core& c) { uint32_t s = 0; l.p.dropIfNew(s, dw); c.drop(&wd); wd.prog = 0.0f; return std::memcmp(&dw, &wd, sizeof wd) == 0; });
     static uint8_t on[96];
     one("fns", [](Core& c) { return c.fnOn(on, sizeof on) > 0; }, [](Core& c) { return c.fn(1, 1) == 1; },
         [&](Core& c) { uint32_t s = 0; static P::Fns f; l.p.fnsIfNew(s, f); c.fnOn(on, sizeof on); return std::memcmp(f.on, on, sizeof on) == 0 && on[1] != 0; });
