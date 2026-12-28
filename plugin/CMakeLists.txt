@@ -73,6 +73,26 @@ target_compile_definitions(LoafBreaker PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
 target_link_libraries(LoafBreaker PRIVATE LoafAssets juce::juce_audio_utils juce::juce_dsp
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
+# (28 Dec 2026) -DLB_CLAP=ON: a CLAP too, target LoafBreaker_CLAP (Bitwig, Reaper, FL Studio ..). JUCE 9 makes none: clap-juce-extensions does, over the same processor (the same
+# project, the same settings' ids as the VST3's). Off: no package has it. CLAP_DIR: a checkout, with its submodules. Its folder is LOAF BREAKER/, the core and the breaks beside it.
+option(LB_CLAP "A CLAP besides the VST3" OFF)
+if(LB_CLAP)
+    if(DEFINED CLAP_DIR)
+        add_subdirectory(${CLAP_DIR} clap-juce-extensions EXCLUDE_FROM_ALL)
+    else()
+        include(FetchContent)
+        FetchContent_Declare(clap-juce-extensions GIT_REPOSITORY https://github.com/free-audio/clap-juce-extensions.git GIT_TAG b37119e4ddf7da3cc386370ae51831c6b37c0333)
+        FetchContent_MakeAvailable(clap-juce-extensions)
+    endif()
+    clap_juce_extensions_plugin(TARGET LoafBreaker CLAP_ID "${LB_BUNDLE}" CLAP_FEATURES instrument "drum-machine" stereo
+        CLAP_MANUAL_URL "https://flexor-r.github.io/loaf-breaker/manual/" CLAP_SUPPORT_URL "${LB_SOURCE}/issues")
+    # the CLAP beside the VST3 (Test/ClapTest.cpp): lbclap PATH.vst3 PATH.clap: the same settings, one's project opened by the other
+    juce_add_console_app(lbclap PRODUCT_NAME "lbclap")
+    target_sources(lbclap PRIVATE Test/ClapTest.cpp)
+    target_compile_definitions(lbclap PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    target_link_libraries(lbclap PRIVATE clap-core juce::juce_audio_processors juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags)
+endif()
+
 # the host's check (Test/HostTest.cpp): lbtest PATH.vst3 OUT.wav
 juce_add_console_app(lbtest PRODUCT_NAME "lbtest")
 target_sources(lbtest PRIVATE Test/HostTest.cpp)
