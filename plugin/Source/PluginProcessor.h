@@ -87,6 +87,7 @@ public:
     void history(Hist h);
     struct HistView { bool undo = false, redo = false; juce::String undoWhat, redoWhat; int ab = 0; bool abSame = true; juce::String said; uint32_t serial = 0; };
     bool histIfNew(uint32_t& serial, HistView& out);
+    std::atomic<int> handsOn { 0 };              // hands of the window that hold something (XModel's begin, end): their step isn't over before they let go
     void editName(const juce::String& s);        // what the hand is on, for the step's name (the window, as it turns something)
     // a project opened from the window (a preset, a .lbpreset): put in place while it plays when it can be, a step for UNDO
     bool openProject(const juce::MemoryBlock& b, const juce::String& name);

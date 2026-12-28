@@ -59,7 +59,7 @@ void LoafBreakerProcessor::gesture(uint8_t hands)   // a command comes: the stat
 
 void LoafBreakerProcessor::gestureTick()     // (each block) the hand gone for a moment: the state it left
 {
-    if (gestOpen && heldOct == 0 && nowMs() - gestLast > 450.0 && pushClone(TagAfter))
+    if (gestOpen && heldOct == 0 && handsOn.load() <= 0 && nowMs() - gestLast > 450.0 && pushClone(TagAfter))
         gestOpen = false;
 }
 

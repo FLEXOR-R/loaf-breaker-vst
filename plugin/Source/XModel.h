@@ -112,6 +112,7 @@ public:
     // a value's text as a number in its unit: "578 MS", "1.2 K", "+3.5 DB", "1/4"
     struct Num { double v = 0.0; enum Unit { None, Hz, Ms, Db, Semi, Percent, Times, Note } unit = None; bool ok = false; };
     static Num read(const juce::String& text);
+    static int nearest(const juce::StringArray& values, const juce::String& typed);   // (of any list)
     int nearest(Ad a, int k, const juce::String& typed);   // the place in its list of what was typed: the same text, else the nearest number of its unit; -1
 
 private:

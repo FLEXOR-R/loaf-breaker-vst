@@ -362,9 +362,14 @@ void XModel::begin(Ad a, int k)
     Knob& q = kn(a, k);
     if (q.have) { q.wanted = true; ask(knobKey(a, k), false); }   // (its list may hang on another setting: looked at again, the one there used meanwhile)
     else list(a, k);
+    ++proc.handsOn;                      // (one step of UNDO, however long the hand stays still on it)
     if (onGesture) onGesture(a, k, true);
 }
-void XModel::end(Ad a, int k) { if (onGesture) onGesture(a, k, false); }
+void XModel::end(Ad a, int k)
+{
+    --proc.handsOn;
+    if (onGesture) onGesture(a, k, false);
+}
 
 void XModel::hold(Ad a, int k, const juce::String& t, float nm, int i)
 {
@@ -486,15 +491,15 @@ XModel::Num XModel::read(const juce::String& t0)
     r.ok = true;
     return r;
 }
-int XModel::nearest(Ad a, int k, const juce::String& typed)
+int XModel::nearest(Ad a, int k, const juce::String& typed) { const auto* l = list(a, k); return l != nullptr ? nearest(l->v, typed) : -1; }
+int XModel::nearest(const juce::StringArray& v, const juce::String& typed)
 {
-    const auto* l = list(a, k);
-    if (l == nullptr || typed.trim().isEmpty()) return -1;
+    if (typed.trim().isEmpty()) return -1;
     auto flat = [](const juce::String& s) { return s.toUpperCase().removeCharacters(" "); };
     const auto t = flat(typed);
     int starts1 = -1, nStarts = 0;
-    for (int i = 0; i < l->v.size(); ++i) {
-        const auto e = flat(l->v[i]);
+    for (int i = 0; i < v.size(); ++i) {
+        const auto e = flat(v[i]);
         if (e == t) return i;
         if (e.startsWith(t)) { starts1 = i; ++nStarts; }
     }
@@ -502,13 +507,13 @@ int XModel::nearest(Ad a, int k, const juce::String& typed)
     if (! r.ok) return nStarts == 1 ? starts1 : -1;
     int best = -1;
     double far = 0.0;
-    for (int i = 0; i < l->v.size(); ++i) {
-        const auto e = read(l->v[i]);
+    for (int i = 0; i < v.size(); ++i) {
+        const auto e = read(v[i]);
         if (! e.ok || (r.unit != Num::None && e.unit != Num::None && e.unit != r.unit) || (r.unit == Num::Note) != (e.unit == Num::Note)) continue;
         const double d = std::abs(e.v - r.v);
         if (best < 0 || d < far) { best = i; far = d; }
     }
     if (r.v == 0.0 && far > 0.0)         // (0 where nothing is 0: OFF)
-        if (const int off = l->v.indexOf("OFF"); off >= 0) return off;
+        if (const int off = v.indexOf("OFF"); off >= 0) return off;
     return best;
 }

@@ -1,0 +1,243 @@
+// Win.h says what this is
+#include "Loop.h"
+#include "Win.h"
+#if JUCE_LINUX
+ #include <pthread.h>
+ #include <time.h>
+#endif
+
+namespace wins
+{
+static Test* list = nullptr;
+Test::Test(const char* n, int (*f)(const juce::StringArray&)) : name(n), fn(f), next(list) { list = this; }
+int oks = 0, fails = 0;
+void check(bool ok, const juce::String& what) { if (ok) ++oks; else { ++fails; std::printf("FAIL: %s\n", what.toRawUTF8()); } }
+void same(const juce::String& got, const juce::String& want, const juce::String& what) { check(got == want, what + ": \"" + got + "\" in place of \"" + want + "\""); }
+double nowMs() { return juce::Time::getMillisecondCounterHiRes(); }
+void msg(const std::function<void()>& f)
+{
+    if (juce::MessageManager::existsAndIsCurrentThread()) { f(); return; }
+    juce::WaitableEvent e;
+    juce::MessageManager::callAsync([&] { f(); e.signal(); });
+    e.wait();
+}
+
+struct Rig::Window : juce::Component
+{
+    win::Root& root;
+    float zoom = 1.0f;
+    explicit Window(win::Root& r) : root(r) { setOpaque(true); setName("window"); addAndMakeVisible(r); setWantsKeyboardFocus(true); }
+    void paint(juce::Graphics& g) override { g.fillAll(win::col(win::Role::bg)); }
+    void lay(int w, int h, float z)
+    {
+        zoom = z;
+        root.setTransform(juce::AffineTransform::scale(z));
+        root.setBounds(0, 0, w, h);
+        setSize(juce::roundToInt((float) w * z), juce::roundToInt((float) h * z));
+    }
+};
+template <class T, class F> static std::unique_ptr<T> made(F f) { std::unique_ptr<T> q; msg([&] { q = f(); }); return q; }
+
+Rig::Rig(const juce::File& pictures, const juce::MemoryBlock* project)
+    : pp(made<P>([] { return std::make_unique<P>(); })), p(*pp), xp(made<XModel>([this] { return std::make_unique<XModel>(p); })), x(*xp),
+      helpLine(made<win::HelpLine>([] { return std::make_unique<win::HelpLine>(); })), help(*helpLine), c { p, x, help, go }, dir(pictures), clock(juce::Time::currentTimeMillis())
+{
+    go.line = &help;
+    if (project != nullptr) p.setStateInformation(project->getData(), (int) project->getSize());
+    p.setRateAndBufferSizeDetails(44100.0, 256);
+    p.prepareToPlay(44100.0, 256);
+    buf.setSize(juce::jmax(2, p.getTotalNumOutputChannels()), 256);
+    if (dir != juce::File()) dir.createDirectory();
+    msg([this] {
+        p.windowOpen(true);
+        x.clock(true);
+        win::Control::hidesMouse = false;
+        root = std::make_unique<win::Root>();
+        w = std::make_unique<Window>(*root);
+        root->addAndMakeVisible(help);
+        w->lay(640, 400, 1.0f);
+        w->addToDesktop(0);
+        w->setTopLeftPosition(0, 0);
+        w->setVisible(true);
+        win::paintCount = &counted;
+        skin0 = ui::curIndex();
+       #if JUCE_LINUX
+        thread = (void*) pthread_self();
+       #endif
+    });
+    run(300.0);
+}
+Rig::~Rig()
+{
+    msg([this] {
+        win::Menu::shut();
+        ui::setSkin(skin0);
+        win::paintCount = nullptr;
+        x.clock(false);
+        p.windowOpen(false);
+        w.reset();
+        root.reset();
+        helpLine.reset();
+        xp.reset();
+        pp.reset();
+    });
+}
+void Rig::block()
+{
+    juce::MidiBuffer m;
+    buf.clear();
+    p.processBlock(buf, m);
+}
+void Rig::run(double ms, const std::function<void()>& each)
+{
+    for (double end = nowMs() + ms, next = nowMs(); nowMs() < end; next += 5.8) {
+        if (each) each();
+        block();
+        if (const double d = next + 5.8 - nowMs(); d > 1.0) juce::Thread::sleep((int) d); else if (d < -50.0) next = nowMs();
+    }
+}
+bool Rig::until(double ms, const std::function<bool()>& f)
+{
+    bool ok = false;
+    for (const double end = nowMs() + ms;; run(12.0)) {
+        msg([&] { ok = f(); });
+        if (ok || nowMs() > end) return ok;
+    }
+}
+void Rig::show(juce::Component& part, int pw, int ph, float z)
+{
+    msg([&] {
+        for (int i = root->getNumChildComponents(); --i >= 0;) if (auto* k = root->getChildComponent(i); k != &help && k != &part) root->removeChildComponent(k);
+        w->lay(pw, ph + 28, z);
+        root->addAndMakeVisible(part);
+        part.setBounds(0, 0, pw, ph);
+        help.setBounds(8, ph + 2, pw - 16, 24);
+        help.nameWidth(juce::jmin(252, pw / 4));
+        help.toFront(false);
+    });
+    run(60.0);
+}
+void Rig::skin(int i) { msg([&] { ui::setSkin(i); win::skinChanged(*w); }); }
+
+juce::Point<float> Rig::place(juce::Component& k, juce::Point<float> q) { juce::Point<float> r; msg([&] { r = w->getLocalPoint(&k, q); }); return r; }
+void Rig::mouse(juce::Point<float> q, int buttons, int mods)
+{
+    msg([&] {
+        clock += 12;
+        at = q;
+        juce::ModifierKeys::currentModifiers = juce::ModifierKeys(mods | buttons);
+        if (auto* peer = w->getPeer()) peer->handleMouseEvent(juce::MouseInputSource::InputSourceType::mouse, q, juce::ModifierKeys(mods | buttons), 0.0f, 0.0f, clock);
+    });
+}
+void Rig::move(juce::Component& k, juce::Point<float> q) { mouse(place(k, q), held, shift); }
+void Rig::down(juce::Component& k, juce::Point<float> q, int mods, bool right)
+{
+    shift = mods;
+    const auto z = place(k, q);
+    mouse(z, 0, mods);
+    held = right ? juce::ModifierKeys::rightButtonModifier : juce::ModifierKeys::leftButtonModifier;
+    mouse(z, held, mods);
+}
+void Rig::drag(juce::Component& k, juce::Point<float> to, int steps, int mods)
+{
+    if (mods >= 0) shift = mods;
+    const auto a = at, b = place(k, to);
+    for (int i = 1; i <= steps; ++i) { mouse(a + (b - a) * ((float) i / (float) steps), held, shift); if (i % 4 == 0) run(6.0); }
+}
+void Rig::up() { held = 0; mouse(at, 0, shift); shift = 0; msg([] { juce::ModifierKeys::currentModifiers = {}; }); }
+void Rig::click(juce::Component& k, juce::Point<float> q, int mods) { clock += 1000; down(k, q, mods); up(); }
+void Rig::click(juce::Component& k) { click(k, k.getLocalBounds().toFloat().getCentre()); }
+void Rig::right(juce::Component& k, juce::Point<float> q) { clock += 1000; down(k, q, 0, true); up(); }
+void Rig::twice(juce::Component& k, juce::Point<float> q)
+{
+    clock += 1000;
+    down(k, q);
+    const auto z = at;                   // (the second one at the same place of the window, whatever came there)
+    up();
+    held = juce::ModifierKeys::leftButtonModifier;
+    mouse(z, held, 0);
+    up();
+}
+void Rig::wheel(juce::Component& k, juce::Point<float> q, float by)
+{
+    const auto z = place(k, q);
+    mouse(z, 0, 0);
+    msg([&] {
+        juce::MouseWheelDetails d { 0.0f, by, false, false, false };
+        if (auto* peer = w->getPeer()) peer->handleMouseWheel(juce::MouseInputSource::InputSourceType::mouse, z, ++clock, d);
+    });
+}
+void Rig::key(const juce::KeyPress& kp)
+{
+    msg([&] {
+        if (juce::Component::getCurrentlyFocusedComponent() == nullptr) w->grabKeyboardFocus();   // (no window manager gives it here)
+        juce::ModifierKeys::currentModifiers = kp.getModifiers();
+        if (auto* peer = w->getPeer()) peer->handleKeyPress(kp);
+        juce::ModifierKeys::currentModifiers = {};
+    });
+}
+void Rig::type(const juce::String& s) { for (auto t = s.getCharPointer(); ! t.isEmpty(); ++t) key(juce::KeyPress((int) *t, {}, *t)); }
+void Rig::pull(juce::Component& k, juce::Point<float> from, juce::Point<float> by, int mods, int steps) { clock += 1000; down(k, from, mods); drag(k, from + by, steps); up(); }
+void Rig::undo() { run(520.0); msg([this] { p.history(P::HistUndo); }); run(260.0); }
+
+void Rig::count() { msg([this] { counted.clear(); }); }
+int Rig::paints(const juce::String& n) const
+{
+    int s = 0;
+    msg([&] { for (auto& [k, q] : counted) if (n.isEmpty() || k == n) s += q; });
+    return s;
+}
+juce::String Rig::painted() const
+{
+    juce::StringArray a;
+    msg([&] { for (auto& [k, q] : counted) a.add(k + " " + juce::String(q)); });
+    return a.joinIntoString(", ");
+}
+double Rig::cpu() const
+{
+   #if JUCE_LINUX
+    clockid_t id;
+    timespec t {};
+    if (pthread_getcpuclockid((pthread_t) thread, &id) == 0 && clock_gettime(id, &t) == 0) return (double) t.tv_sec * 1000.0 + (double) t.tv_nsec / 1.0e6;
+   #endif
+    return -1.0;
+}
+juce::File Rig::png(const juce::String& name, float scale)
+{
+    if (dir == juce::File()) return {};
+    const auto f = dir.getChildFile(name + ".png");
+    msg([&] {
+        auto* keep = win::paintCount;    // (a picture isn't a paint of the window)
+        win::paintCount = nullptr;
+        const auto i = w->createComponentSnapshot(w->getLocalBounds(), true, scale);
+        win::paintCount = keep;
+        f.deleteFile();
+        if (juce::FileOutputStream o(f); o.openedOk()) juce::PNGImageFormat().writeImageToStream(i, o);
+    });
+    return f;
+}
+}
+
+int main(int argc, char** argv)
+{
+    using namespace wins;
+    juce::StringArray args;
+    for (int i = 2; i < argc; ++i) args.add(argv[i]);
+    const juce::String which = argc > 1 ? argv[1] : "all";
+    return besideTheLoop([&] {
+        int out = 0;
+        std::vector<Test*> all;
+        for (auto* t = list; t != nullptr; t = t->next) all.push_back(t);
+        std::sort(all.begin(), all.end(), [](auto* a, auto* b) { return std::strcmp(a->name, b->name) < 0; });
+        for (auto* t : all)
+            if (which == "all" || which == t->name) {
+                const int o0 = oks, f0 = fails;
+                const double t0 = nowMs();
+                const int r = t->fn(args);
+                std::printf("%s: %d ok, %d FAIL, %.1f s\n", t->name, oks - o0, fails - f0, (nowMs() - t0) / 1000.0);
+                out |= r != 0 || fails > f0 ? 1 : 0;
+            }
+        std::printf("lbwin: %d ok, %d FAIL\n", oks, fails);
+        return out;
+    });
+}
