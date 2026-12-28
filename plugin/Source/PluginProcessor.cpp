@@ -197,25 +197,8 @@ void LoafBreakerProcessor::viewEdit(int kind, int op, int a, int b, int c)
     else if (scope.blockSize2 > 0) cmdBuf[scope.startIndex2] = it;
 }
 
-bool LoafBreakerProcessor::viewIfNew(uint32_t& serial, lb_view_t& out)
-{
-    const juce::SpinLock::ScopedLockType sl(dataLock);
-    if (serial == viewSerial)
-        return false;
-    out = viewBuf;
-    serial = viewSerial;
-    return true;
-}
-
-bool LoafBreakerProcessor::bseqIfNew(uint32_t& serial, lb_bseq_t& out)
-{
-    const juce::SpinLock::ScopedLockType sl(dataLock);
-    if (serial == bseqSerial)
-        return false;
-    out = bseqBuf;
-    serial = bseqSerial;
-    return true;
-}
+bool LoafBreakerProcessor::viewIfNew(uint32_t& serial, lb_view_t& out) { return toldGet(tView, serial, out); }
+bool LoafBreakerProcessor::bseqIfNew(uint32_t& serial, lb_bseq_t& out, bool still) { return toldGet(still ? tBseqStill : tBseq, serial, out); }
 
 void LoafBreakerProcessor::step(int op, int a, int b, int c, int d)
 {
@@ -283,7 +266,7 @@ void LoafBreakerProcessor::coreMs()
         if ((coreMsDone / 15u) % 2u == 0u && windows.load() > 0) {   // (30 a second while the window is open: all it shows, worked out elsewhere)
             if (twinState.load() == 1) pushClone(0);
             else if (twinState.load() == 2) {   // (no silent core on this machine: here, as until 0.9.138)
-                serveWindow(core, cmdsDone, true);
+                serveWindow(core, cmdsDone, true, juce::Time::getMillisecondCounterHiRes());
                 if (! playingNow.load()) servePictures(core);
             }
         }
@@ -300,6 +283,11 @@ void LoafBreakerProcessor::produceCore(int n)
         }
         const int m = (int) std::min<uint64_t>((uint64_t) std::min(n, 256), nextMs - coreFrames);
         core.audioEx(chunk.data(), schunk.data(), (uint32_t) m);
+        float pk[3] = {};                // (KICK, DRUMS, BREAK for the window's levels: the largest since it last looked)
+        for (int i = 0; i < m; ++i)
+            for (int c = 0; c < 3; ++c) pk[c] = juce::jmax(pk[c], std::abs(schunk[(size_t) (3 * i + c)]));
+        for (int c = 0; c < 3; ++c)
+            if (float was = peakStem[c].load(); pk[c] > was && ! peakStem[c].compare_exchange_strong(was, pk[c])) peakStem[c] = pk[c];   // (it looked just now)
         std::copy(chunk.begin(), chunk.begin() + 2 * m, fifo.begin() + 2 * fifoN);
         std::copy(schunk.begin(), schunk.begin() + 3 * m, sfifo.begin() + 3 * fifoN);
         fifoN += m;
@@ -766,25 +754,9 @@ void LoafBreakerProcessor::idlePump()
     runJob();
 }
 
-bool LoafBreakerProcessor::modelIfNew(uint32_t& serial, lb_model_t& out)
-{
-    const juce::SpinLock::ScopedLockType sl(dataLock);
-    if (serial == modelSerial)
-        return false;
-    out = modelBuf;
-    serial = modelSerial;
-    return true;
-}
+bool LoafBreakerProcessor::modelIfNew(uint32_t& serial, lb_model_t& out, bool still) { return toldGet(still ? tModelStill : tModel, serial, out); }
 
-bool LoafBreakerProcessor::keyKnobsIfNew(uint32_t& serial, lb_keyknobs_t& out)
-{
-    const juce::SpinLock::ScopedLockType sl(dataLock);
-    if (serial == kkSerial)
-        return false;
-    out = kkBuf;
-    serial = kkSerial;
-    return true;
-}
+bool LoafBreakerProcessor::keyKnobsIfNew(uint32_t& serial, lb_keyknobs_t& out) { return toldGet(tKey, serial, out); }
 
 void LoafBreakerProcessor::keyKnobTurn(int black, int i, int k, int d)
 {
@@ -844,9 +816,9 @@ bool LoafBreakerProcessor::takeOptions(int id, lb_opts_t& out)
 bool LoafBreakerProcessor::tracksIfNew(uint32_t& serial, std::vector<lb_track_t>& out)
 {
     const juce::SpinLock::ScopedLockType sl(dataLock);
-    if (serial == tracksSerial) return false;
-    out.assign(tracksBuf, tracksBuf + 8);
-    serial = tracksSerial;
+    if (serial == tTracks.n) return false;
+    out.assign(tTracks.v.t, tTracks.v.t + 8);
+    serial = tTracks.n;
     return true;
 }
 
@@ -858,23 +830,32 @@ void LoafBreakerProcessor::trackWrite(const lb_track_t& t)
     trackPending = (uint8_t) (trackPending | 1 << i);
 }
 
-bool LoafBreakerProcessor::seqIfNew(uint32_t& serial, lb_seq_t& out)
+bool LoafBreakerProcessor::seqIfNew(uint32_t& serial, lb_seq_t& out, bool still) { return toldGet(still ? tSeqStill : tSeq, serial, out); }
+bool LoafBreakerProcessor::beatIfNew(uint32_t& serial, Beat& out) { return toldGet(tBeat, serial, out); }
+bool LoafBreakerProcessor::chainsIfNew(uint32_t& serial, lb_chains_t& out) { return toldGet(tChains, serial, out); }
+bool LoafBreakerProcessor::dropIfNew(uint32_t& serial, lb_drop_t& out) { return toldGet(tDrop, serial, out); }
+bool LoafBreakerProcessor::kkeysIfNew(uint32_t& serial, lb_kkeys_t& out) { return toldGet(tKKeys, serial, out); }
+bool LoafBreakerProcessor::lookIfNew(uint32_t& serial, lb_look_t& out) { return toldGet(tLook, serial, out); }
+bool LoafBreakerProcessor::eqIfNew(int what, uint32_t& serial, EqCurve& out) { return toldGet(tEq[juce::jlimit(0, 2, what)], serial, out); }
+bool LoafBreakerProcessor::fnsIfNew(uint32_t& serial, Fns& out) { return toldGet(tFns, serial, out); }
+bool LoafBreakerProcessor::pageIfNew(int kind, uint32_t& serial, lb_view_t& out) { return toldGet(tPage[juce::jlimit(1, 8, kind) - 1], serial, out); }
+bool LoafBreakerProcessor::shaperIfNew(uint32_t& serial, Shaper& out) { return toldGet(tShaper, serial, out); }
+bool LoafBreakerProcessor::ownsIfNew(uint32_t& serial, uint8_t* out)
 {
     const juce::SpinLock::ScopedLockType sl(dataLock);
-    if (serial == seqSerial)
-        return false;
-    out = seqBuf;
-    serial = seqSerial;
+    if (serial == tOwns.n) return false;
+    std::memcpy(out, tOwns.v.b, sizeof tOwns.v.b);
+    serial = tOwns.n;
     return true;
 }
 
 bool LoafBreakerProcessor::patternsIfNew(uint32_t& serial, uint8_t* out)
 {
     const juce::SpinLock::ScopedLockType sl(dataLock);
-    if (serial == patsSerial)
+    if (serial == tPats.n)
         return false;
-    std::memcpy(out, patsBuf, sizeof patsBuf);
-    serial = patsSerial;
+    std::memcpy(out, tPats.v.b, sizeof tPats.v.b);
+    serial = tPats.n;
     return true;
 }
 
@@ -893,6 +874,8 @@ void LoafBreakerProcessor::meters(float& l, float& r)
     l = peakL.exchange(0.0f);
     r = peakR.exchange(0.0f);
 }
+
+void LoafBreakerProcessor::stemMeters(float* kdb) { for (int c = 0; c < 3; ++c) kdb[c] = peakStem[c].exchange(0.0f); }
 
 void LoafBreakerProcessor::mwFeed(float x)   // (a column every mwLen samples: its extremes, its three bands' energy)
 {
@@ -1029,76 +1012,150 @@ void LoafBreakerProcessor::macroPoll()   // (message thread) a read value handed
         }
 }
 
-// ---- mode X (8 Dec 2026): any setting by its address: turned in the core that plays, read in the silent one (serveWindow) ----
-void LoafBreakerProcessor::drainX()
+// ---- any setting by its address (8 Dec 2026): turned in the core that plays, read in the silent one (serveWindow) ----
+static bool sameAd(const lb_xaddr_t& a, const lb_xaddr_t& b) { return std::memcmp(&a, &b, sizeof a) == 0; }
+
+bool LoafBreakerProcessor::XOrders::add(const XOp& x)
 {
-    const juce::SpinLock::ScopedTryLockType tl(xLock);
-    if (! tl.isLocked() || xNops == 0) return;
-    gesture(2);
-    for (int i = 0; i < xNops; ++i) {
-        const XOp& o = xOps[i];
-        if (o.detents) core.xTurn(o.a, o.knob, o.n, nullptr);
-        else core.xStep(o.a, o.knob, o.n, nullptr);
+    for (int i = n; --i >= 0;) {
+        XOp& w = o[(size_t) i];
+        if (w.knob == x.knob && sameAd(w.a, x.a)) {
+            if (x.abs) {
+                const int32_t late = x.abs == 2 ? w.steps : 0;   // (picks in a row: the values between the first and the last)
+                w = x;
+                w.steps += late;
+            }
+            else {
+                w.steps = juce::jlimit(-2000, 2000, w.steps + x.steps);
+                w.dets = juce::jlimit(-2000, 2000, w.dets + x.dets);
+            }
+            return true;
+        }
+        if (w.knob >= 4 || x.knob >= 4) break;   // (another effect, another memory: what the knobs after it are for isn't what those before it were)
     }
-    xNops = 0;
+    if (n >= XMAX) return false;
+    o[(size_t) n++] = x;
+    return true;
 }
 
-void LoafBreakerProcessor::xWant(const std::vector<lb_xaddr_t>& ads)
+void LoafBreakerProcessor::XOrders::drop(int k)
+{
+    n -= k;
+    if (k > 0 && n > 0) std::memmove(static_cast<void*>(o.data()), o.data() + k, sizeof(XOp) * (size_t) n);
+}
+
+// (28 Dec 2026) the audio thread's: what the window asked, taken in a moment, then done for at most about 0.15 ms a block, the rest at the next ones:
+// a knob sent from end to end is a hundred turns of the firmware's own code, 2 us each
+void LoafBreakerProcessor::drainX()
+{
+    {
+        const juce::SpinLock::ScopedTryLockType tl(xLock);
+        if (tl.isLocked() && xWait.n > 0) {
+            int k = 0;
+            while (k < xWait.n && k < 64 && xRun.add(xWait.o[(size_t) k])) ++k;
+            xWait.drop(k);
+        }
+    }
+    if (xRun.n == 0) return;
+    gesture(2);
+    static constexpr int MOST = 32;      // (turned at once: 60 us)
+    const auto until = juce::Time::getHighResolutionTicks() + juce::Time::secondsToHighResolutionTicks(0.00015);
+    int done = 0;
+    while (done < xRun.n && juce::Time::getHighResolutionTicks() < until) {
+        XOp& o = xRun.o[(size_t) done];
+        if (o.abs == 1) {
+            if (core.xPut(o.a, o.knob, o.to, MOST, nullptr) != 0) o.abs = 0;   // (0: not there yet)
+        } else if (o.abs == 2) {
+            if (core.xPick(o.a, o.knob, o.val, nullptr) == 1) o.steps = 0;
+            o.abs = 0;
+        } else if (o.steps != 0) {
+            const int m = juce::jlimit(-MOST / 2, MOST / 2, o.steps);
+            o.steps = core.xStep(o.a, o.knob, m, nullptr) == std::abs(m) ? o.steps - m : 0;   // (less: the end of its list)
+        } else {
+            const int m = juce::jlimit(-MOST, MOST, o.dets);
+            if (m != 0) core.xTurn(o.a, o.knob, m, nullptr);
+            o.dets -= m;
+        }
+        if (o.abs == 0 && o.steps == 0 && o.dets == 0) ++done;
+    }
+    xRun.drop(done);
+}
+
+void LoafBreakerProcessor::xOrder(const XOp& x)
+{
+    const juce::SpinLock::ScopedLockType sl(xLock);
+    xWait.add(x);
+}
+void LoafBreakerProcessor::xStep(lb_xaddr_t a, int knob, int steps) { if (steps != 0) xOrder({ a, (int8_t) knob, 0, 0.0f, {}, steps, 0 }); }
+void LoafBreakerProcessor::xTurn(lb_xaddr_t a, int knob, int detents) { if (detents != 0) xOrder({ a, (int8_t) knob, 0, 0.0f, {}, 0, detents }); }
+void LoafBreakerProcessor::xPut(lb_xaddr_t a, int knob, float to) { xOrder({ a, (int8_t) knob, 1, juce::jlimit(0.0f, 1.0f, to), {}, 0, 0 }); }
+void LoafBreakerProcessor::xPick(lb_xaddr_t a, int knob, const juce::String& val, int steps)
+{
+    XOp o { a, (int8_t) knob, 2, 0.0f, {}, steps, 0 };
+    val.copyToUTF8(o.val, sizeof o.val);
+    xOrder(o);
+}
+
+void LoafBreakerProcessor::xWant(const std::vector<lb_xaddr_t>& ads, bool says)
 {
     const juce::SpinLock::ScopedLockType sl(xLock);
     xN = juce::jmin((int) ads.size(), XMAX);
     for (int i = 0; i < xN; ++i) xAds[i] = ads[(size_t) i];
+    xSayOn = says;
+    xNew = xSayNew = true;
 }
 
 bool LoafBreakerProcessor::xIfNew(uint32_t& serial, std::vector<lb_xknob_t>& out)
 {
     const juce::SpinLock::ScopedLockType sl(xLock);
-    if (serial == xSerial) return false;
+    if (serial == xSerial || xNew) return false;
     out.assign(xVals, xVals + xN * 4);
     serial = xSerial;
     return true;
 }
 
-void LoafBreakerProcessor::xStep(lb_xaddr_t a, int knob, int steps)
+bool LoafBreakerProcessor::xSaysIfNew(uint32_t& serial, std::vector<lb_xsay_t>& out)
 {
     const juce::SpinLock::ScopedLockType sl(xLock);
-    if (steps == 0) return;
-    if (xNops > 0 && ! xOps[xNops - 1].detents && std::memcmp(&xOps[xNops - 1].a, &a, sizeof a) == 0
-        && xOps[xNops - 1].knob == knob) {   // (a drag's steps merged)
-        xOps[xNops - 1].n = (int16_t) juce::jlimit(-400, 400, xOps[xNops - 1].n + steps);
-        return;
-    }
-    if (xNops >= 64) return;
-    xOps[xNops++] = { a, (int8_t) knob, (int16_t) juce::jlimit(-400, 400, steps), 0 };
+    if (serial == xSaySerial || xSayNew) return false;
+    out.assign(xSays, xSays + xN);
+    serial = xSaySerial;
+    return true;
 }
 
-void LoafBreakerProcessor::xTurn(lb_xaddr_t a, int knob, int detents)
+int LoafBreakerProcessor::xAsk(lb_xaddr_t a, int knob, bool say)
 {
     const juce::SpinLock::ScopedLockType sl(xLock);
-    if (detents == 0 || xNops >= 64) return;
-    xOps[xNops++] = { a, (int8_t) knob, (int16_t) juce::jlimit(-400, 400, detents), 1 };
-}
-
-int LoafBreakerProcessor::xAskOptions(lb_xaddr_t a, int knob)
-{
-    const juce::SpinLock::ScopedLockType sl(xLock);
-    if (xNasks >= 8) return -1;
+    if (xNasks >= XASKS) return -1;
     XAsk& q = xAsks[xNasks++];
-    q.id = xNextAsk++;
-    q.a = a;
-    q.knob = knob;
-    xAnswers[q.id % 8].id = -1;
+    q = { xNextAsk++, a, knob, say };
+    xAnswers[q.id % XASKS].id = -1;
     return q.id;
 }
+int LoafBreakerProcessor::xAskList(lb_xaddr_t a, int knob) { return xAsk(a, knob, false); }
+int LoafBreakerProcessor::xAskSay(lb_xaddr_t a, int knob) { return xAsk(a, knob, true); }
 
-bool LoafBreakerProcessor::xTakeOptions(int id, lb_opts_t& out)
+bool LoafBreakerProcessor::xTakeList(int id, lb_xlist_t& out)
 {
     const juce::SpinLock::ScopedLockType sl(xLock);
-    auto& r = xAnswers[id % 8];
+    auto& r = xAnswers[id % XASKS];
     if (r.id != id) return false;
     r.id = -1;
-    if (! r.ok) { out.n = 0; return true; }
-    out = r.o;
+    if (r.ok) out = r.l; else out.o.n = 0;
+    return true;
+}
+
+bool LoafBreakerProcessor::xTakeSay(int id, juce::String& out)
+{
+    char t[sizeof XAnswer::say] {};
+    {
+        const juce::SpinLock::ScopedLockType sl(xLock);
+        auto& r = xAnswers[id % XASKS];
+        if (r.id != id) return false;
+        r.id = -1;
+        if (r.ok) std::memcpy(t, r.say, sizeof t);
+    }
+    out = juce::String::fromUTF8(t);
     return true;
 }
 
@@ -1111,14 +1168,5 @@ bool LoafBreakerProcessor::xParts(int what, std::vector<lb_xpart_t>& out)
         return false;
     }
     out.assign(xPartBuf[what], xPartBuf[what] + xPartN[what]);
-    return true;
-}
-
-bool LoafBreakerProcessor::xRolesIfNew(uint32_t& serial, lb_view_t& out)
-{
-    const juce::SpinLock::ScopedLockType sl(xLock);
-    if (serial == xRoleSerial) return false;
-    out = xRoleBuf;
-    serial = xRoleSerial;
     return true;
 }
