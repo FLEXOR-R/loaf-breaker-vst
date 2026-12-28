@@ -624,7 +624,7 @@ void LoafBreakerProcessor::readStarts()
     std::vector<lb_xaddr_t> kicks, rest;
     auto add = [](std::vector<lb_xaddr_t>& v, int kind, int a, int b, int cc) { v.push_back({ (uint8_t) kind, (uint8_t) a, (uint8_t) b, (uint8_t) cc }); };
     for (int a = 0; a < 112; ++a) for (int p = 0; p < 5; ++p) add(kicks, 1, a, 0, p);
-    for (int a : { 13, 14, 92, 93 }) add(kicks, 1 | 0x80, a, 0, 0);
+    for (int a : { 13, 14, 93, 94 }) add(kicks, 1 | 0x80, a, 0, 0);
     for (int d = 1; d < 4; ++d) for (int a = 0; a < 16; ++a) add(rest, 2, a, d, 0);
     for (int a = 0; a < 16; ++a) for (int b = 0; b < 10; ++b) for (int p = 0; p < (a == 2 ? 4 : 1); ++p) add(rest, 3, a, b, p);
     for (int b = 0; b < 4; ++b) add(rest, 3 | 0x80, 2, b, 0);

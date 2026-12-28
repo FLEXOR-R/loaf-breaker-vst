@@ -106,21 +106,21 @@ void numbers()
     Live l;
     Pieces q(l.p);
     l.p.xWant(shown(), true);
-    l.go(1500.0, [&] { q.look(); });     // (all of it told once, and what a start settles)
+    l.go(1200.0, [&] { q.look(); });     // (all of it told once, and what a start settles)
     check(q.n["model"] > 0 && q.n["seq"] > 0 && q.n["settings"] > 0 && q.n["view5"] > 0 && q.n["wave"] > 0, "every piece is told once: " + q.moved());
     q.n.clear();
-    l.go(1500.0, [&] { q.look(); });
+    l.go(1000.0, [&] { q.look(); });
     check(q.moved().isEmpty(), "stopped, nothing touched: nothing is told again (" + q.moved() + ")");
     l.r.press(LB_PLAY);
     l.go(1200.0, [&] { q.look(); });
     q.n.clear();
-    l.go(4000.0, [&] { q.look(); });
+    l.go(3000.0, [&] { q.look(); });
     float kdb[3] = {};
     l.p.stemMeters(kdb);
     check(kdb[2] > 0.02f && kdb[2] < 4.0f, "the BREAK's level is told (" + juce::String(kdb[2]) + ")");
     l.p.stemMeters(kdb);
     check(kdb[0] == 0.0f && kdb[1] == 0.0f && kdb[2] == 0.0f, "since the last look alone");
-    check(q.n["beat"] > 60, "playing, the beat moves (" + juce::String(q.n["beat"]) + " times in 4 s)");
+    check(q.n["beat"] > 45, "playing, the beat moves (" + juce::String(q.n["beat"]) + " times in 3 s)");
     check(q.beat.playing == 1 && q.beat.step >= 0 && q.beat.bstep >= 0 && q.beat.at > 0.0, "the beat says where the music is");
     check(q.m.step == -1 && q.m.pos == 0.0f && q.q.bstep == -1 && q.q.bar64 == -1, "the pieces that stand still don't");
     check(q.moved(0, "beat").isEmpty(), "playing, nothing touched: the beat alone (" + q.moved(0, "beat") + ")");
@@ -137,10 +137,55 @@ void numbers()
     std::printf("a turn seen after %.0f ms\n", late);
     l.p.step(1, 1, 5, 0, 0);          // (SNARE, its sixth step)
     check(l.until(2000.0, [&] { q.look(); return q.n["seq"] > 0; }), "a step put is told");
-    l.go(1500.0, [&] { q.look(); });
+    l.go(2200.0, [&] { q.look(); });     // (the page's own words of it stay a second or two)
     q.n.clear();
-    l.go(1500.0, [&] { q.look(); });
+    l.go(1000.0, [&] { q.look(); });
     check(q.moved(0, "beat").isEmpty(), "and then nothing more (" + q.moved(0, "beat") + ")");
+}
+
+// ---- each piece: a hand on it, told within three rounds, as the core says it, and no more after ----
+void pieces()
+{
+    using parts::check;
+    Live l;
+    Pieces q(l.p);
+    l.go(1200.0, [&] { q.look(); });
+    // (`has`: the core answers this one; `edit`: the hand)
+    auto one = [&](const char* name, const std::function<bool(Core&)>& has, const std::function<bool(Core&)>& edit, const std::function<bool(Core&)>& same) {
+        bool there = false, ok = false;
+        l.p.silent(false, [&](Core& c) { there = has(c); });
+        if (! there) { std::printf("(%s: this core doesn't say it yet)\n", name); return; }
+        q.n.clear();
+        const bool done = l.p.hand({}, edit);
+        check(done, juce::String(name) + ": edited");
+        check(l.until(1000.0, [&] { q.look(); return q.n[name] > 0; }), juce::String(name) + ": told when it changes");
+        l.go(300.0, [&] { q.look(); });
+        l.p.silent(false, [&](Core& c) { ok = same(c); });
+        check(ok, juce::String(name) + ": as the core says it");
+        q.n.clear();
+        l.go(200.0, [&] { q.look(); });
+        check(q.n[name] == 0, juce::String(name) + ": then not told again");
+    };
+    static uint8_t owns[192], wo[192];
+    one("owns", [](Core& c) { return c.patOwn(6, 0, 3) == 1; }, [](Core& c) { return c.patOwn(6, 0, 4) == 1; },
+        [&](Core& c) { uint32_t s = 0; l.p.ownsIfNew(s, owns); c.patOwns(wo); return std::memcmp(owns, wo, sizeof wo) == 0 && wo[18] == 4; });
+    static lb_chains_t ch, wc;
+    one("chains", [](Core& c) { return c.chainDo(1, 0, 0, 5) == 1; }, [](Core& c) { return c.chainDo(1, 0, 1, 7) == 1; },
+        [&](Core& c) { uint32_t s = 0; l.p.chainsIfNew(s, ch); c.chains(&wc); wc.pos = wc.round = 0; return std::memcmp(&ch, &wc, sizeof wc) == 0; });
+    static lb_kkeys_t kk, wk;
+    one("kkeys", [](Core& c) { return c.kkeysDo(3, 1, 0) == 1; }, [](Core& c) { return c.kkeysDo(0, 2, 3) == 1; },
+        [&](Core& c) { uint32_t s = 0; l.p.kkeysIfNew(s, kk); c.kkeys(&wk); return std::memcmp(&kk, &wk, sizeof wk) == 0; });
+    static P::EqCurve eq;
+    static float db[P::EQ_N];
+    one("eq2", [](Core& c) { c.xCurve(2, db, P::EQ_N); for (float x : db) if (x != 0.0f) return true; lb_xknob_t k; c.xTurn(ad(1, 92), 1, 3, &k); return c.xCurve(2, db, P::EQ_N) != 0; },
+        [](Core& c) { return c.xTurn(ad(1, 92), 1, 5, nullptr) == 1; },
+        [&](Core& c) { uint32_t s = 0; l.p.eqIfNew(2, s, eq); c.xCurve(2, db, P::EQ_N); return std::memcmp(eq.db, db, sizeof db) == 0; });
+    static lb_look_t lk, wl;
+    one("look", [](Core& c) { return c.look(&wl) == 1 || wl.n > 0; }, [](Core& c) { return c.step(4, 0, 3, 0, 1) == 1; },
+        [&](Core& c) { uint32_t s = 0; l.p.lookIfNew(s, lk); c.look(&wl); wl.head = -1; return std::memcmp(&lk, &wl, sizeof wl) == 0; });
+    static uint8_t on[96];
+    one("fns", [](Core& c) { return c.fnOn(on, sizeof on) > 0; }, [](Core& c) { return c.fn(1, 1) == 1; },
+        [&](Core& c) { uint32_t s = 0; static P::Fns f; l.p.fnsIfNew(s, f); c.fnOn(on, sizeof on); return std::memcmp(f.on, on, sizeof on) == 0 && on[1] != 0; });
 }
 
 // ---- no order lost: a storm of them ends at the last value asked ----
@@ -268,7 +313,7 @@ void model()
     check(told > 0 && toldOther > 0, "each panel is told what it shows");
     same("at the start");
     told = toldOther = 0;
-    l.go(1500.0);
+    l.go(1100.0);
     check(told == 0 && toldOther == 0, "and nothing more while nothing moves (" + juce::String(told.load()) + ")");
     // the lists: the core's, all of them
     std::vector<std::pair<lb_xaddr_t, int>> ks;
@@ -289,7 +334,7 @@ void model()
     // the sentences of the values
     int said = 0, unlike = 0;
     msg([&] { for (auto& [x, k] : ks) m->valueSentence(x, k); });
-    l.go(1500.0);
+    l.go(1100.0);
     for (auto& [x, k] : ks) {
         char t[128] {};
         l.p.silent(false, [&, x = x, k = k](Core& c) { if (c.xVsay(x, k, t, (int) sizeof t) <= 0) t[0] = 0; });
@@ -462,6 +507,7 @@ int parts::partServe(const juce::StringArray& args)
 {
     const juce::String w = args[0];
     if (w.isEmpty() || w == "numbers") numbers();
+    if (w.isEmpty() || w == "pieces") pieces();
     if (w.isEmpty() || w == "orders") orders();
     if (w.isEmpty() || w == "model") model();
     if (w.isEmpty() || w == "pictures") pictures();

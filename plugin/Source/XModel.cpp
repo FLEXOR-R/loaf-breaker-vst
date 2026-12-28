@@ -43,7 +43,7 @@ void XModel::View::pictures(const std::vector<P::PicAsk>& p)
 bool XModel::slotOf(Ad a, Ad& slot)      // (FX's four, SPACE; the kick's FX1, FX2, under their old and new numbers)
 {
     if (a.kind == 3 && a.a == 2 && (a.b < 4 || a.b == 6)) { slot = ad(3 | 0x80, 2, a.b); return true; }
-    if (a.kind == 1 && (a.a == 13 || a.a == 14 || a.a == 92 || a.a == 93)) { slot = ad(1 | 0x80, a.a); return true; }
+    if (a.kind == 1 && (a.a == 13 || a.a == 14 || a.a == 93 || a.a == 94)) { slot = ad(1 | 0x80, a.a); return true; }
     return false;
 }
 
