@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # The installer tried for real, silently, as the workflow's Windows job does (28 Dec 2026): an older copy put there by hand replaced, an update, a DAW that has the plugin open, for one
 # person then for everybody, the uninstaller; and what the player has on the PC still there after each.
-#   dist/windows/try.sh SETUP.exe NAME LABEL FOLDER      (FOLDER: what it was made of; on a PC nobody uses: it installs and takes off)
+#   dist/windows/try.sh SETUP.exe NAME LABEL FOLDER README      (the two last: what it was made of; on a PC nobody uses: it installs and takes off)
 # Elsewhere than on Windows: RUN (what starts a Windows program), C (the C: drive's folder), ME (the user's folder in it), HOLD (keeps a file open for some seconds).
 set -u
-setup="$1"; name="$2"; label="$3"; src="$4"
+setup="$1"; name="$2"; label="$3"; src="$4"; readme="$5"
 export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
 RUN="${RUN:-}"; C="${C:-/c}"; ME="${ME:-$(cygpath -u "${USERPROFILE:-}" 2> /dev/null)}"
-hold() { powershell -NoProfile -Command "\$f = [IO.File]::Open('$(cygpath -w "$1")', 'Open', 'Read', 'Read'); Start-Sleep 25" & }
+hold() { powershell -NoProfile -Command "\$f = [IO.File]::Open('$(cygpath -w "$1")', 'Open', 'Read', 'Read'); Start-Sleep 40" & }
 [ -z "${HOLD:-}" ] || hold() { $HOLD "$1" & }
 all="$C/Program Files/Common Files/VST3"; mine="$ME/AppData/Local/Programs/Common/VST3"
 app="$C/Program Files/$name"; myapp="$ME/AppData/Local/Programs/$name"
@@ -38,14 +38,15 @@ ok "the plugin is whole, nothing of the old one in it" same "$src/VST3/$name.vst
 ok "the copy sorted in a folder is gone, and its folder" no test -e "$all/FLEXOR"
 ok "the copy in the user's own folder is gone" no test -e "$mine/$name.vst3"
 ok "nothing else is left of them" no compgen -G "$all/*.old" ; ok "someone else's plugin stays" test -d "$all/SOMEONE ELSE.vst3"
-for f in "$src/Standalone"/* "$src/README.txt" "$src/THIRD-PARTY.txt"; do ok "$(basename "$f")" cmp "$f" "$app/$(basename "$f")"; done
+for f in "$src/Standalone"/* "$src/THIRD-PARTY.txt"; do ok "$(basename "$f")" cmp "$f" "$app/$(basename "$f")"; done
+ok "README.txt" cmp "$readme" "$app/README.txt"
 ok "the Start menu" test -e "$link"
 ok "Windows' list of apps, its version" entry HKLM
 ok "the player's things" player
 
 echo "- while a DAW has it open"
 echo mark > "$all/$name.vst3/mark"
-hold "$all/$name.vst3/Contents/x86_64-win/$name.vst3"; h=$!; sleep 4
+hold "$all/$name.vst3/Contents/x86_64-win/$name.vst3"; h=$!; sleep "${WAIT:-10}"
 ok "it says no" no install /ALLUSERS
 ok "and changed nothing" test -e "$all/$name.vst3/mark" -a ! -e "$all/$name.vst3.old" -a -e "$app/$name.exe"
 wait $h
@@ -78,5 +79,5 @@ ok "it installs for everybody" install /ALLUSERS
 ok "the plugin is everybody's" same "$src/VST3/$name.vst3" "$all/$name.vst3"
 ok "the user's is gone" test ! -e "$mine/$name.vst3" -a ! -e "$myapp"; ok "from the list too" no entry HKCU
 ok "taken off" off "$app"; ok "the player's things" player
-rm -rf "$ME/Documents/LOAF BREAKER/Kicks/MINE.lbkick" "$ME/AppData/Roaming/LOAF BREAKER/LOAF BREAKER VST.settings"
+rm -f "${ME:?}/Documents/LOAF BREAKER/Kicks/MINE.lbkick" "${ME:?}/AppData/Roaming/LOAF BREAKER/LOAF BREAKER VST.settings"
 echo "the installer: $((n - fails)) ok, $fails FAIL"; [ $fails = 0 ]

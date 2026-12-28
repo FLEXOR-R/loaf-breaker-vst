@@ -1,10 +1,10 @@
 ; LOAF BREAKER VST for Windows: the installer (28 Dec 2026), made by Inno Setup 6.7 (on GitHub's Windows machines), from the very folder the zip is made of:
-;   ISCC /DName="LOAF BREAKER" /DNumber=0.9.139 /DTest="TEST 175" /DBuild=175 /DSrc=C:\..\FOLDER /DOut=C:\.. /DOutName=LOAF-BREAKER-VST-0.9.139-test175-Windows-Setup setup.iss
+;   ISCC /DName="LOAF BREAKER" /DNumber=0.9.139 /DTest="TEST 175" /DBuild=175 /DSrc=C:\..\FOLDER /DReadme=C:\..\README.txt /DOut=C:\.. /DOutName=LOAF-BREAKER-VST-0.9.139-test175-Windows-Setup setup.iss
 ; Not signed. The plugin goes in the folder every DAW reads, {autocf}\VST3: for everybody on the PC (an administrator's OK), or for one person without it. The program without a
 ; DAW, the README and the licences go in {app}, with the uninstaller. Nothing of the player's is ever touched: Documents\LOAF BREAKER, %APPDATA%\LOAF BREAKER.
 ; An older one, put there by hand from a zip or by this installer, makes way for the new one: never two. dist/windows/try.sh tries all of it.
 #ifndef Name
-  #error Name, Number, Src, Out and OutName are to be given: see above
+  #error Name, Number, Src, Readme, Out and OutName are to be given: see above
 #endif
 #ifndef Test
   #define Test ""
@@ -85,7 +85,7 @@ Source: "{#Src}\Standalone\{#Name}.exe"; DestDir: "{app}"; Components: alone; Fl
 ; (the core and the breaks are the plugin's: taken from there again, they are in the installer once)
 Source: "{#Src}\VST3\{#Name}.vst3\Contents\x86_64-win\lbcore.dll"; DestDir: "{app}"; Components: alone; Flags: ignoreversion
 Source: "{#Src}\VST3\{#Name}.vst3\Contents\Resources\breaks.*"; DestDir: "{app}"; Components: alone; Flags: ignoreversion
-Source: "{#Src}\README.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Readme}"; DestDir: "{app}"; DestName: "README.txt"; Flags: ignoreversion
 Source: "{#Src}\THIRD-PARTY.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "icon.ico"; DestDir: "{app}"; DestName: "{#Name}.ico"; Flags: ignoreversion
 

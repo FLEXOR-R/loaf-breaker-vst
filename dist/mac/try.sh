@@ -14,7 +14,7 @@ if [ $# = 0 ]; then
     mkdir -p "$w/bin" "$w/src"
     printf '#!/bin/bash\n[ "$1" != --analyze ] || { echo analyzed > "${@: -1}"; exit 0; }\nfor a; do case "$p" in --root) r="$a" ;; --scripts) s="$a" ;; --install-location) l="$a" ;; --component-plist) [ -s "$a" ] || exit 1 ;; esac; p="$a"; done\nmkdir "$a" && cp -R "$r" "$a/root" && cp -R "$s" "$a/scripts" && echo "$l" > "$a/to"\n' > "$w/bin/pkgbuild"
     printf '#!/bin/bash\nmkdir "$7" && cp "$2" "$7/distribution.xml" && cp -R "$4" "$7/pkgs" && cp -R "$6" "$7/res"\n' > "$w/bin/productbuild"
-    printf '#!/bin/bash\n[ "$1" = -replace ] && [ -s "$5" ]\n' > "$w/bin/plutil"
+    printf '#!/bin/bash\n[ "$1" = -c ] && [ -s "$3" ]\n' > "$w/bin/PlistBuddy"
     printf '#!/bin/bash\nexit 1\n' | tee "$w/bin/pkgutil" "$w/bin/killall" > /dev/null
     chmod +x "$w/bin"/*; export PATH="$w/bin:$PATH"
     for k in vst3 component app; do mkdir -p "$w/src/$N.$k/Contents/MacOS"; echo "new $k" > "$w/src/$N.$k/Contents/MacOS/$N"; done
@@ -63,7 +63,8 @@ ok "whole, nothing of the old one in it" whole; ok "the user's own copy is gone"
 for b in "$V" "$C" "$A/$name.app"; do ok "its signature: $b" codesign --verify --deep --strict "$b"; done
 for f in README.txt THIRD-PARTY.txt "Uninstall $name.command"; do ok "$f" test -s "$A/$f"; done
 rm -rf "$HOME/Library/Audio/Plug-Ins/Components/$name.component"   # (the check before this one put it there)
-sleep 3; ok "Logic's own check, on the one installed" "$here/../../.github/within.sh" 400 auval -v aumu "$au" Flxr > "$w/auval" || tail -20 "$w/auval"
+check() { "$here/../../.github/within.sh" 400 auval -v aumu "$au" Flxr > "$w/auval" 2>&1 || { tail -20 "$w/auval"; return 1; }; }
+sleep 3; ok "Logic's own check, on the one installed" check
 echo "- an update"
 ok "it installs again" sudo installer -pkg "$pkg" -target /; ok "whole" whole
 echo "- taken off"

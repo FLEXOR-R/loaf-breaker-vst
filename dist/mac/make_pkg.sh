@@ -3,7 +3,7 @@
 #   dist/mac/make_pkg.sh NAME NUMBER LABEL FOLDER README OUT.pkg      (FOLDER: what the zip is made of: NAME.vst3, NAME.component, NAME.app, THIRD-PARTY.txt)
 # Three things to tick, for everybody on the Mac (the folders every DAW reads) or for one person (their own ~/Library); and in Applications a folder with the program without a DAW,
 # the README, the licences and the uninstaller. The bundles go in as they are, with their ad hoc signatures. dist/mac/try.sh tries it.
-set -eu
+set -eu; PATH="$PATH:/usr/libexec"
 here="$(cd "$(dirname "$0")" && pwd)"
 name="$1"; number="$2"; label="$3"; src="$(cd "$4" && pwd)"; readme="$5"; out="$6"
 case "$name" in "LOAF BREAKER") id=com.FLEXOR.LoafBreaker ;; *) id=com.FLEXOR.LoafBreakerBlack ;; esac   # (CMakeLists.txt's LB_BUNDLE; never to change: an update finds the older one by it)
@@ -17,8 +17,9 @@ part() {   # part KIND WHERE: what is in $w/root/KIND, as a package of its own
     if [ "$1" != docs ]; then
         # it goes where it is said, even if the player moved a copy elsewhere (relocatable), and an older number may take a newer one's place (version checked)
         pkgbuild --analyze --root "$w/root/$1" "$w/$1.plist" > /dev/null
-        plutil -replace 0.BundleIsRelocatable -bool NO "$w/$1.plist"
-        plutil -replace 0.BundleIsVersionChecked -bool NO "$w/$1.plist"
+        for k in BundleIsRelocatable BundleIsVersionChecked; do
+            PlistBuddy -c "Set :0:$k false" "$w/$1.plist" || PlistBuddy -c "Add :0:$k bool false" "$w/$1.plist"
+        done
         set -- "$@" --component-plist "$w/$1.plist"
     fi
     kind="$1"; shift 2
