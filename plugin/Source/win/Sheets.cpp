@@ -75,7 +75,7 @@ Written write(XModel& x, const std::vector<Set>& v)
     for (auto& s : v) {
         const auto a = s.k >= 4 ? slotKey(s.a) : s.a;
         const int k = s.k >= 4 ? s.k - 4 : s.k;
-        if (const auto t = x.val(a, k); t.isNotEmpty() && x.state(a, k) < 2) w.all.push_back({ s.a, s.k, t });
+        if (const auto t = x.val(a, k); t.isNotEmpty() && x.state(a, k) < 2) w.all.push_back({ s.a, s.k, t, x.norm(a, k) });
     }
     return w;
 }
@@ -97,6 +97,7 @@ struct Putter : std::enable_shared_from_this<Putter>, juce::ComponentListener
     juce::String step;
     size_t i = 0;
     int waited = 0, settle = 0;
+    bool twice = false;
     double from = juce::Time::getMillisecondCounterHiRes();
     Putter(Ctx& cc, Written w, const juce::String& s) : c(cc), proc(cc.proc), view(std::make_unique<XModel::View>(cc.x, nullptr)), step(s)
     {
@@ -135,11 +136,15 @@ struct Putter : std::enable_shared_from_this<Putter>, juce::ComponentListener
                 continue;
             }
             if (x.val(o.a, o.k) == o.v || x.state(o.a, o.k) >= 2) { if (x.state(o.a, o.k) < 3 || ++waited > 12) continue; return again(); }
+            if (o.at >= 0.0f && std::abs(x.norm(o.a, o.k) - o.at) < 0.0005f) continue;   // (the same place, its text rounded the other way: 3.45 is 3.4 or 3.5)
             const auto* l = x.list(o.a, o.k);
             if (l == nullptr && t - from < 6000.0) return again();
             if (l != nullptr && l->v.contains(o.v)) x.set(o.a, o.k, l->v.indexOf(o.v)); else x.setText(o.a, o.k, o.v);
             proc.editStep(step);
         }
+        // (once more, when they are read back: COMP says its bands' amounts by its ratio, which came after them)
+        if (++settle < 8) return again();
+        if (! twice) { twice = true, settle = 0, i = 0; return go(); }
     }
     void again() { juce::Timer::callAfterDelay(15, [me = shared_from_this()] { me->go(); }); }
 };

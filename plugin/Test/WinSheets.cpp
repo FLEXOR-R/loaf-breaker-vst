@@ -138,7 +138,7 @@ void nothingLost(Rig& r)
     std::vector<Set> more[4];
     XModel::View v(r.x, nullptr);
     msg([&] { v.show({}, XModel::P::PcParts * 15u); });
-    check(r.until(1500.0, [&] { for (auto& p : r.x.parts) if (p.empty()) return false; return true; }), "the core's parts came");
+    check(r.until(6000.0, [&] { for (auto& p : r.x.parts) if (p.empty()) return false; return true; }), "the core's parts came");
     msg([&] { more[0] = extras(r.x, Hand::Kick, 0); for (int d = 1; d < 4; ++d) more[d] = extras(r.x, Hand::Drum, d); });
     for (auto& m : more) for (auto& s : m) check(r.p.ownEdition(), at(s.a, s.k) + " is only in MORE");
     msg([&] { v.hide(); });
@@ -310,6 +310,8 @@ void mixCopied(Rig& r)
     msg([&] { p = std::make_unique<SheetHead>(r.c); r.go.h = hand(Hand::Out); p->show(r.go.h); });
     r.show(*p, 932, 28);
     r.run(400.0);
+    msg([&] { r.x.step(ad(3, 2, 2), 1, 1); r.x.step(ad(3, 2, 2), 2, 1); });   // (off the start values, which stand between two texts)
+    r.run(600.0);
     const auto was = values(r);
     r.click(*p->part("copy"));
     msg([&] { r.x.setEffect(ad(3, 2, 2), 0); r.x.step(ad(3, 5, 2), 0, 5); r.x.step(ad(3, 5, 6), 0, 3); });

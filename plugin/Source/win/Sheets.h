@@ -42,7 +42,7 @@ ValueRef effectOf(Ctx&, XModel::Ad slot);                // the effect in a slot
 ValueRef slotOn(Ctx&, XModel::Ad slot);                  // .. on or off
 
 // settings written down, and put somewhere: COPY and PASTE of a mix, an effect taken to another slot. One step of UNDO
-struct Written { struct One { XModel::Ad a; int k; juce::String v; }; std::vector<One> all; };
+struct Written { struct One { XModel::Ad a; int k; juce::String v; float at = -1.0f; }; std::vector<One> all; };
 Written write(XModel&, const std::vector<Set>&);
 Written writeSlot(XModel&, XModel::Ad slot);
 void put(Ctx&, Written, const juce::String& step);       // (the effects first, then their settings as their lists come; goes on by itself)

@@ -40,6 +40,23 @@ MenuAsk seqMenu(Ctx& c)
     return a;
 }
 
+namespace
+{
+struct AllButton : Button                // ALL and the arrow of a list
+{
+    using Button::Button;
+    void paint(juce::Graphics& g) override
+    {
+        painted(*this);
+        const auto r = getLocalBounds().toFloat();
+        auto f = face;
+        f.over = over, f.down = down, f.focus = ringed();
+        const auto ink = win::face(g, r, f);
+        text(g, "ALL", r.withTrimmedRight(12.0f), size, Bold, ink, juce::Justification::centred);
+        icon(g, Icon::down, { r.getCentreX() + 7.0f, std::round(r.getCentreY()) - 2.0f, 7.0f, 5.0f }, ink);
+    }
+};
+}
 // ---- DARK to RAW: which way what is made goes ----
 struct ChoiceRows::Tilt : Control
 {
@@ -124,7 +141,7 @@ void ChoiceRows::make()
         seq = &board.add<Choice>(seqValue, "BRK SEQ");
         seq->labelWidth = 66;
         seq->most = 1;
-        all = &board.add<Button>("ALL", nullptr);
+        all = &board.add<AllButton>("ALL", nullptr);
         all->onClick = [this] { Menu::open(*all, seqMenu(c), &c.help); };
         all->help = { "BRK SEQ, ALL", "Your 16, their chains, the 40 ready ones.", {}, {}, {} };
         put(v[0], "BREAK TIME", 84);
