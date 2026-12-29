@@ -146,6 +146,17 @@ int go(const juce::StringArray&)
             msg([&] { r.x.clock(true); });
             r.click(*k);
             check(r.until(200.0, [&] { return r.x.m.key >= 0; }), "a click plays it");
+            check(r.until(2000.0, [&] { return r.x.m.key < 0; }), "its key comes up by itself");
+            r.click(*k);
+            check(r.until(200.0, [&] { return r.x.m.key >= 0; }), "a click plays it again");
+            r.drive(nullptr);
+            msg([&] { w.e.reset(); });
+            r.run(100.0);
+            wins::Look v(r.x);           // (what the core says, asked for once the window is gone)
+            msg([&] { r.x.clock(true), v->show({}, XModel::P::PcModel); });
+            r.until(1500.0, [&] { return r.x.m.key < 0; });
+            const int off = r.x.m.key;
+            check(off < 0, "its key is still down once the window is gone: " + juce::String(off));
         }
     }
     r.p.removeListener(&host);
