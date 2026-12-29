@@ -40,7 +40,7 @@ void Fm1Sign::look()
         case At::Done: says = { "SENT AND CHECKED", "CHECKED", "SENT" }, dot = 4; break;
         case At::Failed: says = { n.word, n.word.contains("PLAY") ? "PLAYING" : n.word.contains("HOME") ? "REFUSED" : n.word.contains("NOBODY") ? "NO SEL" : n.word.contains("AWAY") ? "GONE" : "FAILED" }, ink = n.tone == Fm1State::Tone::Wrong ? Role::bad : Role::ink; break;
         case At::Controller: says = { "PLAYS THIS", "PLAYS" }; break;
-        case At::Live: says = { n.word, n.word.contains("SAME") ? "LIVE, SAME" : n.word.contains("LIVE") ? "LIVE" : "LIVE" }, dot = n.tone == Fm1State::Tone::Fine ? 4 : 0; break;
+        case At::Live: says = { n.word, n.word.contains("SAME") ? "LIVE, " + n.word.upToFirstOccurrenceOf(" ON ", false, false) : n.word.contains("LIVE") ? "LIVE" : "LIVE" }, dot = n.tone == Fm1State::Tone::Fine ? 4 : 0; break;
     }
     there = n.at != At::None, open = page.isShowing();
     if (n.sent && open && (n.at == At::Here || n.at == At::Moved || n.at == At::Both) && ! page.lists().ok) says = { "SENT AND CHECKED", "CHECKED", "SENT" }, dot = 4;   // (its page has the rest)
