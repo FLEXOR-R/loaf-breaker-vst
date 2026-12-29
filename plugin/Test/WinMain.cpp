@@ -93,7 +93,9 @@ void Rig::block()
 {
     juce::MidiBuffer m;
     buf.clear();
+    if (ear) ear(buf, m, false);
     p.processBlock(buf, m);
+    if (ear) ear(buf, m, true);
 }
 // a machine lent, with no screen of its own (GitHub's): how much longer it may take, LBWIN_SLOW
 static double slowness()
@@ -106,7 +108,7 @@ void Rig::run(double ms, const std::function<void()>& each)
     if (ms >= 40.0 && slowness() > 1.0) ms *= 2.5;   // (a wait for what was asked to be read back)
     for (double end = nowMs() + ms, next = nowMs(); nowMs() < end; next += 5.8) {
         if (each) each();
-        block();
+        if (! aside) block();
         if (const double d = next + 5.8 - nowMs(); d > 1.0) juce::Thread::sleep((int) d); else if (d < -50.0) next = nowMs();
     }
 }
@@ -259,9 +261,23 @@ juce::File Rig::png(const juce::String& name, float scale)
 }
 }
 
+// (29 Dec 2026) built with JUCE's own assertions (-DCMAKE_BUILD_TYPE=Debug, JUCE_LOG_ASSERTIONS=1), each one is a failure, and where it came from
+struct Asserts : juce::Logger
+{
+    Asserts() { setCurrentLogger(this); }
+    ~Asserts() override { setCurrentLogger(nullptr); }
+    void logMessage(const juce::String& m) override
+    {
+        if (! m.contains("Assertion") && ! m.contains("Leaked")) { std::printf("  (%s)\n", m.toRawUTF8()); return; }
+        if (m.contains("juce_Midi_linux")) return;   // (a computer without a MIDI driver)
+        wins::check(false, m + "\n" + juce::SystemStats::getStackBacktrace());
+    }
+};
 int main(int argc, char** argv)
 {
     using namespace wins;
+    std::setvbuf(stdout, nullptr, _IOLBF, 4096);   // (one that falls: what it had said is there)
+    Asserts asserts;
     juce::StringArray args;
     for (int i = 2; i < argc; ++i) args.add(argv[i]);
     const juce::String which = argc > 1 ? argv[1] : "all";

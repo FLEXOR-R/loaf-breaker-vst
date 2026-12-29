@@ -1,0 +1,565 @@
+// Rough hands (29 Dec 2026): the whole window under somebody who does anything, a seed at a time, always the same for the same seed.
+//   rough [DIR|- SEED N PACE WHAT]   N gestures, PACE ms at most between two; WHAT: "fm1" one plugged in and out, "daw" a DAW that starts, stops, jumps and sends notes, "before" the
+//                                    windows of before too, "aside" the sound card on a thread of its own. After it: nothing fell, what the window shows is the core's, no note is
+//                                    left hanging, no sample is wrong, UNDO all the way is the project of the start.
+// LB_SAY=1 each gesture as it is done.
+#include "Win.h"
+#include "Fm1Machine.h"
+#include "../Source/HostSide.h"
+#include "../Source/KeyMap.h"
+#include "../Source/Library.h"
+#include "../Source/OwnBreaks.h"
+#include "../Source/PluginEditor.h"
+#include "../Source/win/Editor.h"
+#include "../Source/win/Grid.h"
+#include "../Source/win/Keys.h"
+#include "../Source/win/MainMenu.h"
+#include "../Source/win/Patterns.h"
+#include "../Source/win/Sheets.h"
+#include "../Source/win/Shelf.h"
+#include "../Source/win/TopBar.h"
+#include <juce_audio_formats/juce_audio_formats.h>
+#include <map>
+#if JUCE_LINUX
+#include <csignal>
+#include <dirent.h>
+#include <malloc.h>
+#include <sys/resource.h>
+#include <unistd.h>
+#endif
+
+using namespace win;
+using namespace wins;
+namespace
+{
+juce::PropertiesFile& kept() { return *ui::settings().getUserSettings(); }
+const int CTRL = juce::ModifierKeys::commandModifier, SHIFT = juce::ModifierKeys::shiftModifier;
+
+struct Daw : juce::AudioPlayHead         // a DAW's transport
+{
+    std::atomic<bool> plays { false };
+    std::atomic<double> bpm { 170.0 }, ppq { 0.0 };
+    juce::Optional<PositionInfo> getPosition() const override
+    {
+        PositionInfo i;
+        i.setIsPlaying(plays), i.setBpm(bpm.load()), i.setPpqPosition(ppq.load()), i.setTimeSignature(TimeSignature { 4, 4 }), i.setPpqPositionOfLastBarStart(std::floor(ppq / 4.0) * 4.0);
+        return i;
+    }
+};
+struct Out                               // what comes out of the plugin, all of it
+{
+    std::atomic<int> bad { 0 }, blocks { 0 }, late { 0 };
+    std::atomic<float> most { 0.0f }, now { 0.0f };
+    std::map<int, int> down;             // the notes it plays into the DAW, by channel and number
+    juce::CriticalSection lock;
+    juce::MidiBuffer in;                 // the DAW's own, for the next block
+    double t0 = 0.0;
+    void operator()(juce::AudioBuffer<float>& b, juce::MidiBuffer& m, bool after)
+    {
+        if (! after) { const juce::ScopedLock sl(lock); m.swapWith(in); t0 = wins::nowMs(); return; }
+        if (wins::nowMs() - t0 > 5.8) ++late;
+        float top = 0.0f;
+        for (int c = 0; c < b.getNumChannels(); ++c)
+            for (int i = 0; i < b.getNumSamples(); ++i) { const float x = b.getSample(c, i); if (! std::isfinite(x)) ++bad; else top = juce::jmax(top, std::abs(x)); }
+        now = top, most = juce::jmax(most.load(), top), ++blocks;
+        const juce::ScopedLock sl(lock);
+        for (const auto q : m) { const auto z = q.getMessage(); if (z.isNoteOnOrOff()) down[z.getChannel() * 256 + z.getNoteNumber()] = z.isNoteOn(); }
+    }
+    juce::String hanging() { const juce::ScopedLock sl(lock); juce::String s; for (auto& [k, n] : down) if (n != 0) s << k / 256 << "/" << k % 256 << " "; return s; }
+};
+struct Bits { juce::String par; juce::MemoryBlock image; std::map<uint32_t, juce::MemoryBlock> pieces; };
+Bits bits(const juce::MemoryBlock& b)     // a project taken to pieces (PluginProcessor's own order)
+{
+    Bits r;
+    juce::MemoryInputStream in(b, false);
+    in.readInt(), in.readInt();
+    r.par = in.readString();
+    juce::MemoryBlock z;
+    in.readIntoMemoryBlock(z, (int) in.readInt64());
+    { juce::MemoryInputStream i(z, false); juce::GZIPDecompressorInputStream g(i); g.readIntoMemoryBlock(r.image); }
+    while (in.getNumBytesRemaining() >= 8) { const auto t = (uint32_t) in.readInt(); const int n = in.readInt(); in.readIntoMemoryBlock(r.pieces[t], n); }
+    return r;
+}
+
+struct Hands
+{
+    juce::File was = Fm1Desk::homeAt, home = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("lbwin-rough-" + juce::Uuid().toString());
+    Rig r;
+    Daw daw;
+    Out out;
+    std::unique_ptr<win::Editor> e;
+    juce::Random rnd;
+    juce::String what;
+    juce::StringArray files;             // to let go over the window
+    std::vector<juce::String> names;
+    std::atomic<bool> over { false };
+    std::thread card;
+    int taken = 0;
+    bool say = std::getenv("LB_SAY") != nullptr;
+    bool has(const char* w) const { return what.contains(w); }
+    Hands(const juce::StringArray& a, int seed, const juce::String& w) : r(a.isEmpty() || a[0] == "-" ? juce::File() : juce::File(a[0])), rnd(seed), what(w)
+    {
+        r.ear = [this](juce::AudioBuffer<float>& b, juce::MidiBuffer& m, bool after) { out(b, m, after); if (after && daw.plays) daw.ppq = daw.ppq + 256.0 / 44100.0 * daw.bpm / 60.0; };
+        msg([&] {
+            home.createDirectory(), Fm1Desk::homeAt = home;
+            kept().setValue("oneBefore", false), kept().setValue("helloSeen", true), kept().setValue("importAsked", true), kept().setValue("oneW", 1200), kept().setValue("oneH", 750);
+            zoom::set(0);
+            Carry::out = [this](const juce::StringArray& f, juce::Component&) { taken += f.size(); return true; };
+            if (has("daw")) r.p.setPlayHead(&daw);
+        });
+        if (has("aside")) {
+            r.aside = true;
+            card = std::thread([this] { for (double next = wins::nowMs(); ! over; next += 5.8) { r.block(); if (const double d = next + 5.8 - wins::nowMs(); d > 1.0) juce::Thread::sleep((int) d); else if (d < -50.0) next = wins::nowMs(); } });
+        }
+        make();
+        open();
+        r.until(20000.0, [&] { return r.p.library->list()->whole && ! r.p.library->busy(); });
+        r.run(500.0);
+    }
+    ~Hands()
+    {
+        shut();
+        over = true;
+        if (card.joinable()) card.join();
+        r.aside = false;
+        msg([&] { r.p.setPlayHead(nullptr); });
+        r.ear = {};
+        home.deleteRecursively();
+        Fm1Desk::homeAt = was;
+    }
+    void open() { msg([&] { e.reset(dynamic_cast<win::Editor*>(r.p.createEditor())); e->addToDesktop(0); e->setTopLeftPosition(0, 0); e->setVisible(true); }); r.drive(e.get()); }
+    void shut() { r.drive(nullptr); msg([&] { e.reset(); }); }
+    Main* m() { return e != nullptr ? e->main() : nullptr; }
+    void make()                          // sounds and rubbish
+    {
+        const auto d = home.getChildFile("in");
+        d.createDirectory();
+        const auto put = [&](const char* n, const juce::MemoryBlock& b) { const auto f = d.getChildFile(n); f.replaceWithData(b.getData(), b.getSize()); files.add(f.getFullPathName()); };
+        juce::MemoryBlock junk(5000);
+        for (size_t i = 0; i < junk.getSize(); ++i) junk[i] = (char) rnd.nextInt(256);
+        put("NOTHING.wav", {}), put("JUNK.wav", junk), put("JUNK.bak", junk), put("JUNK.lbkick", junk), put("JUNK.lbpreset", junk), put("JUNK.lbdrum", junk), put("NOTHING.bak", {}), put("NOTHING.lbkick", {}), put("NOTES.txt", junk), put("JUNK.mp3", junk);
+        juce::MemoryBlock bak, pro, w;
+        juce::String s;
+        msg([&] { r.p.exportFm1(bak, s), r.p.getStateInformation(pro); });
+        auto half = bak;
+        half.setSize(bak.getSize() / 2);
+        put("GOOD.bak", bak), put("HALF.bak", half), put("GOOD.lbpreset", pro);
+        half = pro, half.setSize(pro.getSize() / 2), put("HALF.lbpreset", half);
+        juce::MemoryBlock kick;
+        msg([&] { kick = r.p.kickRead(nullptr, 3); });
+        put("BARE.lbkick", kick);
+        for (int k = 0; k < 2; ++k) {
+            juce::WavAudioFormat f;
+            const int n = 44100 * 60 * 8 / 170;
+            juce::AudioBuffer<float> b(1 + k, n);
+            for (int c = 0; c <= k; ++c) for (int i = 0; i < n; ++i) { const int per = 44100 * 60 / 170 / 2, q = i % per; b.setSample(c, i, 0.7f * std::exp(-(float) q / 2500.0f) * std::sin((float) q * ((i / per) % 2 ? 0.21f : 0.013f))); }
+            const auto to = d.getChildFile(k ? "LOOP 170.wav" : "HIT.wav");
+            if (std::unique_ptr<juce::AudioFormatWriter> o(f.createWriterFor(new juce::FileOutputStream(to), 44100.0, (unsigned) (1 + k), 16, {}, 0)); o != nullptr) o->writeFromAudioSampleBuffer(b, 0, k ? n : 9000);
+            files.add(to.getFullPathName());
+        }
+        to(juce::File(files.getReference(files.size() - 1)));
+    }
+    void to(const juce::File& wav)       // cut short in the middle of its sound
+    {
+        juce::MemoryBlock b;
+        wav.loadFileAsData(b), b.setSize(b.getSize() / 3);
+        const auto f = wav.getSiblingFile("CUT 170.wav");
+        f.replaceWithData(b.getData(), b.getSize()), files.add(f.getFullPathName());
+    }
+    static void deep(juce::Component& c, std::vector<juce::Component*>& v) { for (auto* k : c.getChildren()) if (k->isVisible()) { v.push_back(k); deep(*k, v); } }
+    // a place of the window: anywhere, or in one of its parts taken at random (the small ones as often as the large)
+    juce::Point<float> anywhere(juce::String& on)
+    {
+        juce::Point<float> p;
+        const float a = rnd.nextFloat(), b = rnd.nextFloat(), c = rnd.nextFloat();
+        msg([&] {
+            p = { a * (float) e->getWidth(), b * (float) e->getHeight() };
+            if (c < 0.7f) {
+                std::vector<juce::Component*> v;
+                deep(*e, v);
+                if (! v.empty()) { auto* k = v[(size_t) (c / 0.7f * (float) v.size()) % v.size()]; if (const auto q = e->getLocalPoint(k, juce::Point<float>(a * (float) k->getWidth(), b * (float) k->getHeight())); e->getLocalBounds().toFloat().contains(q)) p = q; }
+            }
+            auto* k = e->getComponentAt(p.toInt());
+            for (int i = 0; k != nullptr && k != e.get() && i < 4; ++i, k = k->getParentComponent()) { on << (i ? " < " : "") << k->getName(); if (auto* t = dynamic_cast<Touch*>(k); t != nullptr && t->help.name.isNotEmpty()) on << " [" << t->help.name << "]"; }
+        });
+        return p;
+    }
+    // what opens something of the computer's (a browser, a folder, its own file window) isn't pressed here
+    static bool leaves(const juce::String& s) { for (auto* q : { "MANUAL", "FOLDER", "SITE", "DOWNLOAD", "LICENCE", "SEND FLEXOR", "WHERE IT IS", "ISSUE", "A FILE", "FILE", "OPEN A", "SAVE AS", "HTTP", "GITHUB", "JUCE", "SOURCE", "CHANGELOG", "WHOLE SCREEN" }) if (s.toUpperCase().contains(q)) return true; return false; }
+    void list()                          // the list or the question that is open: a line of it, ESC, elsewhere, or left there
+    {
+        const int g = rnd.nextInt(10), pick = rnd.nextInt(4096), more = rnd.nextInt(4096);
+        for (int turn = 0; turn < 2; ++turn) {
+            juce::Component* in = nullptr;
+            juce::Rectangle<int> z;
+            juce::String t;
+            msg([&] {
+                if (auto* q = Menu::now(); q != nullptr && q->size() > 0) { const int i = (turn ? more : pick) % q->size(); t = q->textOf(i); z = q->line(i), in = q; if (! q->getLocalBounds().contains(z.getCentre())) in = nullptr; }
+                else if (auto* k = Ask::now()) { in = k; t = "question"; z = k->answer(0); if (! k->getLocalBounds().contains(z.getCentre())) in = nullptr; }
+            });
+            if (in == nullptr || g >= 9) return;
+            if (g < 7 && ! leaves(t)) {
+                if (say) std::printf("      \"%s\"\n", t.toRawUTF8());
+                r.click(*in, z.toFloat().getCentre());
+            } else r.key(juce::KeyPress(juce::KeyPress::escapeKey));
+            r.run(30.0);
+        }
+    }
+    void key(const juce::KeyPress& k) { r.key(k); msg([&] { if (e != nullptr) if (auto* q = e->getPeer()) q->handleKeyUpOrDown(false); }); }
+    void rubbishKey()
+    {
+        using K = juce::KeyPress;
+        static const int S[] = { K::escapeKey, K::returnKey, K::spaceKey, K::tabKey, K::deleteKey, K::backspaceKey, K::upKey, K::downKey, K::leftKey, K::rightKey, K::pageUpKey, K::pageDownKey, K::homeKey, K::endKey, K::F1Key, K::F5Key };
+        const int g = rnd.nextInt(10);
+        if (g < 4) { const int c = S[rnd.nextInt(16)]; key(K(c, juce::ModifierKeys(rnd.nextInt(4) == 0 ? SHIFT : 0), c == K::spaceKey ? (juce::juce_wchar) ' ' : 0)); }
+        else if (g < 7) { static const char L[] = "zyacvxfZbdq"; const char c = L[rnd.nextInt(11)]; key(K(juce::CharacterFunctions::toLowerCase((juce::juce_wchar) c), juce::ModifierKeys(CTRL | (c == 'Z' ? SHIFT : 0)), 0)); }
+        else { const int n = 1 + rnd.nextInt(6); for (int i = 0; i < n; ++i) { const auto c = (juce::juce_wchar) (g == 9 ? '0' + rnd.nextInt(10) : 33 + rnd.nextInt(90)); key(K((int) c, {}, c)); } }
+    }
+    void one(int i)
+    {
+        juce::String on;
+        auto p = anywhere(on);
+        const int g = rnd.nextInt(100);
+        if (say) std::printf("   %d: %d at %.0f %.0f %s\n", i, g, (double) p.x, (double) p.y, on.toRawUTF8());
+        const bool out_ = leaves(on);
+        bool open_ = false;
+        msg([&] { open_ = Menu::now() != nullptr || Ask::now() != nullptr; });
+        if (open_ && g < 60) { list(); return; }
+        auto elsewhere = [&] { return juce::Point<float>(rnd.nextFloat() * 1400.0f - 100.0f, rnd.nextFloat() * 950.0f - 100.0f); };
+        if (g < 26) { if (! out_) r.click(*e, p, g < 3 ? SHIFT : g < 5 ? CTRL : 0); }
+        else if (g < 48) {
+            if (out_) return;
+            r.down(*e, p, g < 29 ? SHIFT : g < 31 ? CTRL : 0);
+            const auto t = rnd.nextBool() ? p + juce::Point<float>(rnd.nextFloat() * 200.0f - 100.0f, rnd.nextFloat() * 200.0f - 100.0f) : elsewhere();
+            r.drag(*e, t, 2 + rnd.nextInt(14));
+            if (g == 47) key(juce::KeyPress(juce::KeyPress::escapeKey)), r.drag(*e, p, 4);
+            if (g == 46) { shut(), r.run(20.0), open(); }
+            if (g == 45) { msg([&] { r.p.history(P::HistUndo); }), r.run(40.0), r.drag(*e, elsewhere(), 4); }
+            r.up();
+        }
+        else if (g < 58) { r.right(*e, p), r.run(10.0), list(); }
+        else if (g < 62) { if (! out_) r.twice(*e, p); }
+        else if (g < 66) r.wheel(*e, p, rnd.nextFloat() * 2.0f - 1.0f);
+        else if (g < 80) rubbishKey();
+        else if (g < 84) { static const P::Hist H[] = { P::HistUndo, P::HistUndo, P::HistRedo, P::HistAB, P::HistCopy }; const int n = 1 + rnd.nextInt(3); for (int k = 0; k < n; ++k) { const auto h = H[rnd.nextInt(5)]; msg([&] { r.p.history(h); }); } }
+        else if (g < 87) { const int w = 800 + rnd.nextInt(1120), h = 520 + rnd.nextInt(560); msg([&] { e->setSize(w, h); }); }
+        else if (g == 87) { const int s = rnd.nextInt(ui::fm1First()); msg([&] { ui::setSkin(s), skinChanged(*e); }); }
+        else if (g == 88) { const int z = rnd.nextInt(4); msg([&] { zoom::set(z == 0 ? 0 : 50 + 50 * z); if (m() != nullptr) m()->outside.zoomed(); }); }
+        else if (g < 91) { shut(), r.run(rnd.nextInt(60)), open(); }
+        else if (g < 95) {
+            juce::StringArray f;
+            for (int k = rnd.nextInt(4) == 0 ? 3 : 1; --k >= 0;) f.add(files[rnd.nextInt(files.size())]);
+            if (say) std::printf("      %s\n", juce::File(f[0]).getFileName().toRawUTF8());
+            msg([&] { if (m() != nullptr && m()->isInterestedInFileDrag(f)) { m()->fileDragEnter(f, 400, 300); if (rnd.nextInt(6) == 0) m()->fileDragExit(f); else m()->filesDropped(f, 400, 300); } });
+            r.run(40.0), list();
+        }
+        else if (g == 95) { juce::MemoryBlock b; msg([&] { r.p.getStateInformation(b); }); check(b.getSize() > 1000, "the DAW saves the project meanwhile"); }
+        else if (g < 98 && has("daw")) {
+            if (rnd.nextBool()) daw.plays = ! daw.plays; else if (rnd.nextBool()) daw.ppq = (double) rnd.nextInt(64); else daw.bpm = 120.0 + rnd.nextInt(100);
+            const juce::ScopedLock sl(out.lock);
+            for (int k = 0; k < 4; ++k) { const int n = 36 + rnd.nextInt(28); out.in.addEvent(juce::MidiMessage::noteOn(1, n, (juce::uint8) (1 + rnd.nextInt(127))), k * 20), out.in.addEvent(juce::MidiMessage::noteOff(1, n), 100 + k * 20); }
+        }
+        else if (g == 98 && has("before")) {
+            msg([&] { e->before(true); }), r.run(200.0);
+            for (int k = 0; k < 6; ++k) { juce::String s; const auto q = anywhere(s); if (! leaves(s) && ! s.contains("SAVE") && ! s.contains("LOAD")) r.click(*e, q); r.run(40.0); }
+            msg([&] { juce::ModalComponentManager::getInstance()->cancelAllModalComponents(); juce::PopupMenu::dismissAllActiveMenus(); });
+            r.run(60.0), msg([&] { e->before(false); });
+        }
+        else if (g == 99 && has("fm1")) M.plugged = ! M.plugged;
+        else key(juce::KeyPress(juce::KeyPress::spaceKey, {}, ' '));
+        if (m() == nullptr) msg([&] { if (e != nullptr) e->before(false); });
+    }
+    // what each setting in sight says beside what the core says of it
+    int truth(juce::StringArray& wrong)
+    {
+        int n = 0;
+        msg([&] {
+            std::vector<juce::Component*> v;
+            deep(*e, v);
+            r.p.silent(false, [&](Core& q) {
+                for (auto* k : v) if (auto* c = dynamic_cast<Control*>(k); c != nullptr && c->isShowing() && c->v != nullptr && c->v->address() != nullptr) {
+                    lb_xknob_t z[4] {};
+                    q.xRead(c->v->address(), 1, z);
+                    for (auto& s : z) if (juce::String::fromUTF8(s.name).trim() == c->v->name().trim() && s.name[0] != 0) {
+                        ++n;
+                        const auto is = juce::String::fromUTF8(s.val).trim(), says = c->v->text().trim();
+                        if (is != says) wrong.add(c->v->name() + " (" + juce::String((int) c->v->address()->kind) + "/" + juce::String((int) c->v->address()->a) + "/" + juce::String((int) c->v->address()->b) + "): shows \"" + says + "\", is \"" + is + "\"");
+                        break;
+                    }
+                }
+            });
+        });
+        return n;
+    }
+    juce::StringArray texts()            // every setting of the core's in sight, by what it is
+    {
+        juce::StringArray a;
+        msg([&] { std::vector<juce::Component*> v; deep(*e, v); for (auto* k : v) if (auto* c = dynamic_cast<Control*>(k); c != nullptr && c->isShowing() && c->v != nullptr && c->v->address() != nullptr) a.add(c->getName() + " " + c->part + " " + c->v->name() + "=" + c->v->text()); });
+        a.sort(false);
+        return a;
+    }
+    std::vector<uint8_t> state() { std::vector<uint8_t> o; msg([&] { r.p.silent(false, [&](Core& k) { std::vector<uint8_t> raw(k.stateSize()); o.resize(raw.size()); k.stateGet(raw.data(), o.data()); }); }); return o; }
+    juce::MemoryBlock project() { juce::MemoryBlock b; msg([&] { r.p.getStateInformation(b); }); return b; }
+    bool playing() { bool on = false; msg([&] { r.p.silent(false, [&](Core& k) { on = k.playing() != 0; }); }); return on; }
+    void still()                         // hands off, everything stopped
+    {
+        r.up();
+        for (int i = 0; i < 6; ++i) key(juce::KeyPress(juce::KeyPress::escapeKey));
+        msg([&] { Menu::shut(); if (Ask::now() != nullptr) Ask::shut(); });
+        daw.plays = false;
+        r.run(200.0);
+        for (int i = 0; i < 4 && playing(); ++i) { msg([&] { r.p.send(P::CmdButton, LB_PLAY, 1); }); r.run(60.0); msg([&] { r.p.send(P::CmdButton, LB_PLAY, 0); }); r.run(400.0); }
+        r.until(20000.0, [&] { return ! r.p.library->busy(); });
+        r.run(1200.0);
+    }
+};
+
+int rough(const juce::StringArray& a)
+{
+    const int seed = a.size() > 1 ? a[1].getIntValue() : 11, n = a.size() > 2 ? a[2].getIntValue() : 60, pace = a.size() > 3 ? a[3].getIntValue() : 160;
+    const juce::String what = a.size() > 4 ? a[4] : juce::String("daw");
+    const int f0 = fails;
+    Hands h(a, seed, what);
+    auto& r = h.r;
+    auto& p = r.p;
+   #if LB_FM1_PRETEND
+    if (h.has("fm1")) {
+        juce::MemoryBlock plain;
+        juce::String rep;
+        msg([&] { p.setController(false); p.link.use(std::make_unique<Wire>()); p.exportFm1(plain, rep); });
+        fp_new(), fp_save(static_cast<const uint8_t*>(plain.getData()), (uint32_t) plain.getSize());
+        M.over = false, M.press = 1, M.t = std::thread(machine), M.plugged = true;
+    }
+   #endif
+    // (played once, so that what the first PLAY settles is settled)
+    h.key(juce::KeyPress(juce::KeyPress::spaceKey, {}, ' ')), r.run(700.0), h.still();
+    int steps0 = 0;
+    msg([&] { steps0 = p.histNames(true, 1000).size(); });
+    auto* sync = p.params.getParameter("sync");   // (where TEMPO comes from is the DAW's to undo, and the core's CLOCK IN follows it: put back by hand below)
+    const float sync0 = sync->getValue();
+    const auto s0 = h.state();
+    const auto p0 = h.project();
+    auto was = s0;
+    const auto at = [&](const char* w) { if (! h.say) return; const auto z = h.state(); msg([&] { p.silent(false, [&](Core& k) { std::printf("      %s: 0x%x since the last look\n", w, (unsigned) k.stateDiff(was.data(), z.data())); }); }); was = z; };
+    for (int i = 0; i < n; ++i) {
+        h.one(i), r.run(h.rnd.nextInt(juce::jmax(1, pace)));
+        if (! h.say) continue;
+        if (const int o = p.handsOn.load(); o != 0) std::printf("      %d hands on\n", o);
+        const auto is = h.state();       // (what it changed, what it is called)
+        msg([&] { p.silent(false, [&](Core& k) { if (const auto d = k.stateDiff(was.data(), is.data())) std::printf("      0x%x, %d steps: %s\n", (unsigned) d, p.histNames(true, 1000).size(), p.histNames(true, 1)[0].toRawUTF8()); }); });
+        was = is;
+    }
+   #if LB_FM1_PRETEND
+    if (h.has("fm1")) { M.plugged = true; r.until(60000.0, [&] { return ! p.desk.busy() && ! p.link.busy(); }); }
+   #endif
+    at("before stopping"), h.still(), at("stopped");
+    const int hands = p.handsOn.load();
+    const juce::String of = "seed " + juce::String(seed) + " (" + what + ", " + juce::String(n) + " gestures, " + juce::String(pace) + " ms)";
+    r.png("rough_" + juce::String(seed));
+    // ---- the window against the core, and against a window opened now
+    juce::StringArray wrong;
+    int seen = 0;
+    if (! r.until(3000.0, [&] { wrong.clear(); seen = h.truth(wrong); return wrong.isEmpty(); })) check(false, of + ": " + wrong.joinIntoString("; "));
+    msg([&] { zoom::set(0); });
+    const auto t1 = h.texts();
+    h.shut(), r.run(60.0), h.open(), r.run(1500.0);
+    auto t2 = h.texts();
+    at("another window");
+    { juce::StringArray l; for (auto& s : t1) if (! t2.contains(s) && ! s.contains(" CHAIN="))   // (which chain is looked at: the window's own)
+        { const auto k = s.upToFirstOccurrenceOf("=", true, false); for (auto& q : t2) if (q.startsWith(k)) { l.add(s + " / " + q); break; } }
+      check(l.isEmpty(), of + ": a window opened now says otherwise: " + l.joinIntoString("; ")); }
+    // ---- what comes out
+    check(hands == 0, of + ": " + juce::String(hands) + " hands still said to hold something: every step from there on is one");
+    check(h.out.bad == 0, of + ": " + juce::String(h.out.bad.load()) + " samples that are no number");
+    check(h.out.most < 4.0f, of + ": the loudest sample " + juce::String(h.out.most.load()));
+    check(h.out.hanging().isEmpty(), of + ": notes left on for the DAW: " + h.out.hanging());
+    // ---- UNDO all the way
+    const auto daws = [&] { msg([&] { if (sync->getValue() != sync0) sync->setValueNotifyingHost(sync0); }); r.run(700.0); };
+    daws(), at("the DAW's own put back");
+    int left = 0, back = 0;
+    for (; back < 2000; ++back) {
+        msg([&] { left = p.histNames(true, 1000).size(); });
+        if (left <= steps0) break;
+        const int l0 = left;
+        juce::String name;
+        msg([&] { name = p.histNames(true, 1)[0]; p.history(P::HistUndo); });
+        if (h.say) { const auto z = h.state(); msg([&] { p.silent(false, [&](Core& k) { std::printf("      before UNDO of %s: 0x%x from the start\n", name.toRawUTF8(), (unsigned) k.stateDiff(s0.data(), z.data())); }); }); }
+        if (! r.until(3000.0, [&] { return p.histNames(true, 1000).size() < l0; })) { P::HistView v; uint32_t z = 0; msg([&] { p.histIfNew(z, v); }); check(false, of + ": UNDO stays at " + name + ": " + v.said); break; }
+    }
+    daws();                              // (a project brought in had its own)
+    auto s1 = h.state();
+    uint32_t d = 1, held = 0;
+    bool elsewhere = false;
+    msg([&] { p.silent(false, [&](Core& k) {
+        int32_t b0 = 0, b1 = 0;
+        std::memcpy(&b0, s0.data() + 32, 4), std::memcpy(&b1, s1.data() + 32, 4);
+        elsewhere = b0 != b1;
+        held = k.stateDiff(s0.data(), s1.data());
+        std::memcpy(s1.data() + 8, s0.data() + 8, 28);   // (lbstate.c st_head_t: which kick, break, pattern and BRK SEQ are in hand is the song's as well as a hand's: no step of anybody)
+        d = k.stateDiff(s0.data(), s1.data());
+    }); });
+    if (elsewhere) d &= ~(1u << LB_ST_BRKSEQ);           // (its switch says THE BREAK or not, as the one in hand is)
+    check(d == 0 || left < steps0 || back >= 299, of + ": UNDO to the start isn't the start: 0x" + juce::String::toHexString((int) d));
+    const auto b0 = bits(p0), b1 = bits(h.project());
+    juce::String other;
+    if (h.say) for (size_t i = 48; i < s0.size(); ++i) if (s0[i] != s1[i]) std::printf("      at the end, byte %d: %d > %d\n", (int) i, s0[i], s1[i]);
+    if (b0.par != b1.par) other << " parameters";
+    if (b0.image != b1.image) { int k = 0; size_t at = 0; for (size_t i = 0; i < juce::jmin(b0.image.getSize(), b1.image.getSize()); ++i) if (b0.image[i] != b1.image[i]) { if (! k++) at = i; } other << " image (" << k << " bytes from " << juce::String::toHexString((int) at) << ")"; }
+    for (auto& [t, b] : b1.pieces) if (auto it = b0.pieces.find(t); it == b0.pieces.end() || it->second != b) { char c[5] {}; std::memcpy(c, &t, 4); other << " " << c << (it == b0.pieces.end() ? "+" : ""); }
+    for (auto& [t, b] : b0.pieces) if (b1.pieces.count(t) == 0) { char c[5] {}; std::memcpy(c, &t, 4); other << " " << c << "-"; }
+    std::printf("   %s: %d settings the core's, %d steps back, 0x%x (0x%x with what is in hand); loudest %.2f, %d of %d blocks late, %d files out; not as at the start:%s%s\n", of.toRawUTF8(), seen, back, (unsigned) d, (unsigned) held, (double) h.out.most.load(), h.out.late.load(),
+                h.out.blocks.load(), h.taken, other.isEmpty() ? " nothing" : other.toRawUTF8(), fails > f0 ? "  FAILS" : "");
+   #if LB_FM1_PRETEND
+    if (h.has("fm1")) { M.over = true; if (M.t.joinable()) M.t.join(); }
+   #endif
+    return 0;
+}
+static wins::Test tRough { "rough", rough };
+
+// ---- what the first hands left (29 Dec 2026), each made to happen on purpose
+int leftovers(const juce::StringArray&)
+{
+    Hands h({}, 1, "");
+    auto& r = h.r;
+    auto& p = r.p;
+    auto root = [&] { return h.m(); };
+    return 0;
+}
+static wins::Test tLeft { "leftovers", leftovers };
+
+// ---- what a program holds: its memory (kB), its files, its threads (Linux only: -1 elsewhere)
+struct Has { double kb = -1.0; int files = -1, threads = -1; };
+int inside(const char* d) { int n = 0; for (const auto& i : juce::RangedDirectoryIterator(juce::File(d), false, "*", juce::File::findFilesAndDirectories)) { juce::ignoreUnused(i); ++n; } return n; }
+Has has()
+{
+    Has h;
+   #if JUCE_LINUX
+    malloc_trim(0);
+    const auto t = juce::StringArray::fromTokens(juce::File("/proc/self/statm").loadFileAsString(), " ", "");
+    h.kb = t[1].getDoubleValue() * 4.0, h.files = inside("/proc/self/fd"), h.threads = inside("/proc/self/task");
+   #endif
+    return h;
+}
+// the window opened and shut N times, in the middle of something each time
+int rounds(const juce::StringArray& a)
+{
+    const int n = a.size() > 1 ? a[1].getIntValue() : 30;
+    Hands h({}, 5, "");
+    auto& r = h.r;
+   #if LB_FM1_PRETEND
+    juce::MemoryBlock plain;
+    juce::String rep;
+    msg([&] { r.p.setController(false); r.p.link.use(std::make_unique<Wire>()); r.p.exportFm1(plain, rep); });
+    fp_new(), fp_save(static_cast<const uint8_t*>(plain.getData()), (uint32_t) plain.getSize());
+    M.over = false, M.press = 1, M.t = std::thread(machine), M.plugged = true;
+   #endif
+    Has h0, h1;
+    double slow = 0.0;
+    for (int i = 0; i < n; ++i) {
+        if (i == n / 2) h0 = has();
+        juce::String on;
+        switch (i % 7) {
+            case 0: r.down(*h.e, h.anywhere(on)), r.drag(*h.e, { 700.0f, 300.0f }, 8); break;
+            case 1: msg([&] { h.m()->menu(); }); r.run(30.0); break;
+            case 2: msg([&] { r.p.desk.read(); }); r.run(100.0 + 37.0 * (i % 5)); break;
+            case 3: msg([&] { h.m()->filesDropped(juce::StringArray(h.files[h.files.size() - 2]), 300, 300); }); r.run(5.0 * (i % 9)); break;
+            case 4: { Touch* k = nullptr; msg([&] { std::vector<juce::Component*> v; Hands::deep(h.m()->shelf(), v); for (auto* q : v) if (auto* t = dynamic_cast<Touch*>(q); t != nullptr && t->cargo && t->isShowing()) { k = t; break; } });
+                      if (k != nullptr) r.down(*k, { 4.0f, 4.0f }), r.drag(*k, { 90.0f, 120.0f }, 8); break; }
+            case 5: r.key(juce::KeyPress(juce::KeyPress::spaceKey, {}, ' ')); msg([&] { h.m()->ask(h.m()->patterns(), "SURE?", "Something.", { "YES", "NO" }, [](int) {}); }); break;
+            default: for (auto k : { Hand::Library, Hand::Fm1, Hand::Keys }) { msg([&] { h.m()->take({ k, 1 }); }); r.run(20.0); } break;
+        }
+        const double t = wins::nowMs();
+        h.shut();
+        slow = juce::jmax(slow, wins::nowMs() - t);
+        r.up();
+        r.run(40.0);
+        msg([&] { check(Menu::now() == nullptr && Ask::now() == nullptr && Carry::now() == nullptr && r.p.handsOn == 0, "round " + juce::String(i) + ": something of the window is left after it"); });
+        h.open(), r.run(150.0);
+    }
+    r.until(60000.0, [&] { return ! r.p.desk.busy(); });
+    h1 = has();
+    std::printf("   %d times, the slowest shut %.0f ms; from the middle on: %+.0f kB, %+d files, %+d threads\n", n, slow, h1.kb - h0.kb, h1.files - h0.files, h1.threads - h0.threads);
+    check(h1.files <= h0.files + 2 && h1.threads <= h0.threads + 2, "files or threads kept by a window that is shut");
+    if (n >= 100) check(h1.kb - h0.kb < 200.0 * n, "memory kept by the windows shut");
+    h.still();
+   #if LB_FM1_PRETEND
+    M.over = true;
+    if (M.t.joinable()) M.t.join();
+   #endif
+    return 0;
+}
+// the plugin made, given a project, and gone at every moment of its loading, its window with it or not
+int births(const juce::StringArray& a)
+{
+    const int n = a.size() > 1 ? a[1].getIntValue() : 12;
+    Hands h({}, 5, "");
+    juce::MemoryBlock pro;
+    msg([&] { h.r.p.getStateInformation(pro); });
+    Has h0, h1;
+    double slow = 0.0;
+    int at = 0;
+    juce::AudioBuffer<float> b;
+    juce::MidiBuffer m;
+    for (int i = 0; i < n; ++i) {
+        if (i == n / 2) h0 = has();
+        std::unique_ptr<P> p;
+        std::unique_ptr<juce::AudioProcessorEditor> e;
+        const int wait = i * i * 7 % 4001 / (i % 3 + 1);
+        msg([&] {
+            p = std::make_unique<P>();
+            if (i % 3) p->setStateInformation(pro.getData(), (int) pro.getSize());
+            p->setRateAndBufferSizeDetails(48000.0, 512), p->prepareToPlay(48000.0, 512);
+            b.setSize(juce::jmax(2, p->getTotalNumOutputChannels()), 512);
+            if (i % 2) { e.reset(p->createEditor()); e->addToDesktop(0), e->setVisible(true); }
+        });
+        for (const double t = wins::nowMs(); wins::nowMs() - t < wait;) { b.clear(); p->processBlock(b, m); juce::Thread::sleep(4); }
+        if (i % 5 == 4) msg([&] { p->setStateInformation(pro.getData(), (int) pro.getSize()); });
+        if (i % 4 == 3) msg([&] { if (! h.files.isEmpty()) p->ownBreaks->drop(juce::File(h.files[h.files.size() - 2])); });
+        const double t = wins::nowMs();
+        msg([&] { e.reset(); p->releaseResources(); p.reset(); });
+        if (const double d = wins::nowMs() - t; d > slow) slow = d, at = wait;
+        h.r.run(10.0);
+    }
+    h1 = has();
+    std::printf("   %d plugins, the slowest to go %.0f ms (after %d ms of life); from the middle on: %+.0f kB, %+d files, %+d threads\n", n, slow, at, h1.kb - h0.kb, h1.files - h0.files, h1.threads - h0.threads);
+    check(slow < 3500.0, "a plugin takes " + juce::String(slow, 0) + " ms to go");
+    check(h1.files <= h0.files + 2 && h1.threads <= h0.threads, "files or threads kept by a plugin that is gone");
+    return 0;
+}
+// six plugins with their windows, one shut and gone while the others play
+int six(const juce::StringArray&)
+{
+    Hands h({}, 5, "");
+    struct One { std::unique_ptr<P> p; std::unique_ptr<win::Editor> e; float top = 0.0f; };
+    std::vector<One> v(5);
+    msg([&] { for (auto& o : v) { o.p = std::make_unique<P>(); o.p->setRateAndBufferSizeDetails(44100.0, 256); o.p->prepareToPlay(44100.0, 256); o.e.reset(dynamic_cast<win::Editor*>(o.p->createEditor())); o.e->addToDesktop(0), o.e->setVisible(true); } });
+    juce::AudioBuffer<float> b(juce::jmax(2, v[0].p->getTotalNumOutputChannels()), 256);
+    juce::MidiBuffer m;
+    const auto beside = [&] { for (auto& o : v) if (o.p != nullptr) { b.clear(); o.p->processBlock(b, m); o.top = juce::jmax(o.top, b.getMagnitude(0, 256)); } };
+    h.r.ear = [&](juce::AudioBuffer<float>& q, juce::MidiBuffer& z, bool after) { h.out(q, z, after); if (after) beside(); };
+    h.r.run(1500.0);
+    for (auto& o : v) msg([&] { press(*o.p, LB_PLAY); });
+    msg([&] { press(h.r.p, LB_PLAY); });
+    h.r.run(1500.0);
+    for (auto& o : v) check(o.top > 0.05f, "each of the six plays");
+    msg([&] { v[2].e->main()->menu(); });
+    h.r.run(60.0);
+    msg([&] { v[2].e.reset(), v[2].p.reset(); });
+    msg([&] { v[4].e.reset(); v[0].e->setSize(900, 600); });
+    for (auto& o : v) o.top = 0.0f;
+    h.out.bad = 0;
+    // (a turn in one is nobody else's)
+    juce::MemoryBlock t0, t1, t2;
+    msg([&] { t0 = v[1].p->kickRead(nullptr, 0), t2 = v[0].p->kickRead(nullptr, 7); v[0].p->hand("KICK 1", [&](Core& k) { return k.kickPut(0, static_cast<const uint8_t*>(t2.getData())) != 0; }); });
+    h.r.run(1500.0);
+    msg([&] { t1 = v[1].p->kickRead(nullptr, 0), t2 = v[0].p->kickRead(nullptr, 0); });
+    for (int i : { 0, 1, 3, 4 }) check(v[(size_t) i].top > 0.05f, "the others go on when one is gone");
+    check(h.out.bad == 0 && t1 == t0 && t2 != t0, "a kick put in one plugin is nobody else's");
+    msg([&] { for (auto& o : v) o.e.reset(), o.p.reset(); });
+    h.r.ear = {};
+    return 0;
+}
+static wins::Test tRounds { "rounds", rounds };
+static wins::Test tBirths { "births", births };
+static wins::Test tSix { "six", six };
+}
