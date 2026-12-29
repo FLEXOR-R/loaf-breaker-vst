@@ -37,8 +37,10 @@ jobs:
           mkdir -p out; O=$PWD/out; export LB_MARKS=1
           cd build/cmake/lbparts_artefacts/Release
           for i in 1; do ./lbparts library > $O/library.$i.txt 2>&1 || true; done
+          cd ../lblink_artefacts/Release 2>/dev/null || cd ../../lblink_artefacts/Release
+          for i in $(seq 40); do [ $SECONDS -gt 2400 ] && break; for j in 1 2 3; do ./lblink "$GITHUB_WORKSPACE/core/fm1_full.bak" live > $O/live.$i.$j.txt 2>&1 & done; wait; done
           cd ../../lbwin_artefacts/Release
-          [ ${{ matrix.how }} = asan ] && L=8 T="speed shelf" || L=4 T="shelf speed curves speed shelf patterns waves"
+          [ ${{ matrix.how }} = asan ] && L=8 T="" || L=4 T=""
           for t in $T; do mkdir -p $O/$t; LBWIN_SLOW=$L "$GITHUB_WORKSPACE/.github/within.sh" 900 ./lbwin $t $O/$t > $O/$t.$RANDOM.txt 2>&1 || true; done
           cd $O; grep -aE "FAIL|ok,|strange|not a built-in|from .* by " *.txt | cut -c1-240 | head -150
           for f in $(grep -laE "AddressSanitizer|it fell" *.txt); do echo "== $f"; grep -aE "^ +[0-9.]+ s  |FAIL|^ok" $f | tail -4; grep -a -A45 -E "AddressSanitizer|it fell" $f | head -70 | cut -c1-260; done; exit 0

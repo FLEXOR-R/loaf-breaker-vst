@@ -169,12 +169,23 @@ static void live(P& p, juce::String& text, Holds holds, Kick kick)
     bool taken = true;
     msg([&] { p.desk.read(); taken = p.desk.busy(); });
     check(! taken && p.link.where() == Fm1Link::Live, "no exchange in the middle of it");
+    juce::MemoryBlock plays { here.getSize() };
+    itself([&] { B.c.kickRead(nullptr, 0, k, static_cast<uint8_t*>(plays.getData())); });
     msg([&] { v.keep(); });
-    until([&] { return n.kept; });
+    const bool wasKept = until([&] { return n.kept; });
+    check(wasKept, "kept again: " + n.word + " / " + n.text);
     msg([&] { v.off(); });
     is(L::At::Off, "LIVE IS OFF", "off");
     const auto after = holds();
-    check(kick(&after, k) == here, "what it kept is the kick here, to the byte");
+    const auto its = kick(&after, k), still = kick(nullptr, k);
+    // (what is apart, said byte by byte: this one is seen once in a while on a slow machine alone)
+    auto apart = [](const juce::MemoryBlock& m1, const juce::MemoryBlock& m2) {
+        const auto *p = static_cast<const uint8_t*>(m1.getData()), *q = static_cast<const uint8_t*>(m2.getData());
+        juce::String s;
+        for (size_t i = 0; i < juce::jmin(m1.getSize(), m2.getSize()); ++i) if (p[i] != q[i]) s << (int) i << ":" << (int) p[i] << "/" << (int) q[i] << " ";
+        return s.isEmpty() ? juce::String("the same") : s;
+    };
+    check(its == here, "what it kept is the kick here, to the byte; kept/here " + apart(its, here) + ", played/here " + apart(plays, here) + ", here now/then " + apart(still, here));
 
     on();
     is(L::At::Same, "SAME", "on again");
