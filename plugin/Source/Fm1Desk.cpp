@@ -123,10 +123,12 @@ void Fm1Desk::fetch(std::function<void()> then, bool toSend)
 void Fm1Desk::put(const juce::MemoryBlock& i, const juce::String& after, std::function<void(const juce::String&)> then)
 {
     auto a = alive;
-    had = img;                                               // (just read, and kept in a file too)
+    const auto was = img;                                    // (just read, and kept in a file too)
     proc.link.send(i, [this, a](int pct, const juce::String& t) { if (*a) tell(t, pct); },
-                   [this, a, after, then](bool ok, const juce::String& t, const juce::MemoryBlock& back) {
+                   [this, a, after, then, was](bool ok, const juce::String& t, const juce::MemoryBlock& back) {
                        if (! *a) return;
+                       using W = Fm1Link::Why;               // (what it had before the last send TAKEN: 29 Dec 2026, one refused, HOME, put what it has now in its place)
+                       if (const auto w = proc.link.why(); ok || w == W::NotBack || w == W::NotAsSent) had = was;
                        if (back.getSize()) { took(back, false); if (have()) proc.fm1State->read(img, true); }
                        if (! ok) { ended(t + after, true); return; }
                        then(t);
