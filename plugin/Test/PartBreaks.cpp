@@ -124,6 +124,14 @@ void others()                                     // what isn't a loop: said, ne
         check(g.what == G::Long && std::abs(g.bpm - 172.0) <= 0.1 && std::abs(off) < 0.004, said("a song", m, g) + ", off by " + juce::String(off, 4));
         std::printf("a song of five minutes heard in %.0f ms\n", nowMs() - t0);
     }
+    for (double gap : { 0.046, 0.048, 0.052 })   // (29 Dec 2026) three hits in a row in a file of a quarter of a second: no tempo falls out of it, and none was looked for in vain
+        for (double tail : { 0.004, 0.02 }) {
+            x.assign(10584, 0.0f);
+            for (int k = 0; k < 3; ++k)
+                for (size_t i = (size_t) (k * gap * 44100.0); i < x.size(); ++i) { const double t = (double) i / 44100.0 - k * gap; x[i] += (float) (0.8 * std::exp(-t / tail) * std::cos(PI2 * 1000.0 * t)); }
+            const auto g = heard(x, 44100.0);
+            check(g.what == G::TooShort || g.what == G::OneHit, "three hits " + juce::String(gap, 3) + " s apart: what " + juce::String((int) g.what));
+        }
     std::atomic<bool> stop { true };
     x = loop({});
     breakcut::guess(x.data(), x.size(), 44100.0, 0.0, &stop);
