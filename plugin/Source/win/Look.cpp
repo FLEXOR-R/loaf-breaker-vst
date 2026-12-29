@@ -91,7 +91,7 @@ void skinChanged(juce::Component& root) { root.sendLookAndFeelChange(); root.rep
 // what is kept of the letters goes with JUCE, before the module does (a DAW that unloads the plugin)
 struct Laid { juce::GlyphArrangement g; float w = 0.0f; };
 struct TextKey { juce::String s; int k; bool operator==(const TextKey& o) const { return k == o.k && s == o.s; } };
-struct TextHash { size_t operator()(const TextKey& k) const { return (size_t) (k.s.hashCode64() * 31 + k.k); } };
+struct TextHash { size_t operator()(const TextKey& k) const { return (size_t) k.s.hashCode64() * 31u + (size_t) k.k; } };
 struct Kept : juce::DeletedAtShutdown
 {
     std::map<std::pair<int, int>, juce::Font> fonts;

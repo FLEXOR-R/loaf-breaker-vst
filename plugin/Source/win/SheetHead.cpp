@@ -58,7 +58,10 @@ void SheetHead::make()
         parts["from"] = &f;
     }
     if (drum) {
-        auto v = own("DRUM", { "SNARE", "HAT", "CLAP" }, [this] { return h.n - 1; }, [this](int i) { Hand q; q.kind = Hand::Drum, q.n = i + 1; c.go.take(q); });
+        auto v = own("DRUM", { "SNARE", "HAT", "CLAP" }, [this] { return h.n - 1; }, [this](int i) {
+            // (29 Dec 2026: a moment later. Another drum makes the head again, this choice with it, while it is still at work)
+            juce::MessageManager::callAsync([me = juce::Component::SafePointer<SheetHead>(this), i] { if (me != nullptr) { Hand q; q.kind = Hand::Drum, q.n = i + 1; me->c.go.take(q); } });
+        });
         v->says = "Which of the three is in hand.";
         auto& s = board.add<Choice>(v);
         s.labelWidth = 0;

@@ -136,12 +136,12 @@ void nothingLost(Rig& r)
     });
     // the parts the core lists: each knob it names is on a sheet, or MORE has it
     std::vector<Set> more[4];
-    XModel::View v(r.x, nullptr);
-    msg([&] { v.show({}, XModel::P::PcParts * 15u); });
+    wins::Look v(r.x);
+    msg([&] { v->show({}, XModel::P::PcParts * 15u); });
     check(r.until(6000.0, [&] { for (auto& p : r.x.parts) if (p.empty()) return false; return true; }), "the core's parts came");
     msg([&] { more[0] = extras(r.x, Hand::Kick, 0); for (int d = 1; d < 4; ++d) more[d] = extras(r.x, Hand::Drum, d); });
     for (auto& m : more) for (auto& s : m) check(r.p.ownEdition(), at(s.a, s.k) + " is only in MORE");
-    msg([&] { v.hide(); });
+    msg([&] { v->hide(); });
 }
 
 // .. and each a click or two away, whatever the height: from its sheet, by the names that open

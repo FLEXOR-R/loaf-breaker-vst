@@ -32,10 +32,13 @@ public:
     Role sound() const { return roleOf(b.at < c.x.page[3].nsl ? c.x.page[3].role[b.at] : 8); }
     void play()
     {
-        const int k = c.proc.keyIndex(false, b.at & 15);
-        c.proc.send(P::CmdKey, k, 100);
-        juce::Timer::callAfterDelay(260, [me = juce::Component::SafePointer<Big>(this), k] { if (me != nullptr) me->c.proc.send(P::CmdKey, k, 0); });
+        up();
+        c.proc.send(P::CmdKey, key = c.proc.keyIndex(false, b.at & 15), 100);
+        juce::Timer::callAfterDelay(260, [me = juce::Component::SafePointer<Big>(this), n = ++times] { if (me != nullptr && me->times == n) me->up(); });
     }
+    ~Big() override { up(); }            // (29 Dec 2026: the window shut on it, the key doesn't stay down in the core)
+    void up() { if (key >= 0) c.proc.send(P::CmdKey, std::exchange(key, -1), 0); }
+    int key = -1, times = 0;
     void resized() override { wave.setBounds(getLocalBounds().reduced(2).withTrimmedTop(16)); }
     void paint(juce::Graphics& g) override
     {

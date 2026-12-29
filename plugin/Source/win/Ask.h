@@ -11,6 +11,7 @@ public:
     static Ask* open(juce::Component& over, const juce::String& title, const juce::String& sentence, const juce::StringArray& answers, std::function<void(int)> then);
     static Ask* name(juce::Component& over, const juce::String& title, const juce::String& now, int most, std::function<void(juce::String)> then);   // ("" never comes: ESC says nothing)
     static Ask* now();
+    static void shut();                  // gone, nothing answered
     ~Ask() override;
     juce::Rectangle<int> answer(int i) const;   // where a button is, in the root (tests)
     void paint(juce::Graphics&) override;

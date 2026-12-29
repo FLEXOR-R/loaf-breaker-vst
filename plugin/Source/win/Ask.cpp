@@ -117,6 +117,7 @@ Ask* Ask::name(juce::Component& ov, const juce::String& title, const juce::Strin
     return a;
 }
 Ask* Ask::now() { return open_.get(); }
+void Ask::shut() { auto me = std::move(open_); }
 void Ask::done(int i)
 {
     auto me = std::move(open_);

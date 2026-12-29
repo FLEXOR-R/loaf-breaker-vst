@@ -67,7 +67,7 @@ Touch::Touch(Ctx& cc) : c(cc)
     setMouseClickGrabsKeyboardFocus(false);
     setRepaintsOnMouseActivity(false);
 }
-Touch::~Touch() { if (Carry::now() != nullptr && down) Carry::letGo(); c.help.gone(*this); }
+Touch::~Touch() { Carry::gone(*this); c.help.gone(*this); }
 void Touch::tell() { if (c.help.shows(*this)) c.help.over(*this, helpNow()); }
 void Touch::pressed()
 {
