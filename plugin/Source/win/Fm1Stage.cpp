@@ -104,7 +104,7 @@ Fm1Panel::Stage::Shown Fm1Panel::Stage::make()
         case At::Press:
             steps();
             q.on = 1, q.done = 1, q.sel = 2, q.asks = true, q.t[0] = "IT HAS ALL OF IT", q.say[0] = { "NOTHING HAS CHANGED ON IT", "YET: IT WAITS FOR YOU." };
-            q.t[1] = "PRESS SEL ON IT, NOW", q.big = n.seconds >= 0 ? juce::String(n.seconds) + " S" : juce::String();
+            q.t[1] = n.seconds == 0 ? "NO ANSWER YET" : "PRESS SEL ON IT, NOW", q.big = n.seconds > 0 ? juce::String(n.seconds) + " S" : juce::String();
             return q;
         case At::Restart:
             steps();

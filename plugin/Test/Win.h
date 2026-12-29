@@ -112,12 +112,21 @@ private:
         Rig& r;
         int n = 0, pressed = 0;
         explicit Stranger(Rig& x) : r(x) {}
-        void any() { if (! r.ours) { ++n; if (r.held != 0) ++pressed; } }
-        void mouseMove(const juce::MouseEvent&) override { any(); }
-        void mouseDrag(const juce::MouseEvent&) override { any(); }
-        void mouseUp(const juce::MouseEvent&) override { any(); }
-        void mouseEnter(const juce::MouseEvent&) override { any(); }
-        void mouseExit(const juce::MouseEvent&) override { any(); }
+        void any(const char* what, const juce::MouseEvent& e)
+        {
+            if (r.ours) return;
+            ++n;
+            if (r.held == 0) return;
+            ++pressed;
+            const auto q = e.getEventRelativeTo(&r.front()).position;
+            const auto z = r.front().getScreenPosition();
+            std::printf("  strange, a button held: %s on %s at %.0f %.0f (the check at %.0f %.0f), buttons %d, the window at %d %d\n", what, e.eventComponent->getName().toRawUTF8(), q.x, q.y, r.at.x, r.at.y, e.mods.getRawFlags(), z.x, z.y);
+        }
+        void mouseMove(const juce::MouseEvent& e) override { any("move", e); }
+        void mouseDrag(const juce::MouseEvent& e) override { any("drag", e); }
+        void mouseUp(const juce::MouseEvent& e) override { any("up", e); }
+        void mouseEnter(const juce::MouseEvent& e) override { any("enter", e); }
+        void mouseExit(const juce::MouseEvent& e) override { any("exit", e); }
     } stranger { *this };
     bool ours = false;                   // (an event of the mouse being given by the check itself)
     juce::Point<float> at;

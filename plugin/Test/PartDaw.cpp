@@ -175,7 +175,10 @@ void flood()
     }
     for (int n = 0; n < 128; ++n) r.midi.addEvent(juce::MidiMessage::noteOff(1, n), 0);
     r.run(600);
-    const float q = loudest(r, 20);
+    float q = loudest(r, 20);
+    std::printf("  thousands of notes let go: %.5f", q);
+    for (int i = 0; i < 6; ++i) { r.run(100); q = loudest(r, 20); std::printf(", %.5f", q); }   // (what is left dies away: a Mac's took longer to get under it)
+    std::puts("");
     check(q < 1.0e-3f, "thousands of notes, then all let go: silent; " + juce::String(q, 4));
 }
 

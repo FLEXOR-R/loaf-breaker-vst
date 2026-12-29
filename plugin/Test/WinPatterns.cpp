@@ -118,6 +118,7 @@ int go(const juce::StringArray& args)
     h.set("THEN", 0);
     // what is AUTO is in the project
     {
+        r.until(3000.0, [&] { ChainMarks m; m.load(r.p.chainMarks.save()); return m.byHand(h.chains().it[0]) == 3; });
         const auto b = r.p.chainMarks.save();
         ChainMarks m;
         m.load(b);

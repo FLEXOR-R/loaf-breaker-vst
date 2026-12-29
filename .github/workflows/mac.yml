@@ -31,11 +31,11 @@ jobs:
       - name: The tests one by one
         run: |
           mkdir -p out; O=$PWD/out
-          cd build/cmake/lbparts_artefacts/Release; for i in 1 2; do ./lbparts serve > $O/serve$i.txt 2>&1 || true; done; ./lbparts daw > $O/daw.txt 2>&1 || true
+          cd build/cmake/lbparts_artefacts/Release;  ./lbparts daw > $O/daw.txt 2>&1 || true
           cd ../../lblink_artefacts/Release; "$GITHUB_WORKSPACE/.github/within.sh" 300 ./lblink "$GITHUB_WORKSPACE/core/fm1_full.bak" live > $O/live.txt 2>&1 || true
           cd ../../lbwin_artefacts/Release
-          for t in look alljobs patterns lives look fm1; do mkdir -p $O/$t; LBWIN_SLOW=4 "$GITHUB_WORKSPACE/.github/within.sh" 900 ./lbwin $t $O/$t > $O/$t.$RANDOM.txt 2>&1 || true; done
-          cd $O; grep -aE "FAIL|ok,|own mouse|, asked|not known" *.txt | cut -c1-240; exit 0
+          for t in look alljobs look patterns look patterns look; do mkdir -p $O/$t; LBWIN_SLOW=4 "$GITHUB_WORKSPACE/.github/within.sh" 900 ./lbwin $t $O/$t > $O/$t.$RANDOM.txt 2>&1 || true; done
+          cd $O; grep -aE "FAIL|ok,|own mouse|, asked|not known|not the same|strange|thousands" *.txt | cut -c1-240; exit 0
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: lab, path: out }

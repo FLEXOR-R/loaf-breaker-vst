@@ -35,7 +35,7 @@ void Fm1Sign::look()
         case At::Moved: says = n.there.empty() ? juce::StringArray { "MOVED THERE", "MOVED" } : juce::StringArray { num(n.there.size()) + " CHANGED THERE", num(n.there.size()) + " THERE", num(n.there.size()) }, dot = 2; break;
         case At::Both: says = { n.word, num(n.here.size()) + (n.there.empty() ? juce::String(" DIFFER") : ", " + num(n.there.size())), num(n.here.size() + n.there.size()) }, dot = 1; break;
         case At::Sending: says = { "SENDING " + juce::String(juce::jmax(0, n.percent)) + "%", juce::String(juce::jmax(0, n.percent)) + "%" }; break;
-        case At::Press: { const juce::String s = n.seconds >= 0 ? " " + juce::String(n.seconds) + " S" : juce::String(); says = { "PRESS SEL ON IT" + s, "PRESS SEL" + s, "SEL" + s }; break; }
+        case At::Press: { const juce::String s = n.seconds > 0 ? " " + juce::String(n.seconds) + " S" : juce::String(); says = { "PRESS SEL ON IT" + s, "PRESS SEL" + s, "SEL" + s }; break; }
         case At::Restart: says = { n.word, n.word == "CHECKING" ? "CHECKING" : "RESTARTS" }; break;
         case At::Done: says = { "SENT AND CHECKED", "CHECKED", "SENT" }, dot = 4; break;
         case At::Failed: says = { n.word, n.word.contains("PLAY") ? "PLAYING" : n.word.contains("HOME") ? "REFUSED" : n.word.contains("NOBODY") ? "NO SEL" : n.word.contains("AWAY") ? "GONE" : "FAILED" }, ink = n.tone == Fm1State::Tone::Wrong ? Role::bad : Role::ink; break;
