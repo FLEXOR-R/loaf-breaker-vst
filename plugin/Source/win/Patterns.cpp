@@ -380,6 +380,7 @@ void Patterns::onto(int from, int to)
 void Patterns::own(int p, int what, int v)
 {
     static const char* const N[3] = { "'S KICK", "'S BREAK", "'S BRK SEQ" };
+    if (what == 1 && v > 0 && p == c.x.seq.pat && c.x.owns[p][what] != v) c.proc.breakComes(v - 1, true);
     c.proc.hand(P_(p) + N[what], [&](Core& k) { return k.patOwn(p, what, v) != 0; });
     c.x.owns[p][what] = (uint8_t) v;     // (shown at once)
     show();

@@ -254,6 +254,7 @@ public:
     void breaksChanged();                        // the library's list made again, the project to be saved
     int breakNow();
     void breakGo(int i);
+    void breakComes(int i, bool own = false);   // (29 Dec 2026) a hand has asked for it, it lands at the loop's end: UNDO's (own: as the pattern in hand's own, the same step)
     void breakStep(int dir);                     // the playlist's next / previous (none: every break, in order)
     juce::StringArray playlist();
     void setPlaylist(const juce::StringArray& names);
@@ -397,6 +398,7 @@ private:
     bool histOpen = false, histLate = false, histMade = false;
     std::atomic<int> askedBreak { -1 };                       // (29 Dec 2026) a break taken by hand: it comes at the loop's end, after its gesture, and is a step of its own
     std::atomic<double> askedAt { 0.0 };
+    std::atomic<bool> askedOwn { false };
     bool breakCame(uint32_t d) const;
     uint32_t histExt = 0;
     double histAt = 0.0;

@@ -1045,7 +1045,8 @@ void LoafBreakerProcessor::readBreaks(Core& c)
 
 int LoafBreakerProcessor::breakNow() { return ready ? brkNow.load() : -1; }
 
-void LoafBreakerProcessor::breakGo(int i) { if (i != breakNow()) askedAt.store(juce::Time::getMillisecondCounterHiRes()), askedBreak.store(i); send(CmdBreak, 0, i); }
+void LoafBreakerProcessor::breakComes(int i, bool own) { if (i != breakNow()) askedAt.store(juce::Time::getMillisecondCounterHiRes()), askedOwn.store(own), askedBreak.store(i); }
+void LoafBreakerProcessor::breakGo(int i) { breakComes(i); send(CmdBreak, 0, i); }
 
 juce::StringArray LoafBreakerProcessor::playlist()
 {

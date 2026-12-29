@@ -866,11 +866,15 @@ void LoafBreakerProcessor::histEval(uint32_t ext)
             const bool same = histMade && hist.last() != nullptr;
             const StateFull ref = same ? hist.last()->to : histBefore;
             askedBreak.store(-1);
-            auto s = std::make_unique<HistoryStep>();
-            s->from = ref;
-            histKeep(s->to, &ref);
-            s->what = "BREAK PICKED";
-            hist.push(std::move(s));
+            if (same && askedOwn.load())     // (given to the pattern that plays: its step brings the break back too)
+                histKeep(hist.undoStep().to, &ref);
+            else {
+                auto s = std::make_unique<HistoryStep>();
+                s->from = ref;
+                histKeep(s->to, &ref);
+                s->what = "BREAK PICKED";
+                hist.push(std::move(s));
+            }
             histMade = true;
             histSay({});
             dirtyMark.mark();
@@ -1013,6 +1017,7 @@ void LoafBreakerProcessor::histDo(int what)
     auto put = [this](int how) {         // (stOut into the core that plays)
         int r = 0;
         auto f = [&](Core& c) { r = c.statePut(stOut.data(), how); aheadRt++; if (r != 0) gestCut(); };
+        askedBreak.store(-1);            // (29 Dec 2026: a break taken before, in another pattern, is no longer waited for: UNDO bringing it back made a step, and REDO's list went)
         if (! onCore(f) || r == 0) return false;
         histDrop();
         return true;

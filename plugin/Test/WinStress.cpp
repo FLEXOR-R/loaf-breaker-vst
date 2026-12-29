@@ -470,6 +470,57 @@ int between(const juce::StringArray& a)
 }
 static wins::Test tBetween { "between", between };
 
+// a break taken and another pattern gone to in one go, so that it is in no step: when UNDO brings that break back later it is no step of its own, and REDO keeps its list (29 Dec 2026)
+int asked(const juce::StringArray&)
+{
+    Hands h({}, 9, "");
+    auto& r = h.r;
+    auto& p = r.p;
+    const auto names = [&](bool undo) { juce::StringArray s; msg([&] { s = p.histNames(undo, 100); }); return s; };
+    const auto brk = [&](int b) { msg([&] { p.breakGo(b); }); };
+    const auto pat = [&](int k) { msg([&] { h.m()->patterns().go(k); }); };
+    const auto hist = [&](P::Hist k) { msg([&] { p.history(k); }), r.run(700.0); };
+    const auto knob = [&](float v) { p.xPut({ 1, 76, 0, 0 }, 0, v, {}), r.run(700.0); };
+    brk(2), r.run(700.0), brk(0), r.run(700.0), knob(0.7f);
+    check(names(true).size() == 3, "two breaks and a knob are three steps: " + names(true).joinIntoString(", "));
+    brk(2), pat(1), r.run(700.0), pat(0), r.run(700.0);
+    hist(P::HistUndo), hist(P::HistUndo), hist(P::HistRedo), knob(0.4f), hist(P::HistUndo), hist(P::HistUndo), r.run(1000.0);
+    check(names(true).size() == 1 && names(false).size() == 2, "a break that UNDO brings back is a step of its own: UNDO " + names(true).joinIntoString(", ") + "; REDO " + names(false).joinIntoString(", "));
+    return 0;
+}
+static wins::Test tAsked { "asked", asked };
+
+// a kick, a break, a BRK SEQ made a pattern's own, UNDO: all is as it was, stopped or playing (29 Dec 2026)
+int ownUndo(const juce::StringArray&)
+{
+    Hands h({}, 9, "");
+    auto& r = h.r;
+    auto& p = r.p;
+    h.key(juce::KeyPress(juce::KeyPress::spaceKey, {}, ' ')), r.run(700.0), h.still();
+    juce::StringArray bad;
+    const std::vector<int> kicks { 8 }, breaks { 2 }, seqs { 4, 45 };
+    for (int on = 0; on < 2; ++on) for (int pat = 0; pat < 2; ++pat) for (int what = 0; what < 3; ++what) for (int m : what == 0 ? kicks : what == 1 ? breaks : seqs) {
+        if (on && (pat || what != 1)) continue;   // (a break alone comes later, at the loop's end)
+        const auto s0 = h.state();
+        int n0 = 0, n = 0;
+        msg([&] { n0 = p.histNames(true, 1000).size(); });
+        if (on) h.key(juce::KeyPress(juce::KeyPress::spaceKey, {}, ' ')), r.run(300.0);
+        msg([&] { h.m()->patterns().own(pat, what, 1 + m); });
+        r.run(700.0 + 1500.0 * on);
+        const auto t = h.state();
+        msg([&] { n = p.histNames(true, 1000).size(); });
+        for (int k = n0; k < n; ++k) msg([&] { p.history(P::HistUndo); }), r.run(300.0 + 2900.0 * on);
+        const auto s1 = h.state();
+        if (on) h.still();
+        uint32_t d = 0, e = 0;
+        msg([&] { p.silent(false, [&](Core& k) { e = k.stateDiff(s0.data(), t.data()), d = k.stateDiff(s0.data(), s1.data()); }); });
+        if (d) bad.add(juce::String(on ? "playing, P" : "stopped, P") + juce::String(pat + 1) + " " + juce::String(what) + "/" + juce::String(m) + ": 0x" + juce::String::toHexString((int) d) + " (it was 0x" + juce::String::toHexString((int) e) + ", " + juce::String(n - n0) + " steps)");
+    }
+    check(bad.isEmpty(), "UNDO of a pattern's own kick, break or BRK SEQ isn't what was: " + bad.joinIntoString("; "));
+    return 0;
+}
+static wins::Test tOwnUndo { "ownundo", ownUndo };
+
 // ---- what a program holds: its memory (kB), its files, its threads (Linux only: -1 elsewhere)
 struct Has { double kb = -1.0; int files = -1, threads = -1; };
 int inside(const char* d) { int n = 0; for (const auto& i : juce::RangedDirectoryIterator(juce::File(d), false, "*", juce::File::findFilesAndDirectories)) { juce::ignoreUnused(i); ++n; } return n; }
