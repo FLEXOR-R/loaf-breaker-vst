@@ -83,6 +83,8 @@ Bits bits(const juce::MemoryBlock& b)     // a project taken to pieces (PluginPr
 
 struct Hands
 {
+    juce::PropertySet user;              // (the settings the other checks had: put back)
+    int skin = 0, zoomed = 0;
     juce::File was = Fm1Desk::homeAt, home = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("lbwin-rough-" + juce::Uuid().toString());
     Rig r;
     Daw daw;
@@ -101,6 +103,7 @@ struct Hands
     {
         r.ear = [this](juce::AudioBuffer<float>& b, juce::MidiBuffer& m, bool after) { out(b, m, after); if (after && daw.plays) daw.ppq = daw.ppq + 256.0 / 44100.0 * daw.bpm / 60.0; };
         msg([&] {
+            user = kept(), skin = ui::curIndex(), zoomed = zoom::get();
             home.createDirectory(), Fm1Desk::homeAt = home;
             kept().setValue("oneBefore", false), kept().setValue("helloSeen", true), kept().setValue("importAsked", true), kept().setValue("oneW", 1200), kept().setValue("oneH", 750);
             zoom::set(0);
@@ -122,7 +125,12 @@ struct Hands
         over = true;
         if (card.joinable()) card.join();
         r.aside = false;
-        msg([&] { r.p.setPlayHead(nullptr); });
+        msg([&] {
+            r.p.setPlayHead(nullptr);
+            ui::setSkin(skin), zoom::set(zoomed);
+            for (auto& k : juce::StringArray(kept().getAllProperties().getAllKeys())) if (! user.containsKey(k)) kept().removeValue(k);
+            kept().addAllPropertiesFrom(user);
+        });
         r.ear = {};
         home.deleteRecursively();
         Fm1Desk::homeAt = was;
@@ -374,7 +382,7 @@ int rough(const juce::StringArray& a)
     check(h.out.most < 4.0f, of + ": the loudest sample " + juce::String(h.out.most.load()));
     check(h.out.hanging().isEmpty(), of + ": notes left on for the DAW: " + h.out.hanging());
     // ---- UNDO all the way
-    const auto daws = [&] { msg([&] { if (sync->getValue() != sync0) sync->setValueNotifyingHost(sync0); }); r.run(700.0); };
+    const auto daws = [&] { r.run(300.0); msg([&] { if (sync->getValue() != sync0) sync->setValueNotifyingHost(sync0); if (h.say) std::printf("      sync %g\n", sync->getValue()); }); r.run(700.0); };
     daws(), at("the DAW's own put back");
     int left = 0, back = 0;
     for (; back < 2000; ++back) {
