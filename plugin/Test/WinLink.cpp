@@ -266,9 +266,9 @@ int run()
         M.mute = true;
         itself([&] { M.playing = true; B.play(true); B.c.kickPut(7, static_cast<const uint8_t*>(k9.getData())); });
         const auto saved = t.its();
-        juce::Thread::sleep(1);
-        const int f0 = M.frames;
         r.click(t.sign->button());
+        check(r.until(4000.0, [&] { return p.desk.busy(); }), "asked for");   // (once compared: not at the click itself)
+        const int f0 = M.frames;
         r.until(20000.0, [&] { return ! p.desk.busy() || p.link.where() == Fm1Link::Sending || M.frames > f0 + 20; });
         itself([] { M.playing = false; });               // (its reading has begun without what isn't saved; still playing at the sending's first word, it would refuse by itself)
         t.ends();
