@@ -423,6 +423,13 @@ int leftovers(const juce::StringArray&)
     auto& r = h.r;
     auto& p = r.p;
     auto root = [&] { return h.m(); };
+    {   // the window of before, and back: it isn't a dead one
+        msg([&] { h.e->before(true); }), r.run(200.0), msg([&] { h.e->before(false); });
+        juce::StringArray wrong;
+        int n = 0;
+        r.until(3000.0, [&] { wrong.clear(); n = h.truth(wrong); return n >= 10 && wrong.isEmpty(); });
+        check(n >= 10 && wrong.isEmpty(), "back from the window of before, the window says nothing (" + juce::String(n) + " settings) " + wrong.joinIntoString("; "));
+    }
     {   // the window shut on every handle in turn, pulled: no hand is left on a setting (else UNDO waits for it for ever: all that follows is one step)
         int n = 0;
         juce::StringArray bad;

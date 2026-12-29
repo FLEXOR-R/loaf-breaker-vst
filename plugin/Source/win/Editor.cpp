@@ -73,6 +73,7 @@ void Editor::before(bool b)
         one->outside.before = [me] { juce::MessageManager::callAsync([me] { if (me != nullptr) me->before(true); }); };
         one->outside.screen = [me](bool on) { if (me != nullptr) me->screen(on); };
         one->outside.whole = [me] { return me != nullptr && me->full; };
+        root.setVisible(true);           // (first: the window looks whether it is seen when it is put in, not after. Back from the one of before, it stayed dead: 29 Dec 2026)
         root.addAndMakeVisible(*one);
     }
     root.setVisible(! b);
