@@ -289,6 +289,7 @@ void Fm1Live::next()
         const bool one = mend.k > 3 || (p != nullptr && p->knob[mend.k].startsWith("BAND"));
         ++mend.tries;
         knob(mend.ad, mend.k, one ? (d > 0 ? 1 : -1) : juce::jlimit(-100, 100, d), Q::Look);
+        if (p != nullptr && p->knob[0] == "BAND 1") bandAt.clear();   // (as a turn of it)
         return;
     }
     if (! looks.empty()) {
@@ -338,14 +339,23 @@ void Fm1Live::answered(bool ok, const std::vector<uint8_t>& a)
             const auto* t = reinterpret_cast<const char*>(a.data());
             if (const auto* p = page(askedAd.a); p != nullptr && p->band) {   // the band it is on, by its name
                 lb_xaddr_t ad = askedAd;
+                int on = 0;
                 proc.silent(false, [&](Core& c) {
                     lb_xknob_t k[4];
                     for (int b = 1; b <= p->bands; ++b) {
                         ad.c = (uint8_t) b;
                         c.xRead(&ad, 1, k);
-                        if (sameText(text(t + 2 + 3 * 29 + 12, 16), k[3].val, 16)) bandAt[ad.a] = b;
+                        if (sameText(text(t + 2 + 3 * 29 + 12, 16), k[3].val, 16) && (on == 0 || b == askedAd.c)) on = b;
                     }
                 });
+                if (on != 0) bandAt[ad.a] = on;
+                if (on != 0 && q != Q::Band && askedAd.c != 0 && on != askedAd.c) {   // (29 Dec 2026: it was on another band, which took the turn: both looked at)
+                    ad.c = (uint8_t) on;
+                    look(ad), look(askedAd);
+                    mend = {};
+                    mending = true;
+                    break;
+                }
             }
             if (q == Q::Band) break;
             turns();

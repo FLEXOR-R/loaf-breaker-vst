@@ -231,6 +231,21 @@ static void live(P& p, juce::String& text, Holds holds, Kick kick)
         if (until([&] { return n.at == L::At::Same; }, 6000.0)) ++kept; else { std::printf("%s / %s\n", n.word.toRawUTF8(), n.text.toRawUTF8()); break; }
     }
     check(kept == 10, "a knob mended while the hand goes on: " + juce::String(kept) + " of 10");
+
+    // MID TYPE's knob of another band put right there takes MID EQ's band in hand with it (29 Dec 2026): MID EQ's own turns still go to theirs
+    int held = 0;
+    for (int i = 0; i < 16; ++i) {
+        const int d = i & 1 ? 1 : -1;
+        itself([&] { B.c.xTurn({ 1, 91, 0, 0 }, 2, d, nullptr); });
+        msg([&] { p.xTurn({ 1, 91, 0, 0 }, 0, d); p.xTurn({ 1, 90, 0, 1 }, 0, d); });
+        landed();
+        juce::Thread::sleep(40 + 6 * i);
+        for (int z = 0; z < 4; ++z) { msg([&] { p.xTurn({ 1, 90, 0, 1 }, 0, z & 1 ? 2 : -2); }); juce::Thread::sleep(7); }
+        landed();
+        juce::Thread::sleep(1200);
+        if (until([&] { return n.at == L::At::Same; }, 6000.0)) ++held; else { std::printf("%s / %s\n", n.word.toRawUTF8(), n.text.toRawUTF8()); break; }
+    }
+    check(held == 16, "MID EQ's band after MID TYPE's: " + juce::String(held) + " of 16");
     msg([&] { v.off(); });
     is(L::At::Off, "LIVE IS OFF", "off");
     over([&] { p.desk.getAll(); });
