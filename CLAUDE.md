@@ -7,7 +7,7 @@ linked, not committed, so no build): keep it in step with the site's vst page; i
 banner-light.png: 7 Dec 2026, FLEXOR: "exactement pareil que sur le GitHub du firmware", not the face and LOAF LORD
 title in black boxes). Reply in French.
 
-## ONE VIEW, the one window (decided 28 Dec 2026; branch `one`, saved on GitHub as `one-view`, which starts no CI; then `next` and `perso/custom`)
+## ONE VIEW, the one window (decided 28 Dec 2026; branch `one`, on GitHub `one-view`: built and tried there on the three systems, no draft; then `next` and `perso/custom`)
 - FLEXOR: "tu peux lancer une maxi session refonte et amélioration du VST ... une VST pro et pensée intelligemment, le but sera de ne pas avoir une VST et une VST X, mais juste la VST principale, tout
   devra être fluide, autant pour faire avec une FM-1 que pour editer des kicks et préparer des patterns". Two windows were drawn and shown (page « Fenêtre du VST »), their answers: **ONE VIEW**; "Réglages à
   gauche, jouer à droite, comme aujourd'hui" (a key: left button its settings, right button it plays); "Libres, dans les deux sens" (an EQ's points); "Le dernier deux fois, marqué AUTO" (a chain of three).
@@ -18,6 +18,13 @@ title in black boxes). Reply in French.
   has its own checks (`lbparts serve|host|library|export|breaks`; `lblink BACKUP [live]`; core/wintest.c, piecetest.c, livetest.c with a seed): HostTable.h (the settings a DAW automates: **a name and a number in it are for ever once released**),
   Library, OwnBreaks and BreakCut (a WAV made a break), Exporter (WAV and MIDI dragged out), Fm1State, Fm1Ear (as on the FM-1), Fm1Live (LIVE), About.
 - *A slice's name* is the one whose level acts on it, the snare first (`win::roleOf`); the FM-1's screen says K for a slice that is both.
+- *The whole* is win/Main (what is in hand is one state every zone shows; MainMenu, Editor), its checks Test/WinAll.cpp: `lbwin allhands|alljobs|allscenes|allsizes|allgestures|allload|allopen|allundos|allnocore`; `lbwin all` plays the
+  parts' alone. On GitHub's machines LBWIN_SLOW stretches what a check waits for, never what it measures.
+- *A project* ends with pieces {tag, length, bytes} (ProjectPart.h: the DAW starts it, own breaks, chain marks); one it doesn't know is kept and written again. A project without the DAW's piece starts and follows as 0.9.138 did.
+- *The plugin's own question to an FM-1* (who it is, every so often) keeps nobody waiting: what is asked meanwhile comes right after it (`Fm1Link::behind`).
+- *Traps*: a hosted VST3's state is inside the host's own XML (`IComponent`): a bare project given to it is dropped without a word, which made every "same sound" proof before 29 Dec 2026 compare a new plugin with itself
+  (lbrender now asks the project back; lot A redone so: the same to the sample). A VST3 shows some 2,080 MIDI parameters beside ours: name the ones to move. MSVC has no `ssize_t` and doesn't take Fm1Pretend.c (Fm1None.c there).
+  A Mac paints the rectangle around all that changed unless JUCE_COREGRAPHICS_RENDER_WITH_MULTIPLE_PAINT_CALLS=1. PITCH, byte 6 of the settings, is 0 at every start: a backup taken in and out differs there, and in its sums.
 - *Before a release, FLEXOR's to settle*: JUCE's licence (no LICENSE file here yet), the support address (About.h, empty: hidden), the lettering's font, the 60 names above.
 
 ## The commercial-grade VST, in lots (28 Dec 2026; branches `next` and `perso/custom`, drafts)
