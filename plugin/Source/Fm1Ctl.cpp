@@ -7,14 +7,18 @@ bool isFm1(const juce::String& n) { return n.containsIgnoreCase("FM-1") || n.con
 
 void Fm1Ctl::start()
 {
-    if (! isThreadRunning())
-        startThread(juce::Thread::Priority::high);
+    if (isThreadRunning())
+        return;
+    startThread(juce::Thread::Priority::high);
+    lastLook = lastSeen = 0.0;
+    startTimer(100);
 }
 
 void Fm1Ctl::stop()
 {
     if (! isThreadRunning())
         return;
+    stopTimer();
     signalThreadShouldExit();
     stopThread(2000);
     if (out != nullptr)                  // (off at once, not in 3 s)
@@ -63,7 +67,9 @@ void Fm1Ctl::openPorts()
     if (out == nullptr)
         for (auto& dv : juce::MidiOutput::getAvailableDevices())
             if (isFm1(dv.name)) {
-                out = juce::MidiOutput::openDevice(dv.identifier);
+                auto o = juce::MidiOutput::openDevice(dv.identifier);
+                const juce::ScopedLock sl(port);
+                out = std::move(o);
                 outOpen = out != nullptr;
                 break;
             }
@@ -81,30 +87,35 @@ void Fm1Ctl::closePorts()
 {
     inOpen = outOpen = false;
     if (in != nullptr) { in->stop(); in.reset(); }
-    out.reset();
+    { const juce::ScopedLock sl(port); out.reset(); }
     Fm1Port::leave(this);
+}
+
+// (29 Dec 2026) the ports are looked for, opened and shut on the message thread: JUCE's list of them is that thread's, and was read from the other one
+// while it was made again (the FM-1 plugged in, pulled out)
+void Fm1Ctl::timerCallback()
+{
+    const double now = juce::Time::getMillisecondCounterHiRes();
+    if (paused && paused()) {            // (a backup or a restore: its ports)
+        closePorts();
+        return;
+    }
+    if ((in != nullptr || out != nullptr) && now - lastSeen > 2000.0) {   // (28 Dec 2026: unplugged, its ports stayed open, dead, and it was
+        lastSeen = now;                                                   // never found again: let go, looked for as it comes back)
+        if (! plugged()) closePorts();
+    }
+    if ((in == nullptr || out == nullptr) && now - lastLook > 1000.0) {   // (plugged in later, or freed)
+        lastLook = now;
+        openPorts();
+    }
 }
 
 void Fm1Ctl::run()
 {
-    double lastLook = 0.0, lastSeen = 0.0;
     while (! threadShouldExit()) {
-        const double now = juce::Time::getMillisecondCounterHiRes();
-        if (paused && paused()) {        // (a backup or a restore: its ports)
-            closePorts();
-            wait(50);
-            continue;
-        }
-        if ((in != nullptr || out != nullptr) && now - lastSeen > 2000.0) {   // (28 Dec 2026: unplugged, its ports stayed open, dead, and it was
-            lastSeen = now;                                                   // never found again: let go, looked for as it comes back)
-            if (! plugged()) closePorts();
-        }
-        if ((in == nullptr || out == nullptr) && now - lastLook > 1000.0) {   // (plugged in later, or freed)
-            lastLook = now;
-            openPorts();
-        }
-        if (out != nullptr) {
-            for (;;) {
+        {
+            const juce::ScopedLock sl(port);
+            while (out != nullptr) {
                 const auto s = outF.read(1);
                 uint32_t v;
                 if (s.blockSize1 > 0) v = outB[s.startIndex1];
