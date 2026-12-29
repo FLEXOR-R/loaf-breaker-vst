@@ -66,6 +66,33 @@ int go(const juce::StringArray&)
         msg([&] { w.e.reset(); check(Ask::now() == nullptr, "a question is still asked once its window is gone"); });
         r.run(80.0);
     }
+    {   // SNARE, HAT, CLAP: the choice that is clicked is made again under the hand
+        Open w(r);
+        msg([&] { Hand h; h.kind = Hand::Drum, h.n = 1; w.m().take(h); });
+        r.run(200.0);
+        for (int d : { 1, 2, 0 }) {
+            juce::Component* k = nullptr;
+            juce::Rectangle<int> at;
+            msg([&] { k = w.m().head().part("which"); if (auto* ch = dynamic_cast<Choice*>(k)) at = ch->cell(d); });
+            check(k != nullptr && ! at.isEmpty(), "the head has its three drums");
+            if (k == nullptr) break;
+            r.click(*k, at.toFloat().getCentre());
+            r.run(120.0);
+            msg([&] { check(w.m().hand().kind == Hand::Drum && w.m().hand().n == d + 1, "a click on a drum's name takes it in hand"); });
+        }
+        // .. and with the arrows
+        msg([&] {
+            auto* ch = dynamic_cast<Choice*>(w.m().head().part("which"));
+            check(ch != nullptr, "the choice of the drum");
+            if (ch == nullptr) return;
+            const juce::Component::SafePointer<Choice> still(ch);
+            ch->focusGained(juce::Component::focusChangedByTabKey);
+            ch->keyPressed(juce::KeyPress(juce::KeyPress::rightKey));
+            check(still != nullptr, "the choice is gone while it is still at work");
+        });
+        r.run(120.0);
+        msg([&] { check(w.m().hand().n == 2, "an arrow takes the next drum"); });
+    }
     r.p.removeListener(&host);
     std::printf("lives: %d good, %d wrong\n", oks, fails);
     return 0;
