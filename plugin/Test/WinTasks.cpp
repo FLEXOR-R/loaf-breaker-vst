@@ -393,7 +393,7 @@ void kitTwice(Window& w)                 // a second click where one was enough:
     msg([&] { again = w.r.p.histNames(true, 12); });
     check(again.size() == now.size(), "the kit in use clicked again: no step made");
 }
-float far(const P::Pic& a, const P::Pic& b)      // how unlike two pictures of a sound are: 0 the same
+float unlike(const P::Pic& a, const P::Pic& b)      // how unlike two pictures of a sound are: 0 the same
 {
     float d = 0.0f, l = 0.0001f;
     if (a.n != b.n || a.ms != b.ms) return 1.0f;
@@ -414,8 +414,8 @@ void undoneElsewhere(Window& w)          // UNDO while another sound is in hand;
     msg([&] { back = w.m().drum().picture(); });
     check(was != nullptr && other != nullptr && back != nullptr, "the clap is drawn");
     if (was == nullptr || other == nullptr || back == nullptr) return;
-    check(far(*other, *was) > 0.1f, "KIT 5's clap doesn't look like KIT 2's: " + juce::String(far(*other, *was)));
-    check(far(*back, *was) < 0.02f, "KIT 5 undone with a key in hand, the clap taken again: KIT 2's is drawn, " + juce::String(far(*back, *was)));
+    check(unlike(*other, *was) > 0.1f, "KIT 5's clap doesn't look like KIT 2's: " + juce::String(unlike(*other, *was)));
+    check(unlike(*back, *was) < 0.02f, "KIT 5 undone with a key in hand, the clap taken again: KIT 2's is drawn, " + juce::String(unlike(*back, *was)));
     // the kick the same
     msg([&] { w.m().take({ Hand::Kick, 3 }); }), w.r.run(1500.0);
     msg([&] { was = w.m().kick().picture(), w.x().put(XModel::ad(1, 71), 0, 0.1f); }), w.r.run(1500.0);
@@ -424,7 +424,7 @@ void undoneElsewhere(Window& w)          // UNDO while another sound is in hand;
     msg([&] { w.m().take({ Hand::Kick, 3 }); }), w.r.run(2500.0);
     msg([&] { back = w.m().kick().picture(); });
     if (was == nullptr || other == nullptr || back == nullptr) { check(false, "the kick is drawn"); return; }
-    check(far(*other, *was) > 0.1f && far(*back, *was) < 0.02f, "the kick's SUB undone with the break in hand: " + juce::String(far(*other, *was)) + ", then " + juce::String(far(*back, *was)));
+    check(unlike(*other, *was) > 0.1f && unlike(*back, *was) < 0.02f, "the kick's SUB undone with the break in hand: " + juce::String(unlike(*other, *was)) + ", then " + juce::String(unlike(*back, *was)));
 }
 void aHit(Window& w)                     // a clap that is a hit of a break has none of the LAB's parts: no dial that does nothing
 {
@@ -504,7 +504,9 @@ void whitesLate(Window& w)               // the same choice while the sound come
     juce::StringArray wrong;
     const std::pair<const char*, WhiteJob::Job> J[3] = { { "KICK KEYS", WhiteJob::KickKeys }, { "EFFECTS", WhiteJob::Effects }, { "SLICES", WhiteJob::Slices } };
     for (int late : { 40, 70, 90, 110, 130, 160, 200, 260 })
-        for (auto [n, want] : J) {
+        for (auto& j : J) {
+            const juce::String n(j.first);
+            const auto want = j.second;
             juce::Component* b = nullptr;
             msg([&] { b = &w.m().keys().named(n); });
             w.click(b);
@@ -512,7 +514,7 @@ void whitesLate(Window& w)               // the same choice while the sound come
             WhiteJob::Job is {};
             w.r.run(500.0);
             msg([&] { is = job->now(); });
-            if (is != want) wrong.add(juce::String(n) + " at " + juce::String(late) + " MS");
+            if (is != want) wrong.add(n + " at " + juce::String(late) + " MS");
         }
     check(wrong.isEmpty(), "what the white keys play, chosen while the sound comes late: " + juce::String(wrong.size()) + " of 24 not taken: " + wrong.joinIntoString(", "));
 }
