@@ -539,6 +539,18 @@ LB_API int lb_x_curve(int what, float *db, int n)
     }
     return on || nb;
 }
+LB_API int lb_wt_shapes(float *y, int n)
+{
+    const kick_t *k = &set.kick;
+    const uint32_t tb = dt_table();
+    const float t = (float)(KICK_TERROR(k) > 100u ? 100u : KICK_TERROR(k)) * 0.01f;
+    const float g = brk_clampf((2.0f + 60.0f * t * t) * brk_exp2f_c((float)(int8_t)KICK_T_DRIVE(k) * 0.04f), 1.0f, 40.0f);
+    int j, i;
+    for (j = 0; j < (int)KICK_WT_CURVES; j++)
+        for (i = 0; i < n; i++)
+            *y++ = brk_clampf(kick_wt_at(tb, (float)j, ((float)i * 2.0f / (float)(n > 1 ? n - 1 : 1) - 1.0f) * g), -1.0f, 1.0f);
+    return (int)KICK_WT_CURVES;
+}
 /* ---- the break as it will be heard ----
  * the FM-1's own look ahead (dsp/brk.c brk_look, a held key's picture, asked as ui/pads.c bb_set asks it), four times: whole, then with the FILL, the
  * CHAOS and BRK SEQ out one after the other: a step that isn't the same any more was that one's. The settings put back as the page's own code puts
