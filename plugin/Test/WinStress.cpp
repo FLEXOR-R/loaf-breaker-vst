@@ -129,7 +129,7 @@ struct Hands
             r.p.setPlayHead(nullptr);
             ui::setSkin(skin), zoom::set(zoomed);
             for (auto& k : juce::StringArray(kept().getAllProperties().getAllKeys())) if (! user.containsKey(k)) kept().removeValue(k);
-            kept().addAllPropertiesFrom(user);
+            kept().addAllPropertiesFrom(user), kept().saveIfNeeded();
         });
         r.ear = {};
         home.deleteRecursively();
@@ -566,6 +566,8 @@ int leftovers(const juce::StringArray&)
             r.run(400.0);
         }
     }
+    // the FM-1 as the controller, none there: its ports are looked for, by the thread JUCE's list of them belongs to (heard where JUCE's assertions are on)
+    msg([&] { r.p.setController(true); }), r.run(1500.0), msg([&] { r.p.setController(false); });
     {   // the white keys asked for KICK KEYS while the machine is taken elsewhere each time: it gives up, and says so
         juce::String said;
         msg([&] { WhiteJob::of(h.m()->ctx().x)->go(WhiteJob::KickKeys); });
