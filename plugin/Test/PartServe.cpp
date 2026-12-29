@@ -410,14 +410,17 @@ void model()
         });
         if (to.isEmpty()) continue;
         l.go(60.0);
-        msg([&, x = x, k = k] { m->setText(x, k, to); });
         std::vector<lb_xknob_t> q(4);
+        l.p.silent(false, [&, x = x](Core& c) { c.xRead(&x, 1, q.data()); });
+        const auto stood = text(q[(size_t) k].val);
+        juce::String thought;
+        msg([&, x = x, k = k] { thought = m->val(x, k); m->setText(x, k, to); });
         for (int i = 0; i < 20 && text(q[(size_t) k].val) != to; ++i) {   // (90 ms here; a busy machine takes longer)
             l.go(90.0);
             l.p.silent(false, [&, x = x](Core& c) { c.xRead(&x, 1, q.data()); });
         }
         ++seen;
-        if (text(q[(size_t) k].val) != to) { ++off; std::printf("  %s: %s, asked %s\n", q[(size_t) k].name, q[(size_t) k].val, to.toRawUTF8()); }
+        if (text(q[(size_t) k].val) != to) { ++off; std::printf("  %s (%d/%d/%d/%d.%d): %s, asked %s; it stood at %s, the window said %s\n", q[(size_t) k].name, x.kind, x.a, x.b, x.c, k, q[(size_t) k].val, to.toRawUTF8(), stood.toRawUTF8(), thought.toRawUTF8()); }
     }
     check(seen >= 8 && off == 0, "a value of the list, from between two (" + juce::String(off) + " of " + juce::String(seen) + " not)");
     l.go(700.0);
