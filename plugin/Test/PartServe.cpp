@@ -227,7 +227,17 @@ void orders()
         }
     });
     check(ks.size() >= 20, "twenty knobs with a gauge (" + juce::String((int) ks.size()) + ")");
-    const auto low = [&] { for (int i : ks) l.p.xTurn(a[(size_t) i / 4], i & 3, -500); l.go(900.0); };
+    // (until nothing moves any more, 200 ms in a row: a busy machine has some still on their way after the time that is enough here)
+    const auto calm = [&] {
+        std::vector<lb_xknob_t> was;
+        for (int i = 0, same = 0; i < 40 && same < 2; ++i) {
+            l.p.xIfNew(s, v);
+            same = was.size() == v.size() && std::memcmp(was.data(), v.data(), v.size() * sizeof v[0]) == 0 ? same + 1 : 0;
+            was = v;
+            l.go(100.0);
+        }
+    };
+    const auto low = [&] { for (int i : ks) l.p.xTurn(a[(size_t) i / 4], i & 3, -500); l.go(900.0); calm(); };
     l.p.xPut(a[0], 0, 0.9f);
     l.go(300.0);
     l.p.xIfNew(s, v);
@@ -268,12 +278,12 @@ void orders()
     // 100 detents one by one, on a hundred knobs at once: each is counted
     low();
     for (int n = 0; n < 10; ++n) for (int i : ks) l.p.xTurn(a[(size_t) i / 4], i & 3, 1);   // (between two blocks: over 64, some were lost)
-    l.go(800.0);
+    l.go(800.0), calm();
     l.p.xIfNew(s, v);
     const auto ten = v;
     low();
     for (int i : ks) { for (int n = 0; n < 10; ++n) { l.p.xTurn(a[(size_t) i / 4], i & 3, 1); } l.go(18.0); }
-    l.go(500.0);
+    l.go(500.0), calm();
     l.p.xIfNew(s, v);
     int wrong = 0;
     for (int i : ks) if (std::strcmp(v[(size_t) i].val, ten[(size_t) i].val) != 0) { ++wrong; std::printf("  %s: %s, one by one %s\n", v[(size_t) i].name, ten[(size_t) i].val, v[(size_t) i].val); }
@@ -417,6 +427,14 @@ void model()
         for (int i = 0; i < 20; ++i) {   // (the window told of it first: asked for what it still shows, it has nothing to do. GitHub's Mac, 29 Dec 2026: 60 ms weren't enough)
             msg([&, x = x, k = k] { thought = m->val(x, k); });
             if (thought == stood) break;
+            l.go(90.0);
+        }
+        // (its list as it is from there: a knob that goes by 2 % from 55 has the odd ones, from an end the even ones. The same Mac asked for one of the list
+        // before, which isn't there any more: the nearest came)
+        for (int i = 0; i < 20; ++i) {
+            bool there = false;
+            msg([&, x = x, k = k] { const auto* w = m->list(x, k); there = w != nullptr && w->v.contains(stood); if (there) to = w->v[2 * w->v.size() / 3]; });
+            if (there) break;
             l.go(90.0);
         }
         msg([&, x = x, k = k] { m->setText(x, k, to); });

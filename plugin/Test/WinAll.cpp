@@ -421,6 +421,11 @@ int jobs(const juce::StringArray& a)
     w.job(15, 1);
     juce::String words;
     words = r.until(5000.0, [&] { return w.m().fm1().toSend() > 0; }) ? "something" : "nothing";
+    if (words != "something") {
+        const auto& s = w.m().fm1().sides();
+        std::printf("  not known: state %d, still %d, desk %d, link %d, settled %d, kick 5 DRIVE %s, %d rows, why [%s], as of [%s]\n", (int) p.fm1State->now().at, (int) p.fm1State->still(), (int) p.desk.busy(), (int) p.link.busy(), (int) w.m().fm1().settled(), x.val(K(77), 0).toRawUTF8(), (int) s.rows.size(), s.why.toRawUTF8(), s.asOf.toRawUTF8());
+        for (auto& q : s.rows) if (q.apart || q.hereMoved || q.thereMoved) std::printf("  not known: %s: apart %d, here moved %d, there %d, side %d\n", q.name.toRawUTF8(), (int) q.apart, (int) q.hereMoved, (int) q.thereMoved, (int) q.side);
+    }
     check(words == "something", "job 14: what goes to the FM-1 is known: " + words);
     M.over = true;
     if (M.t.joinable()) M.t.join();
