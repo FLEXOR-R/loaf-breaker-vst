@@ -12,118 +12,63 @@ Open "Standalone\LOAF BREAKER.exe" (keep lbcore.dll and breaks.bank beside it). 
 version.
 
 WHAT THE PC VERSION HAS ON TOP OF THE FM-1
-- The library's 134 breaks (the FM-1 holds 6), in CD quality: 44.1 kHz, 16-bit, uncompressed
-  (the FM-1: 22 kHz, compressed). ALGORITHM goes through them from the slowest to the fastest.
-- The white keys and the split kept for each of the 134 breaks.
-- The DUB delay up to 2 seconds (every value at every tempo); a 24-bit output.
+- 134 breaks (the FM-1 holds 6) in CD quality, and your own: drop a sound on the list of breaks.
+- Everything about a kick, a drum or a break in sight at once, drawn, and turned on the drawing itself.
+- A library of your kicks, drums, patterns and breaks on the computer; UNDO of every act; two versions, A and B.
+- The FM-1 beside it: what differs is shown piece by piece, and goes the way you say.
 
-THE KEYBOARD (everything can be changed in MENU > Keyboard (keys), or CTRL+K)
-- F1 to F8: LIVE, SOUNDS, PATTERN, SONG, MIX, EFFECTS, ARP, SYSTEM. TAB / SHIFT+TAB: the next, previous tab.
-- SPACE: PLAY. CTRL+S: save. CTRL+Z: undo (pattern). CTRL+C / CTRL+V: copy, paste the pattern.
-- CTRL+B: the break list. C / V: previous, next break (of the playlist). CTRL+P: the playlist.
-- CTRL+G: the manager. F9: the FM-1 preview, shown or hidden (MENU > FM-1 preview: in the window or in a separate
-  window that stays in front of the VST; its cross hides it, F9 or MENU > FM-1 preview > Show brings it back).
-  N / M: tempo -1 / +1.
-- In the sequencer (PATTERN): arrows to move (SHIFT: a beat, CTRL: a bar, HOME / END),
-  ENTER sets or removes the step, DEL removes it, ALT+UP/DOWN the HITS (the break: its slice), SHIFT+UP/DOWN the
-  kick's note (the break: its pitch; the others: the chance), CTRL+UP/DOWN the chance (the break: its repeats),
-  ALT+LEFT/RIGHT the nudge (the break: reversed), [ and ] shift the whole lane by a step.
-- In the menus: UP / DOWN pick a setting (a frame shows it), LEFT / RIGHT change its value
-  (SHIFT: a big step), ENTER opens its list.
+THE WINDOW
+- At the top: PLAY, REC, the tempo and who gives it, UNDO, REDO, A and B, the loudness, the FM-1, MENU.
+- In the middle: the sound in hand. Click a name in the lanes (KICK, SNARE, HAT, CLAP, BREAK, OUT): its list comes
+  at the left, its picture and its settings beside it. > on a group opens all of it; ESC goes back.
+- Under it: the patterns, what the pattern has of its own (its kick, its break, its BRK SEQ), and the chain.
+- Then the pattern itself, a lane for each sound; at the foot the FM-1's keys and DROP.
+- The last line says what is under the mouse and what a click does. F1 takes it away and brings it back.
+- A right click opens the list of what can be done, a double click puts a setting back as it came. The wheel only
+  scrolls: it never changes a setting.
+- Every size from 1000 x 650 up; MENU has the zoom, the skins and the colours of the waves.
 
-THE SONG (SONG > CHAIN)
-- The 8 tracks on a timeline: each item is a block as long as it plays. Drag a block: move it.
-  Wheel: its loops. Double click: its pattern. +: add a pattern, a DROP or a gap. >: play the track.
-  LOOP / STOP / HOLD: what it does at its end. Below: the pattern, the loops, the break, the kick of the item
-  picked, move it, duplicate it, delete it.
-- As in a piano roll: the palette above the tracks (< P1-16 > to change group, DROP, GAP) is dragged where you
-  want, between two blocks; a click on it adds it after the block picked.
-- A block's right edge stretches: its loops (x1 to x16). A block is dragged between two others, or onto another
-  track; with CTRL (or ALT) it is a copy.
-- Right click on a block: insert before / after, replace, loops, duplicate, delete. On a track's empty part:
-  add at the end.
+A KICK
+- Click one of the twenty at the left. Its picture's handles are pulled: how long, how high, how hard.
+- LIBRARY: the kicks kept on your computer, by word or by tag, heard in the beat before you take one.
+- Each kick kept is a .lbkick file in Documents\LOAF BREAKER\Kicks. Files from before are read as they are.
 
-THE BREAKS
-- Click the break's name (at the top): every break, by category as on the site (FLEXOR, CYBERWORM AMENS,
-  HUGE AMEN PACK, CLASSICS, and MY BREAKS); the playlist; add the break to the playlist.
-- < PLAYLIST > under the name: the previous, next break of your playlist (in the order you want; empty: every
-  break). Click PLAYLIST: sort it (drag a row), add to it, take out of it. It is kept with the project.
-- The long sliders (filters...) have a wider, shaded OFF zone; double click: back to OFF.
+A PATTERN
+- In a lane: a click puts a step or takes it, a drag draws, SHIFT + drag frames several, a right click is the step's
+  settings. HITS, ROTATE, COPY STEPS and CLEAR are above the lanes. In the break's lane a step is pulled up and down:
+  its pitch.
+- COPY and PASTE for a whole pattern; a pattern dragged onto another is copied there; dragged into the chain, it
+  plays after the others. A chain plays 4 or 8 patterns: with fewer, the last one goes on, marked AUTO.
+- DROP: the break is cut, then everything comes back with the pattern it says.
+- AUDIO and MIDI are pulled out of the window, onto a track of your DAW or into a folder.
 
-THE MANAGER: VST, KICK LIBRARY, FM-1 (MENU > MANAGER, or CTRL+G)
-- Two sides, SOURCE on the left and DESTINATION on the right, each THE VST, THE FM-1 or MY LIBRARY (your kicks
-  library on the computer); at the top KICKS, PATTERNS or TRACKS. The FM-1 side: READ THE FM-1 (USB), the FM-1
-  stopped, or OPEN A .BAK (a backup).
-- ">" plays a kick (of the VST, the library or the FM-1) before you replace it.
-- Drag an item from the left onto a box on the right, or click items on the left (each click selects) then COPY >,
-  or click a box on the right. < SWAP > swaps the two sides. Right click on a red box: undo that one.
-- Nothing is written before APPLY: then the FM-1 is written (it asks to confirm: SEL yes) and the rest of the
-  machine stays as it was (its breaks, its settings, its other kicks and patterns). UNDO ALL forgets the plan.
-- MY LIBRARY: each kick becomes a .lbkick file in Documents\LOAF BREAKER\Kicks, as many as you want.
-  Double click: rename. Right click: move to a folder, delete. NEW FOLDER to sort them, OPEN THE FOLDER.
+YOUR OWN BREAK
+- Drop a WAV, AIFF, FLAC or MP3 on the list of breaks: its tempo and its bars are found, you put its first beat
+  right, KEEP. It goes with the project. The FM-1 plays the nearest of its own breaks in its place.
 
-THE LINK WITH THE FM-1 (MENU > FM-1 machine)
-- "Send everything to the FM-1": your kicks, patterns, song and settings of the VST go onto the machine. The FM-1
-  must be plugged in over USB, stopped (not playing), with an up-to-date LOAF BREAKER (the version with the USB
-  backup). It checks everything, then asks on its screen: SEL = yes, HOME = no. It restarts with it.
-- "Get everything from the FM-1": the other way round, what is on the machine comes into the VST.
-- The breaks are translated by their name. A break of the VST the FM-1 doesn't have (the FM-1 holds 6) is
-  replaced by the FM-1's break with the nearest tempo; the message says which.
-- If Ableton already uses the FM-1 as a MIDI keyboard, Windows doesn't let the VST open it: turn the FM-1 off
-  in Preferences > Link/Tempo/MIDI for the transfer, or use the standalone version.
-- "Export / Import an FM-1 backup (.bak)": the same thing as a file; the Backup page of the LOAF BREAKER site
-  also sends them to the FM-1 from Chrome.
-- MENU > IMPORT MY FM-1: everything your FM-1 holds (kicks, patterns, tracks, drops, BRK SEQ, black keys,
-  motions, effects, settings) into the VST, over USB or from a .bak.
+THE FM-1 (its sign at the top, once it is plugged in over USB)
+- Stop the FM-1, then READ IT. The list says what differs: HERE, ON THE FM-1, and for each SEND, GET or LEAVE.
+- SEND: what the FM-1 has now is kept first, with its date. Its screen asks: SEL = yes, HOME = no. It restarts, is
+  read again, and compared. Reading a stopped FM-1 saves on it what it has in hand.
+- HEAR IT AS THE FM-1 WILL: with the FM-1's own breaks and what a sending changes, before you send.
+- THE MACHINE: LIVE (the kick you turn here is heard on the FM-1), the FM-1 as this plugin's keyboard, all of it both
+  ways, its copies. A copy (.bak) can be dropped on the window too.
+- It needs a LOAF BREAKER of today on the FM-1; the window says so when it isn't.
+- If your DAW uses the FM-1 as a MIDI keyboard, Windows gives it to one program only: turn it off in the DAW's MIDI
+  settings (Ableton: Preferences > Link/Tempo/MIDI), or use the program without a DAW.
+- The FM-1 as a keyboard feels as quick as the DAW's audio buffer: 128 or less.
 
-PLAYING THE VST WITH THE FM-1 (MENU > FM-1 machine > Play the VST with the FM-1)
-- The FM-1 plugged in over USB becomes the VST's keyboard: its white and black keys, its buttons, its 7 encoders
-  and its MASTER play the VST, and its LEDs light up as the VST's do (the keys pressed light up on the VST's pads
-  too). The FM-1 stays silent meanwhile, its screen says CONTROLLER.
-- Everything works as on the machine: PLAY, SEL (held or pressed twice), the combinations, the pages and their
-  tabs, and SELECT changes the tempo as on the FM-1 (in the VST itself, SELECT never changes it).
-- The FM-1's white keys play the slices everywhere, the sequencer included (as on HOME): the steps are set with
-  the mouse in the VST.
-- It needs LOAF BREAKER 0.9.79 or later on the FM-1.
-- The latency comes mostly from the PC's audio buffer: MENU > FM-1 machine shows it. In the standalone version:
-  Options > Audio, type "Windows Audio (Low Latency Mode)" or "(Exclusive Mode)", buffer 128 (or 64); in
-  Ableton: Preferences > Audio, Buffer Size 128 with an ASIO driver. While playing, a white key starts at the
-  next point of the grid (SNAP), as on the FM-1. At the top right, "FM-1 ..." = waiting, "FM-1 *" = connected.
-- Unplug the FM-1 or untick the option: it is itself again within 3 seconds, its settings untouched.
-- The option is kept: the VST takes the FM-1 over each time it opens, as long as it is ticked.
-- In Ableton (Windows): the simplest is to leave the FM-1 turned off in Preferences > Link/Tempo/MIDI
-  (Input and Output): the VST opens the FM-1 itself. If Ableton keeps the FM-1's input, route it to the VST's
-  track (MIDI From: FM-1, channel 16, Monitor: In): the keys go through Ableton, the LEDs through the VST as long
-  as the FM-1's output stays free.
-
-THE INTERFACE
-- At the top: the categories (LIVE, SOUNDS, PATTERN, SONG, MIX, EFFECTS, ARP, SYSTEM), then their tabs.
-- Below, the sound in large: on SOUNDS > KICK, the kick as the FM-1's engine plays it (ATTACK: its first 60 ms,
-  BODY: 400 ms, TAIL: the whole kick and its end; 60 MS / 400 MS / 1.5 S / AUTO to change), beside it the kick
-  (its 20 memories, LISTEN, COPY, PASTE, its layers); on DRUMS the snare, the hat or the clap; elsewhere the break,
-  in detail, its slices (a click plays the slice).
-- Then every part of the tab, a card each: the layers have their colour everywhere (SUB red, PUNCH orange,
-  GRIT green, CLICK blue, TOK purple), the choices that can be drawn are pictures (MODE, CURVE, D+ TYPE...),
-  the levels faders, the FM-1's 4 knobs round knobs. On FX1 / FX2 (and EFFECTS): the effect to pick.
-- MASTER: at the top right, the output's waveform (the FM-1's messages over it). + enlarges it on the page,
-  ^ opens it in its own window, always above the others, to put on any screen.
-- The kick's EQ: on the curve, a point only goes up and down in dB; its frequencies are set in their own
-  settings, the curve follows them.
-- PADS (at the bottom): PADS unfolds the pads in large, FOLD folds them. A left click on a pad opens its settings
-  (white key: LENGTH, PITCH, MODE, DECAY; black key: those of its function, LATCH included), a right click
-  plays it. In controller mode, a key pressed on the FM-1 shows its own.
-- The waveforms: at the top right of the break and of the kick, VST, RGB, SERATO, 3 BAND, BLUE or FM-1 (the
-  machine's WAVE TYPE setting).
-- In controller mode, the FM-1 KNOBS bar (above the pads) says what K1 to K4 do, and the card they set shows
-  K1..K4. The PRESETS knob goes through the kicks KICK 1-20 (the kick card's grid); the PRESET list loads a
-  built-in kick into the current kick.
-- SHIFT (held): SEL's settings.
-- MENU: the skin (LOAF LORD by default), the keyboard (every key can be set), the FM-1 preview (shown or not),
-  FM-1 machine (playing it as a controller, the manager, the backups), presets, macros, IMPORT MY FM-1.
-
-IN ABLETON
-- LOAF BREAKER follows Ableton's tempo and starts at the next bar when you start playback
-  ("SYNC" at the top; untick it to use its own PLAY).
+WITH YOUR DAW
+- A new project follows the DAW: its tempo, its PLAY and its bars. DAW AND PLAY, beside the tempo, changes it. A
+  project made before keeps the way it was.
 - The MIDI notes: 48 to 63 (C3 to D#4) play the slices, 36 the kick, 38 the snare, 39 the clap, 42 the hat.
-- The Ableton project's save keeps everything (kicks, patterns, splits, chaos...).
-- The computer's keyboard: SPACE = PLAY; the letters play the keys (shown on them).
+- Its main settings are automated by name; MENU > THE DAW has the macros, the clock and the outputs.
+- The DAW's project keeps everything: kicks, patterns, chains, your own breaks.
+- If a key does nothing, the DAW keeps it for itself (SPACE, often).
+
+THE COMPUTER'S KEYS (MENU > THE COMPUTER'S KEYS changes them)
+- SPACE: PLAY. CTRL+Z, CTRL+Y: UNDO, REDO. CTRL+C, CTRL+V: copy, paste. CTRL+F: find. ESC: back.
+- The letters and the digits written on the keys at the foot play them. The arrows go through the list in hand.
+
+THE WINDOW OF BEFORE
+- MENU > THE WINDOW OF BEFORE: the older window, on the same project. It is there while you get used to this one.
