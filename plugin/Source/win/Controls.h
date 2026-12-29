@@ -295,6 +295,7 @@ private:
     bool side = false;                                       // it has a sideways
     juce::Point<float> hand, lastAt;                         // where it would be without catching on a value, the mouse's last place
     bool pulled = false;
+    juce::Component::SafePointer<juce::Component> above;      // what stood over it before the pull: while it is pulled nothing covers its words
 };
 
 // ---- things that act ----

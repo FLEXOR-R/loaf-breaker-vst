@@ -256,6 +256,31 @@ void titleStays(Window& w)               // a setting that isn't heard, pointed 
     check(alike(a, seen(*t)), "SUB is still written over its column");
     w.size(1200, 750);
 }
+void picture(Window& w)                  // TAIL pulled up to the END: neither its name nor its words are covered
+{
+    msg([&] { w.m().take({ Hand::Kick, 4 }); }), w.r.run(900.0);
+    auto& v = w.m().kick();
+    auto *tail = v.tail, *end = v.end;
+    check(tail != nullptr && end != nullptr, "TAIL and END on the kick's picture");
+    if (tail == nullptr || end == nullptr) return;
+    juce::Point<float> p, q;
+    int before = 0, over = 0, after = 0, endAt = 0;
+    msg([&] { p = v.getLocalPoint(tail, tail->getLocalBounds().toFloat().getCentre()); if (tail->where) p = tail->where(); q = end->where(); before = v.getIndexOfChildComponent(tail); });
+    w.r.down(v, p), w.r.drag(v, { p.x - 60.0f, p.y }, 4), w.r.drag(v, { q.x - 40.0f, p.y }, 8), w.r.run(200.0);
+    msg([&] { over = v.getIndexOfChildComponent(tail), endAt = v.getIndexOfChildComponent(end); });
+    check(over > endAt, "while TAIL is pulled its words are over END: " + juce::String(over) + ", " + juce::String(endAt));
+    w.r.png("pulled");
+    w.r.drag(v, { q.x, p.y }, 4), w.r.up(), w.r.run(500.0);
+    msg([&] { after = v.getIndexOfChildComponent(tail), q = end->where(), p = tail->where(); });
+    check(after == before, "let go, it is where it was among the others: " + juce::String(before) + ", " + juce::String(after));
+    w.r.png("names");
+    const auto i = seen(v);
+    const auto c = col(Role::tail);
+    int red = 0;
+    const int x1 = juce::roundToInt(q.x) - 2, x0 = x1 - 26;
+    for (int y = 1; y < 15; ++y) for (int x = x0; x < x1; ++x) { const auto z = i.getPixelAt(x, y); if (std::abs(z.getRed() - c.getRed()) + std::abs(z.getGreen() - c.getGreen()) + std::abs(z.getBlue() - c.getBlue()) < 40) ++red; }
+    check(red == 0, "TAIL's name isn't written over END's (" + juce::String(red) + " of its points there; the handle at " + juce::String(p.x) + ", END at " + juce::String(q.x) + ")");
+}
 void lists(Window& w)                    // a list of the twenty kicks says which they are
 {
     msg([&] { w.m().take({ Hand::Kick, 0 }); }), w.r.run(400.0);
@@ -425,6 +450,7 @@ int tasks(const juce::StringArray& a)
     heardAnyway(w);
     saysItself(w);
     titleStays(w);
+    picture(w);
     lists(w);
     preset(w);
     whites(w);

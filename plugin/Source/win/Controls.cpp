@@ -840,6 +840,8 @@ void Handle::pull(const juce::MouseEvent& e)
         grab();
         if (up != nullptr) up->begin();
         pulled = true;
+        above = pic->getChildComponent(pic->getIndexOfChildComponent(this) + 1);
+        toFront(false);
     }
     const auto d = (at - lastAt) * (e.mods.isShiftDown() ? 0.1f : 1.0f);
     lastAt = at;
@@ -859,6 +861,8 @@ void Handle::pull(const juce::MouseEvent& e)
 void Handle::letGo(const juce::MouseEvent&)
 {
     if (! std::exchange(pulled, false)) return;
+    if (above != nullptr && above->getParentComponent() == getParentComponent()) toBehind(above.getComponent());
+    above = nullptr;
     drop();
     if (up != nullptr) up->end();
     if (onPull) onPull(hand);
