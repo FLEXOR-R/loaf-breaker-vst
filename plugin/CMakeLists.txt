@@ -69,7 +69,8 @@ file(GLOB WIN_PARTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Source/win/*.
 target_sources(LoafBreaker PRIVATE ${WIN_PARTS})
 target_include_directories(LoafBreaker PRIVATE ../core "${CMAKE_CURRENT_BINARY_DIR}/made")
 target_compile_definitions(LoafBreaker PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0
-    JUCE_DISPLAY_SPLASH_SCREEN=0)
+    JUCE_DISPLAY_SPLASH_SCREEN=0
+    JUCE_COREGRAPHICS_RENDER_WITH_MULTIPLE_PAINT_CALLS=1)   # (a Mac: each piece that changed painted by itself, not the whole ground between two of them)
 target_link_libraries(LoafBreaker PRIVATE LoafAssets juce::juce_audio_utils juce::juce_dsp
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 

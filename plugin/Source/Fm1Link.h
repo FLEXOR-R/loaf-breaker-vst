@@ -50,6 +50,7 @@ public:
     std::function<juce::String(const juce::MemoryBlock&, const juce::MemoryBlock&)> missing;   // (the message thread) sent, read back: what it has not
                                                              // ("K4, P12"), empty when it has all of it
     bool busy() const { return phase.load() != Idle; }
+    bool taken() const { const auto ph = phase.load(); return ph != Idle && ph != Looking; }   // (a question the plugin asks by itself keeps nobody waiting: what is asked meanwhile comes right after it)
     Phase where() const { return phase.load(); }
     Why why() const { return whyLast; }                      // (the message thread, as all of this)
     const Who& who() const { return known; }
@@ -63,7 +64,7 @@ public:
     void fetch(Progress p, Done d, Need n);                  // the FM-1's backup (a stopped FM-1 saves itself first)
     void send(const juce::MemoryBlock& image, Progress p, Done d);   // a restore
     // LIVE (Fm1Live): the port held, one of the Studio's questions at a time and its answer; nobody else has the FM-1 until `cancel`, or until it is gone
-    void live(Done d) { begin(Live, {}, std::move(d)); }
+    void live(Done d) { if (! behind([this, d] { live(d); })) begin(Live, {}, std::move(d)); }
     bool question(uint8_t cmd, const std::vector<uint8_t>& data, double ms = 700.0);   // false: the one before isn't answered yet
     std::function<void(bool, const std::vector<uint8_t>&)> onAnswer;   // (the message thread) false: none came
     bool liveLast() const { return lastly == Live; }
@@ -76,6 +77,7 @@ private:
     void run() override;
     void timerCallback() override;
     void begin(Phase ph, Progress p, Done d);
+    bool behind(std::function<void()> f);                    // the plugin's own question is going on: `f` once it is over
     void ended();                                            // (the message thread: the thread has done its part)
     void away();
     Fm1Cable::Opened plug();
@@ -120,5 +122,7 @@ private:
     double since = 0.0, backAt = 0.0, triedAt = 0.0;
     Progress onProgress;
     Done onDone;
+    std::function<void()> next;                              // asked for during the plugin's own question
+    bool nextStops = false;                                  // and given up before it began
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>>(true);
 };
