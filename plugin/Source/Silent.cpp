@@ -429,7 +429,7 @@ void LoafBreakerProcessor::serveNew(Core& c, uint32_t w, bool pats, double at)
         b.look = v.look.head, v.look.head = -1;
     }
     if (w & PcFns) v.fns.n = c.fnOn(v.fns.on, (int) sizeof v.fns.on);
-    if (w & PcShaper) v.shaper.on = c.wt(v.shaper.y, v.shaper.hit, 81, v.shaper.table, v.shaper.place, (int) sizeof v.shaper.table);
+    if (w & PcShaper) v.shaper.on = c.wt(v.shaper.y, v.shaper.hit, 81, v.shaper.table, v.shaper.place, (int) sizeof v.shaper.table), c.wtShapes(&v.shaper.each[0][0], 41);
     b.len = (float) c.get(3);
     for (int k = 0; k < 3; ++k)
         if (w & PcEq << k) {

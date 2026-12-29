@@ -150,7 +150,7 @@ public:
     struct Fns { int n = 0; uint8_t on[96] {}; };
     bool fnsIfNew(uint32_t& serial, Fns& out);                // the black keys' functions heard now, by BKF_* number
     bool pageIfNew(int kind, uint32_t& serial, lb_view_t& out);   // several lb_view kinds at once: 1..7, 8 EFFECTS 2's (their places: Beat)
-    struct Shaper { float y[81] {}, hit[81] {}; char table[32] {}, place[32] {}; int on = 0; };   // DISTO's curve, its curve at the hit (SCAN)
+    struct Shaper { float y[81] {}, hit[81] {}, each[9][41] {}; char table[32] {}, place[32] {}; int on = 0; };   // DISTO's curve, its curve at the hit (SCAN), its table's nine
     bool shaperIfNew(uint32_t& serial, Shaper& out);
 
     // pictures, as many as asked for (28 Dec 2026): the first ones first, one drawn at a time by the worker, drawn again when the sound is another

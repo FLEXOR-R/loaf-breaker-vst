@@ -127,6 +127,13 @@ target_sources(lbwin PRIVATE ${WIN_TESTS})
 target_include_directories(lbwin PRIVATE ../core $<TARGET_PROPERTY:LoafBreaker,INCLUDE_DIRECTORIES>)
 target_compile_definitions(lbwin PRIVATE $<TARGET_PROPERTY:LoafBreaker,COMPILE_DEFINITIONS>)
 target_link_libraries(lbwin PRIVATE LoafBreaker)
+if(NOT MSVC)                             # (the FM-1's own effects, to hold their pictures against: Test/CurvesEngine.c)
+    target_sources(lbwin PRIVATE Test/CurvesEngine.c)
+    target_compile_definitions(lbwin PRIVATE LB_CURVES_ENGINE=1)
+    set_source_files_properties(Test/CurvesEngine.c PROPERTIES COMPILE_OPTIONS "-std=gnu99;-w"
+        INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/../firmware/base/include;${CMAKE_CURRENT_SOURCE_DIR}/../firmware/app;${CMAKE_CURRENT_SOURCE_DIR}/../firmware/app/dsp"
+        COMPILE_DEFINITIONS "PLAT_HOST;LB_BIG=1;LB_BIGX=0")
+endif()
 
 # the exchange with an FM-1, against a pretended one that runs the machine's own transfer code (Test/LinkTest.cpp, Fm1Pretend.c): lblink FM1.bak, the
 # core beside it (that code is for gcc and clang)

@@ -431,6 +431,8 @@ LB_API int lb_x_fx_list(lb_xaddr_t ad, char (*names)[16], int max, int *cur);
  * 20 kHz, in dB, from the engine's own filters (KICK EQ: its LEVEL with it; a CLIP and a PHASE of the MID EQ as loud as their bell); 1 it does
  * something, 0 flat or off */
 LB_API int lb_x_curve(int what, float *db, int n);
+/* READ: the nine curves of DISTO's table in hand, one after the other, n points each, x from -1 to 1 at DISTO's drive as lb_wt's; how many */
+LB_API int lb_wt_shapes(float *y, int n);
 /* READ: the break as it will be heard, a 16th a step, and who decided each: 0 the break as it is, 1 the pattern's steps, 2 BRK SEQ, 3 SPLIT (its
  * other break), 4 CHAOS, 5 a FILL (the last of them that had its say). What a hand holds (a white key, a roll, RANDOM), the GENERATOR's dice
  * (one loop in four while its FILL is up) and, until it has begun, a FILL that takes its bar from the first 16th aren't in it. The steps behind
