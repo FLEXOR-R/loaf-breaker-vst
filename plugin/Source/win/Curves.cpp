@@ -137,6 +137,7 @@ namespace
 struct BandRing : Handle
 {
     BandRing(Ctx& cc, ValueRef x, ValueRef y, ValueRef qq) : Handle(cc, x != nullptr ? std::move(x) : nullptr, std::move(y), Role::ink), q(std::move(qq)) {}
+    ~BandRing() override { if (turning) q->end(); }          // (as Handle's own: the window shut on it)
     ValueRef q;
     std::function<void()> taken;
     void mouseDown(const juce::MouseEvent& e) override { if (taken) taken(); Handle::mouseDown(e); }

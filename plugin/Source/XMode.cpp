@@ -143,6 +143,9 @@ struct Knob : Component
     std::function<void()> onTurn;
     Knob(Model& mm, Ad ad, int kk, String nm = {}, Colour c = KICK, bool bipolar = false)
         : m(mm), a(ad), k(kk), label(std::move(nm)), col(c), bip(bipolar) { m.at(a); setRepaintsOnMouseActivity(true); }
+    ~Knob() override { letGo(); }
+    bool held = false;                   // (29 Dec 2026: let go only if it was taken, and always then: its name can come, or go, between the two, the window can shut)
+    void letGo() { if (std::exchange(held, false)) m.end(a, k); }
     int startIdx = -1, sent = 0;
     float y0 = 0;
     bool active() { return m.name(a, k).isNotEmpty(); }
@@ -186,6 +189,8 @@ struct Knob : Component
         if (! active()) return;
         const auto o = m.options(a, k);
         if (e.mods.isPopupMenu()) { listMenu(); return; }
+        letGo();
+        held = true;
         m.begin(a, k);
         startIdx = o.have ? m.curIndex(a, k) : -1;
         sent = 0;
@@ -193,7 +198,7 @@ struct Knob : Component
     }
     void mouseDrag(const MouseEvent& e) override
     {
-        if (! active() || e.mods.isPopupMenu()) return;
+        if (! held || ! active()) return;
         const auto o = m.options(a, k);
         const float dy = y0 - e.position.y + (e.position.x - (float) e.getMouseDownX()) * 0.5f;
         const float px = o.have && o.v.size() > 1 ? jlimit(3.0f, 22.0f, 240.0f / (float) o.v.size()) : 8.0f;
@@ -211,7 +216,7 @@ struct Knob : Component
             if (onTurn) onTurn();
         }
     }
-    void mouseUp(const MouseEvent& e) override { if (active() && ! e.mods.isPopupMenu()) m.end(a, k); }
+    void mouseUp(const MouseEvent&) override { letGo(); }
     void mouseDoubleClick(const MouseEvent&) override { if (active()) listMenu(); }
     void listMenu()
     {

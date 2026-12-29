@@ -423,6 +423,49 @@ int leftovers(const juce::StringArray&)
     auto& r = h.r;
     auto& p = r.p;
     auto root = [&] { return h.m(); };
+    {   // the window shut on every handle in turn, pulled: no hand is left on a setting (else UNDO waits for it for ever: all that follows is one step)
+        int n = 0;
+        juce::StringArray bad;
+        for (int alt = 0; alt < 2; ++alt) for (const auto* page : { "", "EQ/PRE EQ" }) for (int i = 0, all = 1; i < all; ++i) {
+            msg([&] { h.e->setSize(1600, 1000); h.m()->take({ Hand::Kick, 0, 0, page }); });
+            r.run(150.0);
+            std::vector<juce::Component*> v;
+            std::vector<Handle*> k;
+            msg([&] { Hands::deep(*h.m(), v); for (auto* q : v) if (auto* t = dynamic_cast<Handle*>(q); t != nullptr && t->isShowing() && (page[0] == 0 || t->getParentComponent()->getName() == "eq")) k.push_back(t); });
+            all = juce::jmin(3, (int) k.size());
+            if (i >= all) break;
+            const auto name = k[(size_t) i]->part + " " + k[(size_t) i]->v->name();
+            juce::Point<float> at;
+            msg([&] { auto* q = k[(size_t) i]; at = q->where ? q->where() - q->getPosition().toFloat() : q->getLocalBounds().toFloat().getCentre(); });
+            r.down(*k[(size_t) i], at, alt ? juce::ModifierKeys::altModifier : 0), r.drag(*k[(size_t) i], at + juce::Point<float>(20.0f, -20.0f), 4);
+            n += p.handsOn != 0;
+            if (h.say) std::printf("   %s%s: %d\n", name.toRawUTF8(), alt ? ", ALT" : "", p.handsOn.load());
+            h.shut(), r.up(), r.run(20.0);
+            if (p.handsOn != 0) { bad.add(name); p.handsOn = 0; }
+            h.open(), r.run(250.0);
+        }
+        check(n > 4, "handles are pulled (" + juce::String(n) + ")");
+        check(bad.isEmpty(), "a hand is left on a setting, its window shut: " + bad.joinIntoString(", "));
+    }
+    {   // the window of before: a knob taken before it has its name, let go after; a knob taken and the window shut. No hand is left, and none goes missing
+        juce::StringArray bad;
+        int n = 0;
+        for (int i = 0; i < 8; ++i) {
+            msg([&] { h.e->before(true); if (auto* o = h.e->old()) o->setXMode(true); });
+            if (i & 1) r.run(900.0);
+            std::vector<juce::Component*> v, k;
+            msg([&] { if (auto* o = h.e->old()) Hands::deep(*o, v); for (auto* q : v) if (juce::String(typeid(*q).name()).contains("Knob") && q->isShowing()) k.push_back(q); });
+            if (k.empty()) { bad.add("no knob"); break; }
+            auto* q = k[(size_t) (i / 2) % k.size()];
+            r.down(*q, q->getLocalBounds().toFloat().getCentre()), r.drag(*q, q->getLocalBounds().toFloat().getCentre().translated(0.0f, -10.0f), 2);
+            if ((i & 3) == 3) h.shut(), ++n;
+            else r.run(900.0);
+            r.up(), r.run(50.0);
+            if (p.handsOn != 0) bad.add(juce::String(i) + ": " + juce::String(p.handsOn.load())), p.handsOn = 0;
+            if (h.e == nullptr) { kept().setValue("oneBefore", false); h.open(), r.run(300.0); } else msg([&] { h.e->before(false); }), r.run(100.0);
+        }
+        check(bad.isEmpty(), "the window of before: hands left, or missing: " + bad.joinIntoString(", "));
+    }
     return 0;
 }
 static wins::Test tLeft { "leftovers", leftovers };

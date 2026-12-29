@@ -764,6 +764,8 @@ Handle::Handle(Ctx& cc, ValueRef x, ValueRef y, Role r, Shape s) : Control(cc, x
 {
     setName("handle");
 }
+// (29 Dec 2026: the window shut on a hand that pulls: its second setting is let go too, else UNDO waits for the hand for ever and all that follows is one step)
+Handle::~Handle() { if (pulled && up != nullptr) up->end(); }
 Control::Shown Handle::read()
 {
     auto s = Control::read();
