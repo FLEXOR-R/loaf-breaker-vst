@@ -319,6 +319,7 @@ void Fx::read(std::vector<float>& d)
     if (k != is) { is = k; build(); lists = false; }
     if (! std::exchange(lists, true)) { choice(0, 0), choice(0, 1), choice(0, 2), choice(1, 0), choice(1, 1); if (is == fx::Comp) for (int b = 1; b < 4; ++b) choice(b, 0), choice(b, 1); }
     const auto s = set();
+    auto held = [this] { return std::any_of(hooks.begin(), hooks.end(), [](auto* h) { return h->pulling(); }); };
     switch (is) {
         case fx::Drive: case fx::Clip: case fx::Tape:
             for (int i = 0; i <= 80; ++i) { const float u = (float) (i - 40) / 40.0f; d.push_back(is == fx::Drive ? fx::driven(s, u) : is == fx::Clip ? fx::clipped(s, u) : fx::taped(s, u)); }
@@ -361,15 +362,14 @@ void Fx::read(std::vector<float>& d)
         case fx::Tremolo: d.resize(514); ms = 16.0 * fx::step16(s.bpm); fx::trembled(s, d.data(), d.data() + 257, 257, ms); break;
         case fx::Reverb: {
             const double far = -40.0 / (80.0 * std::log10(0.25 + 0.72 * s.p[0])) * 725.4;
-            bool held = false;
-            for (auto* h : hooks) held = held || h->pulling();
-            if (! held) ms = far < 500.0 ? 600.0 : far < 1200.0 ? 1500.0 : far < 3000.0 ? 3500.0 : 9000.0;
+            if (! held()) ms = far < 500.0 ? 600.0 : far < 1200.0 ? 1500.0 : far < 3000.0 ? 3500.0 : 9000.0;
             for (int q = 0; q < 2; ++q) for (int i = 0; i <= 128; ++i) d.push_back((float) (fx::roomDb(s, i / 128.0 * ms, q == 1) + 20.0 * std::log10(juce::jmax(0.001f, s.p[3]))));
             break;
         }
         case fx::Delay: {
             const double T = fx::DELAYS[(size_t) fx::one(s.p[0], 8)] * fx::step16(s.bpm);
-            ms = 16.0 * fx::step16(s.bpm) * (T > 5.0 * fx::step16(s.bpm) ? 2.0 : 1.0);
+            // (29 Dec 2026: as the reverb's, it stays while a hand pulls: past 5/16 the picture shrank by half under a hand that didn't move, and its TIME jumped)
+            if (! held()) ms = 16.0 * fx::step16(s.bpm) * (T > 5.0 * fx::step16(s.bpm) ? 2.0 : 1.0);
             // (dsp/brk_fx.c dl_tick: the left hears what comes in and what comes back from the right; the right, the left's echo)
             for (int n = 1; n * T < ms && n < 40; ++n) d.push_back((float) (n * T)), d.push_back((float) (s.p[3] * std::pow(s.p[1] * 0.95, (n - 1) / 2))), d.push_back(s.x[0] < 0.02f ? 0.0f : n % 2 ? -1.0f : 1.0f);
             break;

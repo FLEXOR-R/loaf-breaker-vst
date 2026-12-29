@@ -92,10 +92,10 @@ KickView::KickView(Ctx& cc) : Touch(cc)
         const double s = juce::jlimit(0.0, 1.0, (double) (cy() + amp() - 2.0f - p.y) / (double) (2.0f * amp() - 8.0f)) * 38.04, r = (std::pow(2.0, s / 12.0) - 1.0) / juce::jmax(0.02, fall(tDrop()));
         return gaugeOf(c.x, kick(72), 0, r <= 0.0 ? -50.0 : juce::jlimit(-50.0, 50.0, std::log2(r * 0.5) / 0.04));
     };
-    drop->where = [this, tDrop] { const double t = tDrop(); return juce::Point<float>(xAt(t), yPitch(semis(t))); };
+    drop->where = [this, tDrop] { const double t = tDrop(); return juce::Point<float>(xAt(t), yPitch(pitch().semis(t))); };
     hook(time, k(72, 1), nullptr, Role::ink, "PITCH", { "TIME" });
     time->toX = [this](juce::Point<float> p) { return gaugeOf(c.x, kick(72), 1, msAt(p.x) * 2.0); };
-    time->where = [this] { const double t = ms(72, 1, 120.0) * 0.5; return juce::Point<float>(xAt(t), yPitch(semis(t))); };
+    time->where = [this] { const double t = ms(72, 1, 120.0) * 0.5; return juce::Point<float>(xAt(t), yPitch(pitch().semis(t))); };
     // where the tail's mode begins: SPLIT AT, DIRT RISE, CHOP AT
     hook(split, k(76, 1), nullptr, Role::tail, "TAIL", {}, Handle::Diamond);
     split->toX = [this](juce::Point<float> p) { return gaugeOf(c.x, kick(76), 1, msAt(p.x)); };
@@ -173,12 +173,15 @@ KickView::~KickView() = default;
 
 float KickView::level(int a, int k) { return juce::jlimit(0.0f, 1.0f, c.x.norm(kick(a), k)); }
 double KickView::ms(int a, int k, double none) { const auto q = XModel::read(c.x.val(kick(a), k)); return q.ok && q.v > 0.0 ? q.v : none; }
-double KickView::semis(double t)         // (dsp/kick.c: DROP 0 falls from three times the note, TIME to a hundredth of it)
+KickView::Fall KickView::pitch()         // (dsp/kick.c: DROP 0 falls from three times the note, TIME to a hundredth of it)
 {
     const auto w = c.x.val(kick(106), 1);
-    const double d = XModel::read(c.x.val(kick(72), 0)).v, T = ms(72, 1, 120.0), q = juce::jlimit(0.0, 1.0, t / (T * 0.5));
-    const double f = w == "LINEAR" ? 1.0 - q : w == "SNAP" ? 1.0 - q * q * q : std::exp(-4.605 * t / T);
-    return 12.0 * std::log2(1.0 + 2.0 * std::pow(2.0, d * 0.04) * f);
+    return { w == "LINEAR" ? 1 : w == "SNAP" ? 2 : 0, ms(72, 1, 120.0), 2.0 * std::pow(2.0, XModel::read(c.x.val(kick(72), 0)).v * 0.04) };
+}
+double KickView::Fall::semis(double t) const
+{
+    const double q = juce::jlimit(0.0, 1.0, t / (T * 0.5)), f = way == 1 ? 1.0 - q : way == 2 ? 1.0 - q * q * q : std::exp(-4.605 * t / T);
+    return 12.0 * std::log2(1.0 + from * f);
 }
 float KickView::yPitch(double s) const { return cy() + amp() - 2.0f - (float) (s / 38.04) * (2.0f * amp() - 8.0f); }
 double KickView::whole() const { return pic != nullptr ? juce::jmax(60.0, (double) (pic->len > 0 ? pic->len : pic->ms)) : 400.0; }
@@ -458,8 +461,9 @@ void KickView::lines(juce::Graphics& g)
     env(69, ms(69, 2, 97.0), Role::punch);
     juce::Path p;
     bool on = false;
+    const auto falls = pitch();          // (29 Dec 2026: its three settings read out of their words once, not at each point: a fifth of the picture's time)
     for (float x = juce::jmax(0.0f, xAt(0.0)); x <= juce::jmin(w, xAt(stop)); x += 2.0f) {
-        const float y = yPitch(semis(msAt(x)));
+        const float y = yPitch(falls.semis(msAt(x)));
         if (on) p.lineTo(x, y); else p.startNewSubPath(x, y), on = true;
     }
     if (on) stroke(p, col(Role::ink), 1.75f);

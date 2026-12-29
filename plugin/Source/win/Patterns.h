@@ -57,6 +57,7 @@ private:
     double wantAt = 0.0;
     int nameX = 0, ownY = 0, dropW = 0, dropX = 0;
     bool blink = false;
+    bool named20 = false;                // the twenty kicks said again since they were read
     juce::StringArray kickNames, brkNames, seqNames;
     juce::String kickOf;
     friend class Tile;

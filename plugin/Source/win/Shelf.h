@@ -152,7 +152,7 @@ private:
     uint8_t markOf(int kind, int i) const;
     void compared();
     struct { bool known = false; std::vector<Fm1State::Item> here, there; } against;   // the FM-1 beside this project, as last known
-    void readKicks();
+    void readKicks(bool told = false);   // (told: as the model has them, a moment old at most; else asked now)
     void readDrums();
     std::shared_ptr<const LoafBreakerProcessor::Pic> hitPic(int i) const;   // FROM A BREAK's, 1..4 (null: not there yet)
     void readHits();
@@ -177,6 +177,7 @@ private:
     Overlay count;
     std::unique_ptr<List> list;
     std::shared_ptr<const LibEntry> last;
+    bool said20 = false;                             // the twenty kicks said again since they were read
     juce::StringArray kickNames;                     // the twenty's, and their sounds'
     uint32_t kickCrc[20] {}, drumCrc[3] {};         // (the drums in hand)
     bool kickChanged[20] {};

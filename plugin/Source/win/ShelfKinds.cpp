@@ -91,6 +91,7 @@ void Shelf::watch()
     std::vector<XModel::Ad> ads;
     std::vector<P::PicAsk> pics;
     uint32_t w = P::PcModel | P::PcHist;
+    if (at == Kicks) w |= P::PcTwenty;
     if (at == Kicks) for (int i = 0; i < 20; ++i) pics.push_back({ .of = P::PicAsk::Memory, .i = i, .ms = 500, .n = 240 });
     if (at == Kits || at == OfBreak) { w |= P::PcSeq; for (int d = 1; d < 4; ++d) ads.push_back(XModel::ad(2, 11, d)); }
     if (at == Breaks || at == Mine || at == Playlist) w |= P::PcWave;
@@ -115,9 +116,10 @@ void Shelf::told(const XModel::Moved& m)
     if (at == Pats) s << "," << c.x.seq.pat << "," << c.x.seq.next;
     const bool moved = s != state;
     state = s;
+    said20 = said20 || m.has(P::PcTwenty);               // (a hand that turns the kick changes it at each look: read again once it is off)
     if (m.has(P::PcHist)) c.proc.library->again();       // (its names, what is kept: then its message)
     if (m.has(P::PcHist) && (at == Kits || at == DrumLib)) readDrums();
-    const bool again = m.has(P::PcHist) || (at == Pats && m.has(P::PcPats | P::PcOwns)) || (at == Effects && m.settings);
+    const bool again = m.has(P::PcHist) || (at == Kicks && said20 && c.proc.handsOn.load() == 0) || (at == Pats && m.has(P::PcPats | P::PcOwns)) || (at == Effects && m.settings);
     if ((again && (at == Kicks || at == Kits || at == Pats || at == Effects || at == Seqs)) || (moved && (at == OfBreak || at == Seqs))) fill(true); else list->again();
     if (at == OfBreak && m.has(P::PcHist)) ++hitSeen, readHits();       // (its DIRT, its DECAY: heard on these too)
 }
@@ -205,11 +207,13 @@ void Shelf::readHits()
         }
     });
 }
-void Shelf::readKicks()
+void Shelf::readKicks(bool told)
 {
     auto& l = *c.proc.library;
     juce::StringArray n;
-    c.proc.silent(false, [&](Core& q) {
+    if (const auto& w = c.x.twenty; told && w.there)
+        for (int k = 0; k < 20; ++k) kickCrc[k] = w.crc[k], n.add(bare(w.name[k]));
+    else c.proc.silent(false, [&](Core& q) {
         std::vector<uint8_t> b(q.kickSize());
         char t[64];
         for (int k = 0; k < 20; ++k) {
@@ -234,7 +238,8 @@ void Shelf::readKicks()
 }
 void Shelf::kicks(std::vector<Section>& v)
 {
-    readKicks();
+    readKicks(true);
+    said20 = false;
     Section a;
     a.style = Tile, a.cols = 2, a.down = true;
     a.rowH = juce::jmax(27, list->getHeight() / 10);
