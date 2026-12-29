@@ -612,6 +612,9 @@ void Fm1Link::doFetch()
             const uint32_t len = rd32(body), crc = rd32(body + 4);
             if (body[8] != 0) { no(Why::Refused, "The FM-1 could not read its own memory: read it again."); return; }
             if (len != img.size() || crc != crc32(img.data(), img.size())) { no(Why::Damaged, "It arrived damaged: read it again."); return; }
+            // (29 Dec 2026) before a send, a reading that lacks what it hasn't saved: its music began since it was asked, or it is a CUSTOM that doesn't say it plays.
+            // Stopped before SEL, that would be gone at its restart, in no copy
+            if ((body[9] & 1) && ! check && need.stopped) { no(Why::Playing, PLAYS); return; }
             out.ok = true;
             out.text = body[9] & 1 ? "Read. The FM-1 was playing: what it has not saved yet is not in it." : "Read.";
             out.img = juce::MemoryBlock(img.data(), img.size());
