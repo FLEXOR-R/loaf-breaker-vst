@@ -333,7 +333,8 @@ private:
     uint64_t soundBufId = 0, soundGiven = 0;   // (which core's, which sound: coreGen << 32 | lb_twin_serial)
     std::atomic<bool> soundFull { false }, soundAsk { false };   // (soundAsk: the silent core started again, it has none)
     std::atomic<uint32_t> coreGen { 0 }; // a core started again: what was taken from the one before is nothing any more
-    std::atomic<int> twinState { 0 };    // 0 not tried yet, 1 there, 2 can't be (all is done in the core that plays, as until 0.9.138)
+    std::atomic<int> twinState { 0 };    // 0 not tried yet, 1 there, 2 can't be, for now (all is done in the core that plays, as until 0.9.138)
+    double twinAgain = 0.0;              // when it is tried again
     bool pushClone(uint8_t tag);         // under `lock`; false: none free
     // the hand's gesture (under `lock`): open at its first command, shut a moment after its last
     bool gestOpen = false;

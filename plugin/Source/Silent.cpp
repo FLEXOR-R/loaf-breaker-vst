@@ -100,9 +100,10 @@ bool LoafBreakerProcessor::onCoreRaw(void (*fn)(Core&, void*), void* arg)
 
 bool LoafBreakerProcessor::twinReady()
 {
-    if (twinState.load() == 2) return false;
+    if (twinState.load() == 2 && nowMs() < twinAgain) return false;
     if (twin.loaded()) return true;
     juce::String e;
+    twinAgain = nowMs() + 10000.0;       // (29 Dec 2026: a disk that was full for a moment left the window without UNDO nor A | B for good: tried again)
     if (! twin.load(e)) { twinState = 2; return false; }
     twin.give(bankNow != nullptr ? bankNow : Core::plugins());
     twin.roles(1);
@@ -111,15 +112,15 @@ bool LoafBreakerProcessor::twinReady()
     if (n == 0) { twin.unload(); twinState = 2; return false; }
     twinSound = twinImage = 0;
     soundAsk = true;
-    if (twinState.load() == 0) {         // (the first time: its buffers, kept)
+    if (askClone.b.empty()) {            // (the first time: its buffers, kept)
         for (auto& c : clones) c.b.resize(n);
         askClone.b.resize(n);
         soundBuf.resize(twin.twinSize(LB_TWIN_SOUND));
         imageBuf.resize(twin.twinSize(LB_TWIN_IMAGE));
         for (auto* v : { &stRaw, &stPlain, &stOut, &stA, &stB, &stC, &stD }) v->resize(twin.stateSize());
         for (int i = 0; i < NCLONE; ++i) freeClone(i);
-        twinState = 1;
     }
+    twinState = 1;
     return true;
 }
 
@@ -264,7 +265,7 @@ void LoafBreakerProcessor::work(Worker& t)
         t.wait(on ? 6 : readyQ.getNumReady() > 0 ? 20 : 400);
         if (t.threadShouldExit()) break;
         if (! ready) continue;
-        if (twinState.load() == 0) {
+        if (twinState.load() != 1) {
             if (! on) continue;
             const juce::ScopedLock tl(twinLock);
             if (! twinReady()) continue;

@@ -828,6 +828,21 @@ int nodisk(const juce::StringArray&)
         check(w.contains("could not"), "a full disk: a break's file not kept is said (" + w + ")");
         check(no.isNotEmpty(), "a full disk: the engine that couldn't be put in place is said");
         check(kept("AFTER") == 1 && Fm1Desk::keep(bak), "room again: it is written");
+        // a window opened while there is no room for the silent core: UNDO comes when there is
+        std::unique_ptr<juce::AudioProcessorEditor> win;
+        juce::AudioBuffer<float> buf(2, 256);
+        juce::MidiBuffer none;
+        const auto plays = [&](double ms) { for (const double t = wins::nowMs(); wins::nowMs() - t < ms;) { buf.clear(), two->processBlock(buf, none), r.run(6.0); } };
+        int n = 0;
+        msg([&] { two = std::make_unique<P>(); two->prepareToPlay(44100.0, 256); });
+        plays(300.0);
+        std::signal(SIGXFSZ, SIG_IGN), setrlimit(RLIMIT_FSIZE, &q);
+        msg([&] { win.reset(two->createEditor()); });
+        plays(1500.0);
+        setrlimit(RLIMIT_FSIZE, &l), std::signal(SIGXFSZ, sig);
+        for (int i = 0; i < 10 && n == 0; ++i) { two->xPut({ 1, 76, 0, 0 }, 0, i & 1 ? 0.2f : 0.7f, {}); plays(1500.0); msg([&] { n = two->histNames(true, 1000).size(); }); }
+        check(n > 0, "a disk full for a moment when the window opens: no UNDO for good");
+        msg([&] { win.reset(), two.reset(); });
     }
    #endif
     return 0;
