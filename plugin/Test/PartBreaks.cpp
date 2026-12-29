@@ -594,6 +594,21 @@ void full(const Home& h)                          // by hand: lbparts breaks ful
     std::printf("opened in %.0f ms\n", nowMs() - t1);
     check((int) s.p.breaks().size() == n && s.p.breaks().back().name == r.p.breaks().back().name && inHand(s.p) == n - 1, "opened again");
 }
+
+// a project whose list of breaks says that the plugin's own are none, and starts with a number that is nobody's: the bank made of it has no break before its first
+// to copy (29 Dec 2026)
+void damaged()
+{
+    Rig r;
+    juce::MemoryOutputStream o;
+    o.writeInt(1), o.writeInt(0), o.writeInt(1), o.writeByte((char) OwnBreak::Gone);
+    r.p.ownBreaks->load(o.getMemoryBlock());
+    const auto w = r.p.ownBreaks->wanted();
+    check(w != nullptr && w->base >= 1, "the first number is one of the plugin's, whatever the project says");
+    if (w == nullptr || w->base < 1) return;
+    const auto b = OwnBreaks::bankOf(*w);
+    check(b != nullptr && b->getSize() > 1000000, "the bank is made");
+}
 }
 
 int partBreaks(const juce::StringArray& args)
@@ -611,6 +626,7 @@ int partBreaks(const juce::StringArray& args)
     }
     kept(h);
     theirs(h);
+    damaged();
     return 0;
 }
 }
