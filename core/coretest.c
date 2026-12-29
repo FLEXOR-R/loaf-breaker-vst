@@ -332,14 +332,26 @@ static void pieces(void)
     {                                    /* (29 Dec 2026) another pattern in hand (past the group's 16 too), another kick: nothing of it has changed */
         const int was = lb_get(7), kick = lb_get(6);
         const lb_xaddr_t kad = {1, 64, 0, 0};
-        int at[2];
-        lb_step(5, 33, 0, 0, 0), run(200), at[0] = lb_get(7);
+        static float lr[2 * 441];
+        lb_model_t mo;
+        static uint8_t c[90000];
+        uint32_t k;
+        int at[2], w;
+        for (w = 0; w < 1000; w++)       /* (what the tests before asked for has come in) */
+            run(10), lb_audio(lr, 441);
+        k = lb_fm1_export(c, sizeof c, rep, sizeof rep);
+        lb_step(5, 33, 0, 0, 0);
+        for (w = 0, lb_model(&mo); w < 2000 && (w < 20 || mo.pat_state); w++)   /* (playing, it is only asked until the loop's end) */
+            run(10), lb_audio(lr, 441), lb_model(&mo);
+        at[0] = lb_get(7);
         m = lb_fm1_export(b, sizeof b, rep, sizeof rep);
-        check(at[0] == 33 && was != 33 && m && lb_fm1_diff(a, n, b, m, &d) == 0 && !d.kick && !d.pat[0] && !d.pat[1] && !d.rest, "pieces: P34 in hand, nothing has changed");
+        check(at[0] == 33 && mo.pat_state == 0 && was != 33 && m && lb_fm1_diff(c, k, b, m, &d) == 0 && !d.kick && !d.pat[0] && !d.pat[1] && !d.rest, "pieces: P34 in hand, nothing has changed");
         lb_x_turn(kad, 6, kick < 10 ? 7 : -7, 0), run(200), at[1] = lb_get(6);
         m = lb_fm1_export(b, sizeof b, rep, sizeof rep);
-        check(at[1] == kick + (kick < 10 ? 7 : -7) && m && lb_fm1_diff(a, n, b, m, &d) == 0 && !d.kick && !d.pat[0] && !d.pat[1] && !d.rest, "pieces: another kick in hand, nothing has changed");
+        check(at[1] == kick + (kick < 10 ? 7 : -7) && m && lb_fm1_diff(c, k, b, m, &d) == 0 && !d.kick && !d.pat[0] && !d.pat[1] && !d.rest, "pieces: another kick in hand, nothing has changed");
         lb_x_turn(kad, 6, kick < 10 ? -7 : 7, 0), lb_step(5, was, 0, 0, 0), run(200);
+        for (w = 0, lb_model(&mo); w < 2000 && (w < 20 || mo.pat_state); w++)
+            run(10), lb_audio(lr, 441), lb_model(&mo);
     }
     b[1000] ^= 1u;
     check(lb_fm1_diff(a, n, b, m, &d) == 2 && lb_fm1_diff(blob, 200, a, n, &d) == 1, "pieces: a damaged one, not one");

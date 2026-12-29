@@ -65,7 +65,9 @@ static int it_load(const uint8_t *img, uint32_t n, it_side_t *o)   /* its kicks 
             memset(s2->uname, 0, sizeof s2->uname);
             memset(s2->ltok, 0, sizeof s2->ltok);
             s2->lgrp = s2->news = 0u;
-            s2->chp &= 0x0Fu;
+            s2->chp = 0u;                /* (its marks, and the chain in hand on the wheel) */
+            if (!(s2->pl_off & 4u))      /* (LINK PATTERN: the BRK SEQ in hand is the pattern's in hand, told with it; FREE: a choice) */
+                s2->pl_cur = 0u, s2->pl_off &= (uint8_t)~2u;
         }
     }
     return 0;
