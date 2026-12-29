@@ -50,7 +50,7 @@ public:
     std::function<juce::String(const juce::MemoryBlock&, const juce::MemoryBlock&)> missing;   // (the message thread) sent, read back: what it has not
                                                              // ("K4, P12"), empty when it has all of it
     bool busy() const { return phase.load() != Idle; }
-    bool taken() const { const auto ph = phase.load(); return ph != Idle && ph != Looking; }   // (a question the plugin asks by itself keeps nobody waiting: what is asked meanwhile comes right after it)
+    bool taken() const { const auto ph = phase.load(); return ph != Idle && (ph != Looking || next != nullptr); }   // (a question the plugin asks by itself keeps nobody waiting: what is asked meanwhile comes right after it)
     Phase where() const { return phase.load(); }
     Why why() const { return whyLast; }                      // (the message thread, as all of this)
     const Who& who() const { return known; }
