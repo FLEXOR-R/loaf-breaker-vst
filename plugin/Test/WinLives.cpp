@@ -126,6 +126,7 @@ int go(const juce::StringArray&)
         msg([&] { k = w.m().sheet().find({ 1, 80, 0, 0 }, 0); });
         check(k != nullptr, "the kick's DRIVE is there");
         if (k == nullptr) break;
+        r.until(4000.0, [&] { return k->v->text().isNotEmpty(); });          // (a value that isn't there yet isn't turned)
         const auto p = k->getLocalBounds().toFloat().getCentre();
         r.down(*k, p), r.drag(*k, p.translated(0.0f, -30.0f), 6), r.run(80.0);
         check(host.held() == 1 && host.twice == 0, "the DAW is told of a hand on DRIVE, once: " + juce::String(host.on) + ", " + juce::String(host.twice) + " wrong");
