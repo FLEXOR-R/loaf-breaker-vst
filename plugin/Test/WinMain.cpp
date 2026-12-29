@@ -245,6 +245,7 @@ double Rig::cpu() const
 }
 juce::File Rig::png(const juce::String& name, float scale)
 {
+    if (const char* e = std::getenv("LBWIN_SCALE")) scale *= juce::jlimit(1.0f, 4.0f, (float) std::atof(e));   // (pictures a person looks at: 2)
     if (dir == juce::File()) return {};
     const auto f = dir.getChildFile(name + ".png");
     msg([&] {
