@@ -93,8 +93,7 @@ Fm1Panel::Fm1Panel(Ctx& cc) : c(cc), board(cc, *this, LoafBreakerProcessor::PcHi
         if (l.ok && l.out != nullptr) e.on(l.out, l.changed); else e.on();
     });
     bHear->words = juce::StringArray { "HEAR IT AS THE FM-1 WILL", "HEAR IT AS IT WILL BE", "AS ON THE FM-1" };
-    bRead = &board.add<Button>("READ AGAIN", [this] { sure = false; c.proc.desk.read(); });
-    bRead->help = { "READ AGAIN", "What the FM-1 has now, over USB: ten seconds, and nothing changes on it. A copy of it is kept, dated.", {}, {}, {} };
+    bRead = &board.add<Button>("READ AGAIN", [this] { if (bak != nullptr) { closeBackup(); return; } sure = false; c.proc.desk.read(); });
     table = std::make_unique<Table>(c, *this);
     its = std::make_unique<Its>(c, *this);
     stage = std::make_unique<Stage>(c, *this);
@@ -155,6 +154,7 @@ void Fm1Panel::fresh()
         if (me == nullptr) return;
         me->waiting = false;
         if (me->c.proc.desk.busy()) { me->dirty = true; return; }
+        if (me->bak != nullptr) { me->compared(me->c.proc.desk.beside(me->bak)); if (me != nullptr && std::exchange(me->dirty, false)) me->fresh(); return; }
         juce::String asOf;
         if (me->c.proc.fm1State->known(asOf) == nullptr) me->compared({});   // (nothing known of it: never read by itself)
         else me->c.proc.desk.sides(false, [me](const Desk::Sides& s) { if (me != nullptr) me->compared(s); });
@@ -165,6 +165,7 @@ void Fm1Panel::compared(const Desk::Sides& s)
 {
     const bool other = s.there != both.there;
     both = s;
+    if (bak != nullptr) for (auto& r : both.rows) r.hereMoved = r.thereMoved = false, r.side = Desk::Leave;   // (which is the newer means nothing here)
     ++serial;
     if (other) {
         copies->tell();                                      // (another reading: it is kept; what was to be taken from the one before is taken from this one)
@@ -219,15 +220,18 @@ void Fm1Panel::tell()
     const auto& e = *c.proc.fm1Ear;
     bHear->on(e.isOn());
     bHear->sign = e.isOn() ? Icon::stop : Icon::play;
-    const bool can = both.there != nullptr || e.isOn();
-    bHear->nothing(can ? juce::String() : juce::String("THE FM-1 HAS TO BE READ ONCE FIRST"));
+    const bool can = (both.there != nullptr && bak == nullptr) || e.isOn();
+    bHear->nothing(can ? juce::String() : juce::String(bak != nullptr ? "A BACKUP IS OPEN: CLOSE IT FIRST" : "THE FM-1 HAS TO BE READ ONCE FIRST"));
     juce::StringArray other = e.now().replaced;
     bHear->help = { "HEAR IT AS THE FM-1 WILL", e.isOn() ? e.now().text + (other.isEmpty() ? juce::String() : " " + other[0] + ".")
                     : juce::String("What would be on it, played here, from the loop's end: with its own breaks alone. A click again: this window's own sound."), {}, {}, {} };
     bHear->tell();
     const bool busy = c.proc.desk.busy();
     const bool absent = n.at == At::None || n.at == At::Held || n.at == At::Other || n.at == At::Old;
-    bRead->nothing(busy ? "WAIT FOR THE END OF IT" : absent ? n.word : n.at == At::Live ? "LIVE IS ON: OFF FIRST" : n.at == At::Controller ? "IT PLAYS THIS WINDOW: STOP THAT FIRST" : juce::String());
+    const bool of = bak != nullptr;
+    bRead->words = of ? juce::StringArray { "CLOSE THE BACKUP", "CLOSE IT" } : juce::StringArray { "READ AGAIN" };
+    bRead->help = of ? Help { "CLOSE THE BACKUP", "The FM-1 itself again, beside this project.", {}, {}, {} } : Help { "READ AGAIN", "What the FM-1 has now, over USB: ten seconds, and nothing changes on it. A copy of it is kept, dated.", {}, {}, {} };
+    bRead->nothing(busy ? "WAIT FOR THE END OF IT" : of ? juce::String() : absent ? n.word : n.at == At::Live ? "LIVE IS ON: OFF FIRST" : n.at == At::Controller ? "IT PLAYS THIS WINDOW: STOP THAT FIRST" : juce::String());
     stage->tell();
     mine->tell();
     repaint(head);
@@ -259,7 +263,7 @@ void Fm1Panel::side(int kind, int i, Desk::Side s)
 }
 void Fm1Panel::move(int kind, bool send, int from, int to)
 {
-    if (both.there == nullptr) return;
+    if (both.there == nullptr || (bak != nullptr && send)) return;
     if (from == to) { side(kind, from, send ? Desk::ToFm1 : Desk::ToHere); return; }
     lb_list_t a {}, b {};
     c.proc.listFm1(send ? nullptr : both.there.get(), a);
@@ -286,6 +290,29 @@ void Fm1Panel::prepare(const Desk::Ask& a)
         me->tell();
     });
 }
+bool Fm1Panel::inside(const juce::File& f)
+{
+    auto b = std::make_shared<juce::MemoryBlock>();
+    lb_list_t l {};
+    if (! f.loadFileAsData(*b) || ! c.proc.listFm1(b.get(), l)) { c.go.say(f.getFileName() + " isn't an FM-1's backup.", Tone::Bad); return false; }
+    bak = b, bakName = f.isAChildOf(Desk::backups()) ? Desk::when(f).replace("   ", ", ") : f.getFileNameWithoutExtension();
+    said.clear(), moves.clear(), whole = nullptr;
+    show(Exchange);
+    its->show(0);
+    fresh();
+    tell();
+    repaint();
+    return true;
+}
+void Fm1Panel::closeBackup()
+{
+    bak = nullptr, bakName = {};
+    said.clear(), moves.clear(), whole = nullptr;
+    both = {};                                               // (not what the FM-1 has: nothing is known until it is compared again)
+    again();
+    fresh();
+    repaint();
+}
 void Fm1Panel::letGo() { whole = nullptr; if (its->tab() == 2) its->show(0); again(); }
 void Fm1Panel::go()
 {
@@ -299,7 +326,7 @@ void Fm1Panel::go()
     c.proc.fm1State->whenStill([me = juce::Component::SafePointer<Fm1Panel>(this), was, n] {
         if (me == nullptr) return;
         me->waiting = false;
-        me->c.proc.desk.sides(false, [me, was, n](const Desk::Sides& s) {
+        const auto then = [me, was, n](const Desk::Sides& s) {
             if (me == nullptr) return;
             me->compared(s);
             if (me->picks().size() != n || me->now.goes != was || ! me->now.ok) { me->c.go.say("Something has just changed: look at what goes, then press again.", Tone::Said); return; }
@@ -307,7 +334,8 @@ void Fm1Panel::go()
             const auto l = me->now;
             me->c.proc.desk.go(l, l.playing);
             me->tell();
-        });
+        };
+        if (me->bak != nullptr) then(me->c.proc.desk.beside(me->bak)); else me->c.proc.desk.sides(false, then);
     }, true);
 }
 void Fm1Panel::act()
@@ -335,7 +363,7 @@ Fm1Panel::Useful Fm1Panel::useful()
     Useful u;
     auto is = [&](juce::StringArray w, const char* name, const juce::String& say, std::function<void()> f, bool main = false) { u.words = std::move(w), u.name = name, u.sentence = say, u.act = std::move(f), u.main = main; };
     auto state = [this] { act(); };
-    const bool sure_ = n.at == At::There || n.at == At::Same || n.at == At::Here || n.at == At::Moved || n.at == At::Both || n.at == At::Done;
+    const bool sure_ = n.at == At::There || n.at == At::Same || n.at == At::Here || n.at == At::Moved || n.at == At::Both || n.at == At::Done || (bak != nullptr && ! c.proc.desk.busy());
     if (here && sure_ && l.ok) {
         const juce::String s(toSend()), g(toGet()), stop = l.playing ? "STOP IT, " : "";
         const auto then = l.then + (l.playing ? " It is playing: it is stopped first." : "");
@@ -383,11 +411,12 @@ void Fm1Panel::openBackup()
         const auto f = fc.getResult();
         if (me == nullptr || f == juce::File()) return;
         const auto on = me->c.proc.fm1State->now().at != At::None;
-        me->c.go.ask(*me, f.getFileNameWithoutExtension(), on ? "All this backup has: into this project (UNDO brings it back), or onto the FM-1." : "All this backup has comes into this project: UNDO brings it back.",
-                     on ? juce::StringArray { "INTO THIS PROJECT", "ONTO THE FM-1", "CANCEL" } : juce::StringArray { "INTO THIS PROJECT", "CANCEL" }, [me, f, on](int i) {
+        me->c.go.ask(*me, f.getFileNameWithoutExtension(), on ? "LOOK INSIDE: beside this project, to get one kick or ten. Or all of it, into this project (UNDO brings it back) or onto the FM-1." : "LOOK INSIDE: beside this project, to get one kick or ten. Or all of it into this project: UNDO brings it back.",
+                     on ? juce::StringArray { "LOOK INSIDE", "ALL INTO THIS PROJECT", "ALL ONTO THE FM-1", "CANCEL" } : juce::StringArray { "LOOK INSIDE", "ALL INTO THIS PROJECT", "CANCEL" }, [me, f, on](int i) {
             if (me == nullptr) return;
-            if (i == 0) { me->c.proc.desk.getFile(f); me->c.go.say(me->c.proc.desk.text, me->c.proc.desk.failed ? Tone::Bad : Tone::Good); }
-            else if (on && i == 1) me->prepare({ Desk::Way::SendFile, 0, -1, f });
+            if (i == 0) me->inside(f);
+            else if (i == 1) { me->c.proc.desk.getFile(f); me->c.go.say(me->c.proc.desk.text, me->c.proc.desk.failed ? Tone::Bad : Tone::Good); }
+            else if (on && i == 2) me->prepare({ Desk::Way::SendFile, 0, -1, f });
         });
     });
 }
@@ -459,9 +488,10 @@ void Fm1Panel::paint(juce::Graphics& g)
     const auto& n = c.proc.fm1State->now();
     const float h = (float) head.getHeight(), room = (float) pages->getX() - 16.0f;
     const auto r = juce::Rectangle<float>(10.0f, 0.0f, room, h);
-    text(g, "FM-1", r, 20.0f, Bold, n.at == At::None ? Role::dim : Role::ink);
-    float x = 10.0f + width("FM-1", 20.0f, Bold) + 14.0f;
-    const auto t = ago();
+    const juce::String who = bak != nullptr ? "A BACKUP" : "FM-1";
+    text(g, who, r, 20.0f, Bold, bak == nullptr && n.at == At::None ? Role::dim : Role::ink);
+    float x = 10.0f + width(who, 20.0f, Bold) + 14.0f;
+    const auto t = bak != nullptr ? bakName.toUpperCase() : ago();
     const auto when = fit({ t, t.fromFirstOccurrenceOf(", ", false, false), n.version }, room - x, 17.0f, Bold);
     text(g, when, { x, 0.0f, room - x, h }, 17.0f, Bold, Role::ink);
     x += width(when, 17.0f, Bold) + 14.0f;
@@ -540,7 +570,7 @@ void Fm1Panel::Row::looks()
     const auto* m = change();
     const auto s = r ? r->side : m && m->dst == Desk::FM1 ? Desk::ToFm1 : Desk::ToHere;
     send->on(s == Desk::ToFm1), get->on(s == Desk::ToHere), leave->on(s == Desk::Leave);
-    send->nothing(m && s != Desk::ToFm1 ? "IT GOES THE OTHER WAY" : juce::String());
+    send->nothing(p.bak != nullptr ? "A BACKUP IS ONLY GOT FROM" : m && s != Desk::ToFm1 ? "IT GOES THE OTHER WAY" : juce::String());
     get->nothing(m && s != Desk::ToHere ? "IT GOES THE OTHER WAY" : juce::String());
     here->dim(r && r->thereMoved && ! r->hereMoved), there->dim(r && r->hereMoved && ! r->thereMoved);
 }
@@ -638,7 +668,8 @@ MenuAsk Fm1Panel::Row::menu()
     a.title = longName(r->kind, r->i);
     const int kd = r->kind, i = r->i;
     auto it = [&](const char* t, Desk::Side s) { a.items.push_back({ .text = t, .act = [q = &p, kd, i, s] { q->side(kd, i, s); }, .on = r->side == s }); };
-    it("SEND IT TO THE FM-1", Desk::ToFm1), it("GET IT FROM THE FM-1", Desk::ToHere), it("LEAVE IT", Desk::Leave);
+    if (p.bak == nullptr) it("SEND IT TO THE FM-1", Desk::ToFm1);
+    it("GET IT INTO THIS PROJECT", Desk::ToHere), it("LEAVE IT", Desk::Leave);
     if (kd <= 1) {
         const auto s = p.both;
         const auto w = *r;
@@ -673,7 +704,7 @@ Help Fm1Panel::Row::helpNow()
 bool Fm1Panel::Row::takes(const Cargo& k, juce::Point<int> q)
 {
     const auto* r = row();
-    if (r == nullptr || p.both.there == nullptr || (k.kind != Cargo::Kick && k.kind != Cargo::Pattern) || (k.kind == Cargo::Kick ? 0 : 1) != r->kind || k.index < 0) return false;
+    if (r == nullptr || p.both.there == nullptr || (k.kind != Cargo::Kick && k.kind != Cargo::Pattern) || (k.kind == Cargo::Kick ? 0 : 1) != r->kind || k.index < 0 || (p.bak != nullptr && k.from == Cargo::Here)) return false;
     return k.from == Cargo::Here ? q.x >= c1 && q.x < send->getX() : k.from == Cargo::OnFm1 && q.x < c1;
 }
 juce::String Fm1Panel::Row::would(const Cargo& k, juce::Point<int>)
@@ -697,7 +728,7 @@ Fm1Panel::Table::Table(Ctx& cc, Fm1Panel& pp) : c(cc), p(pp), board(cc, *this)
         const bool none = p.shown.empty();
         const juce::String why = "NOTHING DIFFERS";
         a.items = { { .text = "SEND WHAT CHANGED HERE, GET WHAT CHANGED THERE", .act = [set] { set([](const Desk::Row& r) { return r.hereMoved == r.thereMoved ? Desk::Leave : r.hereMoved ? Desk::ToFm1 : Desk::ToHere; }); }, .dim = none, .why = why },
-                    { .text = "SEND EVERY ONE", .act = [set] { set([](const Desk::Row&) { return Desk::ToFm1; }); }, .dim = none, .why = why },
+                    { .text = "SEND EVERY ONE", .act = [set] { set([](const Desk::Row&) { return Desk::ToFm1; }); }, .dim = none || p.bak != nullptr, .why = none ? why : juce::String("A BACKUP IS ONLY GOT FROM") },
                     { .text = "GET EVERY ONE", .act = [set] { set([](const Desk::Row&) { return Desk::ToHere; }); }, .dim = none, .why = why },
                     { .text = "LEAVE EVERY ONE", .act = [set] { set([](const Desk::Row&) { return Desk::Leave; }); }, .dim = none, .why = why } };
         Menu::open(*all, std::move(a), &c.help);
@@ -751,6 +782,7 @@ juce::String Fm1Panel::Table::foot() const
         if (r.thereMoved && ! r.hereMoved) { if (r.side == Desk::Leave) { newer = longName(r.kind, r.i); ++nn; } }
         else if (r.hereMoved && r.thereMoved && r.side == Desk::Leave) { bothSides = longName(r.kind, r.i); ++nb; }
     }
+    if (p.bak != nullptr) return "A CLICK ON A SIDE: IT IS HEARD. GET TAKES IT, OR DRAG IT ONTO A NUMBER OF YOURS.";
     if (nb) return (nb == 1 ? bothSides + " HAS" : juce::String(nb) + " HAVE") + " CHANGED ON BOTH SIDES: NOT TOUCHED UNLESS YOU SAY.";
     if (nn) return (nn == 1 ? newer + " IS" : juce::String(nn) + " ARE") + " NEWER THERE: NOT TOUCHED. GET, OR DRAG IT, TAKES " + (nn == 1 ? "IT." : "THEM.");
     int open = 0;
@@ -766,7 +798,7 @@ void Fm1Panel::Table::paint(juce::Graphics& g)
         const auto& s = c.proc.fm1State->now();
         const bool known = p.both.there != nullptr;
         const juce::String t = known ? "NOTHING DIFFERS" : s.at == At::Reading ? "READING IT" : "NOT COMPARED YET";
-        const juce::String l = known ? (p.both.asOf.isEmpty() ? juce::String("The FM-1 has all this project has.") : "As the last exchange left it: " + p.both.asOf + ". What was done on it since is known once it is read.")
+        const juce::String l = p.bak != nullptr ? juce::String("This backup has nothing that this project hasn't.") : known ? (p.both.asOf.isEmpty() ? juce::String("The FM-1 has all this project has.") : "As the last exchange left it: " + p.both.asOf + ". What was done on it since is known once it is read.")
                              : juce::String("Once the FM-1 is read, every kick, every pattern, the drums, the breaks and the settings that aren't the same are here, side by side.");
         text(g, t, { 10.0f, 4.0f, (float) W - 20.0f, 24.0f }, 15.0f, Bold, Role::ink);
         int y0 = 30;
@@ -776,7 +808,7 @@ void Fm1Panel::Table::paint(juce::Graphics& g)
     const int rw = clip.getWidth() - (n * rh > clip.getHeight() ? 5 : 0), bx = rw - 6 - 134, c0 = rw < 500 ? 62 : 74, half = (bx - 10 - c0) / 2;
     text(g, "DIFFERS", { 12.0f, 1.0f, 60.0f, 19.0f }, 14.0f, Bold, Role::mid);
     text(g, "HERE", { (float) (4 + c0 + 14), 1.0f, 100.0f, 19.0f }, 14.0f, Bold, Role::ink);
-    text(g, "ON THE FM-1", { (float) (4 + c0 + half + 14), 1.0f, 120.0f, 19.0f }, 14.0f, Bold, Role::ink);
+    text(g, p.bak != nullptr ? "IN THE BACKUP" : "ON THE FM-1", { (float) (4 + c0 + half + 14), 1.0f, 120.0f, 19.0f }, 14.0f, Bold, Role::ink);
     text(g, fit({ foot(), foot().upToFirstOccurrenceOf(". GET", true, false), foot().upToFirstOccurrenceOf(":", false, false) }, (float) W - 22.0f, 14.0f), { 12.0f, (float) H - 21.0f, (float) W - 20.0f, 19.0f }, 14.0f, Semi, Role::mid);
     Bar::draw(g, clip.getBounds(), (float) y, n * rh);
 }

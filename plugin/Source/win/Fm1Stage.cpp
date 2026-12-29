@@ -6,6 +6,11 @@ namespace win
 using At = Fm1State::At;
 using Act = Fm1State::Act;
 
+juce::String sentences(juce::String s, float w, float size, int weight, int most)
+{
+    while (s.trimEnd().dropLastCharacters(1).contains(". ") && win::lines(s, w, size, weight, 99).size() > most) s = s.trimEnd().dropLastCharacters(1).upToLastOccurrenceOf(". ", true, false).trimEnd();
+    return s;
+}
 // the machine, as the site draws it (fm1-base's panel: its places, 1000 x 640); its own colours in every skin
 void fm1Drawn(juce::Graphics& g, juce::Point<float> o, float k, int sel, bool asks)
 {
@@ -85,7 +90,8 @@ Fm1Panel::Stage::Shown Fm1Panel::Stage::make()
     };
     const auto plain = [&](const juce::String& t, const juce::String& s) { q.plain = true, q.t[0] = t, q.say[0] = { s }, q.sel = 0; };
     if (n.at != At::Sending) since = 0.0;
-    switch (n.at) {
+    const bool of = p.bak != nullptr && ! c.proc.desk.busy();   // (a backup is beside: the FM-1's own state is the sign's to say)
+    if (! of) switch (n.at) {
         case At::Sending: {
             steps();
             q.on = 0, q.percent = juce::jmax(0, n.percent), q.t[0] = "SENDING " + juce::String(q.percent) + "%";
@@ -111,6 +117,7 @@ Fm1Panel::Stage::Shown Fm1Panel::Stage::make()
         case At::None: case At::Held: case At::Other: case At::Old: case At::Controller: case At::Live: plain(n.word, n.line); return q;
         default: break;
     }
+    if (of && ! l.ok) { plain("GET WHAT YOU WANT OF IT", "Say GET on a line, or drag one onto a number of yours. Nothing of the backup is written over, nor of the FM-1."); return q; }
     if (n.sent && ! l.ok) {                                  // (over; what was left on both sides is still in the rows)
         steps();
         q.done = 3, q.sel = 0, q.tone = Tone::Good, q.t[0] = "SENT", q.say[0] = { "WHAT IT HAD BEFORE", "IS KEPT, WITH ITS DATE." }, q.t[1] = "SEL WAS PRESSED", q.say[1] = {};
@@ -180,7 +187,7 @@ void Fm1Panel::Stage::tell()
         box->tell();
     }
     // (READ IT, SEND AGAIN, TRY AGAIN ..: also the sign's; here with its whole name)
-    const bool go = n.act != Act::Nothing && n.act != Act::SendThese && n.act != Act::Get && n.act != Act::How && n.act != Act::Cancel && ! ready
+    const bool go = p.bak == nullptr && n.act != Act::Nothing && n.act != Act::SendThese && n.act != Act::Get && n.act != Act::How && n.act != Act::Cancel && ! ready
                  && ! (n.act == Act::Compare && n.at == At::Both && p.both.asOf.isEmpty() && p.both.there != nullptr);
     does->setVisible(go);
     if (go) does->set(n.act == Act::Compare ? "READ IT" : n.label), does->help = { n.label, n.line, {}, {}, {} };
@@ -247,7 +254,7 @@ void Fm1Panel::Stage::paint(juce::Graphics& g)
             for (auto q : s.say[i]) {
                 if (q.isEmpty()) continue;
                 // (no room for all of it: its last sentence goes first, never a line cut)
-                while (q.contains(". ") && win::lines(q, end - x - 12.0f, 14.0f, Semi, 99).size() > most - r) q = q.upToLastOccurrenceOf(". ", true, false).trimEnd();
+                q = sentences(q, end - x - 12.0f, 14.0f, Semi, most - r);
                 const bool key = i == 1 && q.contains(":") && s.sel > 0;
                 for (auto& z : win::lines(q, end - x - 12.0f, 14.0f, key ? Bold : Semi, most - r)) if (r < most) text(g, z, { x + 12.0f, 36.0f + (float) r++ * 19.0f, end - x - 12.0f, 18.0f }, 14.0f, key ? Bold : Semi, q.startsWith("SEL") && (here || s.on < 0) ? Role::ink : here ? Role::mid : Role::dim);
             }
@@ -271,7 +278,8 @@ MenuAsk Fm1Panel::Copies::menu(int i)
     const auto f = files[i];
     a.title = Desk::when(f).toUpperCase();
     a.items = { { .text = "PUT IT BACK ON THE FM-1", .act = [q = &p, f] { q->prepare({ Desk::Way::SendFile, 0, -1, f }); } },
-                { .text = "OPEN IT IN THIS PROJECT", .act = [q = &p, f] { q->c.go.ask(*q, Desk::when(f).toUpperCase(), "All this copy has comes into this project, over what is here: UNDO brings it back.", { "OPEN IT", "CANCEL" }, [q = juce::Component::SafePointer<Fm1Panel>(q), f](int n) { if (n == 0 && q != nullptr) q->c.proc.desk.getFile(f); }); } },
+                { .text = "LOOK INSIDE, TO GET ONE OR TWO", .act = [q = &p, f] { q->inside(f); } },
+                { .text = "ALL OF IT INTO THIS PROJECT", .act = [q = &p, f] { q->c.go.ask(*q, Desk::when(f).toUpperCase(), "All this copy has comes into this project, over what is here: UNDO brings it back.", { "OPEN IT", "CANCEL" }, [q = juce::Component::SafePointer<Fm1Panel>(q), f](int n) { if (n == 0 && q != nullptr) q->c.proc.desk.getFile(f); }); } },
                 { .text = "SHOW THE FILE", .act = [f] { f.revealToUser(); }, .rule = true } };
     return a;
 }

@@ -35,6 +35,9 @@ public:
     void side(int kind, int i, Desk::Side);                  // that row's
     void move(int kind, bool send, int from, int to);        // one put at another number
     void prepare(const Desk::Ask&);      // all of it, a copy put back ..: its lists shown, done by the button
+    bool inside(const juce::File& backup);                   // a backup beside this project, in the FM-1's place, to get from (false: it isn't one)
+    void closeBackup();
+    bool ofBackup() const { return bak != nullptr; }
     void letGo();                        // that one not wanted any more
     void go();                           // what the lists say, now
     void act();                          // the state's own button
@@ -76,6 +79,8 @@ private:
     Desk::Lists now;                     // the rows'
     std::shared_ptr<Desk::Lists> whole;  // all of it, or a copy, in place of the rows
     juce::String wholeSays;              // .. and its name, when its own is a file's
+    Desk::Image bak;                     // a backup, in the FM-1's place
+    juce::String bakName;
     std::map<int, Desk::Side> said;      // the player's word on a row (kind * 100 + i), in place of what is offered
     std::vector<Desk::Change> moves;
     std::vector<Line> shown;             // the table's rows

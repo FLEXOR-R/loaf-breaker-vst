@@ -135,6 +135,8 @@ Fm1Panel::Mine::Mine(Ctx& cc, Fm1Panel& pp) : c(cc), p(pp), board(cc, *this)
         resets[i]->setName(juce::String("RESET ") + RESETS[i].name);
         resets[i]->help = { juce::String("RESET: ") + RESETS[i].name, RESETS[i].says, {}, {}, {} };
     }
+    for (const int b : { 0, 2, 3 }) board.watch(XModel::ad(3, 3, b));   // (all three known before they are asked for)
+    board.told = [this](const XModel::Moved&) { lay(); };
     settings(0);
 }
 Fm1Panel::Mine::~Mine() = default;
@@ -233,19 +235,20 @@ void Fm1Panel::Mine::resized()
 {
     const int W = getWidth(), H = getHeight();
     if (W <= 0 || H <= 0) return;
-    static const float A[5] = { 0.0f, 0.34f, 0.575f, 0.795f, 1.0f };
-    for (int i = 0; i < 4; ++i) { const int a = juce::roundToInt(A[i] * (float) W), b = juce::roundToInt(A[i + 1] * (float) W); col_[i] = { a + 12, 4, b - a - 24, H - 10 }; }
+    static const float A[5] = { 0.0f, 0.34f, 0.575f, 0.795f, 1.0f }, S[5] = { 0.0f, 0.34f, 0.545f, 0.795f, 1.0f };
+    const bool small = W < 800;
+    for (int i = 0; i < 4; ++i) { const int a = juce::roundToInt((small ? S : A)[i] * (float) W), b = juce::roundToInt((small ? S : A)[i + 1] * (float) W); col_[i] = { a + 12, 4, b - a - 24, H - 10 }; }
     const int bh = 26;
     // its keys, LIVE
     {
         const auto r = col_[0];
         drawn = juce::jlimit(0.1f, 0.2f, (float) r.getWidth() * 0.48f / 1000.0f);
         const int mw = juce::roundToInt(1000.0f * drawn), mh = juce::roundToInt(640.0f * drawn);
-        ctlText = { r.getX() + mw + 12, r.getY() + 26, r.getWidth() - mw - 12, mh };
-        int y = r.getY() + 26 + juce::jmax(mh, 54) + 8;
+        ctlText = { r.getX() + mw + 12, r.getY() + 26, r.getWidth() - mw - 12, juce::jmax(mh, 72) };
+        int y = r.getY() + 26 + juce::jmax(mh, 72) + 6;
         ctl->setBounds(r.getX(), y, juce::jmin(r.getWidth(), 260), bh);
-        y += bh + 12, liveY = y;
-        const int rows = mend->isVisible() ? 2 : 1, foot = juce::jmin(r.getBottom(), liveY + 170) - rows * (bh + 4) + 4;
+        y += bh + 10, liveY = y;
+        const int rows = mend->isVisible() ? 2 : 1, foot = juce::jmin(r.getBottom() - rows * (bh + 4) + 4, liveY + 28 + 4 * 18 + 6);   // (four lines of words, whatever they say: no button moves)
         liveText = { r.getX(), y + 28, r.getWidth(), juce::jmax(18, foot - y - 32) };
         int x = r.getX();
         for (auto* b : { live, keep, back }) if (b->isVisible()) { const int w = b == live ? juce::jmin(b->wantedWidth() + 10, r.getWidth() - (keep->isVisible() ? 128 : 0)) : b == keep ? 48 : 72; b->setBounds(x, foot, w, bh); x += w + 4; }
@@ -256,19 +259,19 @@ void Fm1Panel::Mine::resized()
         const auto r = col_[1];
         const int s = juce::jmin(r.getWidth(), r.getHeight() - 26 - bh * 2 - 12), side = s >= 480 ? 480 : s >= 240 ? 240 : s;
         if (scr != nullptr) scr->setBounds(r.getX(), r.getY() + 26, side, side);
-        const int y = r.getY() + 26 + side + 8;
-        here->setBounds(r.getX(), y, juce::jmin(r.getWidth(), 200), bh), apart->setBounds(r.getX(), y + bh + 4, juce::jmin(r.getWidth(), 200), bh);
+        const int y = r.getY() + 26 + side + 8, w = juce::jmin(r.getWidth(), juce::jlimit(200, 240, side));
+        here->setBounds(r.getX(), y, w, bh), apart->setBounds(r.getX(), y + bh + 4, w, bh);
     }
     // its settings
     {
         const auto r = col_[2];
+        sets->size = small ? 13.0f : 14.0f;
         int tw = 0;
         for (auto& s : sets->names) tw += juce::roundToInt(width(s, sets->size, Bold)) + 14;
         sets->setBounds(r.getX() - 6, r.getY() + 24, juce::jmin(tw, r.getWidth() + 14), 22);
+        lay();
         int y = r.getY() + 54;
         const int step = juce::jlimit(28, 34, (r.getBottom() - y) / 6);
-        for (auto* k : set) k->setBounds(r.getX(), y, juce::jmin(r.getWidth(), 240), 26), y += step;
-        y = r.getY() + 54;
         for (auto* b : resets) b->setBounds(r.getX(), y, juce::jmin(r.getWidth(), 200), juce::jmin(26, step - 3)), y += step;
     }
     {
@@ -277,10 +280,23 @@ void Fm1Panel::Mine::resized()
         for (auto* b : { sendAll, getAll, open, save, folder }) { b->setBounds(r.getX(), y, juce::jmin(r.getWidth(), 220), bh); y += bh + (b == getAll ? 14 : 5); }
     }
 }
+void Fm1Panel::Mine::lay()
+{
+    const auto r = col_[2];
+    int y = r.getY() + 54;
+    const int step = juce::jlimit(28, 34, (r.getBottom() - y) / 6);
+    for (auto* k : set) {                                    // (a place the FM-1's page has and the window hasn't, SPEAKER: no line)
+        const bool is = k->v != nullptr && k->v->name().isNotEmpty();
+        k->setVisible(is);
+        k->setBounds(r.getX(), y, juce::jmin(r.getWidth(), 240), 26);
+        k->refresh();                                        // (its page may have been known before it was watched)
+        if (is) y += step;
+    }
+}
 void Fm1Panel::Mine::words(juce::Graphics& g, const juce::String& s, juce::Rectangle<int> r, Role role)
 {
     int y = r.getY();
-    for (auto& q : win::lines(s, (float) r.getWidth(), 14.0f, Medium, juce::jmax(1, r.getHeight() / 18))) { text(g, q, { (float) r.getX(), (float) y, (float) r.getWidth() + 4.0f, 18.0f }, 14.0f, Medium, role); y += 18; }
+    for (auto& q : win::lines(sentences(s, (float) r.getWidth(), 14.0f, Medium, juce::jmax(1, r.getHeight() / 18)), (float) r.getWidth(), 14.0f, Medium, 99)) { text(g, q, { (float) r.getX(), (float) y, (float) r.getWidth() + 4.0f, 18.0f }, 14.0f, Medium, role); y += 18; }
 }
 void Fm1Panel::Mine::paint(juce::Graphics& g)
 {

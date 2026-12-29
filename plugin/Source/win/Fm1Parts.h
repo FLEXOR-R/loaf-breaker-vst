@@ -10,6 +10,7 @@ namespace win
 using Desk = Fm1Desk;
 juce::String longName(int kind, int i);  // "KICK 5", "P3", "DRUMS": as the page says it
 juce::String shortName(int kind, int i); // a piece's in one word, "SETTINGS"
+juce::String sentences(juce::String, float w, float size, int weight, int most);              // as many whole sentences as go in so many lines (one at least)
 void fm1Drawn(juce::Graphics&, juce::Point<float> corner, float k, int sel, bool asks);   // the machine, 1000 x 640 times k; sel: its SEL lit (1), asked for now (2); asks: the question on its screen
 void patDrawn(juce::Graphics&, juce::Rectangle<float>, const uint8_t* pic, bool lit);     // a pattern's first four bars: its kicks, its snares
 struct Bar                               // what is under the last row in sight: a thin mark at the right
@@ -197,6 +198,7 @@ private:
     class Screen;
     class Apart;
     void reset(int i);
+    void lay();                          // the settings that are, one under the other
     void words(juce::Graphics&, const juce::String&, juce::Rectangle<int>, Role);
     Ctx& c;
     Fm1Panel& p;

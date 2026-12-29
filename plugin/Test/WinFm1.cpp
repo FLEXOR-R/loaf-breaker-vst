@@ -97,6 +97,7 @@ int run(const juce::File& dir)
     juce::MemoryBlock plain;
     juce::String rep;
     msg([&] { p.exportFm1(plain, rep); });
+    const auto first = plain;
     fp_new();
     check(plain.getSize() > 1000 && fp_save(static_cast<const uint8_t*>(plain.getData()), (uint32_t) plain.getSize()) == 0, "the FM-1 has its save");
     M.press = 1;
@@ -112,12 +113,20 @@ int run(const juce::File& dir)
     check(r.until(5000.0, [&] { return p.desk.busy(); }), "it is read");
     t.rest();
     juce::StringArray seen { t.words() };
+    const auto written = [&](juce::StringArray names) {      // (what the line itself shows, not what is known behind it)
+        for (auto& n : names) {
+            auto& q = t.named(n);
+            juce::String s, v;
+            msg([&] { if (auto* h = q.getAccessibilityHandler()) { s = h->getTitle(); if (auto* i = h->getValueInterface()) v = i->getCurrentValueAsString(); } });
+            check(q.isVisible() && s.contains(n) && v.isNotEmpty(), n + " is written: \"" + s + "\", \"" + v + "\"");
+        }
+    };
     mark("read");
     // all of it here: from then on both sides are known
     msg([&] { t.page->show(Fm1Panel::Machine); });
     r.run(300.0);
     r.png("fm1_machine");
-    t.show(700, 300); r.png("fm1_machine_small"); t.show(1276, 470, 1.0f, 300); r.skin(5); r.run(200.0); r.png("fm1_machine_large"); r.skin(0); t.show(932, 345);
+    t.show(700, 300); r.png("fm1_machine_small"); t.show(1276, 470, 1.0f, 300); r.skin(5); r.run(200.0); r.png("fm1_machine_large"); written({ "CLOCK IN", "CLOCK OUT", "NOTES IN", "BPM" }); r.skin(0); t.show(932, 345);
     msg([&] { p.putKicksVst({ p.kickRead(nullptr, 13) }, { 6 }); });
     t.rest();
     r.click(t.named("ALL HERE"));
@@ -301,6 +310,23 @@ int run(const juce::File& dir)
     r.click(t.named("SCREEN APART"));
     r.run(100.0);
     mark("screen");
+    // a backup laid beside the project: one kick of it got, nothing of the FM-1's touched
+    const auto fm1Was = t.its();
+    { juce::File f; msg([&] { f = Desk::copies().getLast(); t.page->inside(f); }); }
+    t.rest();
+    check(t.page->ofBackup() && t.rows() >= 3, "the oldest copy looked into: " + juce::String(t.rows()) + " differ");
+    t.press(t.named("ROW K5"), "GET");
+    r.png("fm1_backup");
+    same(t.button(), "GET 1 NOW", "one kick of it");
+    { const auto had = t.kick(nullptr, 4), k6 = t.kick(nullptr, 5); r.click(t.sign->button()); r.run(60.0); t.rest();
+      check(t.kick(nullptr, 4) == t.kick(&first, 4) && t.kick(nullptr, 4) != had && t.kick(nullptr, 5) == k6, "it is here, and it alone");
+      r.undo(); r.until(3000.0, [&] { return p.kickRead(nullptr, 4) == had; }); check(t.kick(nullptr, 4) == had, "UNDO"); }
+    check(t.its() == fm1Was, "the FM-1 wasn't touched");
+    r.click(t.named("CLOSE THE BACKUP"));
+    t.rest();
+    check(! t.page->ofBackup() && t.rows() == 1, "closed: the FM-1 again, its kick 12: " + juce::String(t.rows()));
+    msg([&] { t.page->show(Fm1Panel::Machine); });
+    r.run(100.0);
     // LIVE: read first, then a knob of the kick turned here turns there; kept there; and off
     r.click(t.named("LIVE"));
     using L = Fm1Live::At;
@@ -325,7 +351,7 @@ int run(const juce::File& dir)
     r.click(t.named("CONTROLLER"));
     check(! p.controller(), "and off");
     // a setting of its own, one UNDO
-    { auto& tabs = t.named("SETUP"); juce::Rectangle<int> q; msg([&] { q = dynamic_cast<Tabs&>(tabs).cell(1); }); r.click(tabs, q.toFloat().getCentre()); r.run(200.0); r.png("fm1_setup");
+    { auto& tabs = t.named("SETUP"); juce::Rectangle<int> q; msg([&] { q = dynamic_cast<Tabs&>(tabs).cell(1); }); r.click(tabs, q.toFloat().getCentre()); r.run(200.0); r.png("fm1_setup"); written({ "LIGHTS", "AUTO SAVE" });
       msg([&] { q = dynamic_cast<Tabs&>(tabs).cell(3); }); r.click(tabs, q.toFloat().getCentre()); r.run(100.0); r.png("fm1_reset"); }
     mark("settings");
     // RESET: asked; the harmless answer; then done, and undone
