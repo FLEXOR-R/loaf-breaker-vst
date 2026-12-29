@@ -1,5 +1,6 @@
 // The line over the picture (Sheets.h): what is in hand, what was changed last, BEFORE and AFTER, COPY, PASTE, KEEP
 #include "Sheets.h"
+#include "Shelf.h"
 #include "../Library.h"
 
 namespace win
@@ -73,8 +74,8 @@ void SheetHead::make()
         parts["play"] = &p;
         add("before", "BEFORE", "As it was when you took it in hand: only heard, nothing moves.", [this] { before(true); });
         add("after", "AFTER", "As it is now.", [this] { before(false); }).on(true);
-        add("copy", "COPY " + w, "The whole " + w.toLowerCase() + ", to PASTE on another.", [this, d, w] { c.proc.viewEdit(8, 1, d, 0, 0); c.go.say(w + " COPIED"); });
-        add("paste", "PASTE", "The one copied takes this one's place.", [this, d, w] { c.proc.editName("PASTE " + w); c.proc.viewEdit(8, 2, d, 0, 0); });
+        add("copy", "COPY " + w, "The whole " + w.toLowerCase() + ", to PASTE on another.", [this, d, w] { copySound(c, d - 1, -1); c.go.say(w + " COPIED"); });
+        add("paste", "PASTE", "The one copied takes this one's place.", [this, d, w] { if (! pasteSound(c, d - 1, -1)) c.go.say("NO " + w + " IS COPIED YET", Tone::Bad); });   // (the lists' own: one clipboard for all)
         add("keep", "KEEP", "A file of it in your library, for every project.", [this, d] {
             const juce::Component::SafePointer<SheetHead> me(this);
             c.proc.library->keepFrom(d == 0 ? LibSound::Kick : LibSound::Drum, juce::jmax(0, d - 1), -1, {}, [me](bool ok, const juce::String& s) {
