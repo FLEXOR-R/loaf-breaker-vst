@@ -42,6 +42,7 @@ public:
     int heroKind() const;                        // what is drawn big: -1 nothing, 0 the kick, 1..3 a drum, 9 the break
     void tap(int button);                       // a button pressed and let go
     void hold(int button, bool down);
+    std::set<int> putDown;                      // what it holds, a button (0 ..) or a key (1000 ..): let go with it, whenever it is shut (29 Dec 2026)
     void turn(int encoder, int detents);
     void key(bool black, int i, bool down);
     void goDomain(int d);

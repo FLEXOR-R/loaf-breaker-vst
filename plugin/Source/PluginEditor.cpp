@@ -4407,6 +4407,7 @@ LoafBreakerEditor::~LoafBreakerEditor()
     stopTimer();
     proc.desk.removeChangeListener(this);
     manager.deleteAndZero();
+    for (int k : putDown) proc.send(k >= 1000 ? LoafBreakerProcessor::CmdKey : LoafBreakerProcessor::CmdButton, k % 1000, 0);   // (its button's own release, 60 ms later, finds nobody)
     proc.windowOpen(false);
     machineWin.reset();
     masterWin.reset();
@@ -5014,16 +5015,18 @@ void LoafBreakerEditor::machineShow()
 
 void LoafBreakerEditor::tap(int b)
 {
-    proc.send(LoafBreakerProcessor::CmdButton, b, 1);
+    hold(b, true);
     juce::Component::SafePointer<LoafBreakerEditor> self(this);
-    juce::Timer::callAfterDelay(60, [self, b] { if (self) self->proc.send(LoafBreakerProcessor::CmdButton, b, 0); });
+    juce::Timer::callAfterDelay(60, [self, b] { if (self) self->hold(b, false); });
 }
-void LoafBreakerEditor::hold(int b, bool d) { proc.send(LoafBreakerProcessor::CmdButton, b, d ? 1 : 0); }
+void LoafBreakerEditor::hold(int b, bool d) { if (d) putDown.insert(b); else putDown.erase(b); proc.send(LoafBreakerProcessor::CmdButton, b, d ? 1 : 0); }
 void LoafBreakerEditor::turn(int e, int n) { if (n) proc.send(LoafBreakerProcessor::CmdTurn, e, n); }
 void LoafBreakerEditor::key(bool black, int i, bool d)
 {
     const int k = proc.keyIndex(black, i);
-    if (k >= 0) proc.send(LoafBreakerProcessor::CmdKey, k, d ? 100 : 0);
+    if (k < 0) return;
+    if (d) putDown.insert(1000 + k); else putDown.erase(1000 + k);
+    proc.send(LoafBreakerProcessor::CmdKey, k, d ? 100 : 0);
 }
 void LoafBreakerEditor::goDomain(int d)
 {
