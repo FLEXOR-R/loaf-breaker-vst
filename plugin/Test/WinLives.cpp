@@ -93,6 +93,20 @@ int go(const juce::StringArray&)
         r.run(120.0);
         msg([&] { check(w.m().hand().n == 2, "an arrow takes the next drum"); });
     }
+    {   // a pattern of the chain in the hand, over the place it comes from, and the window shut
+        Open w(r);
+        msg([&] { auto& q = w.m().patterns(); q.link(8, 0), q.link(8, 1); });
+        juce::Rectangle<int> at;
+        r.until(2000.0, [&] { at = w.m().patterns().place(1); return at.getWidth() > 14; });
+        check(at.getWidth() > 14, "the chain has its second place");
+        const auto from = at.toFloat().getCentre().translated(-4.0f, 0.0f);
+        r.down(w.m().patterns(), from), r.drag(w.m().patterns(), from.translated(8.0f, 0.0f), 4);
+        msg([&] { check(Carry::now() != nullptr, "the hand has it"); });
+        r.drive(nullptr);
+        msg([&] { w.e.reset(); check(Carry::now() == nullptr, "nothing is carried once the window is gone"); });
+        r.up();
+        r.run(60.0);
+    }
     r.p.removeListener(&host);
     std::printf("lives: %d good, %d wrong\n", oks, fails);
     return 0;

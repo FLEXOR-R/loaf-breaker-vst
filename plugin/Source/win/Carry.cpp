@@ -66,6 +66,13 @@ std::function<bool(const juce::StringArray&, juce::Component&)> Carry::out = [](
 
 const Cargo* Carry::now() { return held != nullptr ? &held->cargo : nullptr; }
 void Carry::letGo() { if (held != nullptr) { held.reset(); refused = true; } }
+// the source goes with the thing in the hand: when it is over that very source, whose Target half is gone already, nothing is said to it any more
+void Carry::gone(juce::Component& s)
+{
+    if (held == nullptr || held->source != &s) return;
+    if (held->over == &s) held->over = nullptr, held->target = nullptr;
+    letGo();
+}
 bool Carry::drag(Ctx& c, juce::Component& s, const juce::MouseEvent& e, const std::function<Cargo()>& what)
 {
     if (held != nullptr && held->source != &s) held.reset();
