@@ -356,7 +356,8 @@ int SheetView::extrasNow()               // (the core's own list of parts came: 
 
 void SheetView::show(const Hand& to)
 {
-    if (h == to) return;
+    if (h == to && madeBeside == eqBeside) return;
+    madeBeside = eqBeside;
     if (h.kind != to.kind || h.n != to.n) { more.clear(); for (auto& b : looked) b = false; }
     h = to;
     extrasNow();

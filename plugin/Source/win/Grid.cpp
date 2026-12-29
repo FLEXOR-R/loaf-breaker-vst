@@ -553,7 +553,7 @@ public:
         const int st = stepAt(p.x) & 31;
         auto v = s.brk(st);
         v.slice = (uint8_t) juce::jlimit(2, 65, k.index + 2);
-        if (k.sub > 0) v.flags = (uint8_t) (k.sub - 1);   // (from BREAK STEPS: backwards, how many times)
+        v.flags = k.sub > 0 ? (uint8_t) (k.sub - 1) : s.brkPen.flags;   // (from BREAK STEPS: backwards, how many times; from the wave: as THE NEXT ONES are)
         Plan q;
         q.put(st, v);
         take(Steps::Break);
@@ -1059,6 +1059,7 @@ juce::Component& Grid::lanes() { return *area; }
 juce::Component* Grid::tool(const juce::String& n) const
 {
     if (n == "KIT") return drums->kit.get();
+    if (n == "+ 4X4 KICK") return area->offer.isVisible() ? &area->offer : nullptr;
     for (auto& k : tools->b.parts()) if (k->isVisible()) {
         if (auto* q = dynamic_cast<Button*>(k.get()); q != nullptr && (q->words[0] == n || q->help.name == n)) return q;
         if (auto* q = dynamic_cast<Stepper*>(k.get()); q != nullptr && q->name == n) return q;

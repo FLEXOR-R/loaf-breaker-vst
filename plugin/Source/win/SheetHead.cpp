@@ -164,7 +164,9 @@ void SheetHead::make()
 
 void SheetHead::newSound()
 {
+    // (as it is now, all of it: the first detent of a knob is said too. What the new sound changes comes while it is quiet)
     known.clear();
+    for (auto& i : items) known[XModel::knobKey(i.s.a, i.s.k)] = c.x.val(i.s.a, i.s.k);
     said = saidOf = was = {};
     quiet = msNow() + 700.0;             // (its values come over a few of the core's words)
     sound = h.kind == Hand::Kick ? "K" + juce::String(memory()) : h.kind == Hand::Drum ? "D" + juce::String(h.n) : juce::String((int) h.kind);
@@ -251,7 +253,7 @@ void SheetHead::changes(const XModel::Moved& m)
     if (heardBefore && c.proc.handsOn.load() > 0) before(false);   // (a hand on it: what it does is heard)
     const Ch* one = nullptr;
     for (auto& q : ch) if (q.i->row && (one == nullptr || ! one->i->row)) one = &q;
-    if (one == nullptr) { if (n > 2) { said = saidOf = {}; repaint(); return; } one = &ch.front(); }   // (many at once: another sound came, or an UNDO of many)
+    if (one == nullptr) { if (n > 2) { if (! byRow || t - at > 600.0) said = saidOf = {}, repaint(); return; } one = &ch.front(); }   // (many at once: another sound came, or an UNDO of many)
     // what it is called: its own name, its column's before it when several have that one
     auto nm = [this](const Item& i) { const auto own2 = i.name.fromFirstOccurrenceOf("|", false, false); return own2.isNotEmpty() ? own2 : c.x.name(i.s.a, i.s.k); };
     auto called = nm(*one->i);
@@ -260,6 +262,7 @@ void SheetHead::changes(const XModel::Moved& m)
     for (auto& i : items) if (nm(i) == called) ++same;
     if (called == "LEVEL" && col.isNotEmpty() && col != "LEVEL") called = col;
     else if (same > 1 && col.isNotEmpty() && ! called.contains(col)) called = col + " " + called;
+    byRow = one->i->row;                 // (BASE or DIRT: what it changes comes just after, and doesn't take its line away)
     if (called != saidOf || t - at > 1500.0) was = one->from;
     saidOf = called;
     at = t;
@@ -286,6 +289,7 @@ void SheetHead::look()
         repaint();
     } else if (h.kind == Hand::Out) t = "WHAT LEAVES";
     if (t == title) return;
+    if (h.kind == Hand::Break) quiet = msNow() + 700.0, said = saidOf = {};   // (another break: SPLIT's second one goes with it, no hand turned that)
     title = t;
     if (name != nullptr) name->set(title);
     resized();
