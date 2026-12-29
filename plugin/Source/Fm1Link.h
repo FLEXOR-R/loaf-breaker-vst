@@ -120,6 +120,7 @@ private:
     std::atomic<double> askedAt { 0.0 };
     int awayN = 0, looks = 0;
     double since = 0.0, backAt = 0.0, triedAt = 0.0;
+    bool cameBack = false;                                   // seen again since the question
     Progress onProgress;
     Done onDone;
     std::function<void()> next;                              // asked for during the plugin's own question

@@ -224,7 +224,7 @@ Fm1State::Now Fm1State::make()
                       "It asks RESTORE FROM USB: SEL takes it, HOME says no and nothing changes." + (n.seconds >= 0 ? " " + juce::String(n.seconds) + " s left." : juce::String()), Act::How, "HOW");
         case PhaseOf::Restarting: case PhaseOf::Checking:
             return is(At::Restart, Tone::Busy, ph == PhaseOf::Checking ? "CHECKING" : "IT RESTARTS",
-                      "The FM-1 took it. It is read back, to be sure of what it has: about ten seconds.");
+                      "Gone after the question, as SEL makes it. It is read back, to be sure of what it has: about ten seconds.");
         case PhaseOf::Reading:
             n.percent = desk.percent;
             return is(At::Reading, Tone::Busy, "READING " + juce::String(juce::jmax(0, desk.percent)) + "%", "Nothing changes on the FM-1.", Act::Cancel, "CANCEL");

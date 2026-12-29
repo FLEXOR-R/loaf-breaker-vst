@@ -226,7 +226,7 @@ bool Fm1Link::cancel()
     if (ph == Idle) return true;
     if (ph == Looking && next) { nextStops = true; return true; }
     if (ph == Asking) return false;      // (the question is on the FM-1's screen: HOME there says no)
-    if (ph == Restarting) { finish(Why::NotBack, "The FM-1 took it and restarts. Not read back: read it to see what it has."); return true; }
+    if (ph == Restarting) { finish(Why::NotBack, "The FM-1 went away after the question, as it does to restart. Not read back: read it to see what it has."); return true; }
     stopped = true;
     got.signal();
     return true;
@@ -241,8 +241,8 @@ void Fm1Link::ended()
     const juce::MemoryBlock img = out.img;
     if (out.asked) { known = out.who; known.at = nowMs(); }
     if (ph == Looking || ph == Live) { finish(out.why, out.text); return; }
-    if (stopped && ! out.ok) {           // (given up by the player)
-        finish(ph == Checking ? Why::NotBack : Why::GivenUp, ph == Reading ? "Stopped." : ph == Checking ? "The FM-1 took it and restarted. Not read back: read it to see what it has." : "Stopped: nothing changed.");
+    if (stopped && ! out.ok && ! out.restarts) {   // (given up by the player)
+        finish(ph == Checking ? Why::NotBack : Why::GivenUp, ph == Reading ? "Stopped." : ph == Checking ? "The FM-1 went away after the question and is back. Not read back: read it to see what it has." : "Stopped: nothing changed.");
         return;
     }
     if (ph == Reading || (ph == Checking && out.ok)) {
@@ -261,7 +261,7 @@ void Fm1Link::ended()
         return;
     }
     if (ph == Checking) { away(); return; }              // (not ready yet, or a piece lost: tried again)
-    if (out.restarts) { since = nowMs(); triedAt = 0.0; progress(-1, "SEL: the FM-1 writes it and restarts..."); away(); return; }
+    if (out.restarts) { since = nowMs(); cameBack = false; triedAt = 0.0; progress(-1, "The FM-1 has gone, as it does after SEL to restart with it: it is read again once it is back..."); away(); return; }
     finish(out.why, out.text);
 }
 
@@ -286,13 +286,14 @@ void Fm1Link::timerCallback()
         got.signal();
         return;
     }
-    if (now - since > 60000.0 * patience) {
-        finish(Why::NotBack, backAt > 0.0 ? "The FM-1 took it and restarted, but it can't be read back (is its port taken by another program?): read it to see what it has."
+    // (80 s, not 60: 29 Dec 2026. Its cable off and on again as its screen asked, it goes on asking until 60 s are over, and answers nothing before)
+    if (now - since > 80000.0 * patience) {
+        finish(Why::NotBack, cameBack ? "The FM-1 is there but doesn't answer (does its screen still ask? is its port taken by another program?): read it to see what it has."
                                    : "The FM-1 went away after the question and has not come back: plug it in, then read it to see what it has.");
         return;
     }
     if (! cable->there()) { backAt = 0.0; return; }
-    if (backAt <= 0.0) backAt = now;
+    if (backAt <= 0.0) backAt = now, cameBack = true;
     if (now - backAt < 1500.0 * patience || now - triedAt < 2000.0 * patience) return;   // (its start-up screen first)
     triedAt = now;
     if (plug() != Fm1Cable::Open) return;
