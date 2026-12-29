@@ -6,6 +6,7 @@
 #include "Fm1Pretend.h"
 #include <cstring>
 #include <deque>
+#include <map>
 #include <thread>
 
 namespace {   // (each test its own: this Machine and the editor's were one name for two things, and a Mac took the editor's end for both)
@@ -18,6 +19,7 @@ struct Machine
     juce::CriticalSection c;
     std::deque<std::vector<uint8_t>> in;                     // from the computer
     Fm1Cable::Heard heard;
+    const void* whose = nullptr;                             // the wire that hears it (under c)
     std::function<void()> act;                               // done by its own thread, when it does nothing else
     std::atomic<bool> up { false }, plugged { true }, taken { false }, back { true }, over { false }, playing { false }, pull { false };
     std::atomic<int> press { 1 }, boots { 0 }, asks { 0 }, frames { 0 }, lost { -1 }, bad { -1 }, pulled { -1 }, answers { 0 }, given { 0 }, cut { -1 }, reads { 0 };
@@ -25,6 +27,9 @@ struct Machine
     std::thread t;
     double last = 0.0, clock = 0.0, asked = 0.0;
     std::atomic<bool> deaf { false }, mute { false };        // nothing answered at all; the Studio's questions alone not (a CUSTOM without it)
+    std::atomic<bool> custom { false };                      // it says it is a CUSTOM (INFO's last byte)
+    std::atomic<bool> older { false };                       // an older firmware: its save is what it was given, nothing of today's answers nor saves
+    std::map<int, int> keeps;                                // .. each part of its save as long as that firmware's own (its thread's)
     juce::String id;                                         // who it says it is, when it is not itself (under c)
 };
 static Machine M;
@@ -37,6 +42,27 @@ static uint32_t mMs()
     return (uint32_t) (uint64_t) M.clock;
 }
 static int mSend(const uint8_t* p, uint32_t n);
+// a backup whose parts end where an older firmware's do
+static juce::MemoryBlock shorter(const juce::MemoryBlock& b, const std::map<int, int>& to)
+{
+    const auto* q = static_cast<const uint8_t*>(b.getData());
+    auto rd = [&](size_t at) { return (int) q[at] | (int) q[at + 1] << 8; };
+    auto sum = [](const uint8_t* s, size_t n) { uint32_t c = 0xFFFFFFFFu; while (n--) { c ^= *s++; for (int k = 0; k < 8; ++k) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u))); } return ~c; };
+    juce::MemoryBlock o(q, 16);
+    size_t at = 16;
+    for (int i = 0; i < 20; ++i) {
+        const auto z = to.find(i);
+        const int n = rd(at + 2), m = z != to.end() ? juce::jmin(n, z->second) : n;
+        const uint32_t c = sum(q + at + 8, (size_t) m);
+        const uint8_t h[8] = { q[at], q[at + 1], (uint8_t) m, (uint8_t) (m >> 8), (uint8_t) c, (uint8_t) (c >> 8), (uint8_t) (c >> 16), (uint8_t) (c >> 24) };
+        o.append(h, 8), o.append(q + at + 8, (size_t) m);
+        at += 8 + (size_t) n;
+    }
+    const uint32_t c = sum(static_cast<const uint8_t*>(o.getData()), o.getSize());
+    const uint8_t h[4] = { (uint8_t) c, (uint8_t) (c >> 8), (uint8_t) (c >> 16), (uint8_t) (c >> 24) };
+    o.append(h, 4);
+    return o;
+}
 // its Studio (app/ui/studio.c), its music: the firmware itself, a core of its own with the FM-1's own breaks alone, on the machine's thread. What it has saved
 // is the machine's flash: read from it at a start, written into it when it saves (its SAVE, or a backup of a stopped one)
 static struct Brain
@@ -52,6 +78,7 @@ static struct Brain
     {
         juce::String e;
         on = false;
+        if (M.older) return;
         const uint32_t n = fp_image(static_cast<uint8_t*>(img.getData()), (uint32_t) img.getSize());
         if (! n || ! c.load(e)) return;
         char rep[1024];
@@ -83,6 +110,14 @@ static struct Brain
         run((int) juce::jlimit(0u, 400u, t - at)), at = t;
         ++heard;
         uint32_t n = c.fm1Says(v.data(), (uint32_t) v.size(), o, sizeof o);
+        if (M.custom && v[3] == 7) {                         // (the byte after its pages' C5, bit 7 off; its data, seven at a time after their high bits, begins at the seventh)
+            uint32_t m = 0;
+            while (m < n && o[m] != 0xF7) ++m;
+            const auto d = Fm1Link::dataOf(o, m + 1);
+            size_t k = 0;
+            Fm1Link::partsOf(d.data(), d.size(), &k);
+            if (k + 1 < d.size() && d[k] == 0xC5) o[6 + (k + 1) / 7 * 8] &= (uint8_t) ~(1u << (k + 1) % 7);
+        }
         if (odd && v[3] == 7) for (uint32_t i = 0; i + 5 < n; ++i) if (std::memcmp(o + i, "PUNCH", 5) == 0) o[i] = 'L';
         for (uint32_t i = 0, a = 0; i < n; ++i) if (o[i] == 0xF7) { mSend(o + a, i + 1 - a); a = i + 1; }
         run(8);
@@ -133,6 +168,12 @@ static int mGet(uint8_t* dst, uint32_t max)
     if (v.size() > 3 && v[0] == 0x7D && v[1] == 0x43 && v[2] == 0x48) { if (B.on && ! M.mute && ! fp_taking()) B.says(v); return 0; }
     if (frameIs(v, 0x42)) ++M.reads;
     if (frameIs(v, 0x42) && ! M.playing && B.on) B.saved();  // (a stopped one saves before it is read)
+    if (frameIs(v, 0x42) && ! M.playing && M.older) {        // (an older one too: each part its own length)
+        juce::MemoryBlock i(200000);
+        i.setSize(fp_image(static_cast<uint8_t*>(i.getData()), (uint32_t) i.getSize()));
+        const auto o = shorter(i, M.keeps);
+        if (o != i) fp_save(static_cast<const uint8_t*>(o.getData()), (uint32_t) o.getSize());
+    }
     std::memcpy(dst, v.data(), v.size());
     return (int) v.size();
 }
@@ -189,11 +230,11 @@ struct Wire : Fm1Cable
     {
         if (! there()) return Absent;
         if (M.taken) return Taken;
-        { const juce::ScopedLock sl(M.c); M.heard = std::move(h); }
+        { const juce::ScopedLock sl(M.c); M.heard = std::move(h), M.whose = this; }
         juce::Thread::sleep(5);                              // (a port takes its time: what the FM-1 still sends is heard meanwhile)
         return Open;
     }
-    void close() override { const juce::ScopedLock sl(M.c); M.heard = {}; }
+    void close() override { const juce::ScopedLock sl(M.c); if (M.whose == this) M.heard = {}; }   // (another plugin's stays open)
     void send(const std::vector<uint8_t>& d) override
     {
         if (M.given++ == M.cut) M.plugged = false;           // (unplugged at that piece)
