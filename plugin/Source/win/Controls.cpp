@@ -1,5 +1,6 @@
 // Controls.h says what this is
 #include "Controls.h"
+#include "Patterns.h"
 
 namespace win
 {
@@ -311,7 +312,10 @@ MenuAsk Control::values(Control& k, ValueRef q)
     a.head.push_back({ .text = "AS IT CAME", .act = [me, q] { if (me != nullptr) { q->begin(); q->toStart(); q->end(); me->refresh(); } }, .dim = s.isEmpty() || s == text,
                        .why = s.isEmpty() ? "IT HAS NO VALUE TO GO BACK TO" : "IT IS AS IT CAME" });
     const int now = q->index();
-    if (l != nullptr) for (int i = 0; i < l->size(); ++i) a.items.push_back({ .text = (*l)[i], .act = [me, q, i]() mutable { if (me != nullptr) me->to(q, i); }, .on = i == now });
+    juce::StringArray kicks;             // (a list of the twenty kicks by their number, ATTACK FROM's and MORPH's: each with its name)
+    const juce::String kickN("KICK ");
+    if (l != nullptr && l->contains("KICK 20")) kicks = kicksNamed(k.c.proc);
+    if (l != nullptr) for (int i = 0; i < l->size(); ++i) a.items.push_back({ .text = (*l)[i], .right = kicks.isEmpty() || ! (*l)[i].startsWith(kickN) ? juce::String() : kicks[(*l)[i].getTrailingIntValue() - 1], .act = [me, q, i]() mutable { if (me != nullptr) me->to(q, i); }, .on = i == now });
     a.title = name;
     a.typed = [q](const juce::String& t) { return q->nearest(t); };
     return a;

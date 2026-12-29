@@ -7,7 +7,7 @@
 
 namespace win
 {
-class Grid : public juce::Component
+class Grid : public juce::Component, private juce::ChangeListener
 {
 public:
     explicit Grid(Ctx&);
@@ -41,6 +41,7 @@ private:
     class Drums;
     struct Tools;
     void told(const XModel::Moved&);
+    void changeListenerCallback(juce::ChangeBroadcaster*) override;   // (the library: the kick was given a name)
     void again();                        // the hand's side moved: what shows it is painted
     Ctx& c;
     std::unique_ptr<Board> board;

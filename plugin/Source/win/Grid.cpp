@@ -1,5 +1,7 @@
 // Grid.h says what this is
 #include "Grid.h"
+#include "Shelf.h"
+#include "../Library.h"
 #include "Waves.h"
 
 namespace win
@@ -648,7 +650,9 @@ public:
         const float room = (float) levels[0]->getX() - x - 4.0f;
         auto n = sound();
         if (l < 4) n = n.fromFirstOccurrenceOf(" ", false, false);
-        if (const juce::String own = l == 0 ? c.x.m.kpre : l < 4 ? c.x.m.dpre[l - 1] : ""; own.isNotEmpty() && width(n + " " + own, 13.0f) <= room) n += " " + own;
+        juce::String own(l == 0 ? c.x.m.kpre : l < 4 ? c.x.m.dpre[l - 1] : "");
+        if (l == 0) if (const auto mine = c.proc.library->nameOf(LibSound::Kick, c.x.m.kslot - 1); mine.isNotEmpty()) own = mine;   // (the one its player gave it, as in the list and over the sheet)
+        if (own.isNotEmpty() && width(n + " " + own, 13.0f) <= room) n += " " + own;
         if (width(n, 13.0f) <= room) text(q, n, R(x, 0.0f, room, h1), 13.0f, Semi, on ? ink : col(Role::mid));
         if (aim) box(q, r, Role::N, Role::value, 3.0f, 2.0f, true);
         if (ringed()) ring(q, r);
@@ -1041,6 +1045,7 @@ public:
 Grid::Grid(Ctx& cc) : steps(cc), c(cc)
 {
     setName("grid");
+    c.proc.library->addChangeListener(this);
     area = std::make_unique<Area>(*this);
     addAndMakeVisible(*area);
     for (int l = 0; l < Rows; ++l) { heads.push_back(std::make_unique<Head>(*this, l)); addAndMakeVisible(*heads.back()); }
@@ -1054,7 +1059,8 @@ Grid::Grid(Ctx& cc) : steps(cc), c(cc)
     board->told = [this](const XModel::Moved& m) { told(m); };
     steps.changed = [this] { again(); };
 }
-Grid::~Grid() { steps.changed = nullptr; }
+Grid::~Grid() { c.proc.library->removeChangeListener(this); steps.changed = nullptr; }
+void Grid::changeListenerCallback(juce::ChangeBroadcaster*) { heads[0]->repaint(); }
 juce::Component& Grid::lanes() { return *area; }
 juce::Component* Grid::tool(const juce::String& n) const
 {

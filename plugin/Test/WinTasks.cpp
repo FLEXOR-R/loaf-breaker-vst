@@ -256,12 +256,54 @@ void titleStays(Window& w)               // a setting that isn't heard, pointed 
     check(alike(a, seen(*t)), "SUB is still written over its column");
     w.size(1200, 750);
 }
+void lists(Window& w)                    // a list of the twenty kicks says which they are
+{
+    msg([&] { w.m().take({ Hand::Kick, 0 }); }), w.r.run(400.0);
+    Control* k = nullptr;
+    msg([&] { k = dynamic_cast<Control*>(w.m().head().part("from")); if (k != nullptr) k->v->whenListed([] {}); });
+    check(k != nullptr, "ATTACK FROM is in the head line");
+    if (k == nullptr) return;
+    w.r.until(5000.0, [&] { return k->v->list() != nullptr; });
+    juce::String s;
+    int bare = 0;
+    msg([&] { for (auto& i : Control::values(*k, k->v).items) { if (i.text == "KICK 9") s = i.right; if (i.text.startsWith("KICK ") && i.right.isEmpty()) ++bare; } });
+    check(s == "GABBER" && bare == 0, "ATTACK FROM's list: KICK 9 is " + s + ", " + juce::String(bare) + " without a name");
+}
+void ownNames(Window& w)                 // the kick a pattern brings is called as it is in the twenty, whatever was done to them since
+{
+    bool ok = false;
+    msg([&] {
+        w.m().patterns().own(0, 0, 14);
+    });
+    w.r.run(700.0);
+    juce::String was, now, own;
+    auto read = [&](juce::String& into) { msg([&] { into = dynamic_cast<Control&>(*w.m().patterns().named("KICK")).v->text(); }); };
+    read(was);
+    check(was.startsWith("14 ") && was.length() > 3, "P1 brings KICK 14, by its name: " + was);
+    msg([&] { ok = w.r.p.hand("KICK 14 ANOTHER", [](Core& k) { std::vector<uint8_t> b(k.kickSize()); return k.kickRead(nullptr, 0, 8, b.data()) != 0 && k.kickPut(13, b.data()) != 0; }); });
+    w.r.run(900.0);
+    read(now);
+    check(ok && now == "14 GABBER", "KICK 9 put in KICK 14's place: P1 brings " + now);
+    msg([&] { w.m().take({ Hand::Kick, 13 }); }), w.r.run(900.0);
+    juce::Component* h = nullptr;
+    msg([&] { for (auto* q : w.m().grid().getChildren()) if (q->getName() == "head" && h == nullptr) h = q; });
+    if (h == nullptr) { check(false, "KICK's lane"); return; }
+    auto& lane = *h;
+    const auto lane0 = seen(lane);
+    msg([&] { w.r.p.library->setName(LibSound::Kick, 13, "MINE"); });
+    w.r.run(900.0);
+    read(own);
+    check(own == "14 MINE", "KICK 14 given a name by the hand: P1 brings " + own);
+    check(! alike(lane0, seen(lane)), "and its lane says it too");
+}
 int tasks(const juce::StringArray& a)
 {
     Window w(a);
     heardAnyway(w);
     saysItself(w);
     titleStays(w);
+    lists(w);
+    ownNames(w);
     return 0;
 }
 }
