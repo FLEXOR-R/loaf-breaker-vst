@@ -9,7 +9,9 @@
 // (29 Dec 2026) what is asked of the memory while the sound is made: counted, on that thread alone, between two words
 static thread_local int newsCounted = -1;
 void* operator new(std::size_t n) { if (newsCounted >= 0) ++newsCounted; if (auto* p = std::malloc(n > 0 ? n : 1)) return p; throw std::bad_alloc(); }
+void* operator new(std::size_t n, const std::nothrow_t&) noexcept { if (newsCounted >= 0) ++newsCounted; return std::malloc(n > 0 ? n : 1); }
 void operator delete(void* p) noexcept { if (newsCounted >= 0 && p != nullptr) ++newsCounted; std::free(p); }
+void operator delete(void* p, const std::nothrow_t&) noexcept { std::free(p); }
 void operator delete(void* p, std::size_t) noexcept { if (newsCounted >= 0 && p != nullptr) ++newsCounted; std::free(p); }
 
 namespace
