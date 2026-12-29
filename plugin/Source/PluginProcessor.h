@@ -331,7 +331,7 @@ private:
     // of its variables, tens of microseconds, taken by the audio thread between two of the core's milliseconds into a buffer made ready), and
     // every list, picture, kick to listen to, saved project and undone step is worked out there, by one worker thread or by who asks.
     struct Clone { std::vector<uint8_t> b; uint32_t gen = 0, cmds = 0, ext = 0, no = 0; uint64_t sound = 0; uint8_t tag = 0, hands = 0; double at = 0.0; };
-    enum : uint8_t { TagBefore = 1, TagAfter = 2 };
+    enum : uint8_t { TagBefore = 1, TagAfter = 2, TagHand = 4 };   // (TagHand: for the window alone, between two of its 30 a second)
     static constexpr int NCLONE = 5;
     Clone clones[NCLONE], askClone;      // (askClone: the one taken at once for who asks, freshTwin)
     juce::AbstractFifo freeQ { NCLONE + 1 }, readyQ { NCLONE + 1 };
@@ -347,6 +347,8 @@ private:
     bool gestOpen = false;
     double gestLast = 0.0;
     uint32_t cmdsDone = 0, extDone = 0, heldOct = 0;
+    uint32_t cmdsTold = 0;               // the last hand's word the window's copies hold, and when that copy was taken (coreMsDone)
+    uint64_t toldMs = 0;
     uint32_t cloneNo = 0, cutNo = 0;     // (29 Dec 2026) which was taken first; the last one before UNDO put its state
     void gestCut();
     uint8_t gestHands = 0;               // 1 keys and PLAY, 2 anything else
@@ -361,9 +363,9 @@ private:
     void runJob();                       // under `lock`
     Core twin;
     juce::CriticalSection twinLock;      // whoever uses `twin` (never the audio thread)
+    std::atomic<int> twinAsked { 0 };    // (somebody waits for it: the worker, drawing one picture after the other, lets go)
     uint64_t twinSound = 0, twinImage = 0;
     std::vector<uint8_t> imageBuf;
-    std::atomic<int> twinAsked { 0 };    // (somebody waits for it: the worker, drawing one picture after the other, lets go)
     bool twinReady();                    // twinLock held: the second core there (made the first time)
     bool twinPut(const Clone& c);
     bool freshTwin(bool image, bool* cut = nullptr);   // twinLock held: the silent core as the playing one is this instant (cut: the hand's gesture ended there; was there one)
@@ -552,10 +554,10 @@ private:
     Told<EqCurve> tEq[3];
     Told<Fns> tFns;
     Told<Shaper> tShaper;
+    Told<Twenty> tTwenty;
     WaveView waveBuf;
     juce::SpinLock trackLock;
     lb_track_t trackOut[8] {};
-    Told<Twenty> tTwenty;
     uint8_t trackPending = 0;            // (one bit a track: several written in a row, each kept)
     // the menus' service (on the audio thread, never waiting: try-locks)
     lb_part_t partsBuf[MAX_PARTS] {};

@@ -163,7 +163,10 @@ private:
     std::set<uint64_t> movedPics;
     uint32_t movedPieces = 0, wanted = 0;
     bool viewsNew = true, mineClock = false, telling = false;
+    static constexpr int HAND = 60;      // (29 Dec 2026) looks a second while a hand turns something, 30 while anything moves, 5 at rest
     int rate = 0;
+    bool odd = false;
+    double handAt = -1e9;
     double lastMove = 0.0;
     uint32_t sX = 0, sSay = 0, sPics = 0, s[32] {};
     std::map<uint64_t, std::shared_ptr<const P::Pic>> pics;

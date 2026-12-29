@@ -82,8 +82,8 @@ void XModel::clock(bool on)
 }
 void XModel::awake()
 {
-    lastMove = nowMs();
-    if (mineClock && rate != 30) startTimerHz(rate = 30);
+    handAt = lastMove = nowMs();
+    if (mineClock && rate != HAND) startTimerHz(rate = HAND);
 }
 
 void XModel::reread(uint32_t p) { for (int i = 0; i < 32; ++i) if (p >> i & 1u) s[i] = 0; awake(); }
@@ -120,7 +120,7 @@ void XModel::poll()
     for (int i = 0; i < 3; ++i) if (const uint32_t p = P::PcEq << i; w & p) on(p, proc.eqIfNew(i, S(p), eq[i]));
     for (int i = 0; i < 8; ++i) if (const uint32_t p = P::PcView << i; w & p) on(p, proc.pageIfNew(i + 1, S(p), page[i]));
     for (int i = 0; i < 4; ++i) if (const uint32_t p = P::PcParts << i; (w & p) && parts[i].empty()) on(p, proc.xParts(i, parts[i]) && ! parts[i].empty());
-    if (w & P::PcLevels) {
+    if ((w & P::PcLevels) && (rate != HAND || (odd = ! odd))) {   // (30 a second always: they fall by the look)
         float l[5];
         proc.meters(l[0], l[1]);
         proc.stemMeters(l + 2);
@@ -160,7 +160,7 @@ void XModel::poll()
     }
     telling = false;
     if (mineClock) {
-        const int r = beat.playing || ! hands.empty() || ! asks.empty() || nowMs() - lastMove < 1000.0 ? 30 : 5;
+        const int r = beat.playing || ! hands.empty() || ! asks.empty() || nowMs() - lastMove < 1000.0 ? nowMs() - handAt < 500.0 ? HAND : 30 : 5;
         if (r != rate) startTimerHz(rate = r);
     }
 }
