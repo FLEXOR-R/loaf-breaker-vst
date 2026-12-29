@@ -44,7 +44,7 @@ private:
     void show();
     juce::StringArray kicks(), breaks(), seqs();
     void write(const juce::String& name, const std::vector<uint8_t>& byHand);
-    std::vector<uint8_t> byHand() const;
+    std::vector<uint8_t> byHand(bool now = false) const;
     juce::String seqName(int v), kickName(int v), breakName(int v), brings(int p);
     void thenNames(Own&);
     Ctx& c;

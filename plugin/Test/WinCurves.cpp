@@ -1048,6 +1048,7 @@ void dropPart(Rig& r)
     pulled(r, *q, *q->riser, { 0.0f, -12.0f }, "RISER");
     r.png("curves_drop_pull", 2.0f);
     r.up();
+    r.until(2000.0, [&] { return XModel::read(r.x.val(s, 1)).v > 100.0; });
     check(num(r, s, 1) > 100.0, "RISER up: " + val(r, s, 1));
     r.pull(*q, mid(*q->crash), { 0.0f, 14.0f });
     r.run(60.0);

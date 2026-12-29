@@ -54,7 +54,12 @@ struct Bench
         msg([&] { m = Menu::now(); if (m != nullptr && on < 0) q = m->line(on).toFloat().getCentre(); });
         if (m == nullptr) { check(false, "a list opens, for " + text); return; }
         if (on < 0) r.click(*m, q);
-        else { r.type(text); r.run(20.0); r.key(juce::KeyPress(juce::KeyPress::returnKey)); }
+        else {
+            r.type(text);
+            r.run(20.0);
+            msg([&] { m = Menu::now(); check(m != nullptr && m->textOf(m->lit()).startsWith(text), "the letters light " + text + ": " + (m == nullptr ? juce::String("no list any more") : m->textOf(m->lit()))); });
+            r.key(juce::KeyPress(juce::KeyPress::returnKey));
+        }
         r.run(80.0);
     }
     void whole() { r.until(20000.0, [&] { return r.p.library->list()->whole && ! r.p.library->busy(); }); r.run(80.0); }
@@ -93,7 +98,7 @@ void files(Bench& b)
     b.act(b.at("SECOND"), "TAKE IT OUT");
     r.until(3000.0, [&] { return ! file.existsAsFile(); });   // (a slow Mac: the list's answer comes after the hand)
     b.whole();
-    check(b.at("SECOND") < 0 && ! file.existsAsFile(), "TAKE OUT: gone from the list and from the folder");
+    check(b.at("SECOND") < 0 && ! file.existsAsFile(), "TAKE OUT: gone from the list and from the folder; " + file.getFullPathName() + (file.existsAsFile() ? " is there" : " isn't") + ", in the list at " + juce::String(b.at("SECOND")) + "; said " + b.go.said.joinIntoString(" / "));
     r.click(*b.part("back"));
     r.run(100.0);
     r.until(3000.0, [&] { return file.existsAsFile(); });
