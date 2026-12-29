@@ -303,6 +303,54 @@ void effects(Rig& r, SheetView& v)
     check(r.until(4000.0, [&] { return r.x.val(k3, 0) == "COMP" && r.x.val(k1, 0) == "EMPTY" && r.x.val(s3, 0) == was; }), "COMP carried to the third: " + r.x.val(k1, 0) + ", " + r.x.val(k3, 0) + " " + r.x.val(s3, 0) + " for " + was);
 }
 
+// ---- what is said of each setting: a sentence of its own, not its page's (29 Dec 2026) ----
+void said(Rig& r, SheetView& v)
+{
+    const auto in = placed();
+    std::set<juce::String> none;
+    int n = 0;
+    auto all = [&](bool slots) {
+        for (const auto key : in) {
+            const Ad a { (uint8_t) (key >> 32), (uint8_t) (key >> 24), (uint8_t) (key >> 16), (uint8_t) (key >> 8) };
+            const int k = (int) (key & 0xFF);
+            if (k > 3) continue;
+            const bool slot = (a.kind == 1 && (a.a == 13 || a.a == 14)) || (a.kind == 3 && a.a == 2 && a.b < 4);
+            if (slot != slots) continue;
+            juce::String nm, s, e;
+            int st = 0;
+            msg([&] { st = r.x.state(a, k); nm = r.x.name(a, k); if (slot) { auto q = a; q.kind |= 0x80, q.c = 0; e = r.x.val(q, 0); } s = settingSays(a, k, nm, e); });
+            if (nm.isEmpty() || (slot && (st == 3 || (a.c == 3 && e != "COMP")))) continue;       // (that effect has none there: the sheet hides it)
+            ++n;
+            if (s.length() < 10 || s == r.x.sentence(a) || width(s, 14.0f, Medium) > 820.0f) none.insert(at(a, k) + " " + e + " " + nm);
+        }
+    };
+    std::vector<Ad> ads;
+    for (const auto key : in) ads.push_back({ (uint8_t) (key >> 32), (uint8_t) (key >> 24), (uint8_t) (key >> 16), (uint8_t) (key >> 8) });
+    XModel::View w(r.x, nullptr);
+    const auto o1 = ad(3, 2, 0), k1 = ad(0x83, 2, 0);
+    ads.push_back(k1);
+    msg([&] { w.show(ads, 0); });
+    r.run(200.0);
+    check(r.until(6000.0, [&] { return r.x.effects(o1) != nullptr; }), "the effects are listed");
+    all(false);
+    const int before = n;
+    std::set<juce::String> met;
+    for (int e = 1; e < 16; ++e) {
+        msg([&] { r.x.setEffect(o1, e); });
+        r.run(120.0);
+        juce::String nm;
+        msg([&] { nm = r.x.val(k1, 0); });
+        if (nm == "EMPTY" || ! met.insert(nm).second) continue;
+        all(true);
+    }
+    msg([&] { r.x.setEffect(o1, 0); });
+    check(before > 170 && met.size() >= 13, "settings read: " + juce::String(before) + ", then those of " + juce::String((int) met.size()) + " effects, " + juce::String(n - before));
+    juce::StringArray lost;
+    for (auto& s : none) lost.add(s);
+    check(lost.isEmpty(), juce::String(lost.size()) + " settings without a sentence of their own: " + lost.joinIntoString("; "));
+
+}
+
 // ---- a mix copied, everything of it moved, pasted: as it was, in one step ----
 void mixCopied(Rig& r)
 {
@@ -490,6 +538,7 @@ int go(const juce::StringArray& args)
         part("head", [&] { headLine(r); });
         part("rows", [&] { rowsAll(r); });
         part("steps", [&] { steps(r); });
+        part("said", [&] { said(r, *v); });
         msg([&] { s.reset(); v.reset(); });
     }
     Fm1Desk::homeAt = homeWas;

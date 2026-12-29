@@ -1,5 +1,6 @@
 // The eight drops and ARP's effects, at the list's place (Live.h)
 #include "Live.h"
+#include "Curves.h"
 
 namespace win
 {
@@ -115,15 +116,10 @@ void buildPicture(juce::Graphics& g, R r, const DropBank::Look& d)
 }
 static juce::String rollName(const juce::String& r) { return r.startsWith("SNARE") ? "SNARE" : r.startsWith("KICK R") ? "KICK" : r.startsWith("KICK+") ? "KICK + SNARE" : r.startsWith("SWEEP") ? "SWEEP" : r; }
 
-juce::String arpSays(const juce::String& n)
+juce::String arpSays(const juce::String& n)      // (one sentence an effect, its picture's: KeyCurves.cpp)
 {
-    static const std::map<juce::String, const char*> S {
-        { "DIVE", "The sound falls, further and further, until you let go." }, { "RISE", "The sound climbs until you let go." }, { "RADIO", "As from a small radio." },
-        { "CRUSH", "Fewer bits: rough, broken." }, { "LO-FI", "Fewer samples: dull, old." }, { "DIST", "Distorted." }, { "RING", "Rung by a tone: metal." },
-        { "CHOP", "Chopped in time." }, { "GATE", "Opened and shut in time." }, { "DUCK", "Pushed down at every beat." }, { "PAN", "From one side to the other, in time." },
-        { "BOOM", "A deep note under it." }, { "JET", "A plane goes by: a flanger." }, { "OCTAVE", "An octave lower, at the same speed." }, { "SMASH", "Squashed all up." }, { "LOW CUT", "The lows out, until you let go." } };
-    const auto i = S.find(n);
-    return i == S.end() ? juce::String("An effect over everything, as long as it is held.") : juce::String(i->second);
+    const auto d = arpDoes(n, 1.0f);
+    return d.known && d.says.isNotEmpty() ? d.says : juce::String("An effect over everything, as long as it is held.");
 }
 
 // ================ a tile: a drop, an effect

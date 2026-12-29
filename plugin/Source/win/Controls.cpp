@@ -27,7 +27,13 @@ struct Setting : Value
     bool wraps() override { const auto* l = x.list(a, k); return l != nullptr && l->wrap; }
     int state() override { return x.state(a, k); }
     juce::String why() override { return x.why(a, k); }
-    juce::String sentence() override { const auto s = x.valueSentence(a, k); return s.isNotEmpty() ? s : x.sentence(a); }
+    juce::String sentence() override      // the value's own; else the setting's (Says.cpp); else its page's
+    {
+        if (const auto s = x.valueSentence(a, k); s.isNotEmpty()) return s;
+        const bool slot = (a.kind == 1 && (a.a == 13 || a.a == 14)) || (a.kind == 3 && a.a == 2 && a.b < 4);
+        const auto s = settingSays(a, k, name(), slot ? x.val(XModel::ad(a.kind | 0x80, a.a, a.b, 0), 0) : juce::String());
+        return s.isNotEmpty() ? s : x.sentence(a);
+    }
     juce::String start() override { return x.startVal(a, k); }
     void begin() override { x.begin(a, k); }
     void end() override { x.end(a, k); }

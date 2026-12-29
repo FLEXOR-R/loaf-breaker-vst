@@ -467,7 +467,7 @@ void Fill::draw(juce::Graphics& g, juce::Rectangle<float> r)
     }
     if (! full()) return;
     const auto ev = c.x.val(FI, 1);
-    const auto when = now[3] <= 0.0f ? juce::String("FILL IS OFF") : c.x.val(FI, 0) + (ev == "BY KEY" ? ", WHEN ITS KEY IS HELD" : ev == "OFF" ? ", NEVER BY ITSELF" : ev == "RANDOM" ? ", ONE BAR IN FOUR, BY CHANCE" : ", EVERY " + (ev == "1 BAR" ? juce::String("BAR") : ev));
+    const auto when = now[3] <= 0.0f ? juce::String("FILL IS OFF") : c.x.val(FI, 0) + (ev == "BY KEY" ? ", WHEN ITS KEY IS PRESSED" : ev == "OFF" ? ", NEVER: EVERY IS OFF" : ev == "RANDOM" ? ", ONE BAR IN FOUR, BY CHANCE" : ", EVERY " + (ev == "1 BAR" ? juce::String("BAR") : ev));
     text(g, when, { 6.0f, r.getHeight() - 21.0f, r.getWidth() - 12.0f, 17.0f }, 13.0f, Medium, now[3] > 0.0f ? Role::mid : Role::ink, juce::Justification::centredLeft);
 }
 } // namespace win
