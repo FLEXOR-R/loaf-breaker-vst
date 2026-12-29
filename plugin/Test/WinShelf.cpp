@@ -205,7 +205,7 @@ void drums(Bench& b)
     auto three = [&] { juce::String v; msg([&] { for (int j = 1; j < 4; ++j) v << r.x.seq.snd[j] << " "; }); return v; };
     const auto was = three();
     b.click(4);
-    r.run(100.0);
+    r.until(2000.0, [&] { return three() != was; });   // (a machine at its limit answers later than 100 ms, 29 Dec 2026)
     msg([&] { same(juce::String(r.x.seq.snd[1]).getLastCharacters(1) + juce::String(r.x.seq.snd[2]).getLastCharacters(1) + juce::String(r.x.seq.snd[3]).getLastCharacters(1), "555", "KIT 5: its three are in hand"); });
     r.undo();
     r.run(80.0);
