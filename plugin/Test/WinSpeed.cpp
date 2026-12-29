@@ -145,6 +145,27 @@ void laws(Rig& r)
         check(wait(8000.0, [&] { p.picsIfNew(serial, got); return got.size() == a.size(); }), "twenty pictures asked, " + juce::String((int) got.size()) + " drawn while no sound goes by");
         p.picsWant({});
     }
+    {   // two plugins and the same hands, one of them with a window that looks: the same sound to the sample
+        std::unique_ptr<LoafBreakerProcessor> q[2];
+        std::vector<float> x[2];
+        for (int k = 0; k < 2; ++k) {
+            msg([&] { q[k] = std::make_unique<LoafBreakerProcessor>(); q[k]->prepareToPlay(44100.0, 64); if (k) q[k]->xWant({ { 1, 80, 0, 0 } }), q[k]->xOn = true, q[k]->windowOpen(true); });
+            juce::MidiBuffer m;
+            for (int i = 0; i < 3000; ++i) {
+                if (i == 100) q[k]->send(LoafBreakerProcessor::CmdButton, LB_PLAY, 1);
+                if (i == 110) q[k]->send(LoafBreakerProcessor::CmdButton, LB_PLAY, 0);
+                if (i > 200 && i % 7 == 0) q[k]->xPut({ 1, 80, 0, 0 }, i / 7 % 4, 0.5f + 0.4f * std::sin((float) i * 0.013f));
+                b.clear(), q[k]->processBlock(b, m);
+                x[k].insert(x[k].end(), b.getReadPointer(0), b.getReadPointer(0) + 64);
+                if (i % 8 == 0) juce::Thread::sleep(1);   // (time for the worker to look, and draw)
+            }
+            msg([&] { if (k) q[k]->windowOpen(false); q[k].reset(); });
+        }
+        float loud = 0.0f;
+        for (float v : x[0]) loud = juce::jmax(loud, std::abs(v));
+        check(loud > 0.05f, "it plays, " + juce::String(loud, 3));
+        check(x[0] == x[1], "a window that looks changes the sound");
+    }
     r.aside = false;
     {   // the kicks' names said again (after each step of a hand): the window waits for nobody, not even for whoever draws in the silent core
         Open w(r, 1200, 750);
