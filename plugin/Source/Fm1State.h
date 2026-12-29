@@ -49,6 +49,7 @@ public:
     // ---- the desk says ----
     using Image = std::shared_ptr<const juce::MemoryBlock>;
     void read(const Image& i, bool sameOne = false);         // the FM-1 just read (sameOne: the one just sent to, whatever is in it now)
+    uint32_t project() const { const juce::ScopedLock sl(c); return loads; }   // (moves as another project is opened in this plugin)
     void exchanged(const std::vector<Item>& items, bool whole);   // that image's items now the same on both sides (whole: all it holds)
 
     uint32_t tag() const override { return fourLetters('L', 'B', 'F', '1'); }

@@ -72,6 +72,7 @@ public:
         bool playing = false;                                // the FM-1 plays: go(l, true) stops it first, go(l) says so and does nothing
         std::vector<Change> picks;                           // (empty: whole)
         Image on, out;                                       // the FM-1 the lists are about; what is sent to it
+        uint32_t project = 0;                                // the project they were made of (Fm1State::project)
     };
     void prepare(const Ask& a, std::function<void(const Lists&)> then);
     void go(const Lists& l, bool stopIt = false);
@@ -127,7 +128,8 @@ private:
     void took(const juce::MemoryBlock& i, bool isFile);
     void fetch(std::function<void()> then, bool toSend = false);   // the FM-1 read (img it), then (toSend: it can't be playing)
     void sendImage(const juce::MemoryBlock& b, Image seen = {});   // a backup to the FM-1 as it is
-    void sendWhole(Image seen);
+    void sendWhole(Image seen, Image shown = {});            // (shown: what the lists said goes: that, whatever is turned or opened here since)
+    bool elsewhere(bool said = false);                       // another project was opened in this plugin since it was asked for (said: told, ended)
     void getWhole(Image seen);
     void applyOn(Image seen);                                // the plan, on the FM-1 as it was then
     bool moved(const Image& seen);                           // it isn't as it was seen any more: said, stopped
@@ -149,6 +151,7 @@ private:
     Image img;
     lb_list_t have1 {};
     bool file = false, working = false, withFm1 = false, stopFirst = false, copied = true;
+    uint32_t opened = 0;                                     // the project it was asked in
     Image had;                                               // the FM-1 before the last send
     std::function<void()> order;
     std::shared_ptr<bool> alive = std::make_shared<bool>(true);

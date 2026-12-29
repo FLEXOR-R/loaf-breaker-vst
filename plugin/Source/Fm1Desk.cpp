@@ -65,6 +65,16 @@ bool Fm1Desk::begin(bool fm1)
     if (working || proc.link.taken()) { tell("One transfer at a time: the last one is not over.", -1, true); return false; }
     working = true;
     withFm1 = fm1;
+    opened = proc.fm1State->project();
+    return true;
+}
+
+// (29 Dec 2026) a DAW opens another project in the same plugin as the FM-1 is read or written: what was asked was of the one before. Nothing of the new one goes
+// for it, nothing comes into the new one, and no exchange is remembered that it never had
+bool Fm1Desk::elsewhere(bool said)
+{
+    if (proc.fm1State->project() == opened) return false;
+    if (said) ended("Another project was opened here meanwhile: nothing was sent or taken. Look again.", true);
     return true;
 }
 
@@ -98,7 +108,7 @@ void Fm1Desk::same(const std::vector<Change>& v, bool whole)
 {
     std::vector<Fm1State::Item> t;
     for (auto& c : v) if (c.kind != 2) t.push_back({ c.kind, c.dst == FM1 ? c.to : c.from, {} });
-    if (whole || ! t.empty()) proc.fm1State->exchanged(t, whole);
+    if ((whole || ! t.empty()) && ! elsewhere()) proc.fm1State->exchanged(t, whole);
 }
 
 void Fm1Desk::fetch(std::function<void()> then, bool toSend)
@@ -254,6 +264,7 @@ void Fm1Desk::apply(const juce::File& bak)
 void Fm1Desk::applyOn(Image seen)
 {
     fetch([this, seen] {
+        if (elsewhere(true)) return;
         juce::MemoryBlock out;
         juce::String said;
         if (! build(plan, *img, out, said)) { ended(said, true); return; }
@@ -278,6 +289,11 @@ void Fm1Desk::carry(const juce::String& first)
     juce::StringArray said, bad;
     std::vector<Change> left;
     int kept = 0, in = 0;
+    if (elsewhere()) {                                       // (its part for the FM-1 is done, as it was shown; the rest was for the project that isn't here any more)
+        plan.erase(std::remove_if(plan.begin(), plan.end(), [](const Change& c) { return c.dst == FM1; }), plan.end());
+        ended((first.isEmpty() ? juce::String() : first + " ") + (plan.empty() ? "" : "Another project was opened here meanwhile: nothing was taken into it."), ! plan.empty());
+        return;
+    }
     if (libTo == juce::File() || ! libTo.isDirectory()) { libTo = kicks(); libTo.createDirectory(); }
     for (auto& c : plan) {                                   // (each a file, named after it; the VST's before they are written over)
         if (c.dst != LIB) continue;
@@ -339,13 +355,14 @@ void Fm1Desk::sendAll()
     sendWhole({});
 }
 
-void Fm1Desk::sendWhole(Image seen)
+void Fm1Desk::sendWhole(Image seen, Image shown)
 {
-    fetch([this, seen] {                                           // (read first: which firmware it is on, its own breaks' keys kept)
-        if (moved(seen)) return;
+    fetch([this, seen, shown] {                                           // (read first: which firmware it is on, its own breaks' keys kept)
+        if (moved(seen) || (shown == nullptr && elsewhere(true))) return;
         juce::MemoryBlock out;
         juce::String rep;
-        if (! proc.exportFm1(out, rep, img.get())) { ended(rep.isEmpty() ? juce::String("The VST could not make the FM-1's save: nothing was sent.") : rep, true); return; }
+        if (shown != nullptr) out = *shown;
+        else if (! proc.exportFm1(out, rep, img.get())) { ended(rep.isEmpty() ? juce::String("The VST could not make the FM-1's save: nothing was sent.") : rep, true); return; }
         if (none(diff(*img, out))) { same({}, true); ended("The FM-1 has all of it already. " + rep, false); return; }
         put(out, {}, [this, rep](const juce::String& t) { same({}, true); ended(t + " " + rep, false); });
     }, true);
@@ -361,7 +378,7 @@ void Fm1Desk::getAll()
 void Fm1Desk::getWhole(Image seen)
 {
     fetch([this, seen] {
-        if (moved(seen)) return;
+        if (moved(seen) || elsewhere(true)) return;
         juce::String rep;
         const bool ok = proc.importFm1(*img, rep);
         if (ok) same({}, true);
@@ -511,7 +528,7 @@ static const char* const BACK = "The FM-1 isn't changed. UNDO brings back what i
 Fm1Desk::Lists Fm1Desk::lists(const std::vector<Change>& picks, const Image& on, Way way)
 {
     Lists l;
-    l.way = way, l.on = on, l.picks = picks;
+    l.way = way, l.on = on, l.picks = picks, l.project = proc.fm1State->project();
     bool to = false, from = false;
     for (auto& c : picks) to = to || c.dst == FM1, from = from || c.dst == VST;
     if (on == nullptr || picks.empty()) { l.what = "Nothing to send or to get."; return l; }
@@ -588,7 +605,7 @@ Fm1Desk::Lists Fm1Desk::make(const Ask& a, const Image& on, const juce::String& 
         l.button = a.way == Way::PutBack ? "PUT IT BACK" : "SEND", l.then = PRESS;
         l.playing = proc.link.who().playing == 1;
     }
-    l.asOf = asOf;
+    l.asOf = asOf, l.project = proc.fm1State->project();
     return l;
 }
 
@@ -617,11 +634,12 @@ void Fm1Desk::go(const Lists& l, bool stopIt)
 {
     if (working) { begin(); return; }
     if (! l.ok || l.on == nullptr) { tell(l.what, -1, true); return; }
+    if (l.project != proc.fm1State->project() && l.way != Way::PutBack && l.way != Way::SendFile) { tell("Another project was opened here since this was shown: look again.", -1, true); return; }
     const auto again_ = [this, l] { const bool s = stopFirst; go(l, s); };
     if (l.way == Way::PutBack || l.way == Way::SendFile) { stopFirst = stopIt; sendImage(*l.out, l.on); order = again_; return; }
     if (! begin()) return;
     stopFirst = stopIt;
-    if (l.picks.empty()) { if (l.way == Way::GetAll) getWhole(l.on); else sendWhole(l.on); order = again_; return; }
+    if (l.picks.empty()) { if (l.way == Way::GetAll) getWhole(l.on); else sendWhole(l.on, l.out); order = again_; return; }
     aside = plan, asided = true;
     plan = l.picks;
     bool to = false;
