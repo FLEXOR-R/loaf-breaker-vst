@@ -31,6 +31,14 @@ void name(juce::Graphics&, juce::Rectangle<float> r, juce::Colour);   // LOAF BR
 
 juce::ApplicationProperties& settings();  // the user's (skin, keys, view)
 
+// (29 Dec 2026) the file a "save as" window answered, ending as it must: "LOAF 1.0" is LOAF 1.0.lbpreset (JUCE's withFileExtension takes what is after the last
+// dot for an ending: it was LOAF 1.lbpreset, over the one of that name). The window asked about the name typed alone: another file under the whole name stays,
+// this one is "LOAF 1.0 (2)"
+juce::File savedAs(const juce::File& chosen, const char* ending);
+// a file or a folder renamed, put elsewhere; what is said when it isn't. (JUCE's moveFileTo throws away what has that name already: a kick renamed as another one, or
+// moved beside its namesake, took its place for good)
+juce::String movedTo(const juce::File& f, const juce::File& to);
+
 // the grain: a tile of dots and noise drawn over a component, and a vignette
 void grain(juce::Graphics& g, juce::Rectangle<int> r, float amount = 1.0f);
 void vignette(juce::Graphics& g, juce::Rectangle<float> r);

@@ -63,7 +63,7 @@ int main(int argc, char** argv)
 {
     using namespace parts;
     struct Part { const char* name; int (*fn)(const juce::StringArray&); };
-    static const Part ALL[] = { { "serve", partServe }, { "host", partHost }, { "library", partLibrary }, { "export", partExport }, { "breaks", partBreaks } };
+    static const Part ALL[] = { { "serve", partServe }, { "host", partHost }, { "daw", partDaw }, { "library", partLibrary }, { "export", partExport }, { "breaks", partBreaks } };
     juce::StringArray args;
     for (int i = 2; i < argc; ++i) args.add(argv[i]);
     const juce::String which = argc > 1 ? argv[1] : "all";
