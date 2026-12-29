@@ -2187,7 +2187,8 @@ static void x_rested(void)
     now_ms += 300u;
 #endif
 }
-/* a detent of that knob, and what it reads then; 1: its text or its gauge moved */
+/* a detent of that knob, and what it reads then; 1: its text or its gauge moved (a gauge that is no number, out of a made file, stays where it is: it was never equal
+   to itself, and a walk to the knob's end had none, 29 Dec 2026) */
 #define X_STILL 30                       /* (so many without either: its end. HIT DECAY has nine at 1 MS, MID EQ's FREQ eight at 20 HZ) */
 static int x_det(int knob, int d, lb_xknob_t *k)
 {
@@ -2195,7 +2196,7 @@ static int x_det(int knob, int d, lb_xknob_t *k)
     x_rested();
     lb_x_turn1(knob, d);
     lb_x_knob(knob, k);
-    return k->norm != was.norm || strcmp(k->val, was.val);
+    return (k->norm != was.norm && (k->norm == k->norm || was.norm == was.norm)) || strcmp(k->val, was.val);
 }
 int lb_x_options(lb_xaddr_t ad, int knob, lb_opts_t *o)   /* (lb_x_list's, without the gauges) */
 {

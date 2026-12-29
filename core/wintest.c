@@ -376,6 +376,35 @@ static void band_test(void)
     ok(done == 4, "the four EQ pages have bands", "band_test");
 }
 /* ---- a hand's change is one of what a SAVE keeps, of its own kind, and a step takes it back ---- */
+/* (29 Dec 2026) a gauge that is no number, as a made file could bring it (LEVEL, ALL KICKS): its list, a step, a put, each has an end. (Without: it stays here for ever) */
+static void no_number(void)
+{
+    const lb_xaddr_t a = {1, 66, 0, 0};
+    const float nan_ = 0.0f / (float)(checks < 0);   /* (0 / 0, as the machine has it) */
+    lb_xknob_t k[4], q;
+    uint32_t i, n = C.lb_twin_size_(LB_TWIN_STATE), done = 0;
+    float was, now;
+    C.lb_x_read_(&a, 1, k);
+    ok(!strcmp(k[0].name, "ALL KICKS") && k[0].norm > 0.0f, "LEVEL, ALL KICKS is where it was", k[0].name);
+    take(A), was = k[0].norm;
+    C.lb_x_turn_(a, 0, was > 0.5f ? -7 : 7, &q), take(B), now = q.norm;
+    printf("  a gauge that is no number: "), fflush(stdout);
+    for (i = 0; i + 4u <= n; i += 4u) {  /* (its places in the state: those that went as it did) */
+        float x, y;
+        memcpy(&x, A + i, 4), memcpy(&y, B + i, 4);
+        if (x == y || !(fabsf(x - y) < 100.0f) || fabsf((x - y) - (was - now) * (x / was)) > 1e-3f * fabsf(x))
+            continue;
+        memcpy(D, A, n), memcpy(D + i, &nan_, 4), C.lb_twin_put_(LB_TWIN_STATE, D);
+        C.lb_x_read_(&a, 1, k);
+        if (k[0].norm == k[0].norm)
+            continue;
+        done++;
+        C.lb_x_list_(a, 0, &L), C.lb_x_step_(a, 0, 1, &q), C.lb_x_put_(a, 0, 0.5f, 200, &q);
+    }
+    back();
+    ok(done > 0, "a level that is no number was put in its place", k[0].val);
+    printf("%u place, over\n", done);
+}
 static void kept(int i)
 {
     static uint8_t *t;
@@ -920,6 +949,7 @@ int main(int argc, char **argv)
             for (k = 0; k < 4; k++)
                 values(i, k);
         band_test();
+        no_number();
         for (i = 0; i < 60; i++)         /* (once more on another sound) */
             hand(&C), run(&C, 200);
         let_go(&C), run(&C, 4410);
