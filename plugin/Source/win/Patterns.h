@@ -5,7 +5,8 @@
 
 namespace win
 {
-class Patterns : public juce::Component
+juce::StringArray kicksNamed(LoafBreakerProcessor&);         // the twenty kicks' names, as they are now
+class Patterns : public juce::Component, private juce::ChangeListener
 {
 public:
     explicit Patterns(Ctx&);
@@ -37,6 +38,8 @@ private:
     class Place;
     class Motion;
     void told(const XModel::Moved&);
+    void changeListenerCallback(juce::ChangeBroadcaster*) override { kicksMoved(); show(); }   // (the library: a kick was given a name)
+    void kicksMoved();
     void lay();
     void show();
     juce::StringArray kicks(), breaks(), seqs();

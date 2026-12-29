@@ -1,5 +1,6 @@
 // Patterns.h says what this is
 #include "Patterns.h"
+#include "../Library.h"
 
 namespace win
 {
@@ -239,6 +240,13 @@ juce::String Patterns::brings(int p)
     return a.isEmpty() ? juce::String("WHAT PLAYS GOES ON") : a.joinIntoString(", ");
 }
 // the kicks' names, and once BRK SEQ's, asked to the core that isn't heard
+static void readNames(P& p, juce::StringArray& kicks, juce::StringArray& seqs);
+juce::StringArray kicksNamed(P& p)
+{
+    juce::StringArray kicks, none { "-" };
+    readNames(p, kicks, none);
+    return kicks;
+}
 static void readNames(P& p, juce::StringArray& kicks, juce::StringArray& seqs)
 {
     p.silent(false, [&](Core& k) {
@@ -246,7 +254,7 @@ static void readNames(P& p, juce::StringArray& kicks, juce::StringArray& seqs)
         if (k.kickSize != nullptr && k.kickRead != nullptr && k.kickName != nullptr) {
             std::vector<uint8_t> b(k.kickSize());
             juce::StringArray a;
-            for (int i = 0; i < 20; ++i) { t[0] = 0; a.add(k.kickRead(nullptr, 0, i, b.data()) && k.kickName(b.data(), t, sizeof t) ? juce::String(t) : juce::String()); }
+            for (int i = 0; i < 20; ++i) { t[0] = 0; a.add(k.kickRead(nullptr, 0, i, b.data()) && k.kickName(b.data(), t, sizeof t) ? juce::String(t) : juce::String()); if (const auto own = p.library->nameOf(LibSound::Kick, i); own.isNotEmpty()) a.set(i, own); }
             kicks = a;
         }
         if (seqs.isEmpty() && k.patSize != nullptr && k.patOwn != nullptr) {
@@ -258,9 +266,10 @@ static void readNames(P& p, juce::StringArray& kicks, juce::StringArray& seqs)
 }
 
 // ---- the whole ----
-Patterns::Patterns(Ctx& cc) : c(cc), board(cc, *this, P::PcSeq | P::PcBeat | P::PcPats | P::PcOwns | P::PcChains | P::PcModel | P::PcView << 2)
+Patterns::Patterns(Ctx& cc) : c(cc), board(cc, *this, P::PcSeq | P::PcBeat | P::PcPats | P::PcOwns | P::PcChains | P::PcModel | P::PcHist | P::PcView << 2)
 {
     setName("patterns");
+    c.proc.library->addChangeListener(this);
     readNames(c.proc, kickNames, seqNames);
     kickOf = c.x.m.kpre;
     for (int i = 0; i < 16; ++i) { tiles.push_back(std::make_unique<Tile>(c, *this, i)); addAndMakeVisible(*tiles.back()); }
@@ -315,7 +324,7 @@ Patterns::Patterns(Ctx& cc) : c(cc), board(cc, *this, P::PcSeq | P::PcBeat | P::
     playB = btn(board.add<Button>(Icon::play, juce::String("PLAY"), std::function<void()>([this] { playChain(); })), "The chain, from its first pattern.");
     board.told = [this](const XModel::Moved& m) { told(m); };
 }
-Patterns::~Patterns() = default;
+Patterns::~Patterns() { c.proc.library->removeChangeListener(this); }
 void Patterns::thenNames(Own& o)
 {
     juce::StringArray a;
@@ -513,6 +522,14 @@ void Patterns::paint(juce::Graphics& g)
     text(g, "PATTERNS", juce::Rectangle<float>(8.0f, 0.0f, 90.0f, (float) ownY - 2.0f), 14.0f, Bold, Role::ink);
     text(g, P_(inHand()), juce::Rectangle<float>((float) nameX, (float) ownY, 40.0f, (float) kick->getHeight()), 16.0f, Bold, Role::ink);
 }
+void Patterns::kicksMoved()              // what the lists call the twenty and the breaks, read again
+{
+    readNames(c.proc, kickNames, seqNames);
+    kickOf = c.x.m.kpre;
+    if (const int k = c.x.m.kslot - 1; k >= 0 && k < kickNames.size() && c.proc.library->nameOf(LibSound::Kick, k).isEmpty()) kickNames.set(k, kickOf);
+    static_cast<Own*>(kick->v.get())->values = kicks();
+    static_cast<Own*>(brk->v.get())->values = brkNames = breaks();   // (a break of the player's own came, or went)
+}
 void Patterns::told(const XModel::Moved& m)
 {
     const auto& b = c.x.beat;
@@ -525,12 +542,12 @@ void Patterns::told(const XModel::Moved& m)
             repaint();
         }
     }
-    if (m.has(P::PcModel) && kickOf != c.x.m.kpre) { kickOf = c.x.m.kpre; if (const int k = c.x.m.kslot - 1; k >= 0 && k < kickNames.size()) kickNames.set(k, kickOf); static_cast<Own*>(kick->v.get())->values = kicks(); }
+    if (m.has(P::PcHist) || (m.has(P::PcModel) && kickOf != c.x.m.kpre)) kicksMoved();   // (a step made: a kick pasted, a project, an FM-1's backup)
     if (m.has(P::PcChains)) { thenNames(*static_cast<Own*>(then->v.get())); lay(); }
     const bool bl = b.playing && b.bar64 >= 0 && (b.bar64 / 4 & 1) == 0;
     const bool chainMoved = chOn != b.chain || chPos != b.chainPos;
     chOn = b.chain, chPos = b.chainPos;
-    if (m.has(P::PcSeq | P::PcPats | P::PcOwns | P::PcChains | P::PcModel | P::PcView << 2) || chainMoved) { blink = bl; show(); }
+    if (m.has(P::PcSeq | P::PcPats | P::PcOwns | P::PcChains | P::PcModel | P::PcHist | P::PcView << 2) || chainMoved) { blink = bl; show(); }
     else if (bl != blink) { blink = bl; for (auto& t : tiles) t->look(); }
     // where the one that plays is
     for (auto& t : tiles) {

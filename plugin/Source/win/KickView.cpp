@@ -478,7 +478,8 @@ void KickView::labels(juce::Graphics& g)
     std::stable_sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.x < b.x; });
     // each over its handle, pushed aside by the one before; what doesn't go in before END is left out, the least said first
     const bool ends = xe > 0.0f && xe < w;
-    const float lim = ends ? xe - 4.0f : showNext && xn < w ? xn - 6.0f : w - 2.0f;
+    const bool endLeft = ends && showNext && std::abs(xe - xn) < 3.0f;   // (END is written at the left of its line: the others stop before it)
+    const float lim = endLeft ? xe - width("END", 13.0f, Bold) - 10.0f : ends ? xe - 4.0f : showNext && xn < w ? xn - 6.0f : w - 2.0f;
     auto lay1 = [&] { std::vector<float> at; float q = 2.0f; for (auto& n : v) { const float ww = width(n.s, 13.0f, Bold) + 2.0f; q = juce::jmax(q, n.x - ww * 0.5f); at.push_back(q); q += ww + 5.0f; } return std::pair { at, q - 5.0f }; };
     auto l = lay1();
     for (int i = (int) v.size() - 1; i >= 0 && l.second > lim; --i) {   // (from the right, moved back to the left first)
@@ -496,12 +497,12 @@ void KickView::labels(juce::Graphics& g)
     }
     for (size_t i = 0; i < v.size(); ++i) text(g, v[i].s, { l.first[i], 1.0f, width(v[i].s, 13.0f, Bold) + 2.0f, 15.0f }, 13.0f, Bold, v[i].c);
     float x = 0.0f;
-    if (ends && ! holdBefore) { const float ww = width("END", 13.0f, Bold) + 2.0f; const bool left = showNext && std::abs(xe - xn) < 3.0f; text(g, "END", { left ? xe - ww - 3.0f : xe + 4.0f, 1.0f, ww, 15.0f }, 13.0f, Bold, Role::ink); x = left ? xe : xe + ww + 8.0f; }
+    if (ends && ! holdBefore) { const float ww = width("END", 13.0f, Bold) + 2.0f; text(g, "END", { endLeft ? xe - ww - 3.0f : xe + 4.0f, 1.0f, ww, 15.0f }, 13.0f, Bold, Role::ink); x = endLeft ? xe : xe + ww + 8.0f; }
     if (showNext && xn > 0.0f && xn < w) {
         const float a = juce::jmax(xn + 6.0f, x);
         if (const auto s = fit({ "THE NEXT KICK", "NEXT KICK", "NEXT" }, w - a - 2.0f, 13.0f, Bold); width(s, 13.0f, Bold) <= w - a) text(g, s, { a, 1.0f, w - a, 15.0f }, 13.0f, Bold, Role::ink);
     }
-    if (holdBefore) text(g, "AS IT WAS KEPT", { x0, 1.0f, 200.0f, 15.0f }, 13.0f, Bold, Role::mid);
+    if (holdBefore) text(g, "AS IT WAS", { x0, 1.0f, 200.0f, 15.0f }, 13.0f, Bold, Role::mid);
     if (cross->isVisible() && ! holdBefore) {
         const auto s = "ATTACK OF " + c.x.val(kick(79), 0).fromLastOccurrenceOf(" ", false, false);
         const juce::Rectangle<float> r(x0 + 1.0f, (float) getHeight() - 17.0f, width(s, 13.0f, Bold) + 14.0f, 16.0f);

@@ -1,5 +1,7 @@
 // Grid.h says what this is
 #include "Grid.h"
+#include "Shelf.h"
+#include "../Library.h"
 #include "Waves.h"
 
 namespace win
@@ -514,7 +516,7 @@ public:
             return h;
         }
         h.value = stepSaid(l, st);
-        if (st >= s.len(l)) h.sentence = "The lane starts again: this is its step " + juce::String(s.in(l, st) + 1) + "."; else h.sentence = (s.sel[l] >> st & 1) ? "What the line over it turns is given to every step framed; pulled, the frame moves." : "A click puts it or takes it.";
+        if (st >= s.len(l)) h.sentence = "The lane starts again: this is its step " + juce::String(s.in(l, st) + 1) + "."; else h.sentence = (s.sel[l] >> st & 1) ? "It is framed: the settings in the line above go to all the framed steps." : "A click puts it or takes it.";
         if (s.sel[l] >> st & 1) h.key = { "PULL", "MOVES THEM", "CTRL + PULL", "COPIES THEM", "ESC", "NONE" };
         return h;
     }
@@ -649,7 +651,9 @@ public:
         const float room = (float) levels[0]->getX() - x - 4.0f;
         auto n = sound();
         if (l < 4) n = n.fromFirstOccurrenceOf(" ", false, false);
-        if (const juce::String own = l == 0 ? c.x.m.kpre : l < 4 ? c.x.m.dpre[l - 1] : ""; own.isNotEmpty() && width(n + " " + own, 13.0f) <= room) n += " " + own;
+        juce::String own(l == 0 ? c.x.m.kpre : l < 4 ? c.x.m.dpre[l - 1] : "");
+        if (l == 0) if (const auto mine = c.proc.library->nameOf(LibSound::Kick, c.x.m.kslot - 1); mine.isNotEmpty()) own = mine;   // (the one its player gave it, as in the list and over the sheet)
+        if (own.isNotEmpty() && width(n + " " + own, 13.0f) <= room) n += " " + own;
         if (width(n, 13.0f) <= room) text(q, n, R(x, 0.0f, room, h1), 13.0f, Semi, on ? ink : col(Role::mid));
         if (aim) box(q, r, Role::N, Role::value, 3.0f, 2.0f, true);
         if (ringed()) ring(q, r);
@@ -1014,10 +1018,7 @@ public:
     void go(int i)
     {
         if (i > 9) return;
-        ++g.c.proc.handsOn;
-        for (int l = 1; l < 4; ++l) if (const int d = i + 1 - of(l); d != 0 && of(l) > 0) g.c.x.turn(XModel::ad(2, 11, l), 6, d);
-        --g.c.proc.handsOn;
-        g.c.proc.editName("KIT " + juce::String(i + 1));
+        kitTo(g.c, i);
     }
     MenuAsk ask()
     {
@@ -1042,6 +1043,7 @@ public:
 Grid::Grid(Ctx& cc) : steps(cc), c(cc)
 {
     setName("grid");
+    c.proc.library->addChangeListener(this);
     area = std::make_unique<Area>(*this);
     addAndMakeVisible(*area);
     for (int l = 0; l < Rows; ++l) { heads.push_back(std::make_unique<Head>(*this, l)); addAndMakeVisible(*heads.back()); }
@@ -1055,7 +1057,8 @@ Grid::Grid(Ctx& cc) : steps(cc), c(cc)
     board->told = [this](const XModel::Moved& m) { told(m); };
     steps.changed = [this] { again(); };
 }
-Grid::~Grid() { steps.changed = nullptr; }
+Grid::~Grid() { c.proc.library->removeChangeListener(this); steps.changed = nullptr; }
+void Grid::changeListenerCallback(juce::ChangeBroadcaster*) { heads[0]->repaint(); }
 juce::Component& Grid::lanes() { return *area; }
 juce::Component* Grid::tool(const juce::String& n) const
 {
