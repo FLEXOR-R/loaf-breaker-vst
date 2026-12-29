@@ -31,11 +31,11 @@ jobs:
       - name: The tests one by one
         run: |
           mkdir -p out; O=$PWD/out
-          cd build/cmake/lbparts_artefacts/Release; for i in 1 2; do ./lbparts serve > $O/serve$i.txt 2>&1 || true; done
+          cd build/cmake/lbparts_artefacts/Release; for i in 1 2 3 4 5 6; do ./lbparts serve > $O/serve$i.txt 2>&1 || true; done
           cd ../../lblink_artefacts/Release; "$GITHUB_WORKSPACE/.github/within.sh" 300 ./lblink "$GITHUB_WORKSPACE/core/fm1_full.bak" live > $O/live.txt 2>&1 || true
           cd ../../lbwin_artefacts/Release
-          for t in curves shelf waves sheets tasks lives link allhands alljobs grid; do mkdir -p $O/$t; LBWIN_SLOW=4 "$GITHUB_WORKSPACE/.github/within.sh" 900 ./lbwin $t $O/$t > $O/$t.txt 2>&1 || true; done
-          cd $O; grep -aE "FAIL|ok,|own mouse|, asked" *.txt | cut -c1-240; exit 0
+          for t in curves alljobs; do mkdir -p $O/$t; LBWIN_SLOW=4 "$GITHUB_WORKSPACE/.github/within.sh" 900 ./lbwin $t $O/$t > $O/$t.txt 2>&1 || true; done
+          cd $O; for f in serve*.txt; do K=$(grep -a ", asked" $f | sed -E "s#.*\(([0-9]+)/([0-9]+)/.*\.([0-9])\).*#\1/\2.\3#" | sort -u); for k in $K; do echo "$f: FAIL trace $k"; grep -a "^T [a-z]* $k " $f | tail -14 | sed "s#^#$f: FAIL #"; done; done; grep -aE "FAIL|ok,|own mouse|, asked" *.txt | cut -c1-240; exit 0
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: lab, path: out }

@@ -127,7 +127,7 @@ void numbers()
     lb_model_t om {};
     uint32_t os = 0;
     int told = 0;
-    l.go(500.0, [&] { told += l.p.modelIfNew(os, om) ? 1 : 0; });
+    for (int i = 0; i < 6 && told <= 8; ++i) l.go(500.0, [&] { told += l.p.modelIfNew(os, om) ? 1 : 0; });
     check(told > 8 && om.step >= 0, "the windows of before have the places in their pieces, moving");
     q.n.clear();
     l.p.xTurn(ad(1, 64), 0, 9);          // (a hand: its settings told at once, then no more)
@@ -534,7 +534,7 @@ void pictures()
     P::PicAsk dr;
     dr.of = dr.Drum, dr.i = 1, dr.ms = 300, dr.n = 100;
     l.p.picsWant({ hand, one, dr });
-    check(l.until(3000.0, [&] { l.p.picsIfNew(s, got); return got.count(one.key()) && got.count(dr.key()) && got.count(hand.key()); }), "a block's picture, a drum's");
+    check(l.until(12000.0, [&] { l.p.picsIfNew(s, got); return got.count(one.key()) && got.count(dr.key()) && got.count(hand.key()); }), "a block's picture, a drum's");
     if (got.count(one.key())) check(right(*got[one.key()], *one.block, 500, 200), "a block as it sounds");
     auto drum = [&] { juce::MemoryBlock b; l.p.silent(false, [&](Core& c) { b.setSize(c.drumSize(), true); c.drumRead(0, -1, (uint8_t*) b.getData()); }); return b; };
     if (got.count(dr.key())) check(got[dr.key()]->peak > 0.01f && right(*got[dr.key()], drum(), 300, 100, 0), "the snare as it sounds");

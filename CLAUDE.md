@@ -25,6 +25,11 @@ title in black boxes). Reply in French.
 - *Traps*: a hosted VST3's state is inside the host's own XML (`IComponent`): a bare project given to it is dropped without a word, which made every "same sound" proof before 29 Dec 2026 compare a new plugin with itself
   (lbrender now asks the project back; lot A redone so: the same to the sample). A VST3 shows some 2,080 MIDI parameters beside ours: name the ones to move. MSVC has no `ssize_t` and doesn't take Fm1Pretend.c (Fm1None.c there).
   A Mac paints the rectangle around all that changed unless JUCE_COREGRAPHICS_RENDER_WITH_MULTIPLE_PAINT_CALLS=1. PITCH, byte 6 of the settings, is 0 at every start: a backup taken in and out differs there, and in its sums.
+- *Help* (29 Dec 2026): every setting has its own sentence, 64 characters at most, in win/Says.cpp (`says`: by address, knob and name; `settingSays`: an effect's too), checked by `lbwin sheets` and `lbwin tasks`; the core
+  only has one for a page. Read the engine (firmware/app/dsp) before writing one: two of four said the contrary of what it does. An unheard setting's reason stands in the help line, never in its column's title.
+- *A Mac and the checks' mouse*: JUCE asks the system which window is under a point, so a click below the Dock or off GitHub's small screen went nowhere (60 failures, none the window's): Test/WinMain.cpp `inFront` answers for the
+  check's window, `ALONE` keeps the computer's own mouse out. Keys are written CMD there (`win::keyWords`); in a check use `commandModifier`. LBWIN_SLOW also stretches `Rig::run` from 40 ms up.
+- *A check that turns the core behind the window's back* waits until the window shows it: asked for the value it still shows, XModel::set has nothing to do.
 - *Before a release, FLEXOR's to settle*: JUCE's licence (no LICENSE file here yet), the support address (About.h, empty: hidden), the lettering's font, the 60 names above.
 
 ## The commercial-grade VST, in lots (28 Dec 2026; branches `next` and `perso/custom`, drafts)

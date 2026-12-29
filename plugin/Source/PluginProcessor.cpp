@@ -1160,16 +1160,20 @@ void LoafBreakerProcessor::drainX()
     static constexpr int MOST = 32;      // (turned at once: 60 us)
     const auto until = juce::Time::getHighResolutionTicks() + juce::Time::secondsToHighResolutionTicks(0.00015);
     int done = 0;
-    while (done < xRun.n && juce::Time::getHighResolutionTicks() < until) {
+    for (bool first = true; done < xRun.n && (first || juce::Time::getHighResolutionTicks() < until); first = false) {   // (one at the least, whatever the block has cost)
         XOp& o = xRun.o[(size_t) done];
         if (o.abs == 1) {
             lb_xknob_t at {};
             const int r = core.xPut(o.a, o.knob, o.to, MOST, &at);
+            std::printf("T put %d/%d.%d to %.4f val [%s]: r %d at %.4f [%s] turns %d\n", o.a.kind, o.a.a, o.knob, (double) o.to, o.val, r, (double) at.norm, at.val, o.turns);
             // (28 Dec 2026: LEVEL goes by 2 %: from 15 its gauge comes to 65, never to the 66 asked in its list, reached from its other end: looked for then)
             if (r == 1 && o.val[0] != 0 && std::strcmp(at.val, o.val) != 0) o.abs = 2;
             else if (r != 0 || ++o.turns > 60) o.abs = 0;   // (0: not there yet; never there: the others' turn)
         } else if (o.abs == 2) {
-            if (core.xPick(o.a, o.knob, o.val, nullptr) == 1) o.steps = 0;
+            lb_xknob_t at {};
+            const int pr = core.xPick(o.a, o.knob, o.val, &at);
+            std::printf("T pick %d/%d.%d [%s]: r %d at %.4f [%s]\n", o.a.kind, o.a.a, o.knob, o.val, pr, (double) at.norm, at.val);
+            if (pr == 1) o.steps = 0;
             o.abs = 0;
         } else if (o.steps != 0) {
             const int m = juce::jlimit(-MOST / 2, MOST / 2, o.steps);
