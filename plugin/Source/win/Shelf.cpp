@@ -91,6 +91,7 @@ void Shelf::Cell::again() { if (const auto f = looks(); f != face) { face = f; r
 std::shared_ptr<const P::Pic> Shelf::Cell::picture(int j) const
 {
     if (t.kind == Thing::Kick) return c.x.pic({ .of = P::PicAsk::Memory, .i = t.n, .ms = 500, .n = 240 });
+    if (t.kind == Thing::Piece) return s.hitPic(t.n);
     if (t.kind == Thing::Kit) return c.proc.library->small(LibSound::Drum, j, t.crc[j], t.block[j]);
     return t.e != nullptr && (t.e->kind == LibSound::Kick || t.e->kind == LibSound::Drum) ? smallPic(c, *t.e) : nullptr;
 }
@@ -152,7 +153,7 @@ bool Shelf::Cell::sound(juce::Graphics& g, juce::Rectangle<float> r, int j, floa
         });
         return true;
     }
-    p = picture(j), drawn[j] = p.get(), dr = t.kind == Thing::Kit || (t.e != nullptr && t.e->kind == LibSound::Drum);
+    p = picture(j), drawn[j] = p.get(), dr = t.kind == Thing::Kit || t.kind == Thing::Piece || (t.e != nullptr && t.e->kind == LibSound::Drum);
     if (p == nullptr) return false;
     still[j].draw(g, r.toNearestInt(), mixed(mixed(mixed((uint64_t) (uintptr_t) p.get(), (uint64_t) (alpha * 100.0f)), wave::stamp()), grey ? 1 : 0), [&](juce::Graphics& q) {
         paintSmall(q, juce::Rectangle<int>(r.toNearestInt().getWidth(), r.toNearestInt().getHeight()).toFloat(), *p, c, alpha, dr, grey);
@@ -208,7 +209,7 @@ void Shelf::Cell::paint(juce::Graphics& g)
         const float rw = word.isNotEmpty() || t.right.isNotEmpty() ? width(word.isNotEmpty() ? word : t.right, 13.0f, Medium) + 8.0f : 0.0f;
         named({ 8.0f, 1.0f, w - 14.0f - rw, 16.0f }, 14.0f);
         text(g, word.isNotEmpty() ? word : t.right, { 8.0f, 1.0f, w - 14.0f, 16.0f }, 13.0f, Medium, word.isNotEmpty() ? Role::value : Role::dim, juce::Justification::centredRight);
-        const juce::Rectangle<float> q(8.0f, 18.0f, w - 36.0f, h - 21.0f);
+        const juce::Rectangle<float> q(8.0f, 18.0f, w - (t.kind == Thing::Piece ? 16.0f : 36.0f), h - 21.0f);
         if (const auto* b = steps()) paintSteps(g, q.withTrimmedTop(1.0f), b);
         else if (t.e != nullptr && t.e->kind == LibSound::Preset) text(g, juce::Time(t.e->date).formatted("%d %b %Y").toUpperCase(), q, 13.0f, Medium, Role::dim);
         else sound(g, q, 0, in ? 1.0f : 0.85f);
@@ -218,12 +219,12 @@ void Shelf::Cell::paint(juce::Graphics& g)
     case BreakRow: {
         const auto tempo = t.name.fromLastOccurrenceOf(" ", false, false);
         const bool has = t.kind == Thing::Break && tempo.containsOnly("0123456789") && tempo.isNotEmpty();
-        const float bx = low ? 80.0f : 86.0f, wx = low ? 116.0f : 122.0f;
+        const float bx = low ? 80.0f : 86.0f, wx = low ? 113.0f : 119.0f;
         const auto nm = has ? t.name.upToLastOccurrenceOf(" ", false, false) : t.name;
         text(g, fit({ nm, nm.replace(" ", "") }, bx - 6.0f, 14.0f, Bold), { 12.0f, 0.0f, bx, h }, 14.0f, Bold, ink);
         text(g, has ? tempo : t.right, { bx, 0.0f, 28.0f, h }, 14.0f, Medium, Role::mid, juce::Justification::centredRight);
         if (word.isNotEmpty()) { const float tw = width(word, 13.0f, Bold) + 6.0f; text(g, word, { w - 28.0f - tw, 0.0f, tw, h }, 13.0f, Bold, Role::value, juce::Justification::centredRight); sound(g, { wx, 3.0f, w - wx - 30.0f - tw, h - 6.0f }, 0, 1.0f); }
-        else if (t.kind == Thing::Break) sound(g, { wx, 3.0f, w - wx - 28.0f, h - 6.0f }, 0, in ? 1.0f : 0.8f);
+        else if (t.kind == Thing::Break) sound(g, { wx, 3.0f, w - wx - (t.stars ? 24.0f : 6.0f), h - 6.0f }, 0, in ? 1.0f : 0.8f);
         else if (t.kind == Thing::File) text(g, fit({ "NOT IN THIS PROJECT", "NOT IN IT YET" }, w - wx - 8.0f, 13.0f, Medium), { wx, 0.0f, w - wx - 8.0f, h }, 13.0f, Medium, Role::dim, juce::Justification::centredRight);
         if (t.stars) starred(w - 20.0f, std::round(h * 0.5f) - 6.5f);
         break;
@@ -651,6 +652,7 @@ int Shelf::things() const { return list->count(); }
 const Shelf::Thing* Shelf::thing(int i) const { return list->thing(i); }
 juce::Rectangle<int> Shelf::place(int i) const { return list->place(i).translated(list->getX(), list->getY()); }
 juce::Component* Shelf::cell(int i) { list->sight(i); for (auto& q : list->cells) if (q->isVisible() && q->index == i) return q.get(); return nullptr; }
+bool Shelf::pictured(int i) const { for (auto& q : list->cells) if (q->isVisible() && q->index == i) return q->seen(); return false; }
 int Shelf::cells() const { return (int) list->cells.size(); }
 float Shelf::scrolled() const { return list->y; }
 juce::Component* Shelf::part(const juce::String& n) const

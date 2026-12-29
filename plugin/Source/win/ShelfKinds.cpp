@@ -100,13 +100,15 @@ void Shelf::told(const XModel::Moved& m)
     for (auto& d : c.x.m.dpre) s << "," << juce::String(d);
     if (at == Kits) for (auto& d : c.x.seq.snd) s << "," << juce::String(d);
     if (at == Seqs) s << "," << c.x.bseq.at << "," << c.x.bseq.next << "," << c.x.bseq.off;
+    if (at == Seqs) for (int l = 0; l < 5; ++l) s << "," << c.x.bseq.hits[l];   // (a step put in an empty BP: it isn't one any more)
     if (at == Pats) s << "," << c.x.seq.pat << "," << c.x.seq.next;
     const bool moved = s != state;
     state = s;
     if (m.has(P::PcHist)) c.proc.library->again();       // (its names, what is kept: then its message)
     if (m.has(P::PcHist) && (at == Kits || at == DrumLib)) readDrums();
     const bool again = m.has(P::PcHist) || (at == Pats && m.has(P::PcPats | P::PcOwns)) || (at == Effects && m.settings);
-    if ((again && (at == Kicks || at == Kits || at == Pats || at == Effects)) || (moved && at == OfBreak)) fill(true); else list->again();
+    if ((again && (at == Kicks || at == Kits || at == Pats || at == Effects || at == Seqs)) || (moved && (at == OfBreak || at == Seqs))) fill(true); else list->again();
+    if (at == OfBreak && m.has(P::PcHist)) ++hitSeen, readHits();       // (its DIRT, its DECAY: heard on these too)
 }
 void Shelf::changeListenerCallback(juce::ChangeBroadcaster* from)
 {
@@ -152,6 +154,38 @@ void Shelf::readDrums()
         for (int d = 0; d < 3; ++d) drumCrc[d] = q.drumRead(d, -1, b.data()) != 0 ? q.pieceCrc(b.data()) : 0;
     });
 }
+// the four hits the break in hand gives the drum in hand, as they are heard: one worked out at a time, the next one a moment later; kept by the break's name
+std::shared_ptr<const P::Pic> Shelf::hitPic(int i) const { const auto it = hits.find(juce::String(c.x.m.brk) + "," + juce::String(drum()) + "," + juce::String(i)); return it != hits.end() ? it->second.first : nullptr; }
+void Shelf::readHits()
+{
+    if (reading) return;
+    reading = true;
+    juce::Timer::callAfterDelay(20, [me = juce::Component::SafePointer<Shelf>(this)] {
+        if (me == nullptr) return;
+        me->reading = false;
+        if (me->at != OfBreak || ! me->isShowing()) return;
+        const juce::String brk = me->c.x.m.brk;
+        const int d = me->drum();
+        for (int i = 1; i <= 4; ++i) {
+            const auto key = brk + "," + juce::String(d) + "," + juce::String(i);
+            if (const auto it = me->hits.find(key); it != me->hits.end() && it->second.second == me->hitSeen) continue;   // (the old one stays until then)
+            std::shared_ptr<P::Pic> p;
+            me->c.proc.silent(false, [&](Core& q) {
+                static constexpr int MS = 250, F = MS * 441 / 10;
+                std::vector<uint8_t> b(q.drumSize());
+                std::vector<float> lr((size_t) F * 2, 0.0f);
+                lb_xknob_t o;
+                if (q.xPick(XModel::ad(2, 11, d), 0, ("BREAK " + juce::String(i)).toRawUTF8(), &o) && q.drumRead(d - 1, -1, b.data()) && q.drumRender(d - 1, b.data(), lr.data(), (uint32_t) F) > 0)
+                    p = soundPicture(lr.data(), F, MS, 300);
+            });
+            if (me->hits.size() > 200) me->hits.clear();
+            me->hits[key] = { p, me->hitSeen };
+            me->list->pictures();
+            me->readHits();
+            return;
+        }
+    });
+}
 void Shelf::readKicks()
 {
     auto& l = *c.proc.library;
@@ -174,7 +208,7 @@ void Shelf::readKicks()
     for (int k = 0; k < 20; ++k) {
         if (const auto s = l.nameOf(LibSound::Kick, k); s.isNotEmpty()) n.set(k, s);
         const auto it = alone.find(kickCrc[k]);
-        kickChanged[k] = it != alone.end() && it->second;
+        kickChanged[k] = it != alone.end() && it->second && all->born.count(kickCrc[k]) == 0;
         kickFm1[k] = markOf(0, k);
     }
     kickNames = n;
@@ -200,12 +234,13 @@ void Shelf::kits(std::vector<Section>& v)
     static const Role R[3] = { Role::snare, Role::hat, Role::clap };
     if (at == OfBreak) {
         Section a;
-        a.style = Row, a.rowH = 24, a.style = BreakRow, a.role = R[d], a.titleH = 24;
+        a.style = Row, a.rowH = 38, a.role = R[d], a.titleH = 24;
         a.title = juce::String(DRUMS[d]) + " OF " + juce::String(c.x.m.brk);
         for (int i = 1; i <= 4; ++i) { Thing t; t.kind = Thing::Piece, t.n = i, t.name = "BREAK " + juce::String(i); a.v.push_back(t); }
         Section b;
         b.title = "THE BREAK IN HAND GIVES THEM", b.titleH = 26;
         v.push_back(std::move(a)), v.push_back(std::move(b));
+        readHits();
         return;
     }
     Section a;
@@ -317,12 +352,25 @@ void Shelf::seqs(std::vector<Section>& v)
     juce::StringArray n;
     const int all = seqPlaces(c, n);
     if (all == 0) { empty = { "NOT READY YET" }; return; }
-    const int h = list->getHeight();
-    const int rh = juce::jlimit(18, 25, (h - 4 * 17) / 19);
+    // those of yours with nothing in them are dim: asked to the silent core, stopped, one after the other (nothing to EMPTY: it is empty; a chain that isn't taken: too)
+    bool bare0[24] {};
+    c.proc.silent(false, [&](Core& q) {
+        if (q.heardPlay != nullptr) q.heardPlay(0);
+        for (int i = 0; i < 24; ++i) {
+            if (i < 16) { q.bseqEdit(7, BP + i, 0); bare0[i] = q.bseqEdit(10, 0, 0) == 0; continue; }
+            q.bseqEdit(7, 0, 0), q.bseqEdit(7, BP + i, 0);
+            lb_bseq_t o {};
+            q.bseq(&o);
+            bare0[i] = o.at != BP + i;
+        }
+    });
+    // (its eighteen lines go in whole from 370 high, as in the drawing)
+    const int h = list->getHeight(), th = tall() ? 18 : 16;
+    const int rh = juce::jlimit(17, 25, (h - 4 * th) / 18);
     auto put = [&](const juce::String& title, int from, int to, int cols) {
         Section a;
-        a.style = Word, a.cols = cols, a.rowH = rh, a.title = title, a.titleH = title.isEmpty() ? 0 : 17;
-        for (int i = from; i < juce::jmin(to, all); ++i) { Thing t; t.kind = Thing::Seq, t.n = i, t.name = from == BP ? n[i].substring(2) : n[i]; a.v.push_back(t); }
+        a.style = Word, a.cols = cols, a.rowH = rh, a.title = title, a.titleH = title.isEmpty() ? 0 : th;
+        for (int i = from; i < juce::jmin(to, all); ++i) { Thing t; t.kind = Thing::Seq, t.n = i, t.name = from == BP ? n[i].substring(2) : n[i], t.empty = i >= BP && i < BP + 24 && bare0[i - BP]; a.v.push_back(t); }
         v.push_back(std::move(a));
     };
     put({}, 0, 1, 1);

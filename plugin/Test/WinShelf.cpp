@@ -60,6 +60,7 @@ struct Bench
     void whole() { r.until(20000.0, [&] { return r.p.library->list()->whole && ! r.p.library->busy(); }); r.run(80.0); }
     void pics() { r.run(120.0); r.until(8000.0, [&] { return ! r.p.library->busy(); }); r.run(150.0); }
 };
+bool shots = false;                      // (a folder given: the pictures of every size too, for the eye alone)
 juce::File dirOf(const juce::StringArray& a) { return a.isEmpty() ? juce::File() : juce::File::getCurrentWorkingDirectory().getChildFile(a[0]); }
 void play(Rig& r) { r.p.send(P::CmdButton, LB_PLAY, 1); r.run(40.0); r.p.send(P::CmdButton, LB_PLAY, 0); r.run(60.0); }
 
@@ -227,6 +228,7 @@ void drums(Bench& b)
     check(e != nullptr && b.drum(0, 7) == e->crc, "PISTON let go on KIT 8: it is its snare");
     r.undo();
     b.open(Shelf::OfBreak);
+    check(r.until(8000.0, [&] { return s.pictured(0) && s.pictured(1) && s.pictured(2) && s.pictured(3); }), "FROM A BREAK: its four snares are drawn");
     b.click(1);
     r.run(60.0);
     msg([&] { same(r.x.val(XModel::ad(2, 11, 1), 0), "BREAK 2", "FROM A BREAK: the second snare of it"); });
@@ -242,6 +244,20 @@ void others(Bench& b)
     b.look({ Hand::BrkSeq, -1, 0, {} });
     r.run(200.0);
     msg([&] { check(s.tab() == Shelf::Seqs && s.things() == 65, "BRK SEQ: " + juce::String(s.things()) + " places"); });
+    msg([&] { bool none = true; for (int i = 1; i < 25; ++i) none = none && s.thing(i)->empty; check(none && ! s.thing(0)->empty && ! s.thing(25)->empty, "a new FM-1: BP1 to BP16 and their chains are dim, there is nothing in them"); });
+    b.click(3);
+    msg([&] { r.p.editName("BP3"); r.p.bseqEdit(1, 0, 0); });
+    r.until(3000.0, [&] { return ! s.thing(3)->empty; });
+    msg([&] { check(! s.thing(3)->empty && s.thing(2)->empty, "a step put in BP3: it alone is not dim"); });
+    r.png("brkseq_bp3");
+    r.undo();
+    r.run(200.0);
+    msg([&] { check(s.thing(3)->empty, "UNDO: dim again"); });
+    {
+        double worst = 0.0;
+        msg([&] { const double t = juce::Time::getMillisecondCounterHiRes(); for (int i = 0; i < 10; ++i) s.open(Shelf::Seqs); worst = (juce::Time::getMillisecondCounterHiRes() - t) / 10.0; });
+        std::printf("  BRK SEQ's list made again: %.2f ms\n", worst);
+    }
     b.click(b.at("JUNGLE"));
     r.until(3000.0, [&] { return r.x.bseq.at == 3; });
     msg([&] { same(juce::String(r.x.bseq.at), "3", "a ready one taken"); });
@@ -331,7 +347,7 @@ void page(Bench& b)
     r.run(60.0);
     check(added == -1, "LEAVE IT: nothing added");
     msg([&] { both.removeAllChildren(); d = nullptr; pg = nullptr; });
-    for (auto& z : { std::pair<int, int>(216, 312), std::pair<int, int>(300, 560) }) for (int t = 0; t < 4; ++t) {
+    if (shots) for (auto& z : { std::pair<int, int>(216, 312), std::pair<int, int>(300, 560) }) for (int t = 0; t < 4; ++t) {
         static const Hand::Kind K[4] = { Hand::Kick, Hand::Break, Hand::Drum, Hand::BrkSeq };
         r.show(*b.s, z.first, z.second, 1.5f);
         b.look({ K[t], t == 2 ? 1 : 4, 0, {} });
@@ -393,6 +409,7 @@ int go(const juce::StringArray& args)
     const auto home = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("lbshelf_" + juce::String::toHexString(juce::Random::getSystemRandom().nextInt()));
     Fm1Desk::homeAt = home;
     {
+    shots = ! args.isEmpty();
     Rig r(dirOf(args));
     Bench b(r);
     auto& s = *b.s;
@@ -451,6 +468,7 @@ int go(const juce::StringArray& args)
     r.undo();
     r.run(200.0);
     msg([&] { check(! s.thing(4)->changed, "UNDO: no dot"); });
+    msg([&] { int dots = 0; for (int i = 0; i < 20; ++i) dots += s.thing(i)->changed; same(juce::String(dots), "0", "as they came: no dot on any of the twenty"); });
     // what a click paints: the two that change, no more
     r.run(300.0);
     const auto m9 = b.mid(9), m10 = b.mid(10);
