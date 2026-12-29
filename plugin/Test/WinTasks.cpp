@@ -302,6 +302,29 @@ void preset(Window& w)                   // a whole project opened over the one 
     msg([] { if (auto* a = Ask::now()) a->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)); }), w.r.run(300.0);
     check(of() == was, "ESC: nothing opened: " + of());
 }
+void whites(Window& w)                   // what the white keys play, chosen while nothing plays: each key's picture and words follow
+{
+    auto& k = w.m().keys();
+    auto over = [&](const char* job) {
+        juce::Component* b = nullptr;
+        msg([&] { b = &k.named(job); });
+        const auto want = juce::String(job) == "SLICES" ? WhiteJob::Slices : WhiteJob::KickKeys;
+        w.click(b);
+        check(w.r.until(6000.0, [&] { return WhiteJob::of(w.x())->now() == want; }), juce::String(job) + ": the engine has it");
+        w.r.run(700.0);
+        w.r.move(k.key(keyNo(false, 2)), { 10.0f, 20.0f }), w.r.run(150.0);
+        juce::String n;
+        msg([&] { n = w.m().help().now().name; });
+        return n;
+    };
+    over("SLICES");
+    const auto a = seen(k.key(keyNo(false, 2)));
+    const auto n = over("KICK KEYS");
+    check(n == "WHITE KEY 3", "KICK KEYS chosen, white key 3 is a rhythm of kicks: " + n);
+    check(! alike(a, seen(k.key(keyNo(false, 2)))), "and its picture isn't the slice's any more");
+    const auto s = over("SLICES");
+    check(s == "SLICE 3", "SLICES again: " + s);
+}
 void ownNames(Window& w)                 // the kick a pattern brings is called as it is in the twenty, whatever was done to them since
 {
     bool ok = false;
@@ -353,6 +376,7 @@ int tasks(const juce::StringArray& a)
     titleStays(w);
     lists(w);
     preset(w);
+    whites(w);
     ownNames(w);
     kitTwice(w);
     return 0;

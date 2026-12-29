@@ -468,7 +468,7 @@ public:
 };
 
 // ================ the row
-Keys::Keys(Ctx& cc) : c(cc), job(WhiteJob::of(cc.x)), play(cc), board(cc, *this, P::PcDrop | P::PcKKeys | P::PcWave | P::PcView | P::PcView << 1 | P::PcView << 6)
+Keys::Keys(Ctx& cc) : c(cc), job(WhiteJob::of(cc.x)), play(cc), board(cc, *this, P::PcModel | P::PcBeat | P::PcDrop | P::PcKKeys | P::PcWave | P::PcView | P::PcView << 1 | P::PcView << 6)
 {
     setName("keys");
     job->seen();
