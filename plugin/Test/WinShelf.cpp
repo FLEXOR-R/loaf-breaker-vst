@@ -60,6 +60,7 @@ struct Bench
     void whole() { r.until(20000.0, [&] { return r.p.library->list()->whole && ! r.p.library->busy(); }); r.run(80.0); }
     void pics() { r.run(120.0); r.until(8000.0, [&] { return ! r.p.library->busy(); }); r.run(150.0); }
 };
+bool shots = false;                      // (a folder given: the pictures of every size too, for the eye alone)
 juce::File dirOf(const juce::StringArray& a) { return a.isEmpty() ? juce::File() : juce::File::getCurrentWorkingDirectory().getChildFile(a[0]); }
 void play(Rig& r) { r.p.send(P::CmdButton, LB_PLAY, 1); r.run(40.0); r.p.send(P::CmdButton, LB_PLAY, 0); r.run(60.0); }
 
@@ -346,7 +347,7 @@ void page(Bench& b)
     r.run(60.0);
     check(added == -1, "LEAVE IT: nothing added");
     msg([&] { both.removeAllChildren(); d = nullptr; pg = nullptr; });
-    for (auto& z : { std::pair<int, int>(216, 312), std::pair<int, int>(300, 560) }) for (int t = 0; t < 4; ++t) {
+    if (shots) for (auto& z : { std::pair<int, int>(216, 312), std::pair<int, int>(300, 560) }) for (int t = 0; t < 4; ++t) {
         static const Hand::Kind K[4] = { Hand::Kick, Hand::Break, Hand::Drum, Hand::BrkSeq };
         r.show(*b.s, z.first, z.second, 1.5f);
         b.look({ K[t], t == 2 ? 1 : 4, 0, {} });
@@ -408,6 +409,7 @@ int go(const juce::StringArray& args)
     const auto home = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("lbshelf_" + juce::String::toHexString(juce::Random::getSystemRandom().nextInt()));
     Fm1Desk::homeAt = home;
     {
+    shots = ! args.isEmpty();
     Rig r(dirOf(args));
     Bench b(r);
     auto& s = *b.s;
