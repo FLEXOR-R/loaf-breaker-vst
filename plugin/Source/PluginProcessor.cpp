@@ -1162,7 +1162,11 @@ void LoafBreakerProcessor::drainX()
     while (done < xRun.n && juce::Time::getHighResolutionTicks() < until) {
         XOp& o = xRun.o[(size_t) done];
         if (o.abs == 1) {
-            if (core.xPut(o.a, o.knob, o.to, MOST, nullptr) != 0 || ++o.turns > 60) o.abs = 0;   // (0: not there yet; never there: the others' turn)
+            lb_xknob_t at {};
+            const int r = core.xPut(o.a, o.knob, o.to, MOST, &at);
+            // (28 Dec 2026: LEVEL goes by 2 %: from 15 its gauge comes to 65, never to the 66 asked in its list, reached from its other end: looked for then)
+            if (r == 1 && o.val[0] != 0 && std::strcmp(at.val, o.val) != 0) o.abs = 2;
+            else if (r != 0 || ++o.turns > 60) o.abs = 0;   // (0: not there yet; never there: the others' turn)
         } else if (o.abs == 2) {
             if (core.xPick(o.a, o.knob, o.val, nullptr) == 1) o.steps = 0;
             o.abs = 0;
@@ -1211,7 +1215,12 @@ void LoafBreakerProcessor::xOrder(const XOp& x)
 }
 void LoafBreakerProcessor::xStep(lb_xaddr_t a, int knob, int steps) { if (steps != 0) xOrder({ a, (int8_t) knob, 0, 0.0f, {}, steps, 0 }); }
 void LoafBreakerProcessor::xTurn(lb_xaddr_t a, int knob, int detents) { if (detents != 0) xOrder({ a, (int8_t) knob, 0, 0.0f, {}, 0, detents }); }
-void LoafBreakerProcessor::xPut(lb_xaddr_t a, int knob, float to) { xOrder({ a, (int8_t) knob, 1, juce::jlimit(0.0f, 1.0f, to), {}, 0, 0 }); }
+void LoafBreakerProcessor::xPut(lb_xaddr_t a, int knob, float to, const juce::String& val)
+{
+    XOp o { a, (int8_t) knob, 1, juce::jlimit(0.0f, 1.0f, to), {}, 0, 0 };
+    val.copyToUTF8(o.val, sizeof o.val);
+    xOrder(o);
+}
 void LoafBreakerProcessor::xPick(lb_xaddr_t a, int knob, const juce::String& val, int steps)
 {
     XOp o { a, (int8_t) knob, 2, 0.0f, {}, steps, 0 };
