@@ -1,0 +1,173 @@
+// The whole window by hand (29 Dec 2026).
+//   tasks [DIR]       what the twenty jobs done by hand showed to be wrong, each made to happen again
+//   byhand DIR FILE   the window kept open, its hands moved by lines read from FILE as they come (a pipe): c X Y a click, r a right click, d a double one, pull X Y X Y,
+//                     down X Y / to X Y / up, k KEY, t TEXT, run MS, png NAME, size W H, bak FILE, fm1 FILE a pretended FM-1 holding that backup plugged in, pick WORDS a line of the menu open, menu, ls NAME, bye. After each: what is said.
+#include "Win.h"
+#include "Fm1Machine.h"
+#include "../Source/HostSide.h"
+#include "../Source/win/Ask.h"
+#include "../Source/win/Editor.h"
+#include "../Source/win/Grid.h"
+#include "../Source/win/Help.h"
+#include "../Source/win/LibraryPage.h"
+#include "../Source/win/Live.h"
+#include "../Source/win/MainMenu.h"
+#include "../Source/win/Patterns.h"
+#include "../Source/win/Sheets.h"
+#include "../Source/win/Shelf.h"
+#include "../Source/win/TopBar.h"
+#include "../Source/win/Waves.h"
+#include <fstream>
+
+using namespace win;
+using namespace wins;
+namespace
+{
+juce::PropertiesFile& kept() { return *ui::settings().getUserSettings(); }
+struct Window                            // the plugin's own editor, as a DAW opens it: its Documents are the test's own
+{
+    juce::File was = Fm1Desk::homeAt, home = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("lbwin-tasks-" + juce::Uuid().toString());
+    Rig r;
+    std::unique_ptr<win::Editor> e;
+    explicit Window(const juce::StringArray& a, bool first = false, int w = 1200, int h = 750) : r(a.isEmpty() || a[0] == "-" ? juce::File() : juce::File(a[0]))
+    {
+        msg([&] {
+            home.createDirectory(), Fm1Desk::homeAt = home;
+            kept().setValue("oneBefore", false), kept().setValue("helloSeen", ! first), kept().setValue("importAsked", ! first), kept().setValue("oneW", w), kept().setValue("oneH", h);
+            zoom::set(0);
+            e.reset(dynamic_cast<win::Editor*>(r.p.createEditor())); e->addToDesktop(0); e->setTopLeftPosition(0, 0); e->setVisible(true);
+        });
+        r.drive(e.get());
+        size(w, h);
+        r.until(20000.0, [&] { return r.p.library->list()->whole && ! r.p.library->busy(); });
+        r.run(300.0);
+    }
+    ~Window() { r.drive(nullptr); msg([&] { e.reset(); }); home.deleteRecursively(); Fm1Desk::homeAt = was; }
+    void size(int w, int h) { msg([&] { e->setSize(w, h); }); r.run(200.0); }
+    Main& m() { return *e->main(); }
+    XModel& x() { return m().ctx().x; }
+    juce::Point<float> in(juce::Component& k, juce::Rectangle<int> b) { juce::Point<float> p; msg([&] { p = e->getLocalPoint(&k, b.toFloat().getCentre()); }); return p; }
+    void click(juce::Point<float> p, int mods = 0) { r.click(*e, p, mods); r.run(150.0); }
+    void click(juce::Component* k) { check(k != nullptr && k->isShowing(), "something to click that isn't there"); if (k != nullptr) click(in(*k, k->getLocalBounds())); }
+    static void deep(juce::Component& c, std::vector<juce::Component*>& v) { for (auto* k : c.getChildren()) if (k->isVisible()) { v.push_back(k); deep(*k, v); } }
+    juce::String told()
+    {
+        juce::String s;
+        msg([&] {
+            auto& h = m().help();
+            const auto& n = h.now();
+            auto& X = x();
+            const auto un = r.p.histNames(true, 1);
+            static const char* const K[] = { "-", "KICK", "DRUM", "BREAK", "BRKSEQ", "OUT", "KEYS", "DROPS", "PATTERN", "FM1", "LIBRARY" };
+            auto* o = e->getComponentAt(at.toInt());
+            s << "   on " << (o != nullptr ? o->getName() : "nothing") << " | help \"" << n.name << "\" " << (n.why.isNotEmpty() ? "WHY " + n.why : n.sentence) << " [" << n.value << "] <" << n.key.joinIntoString(" ") << ">";
+            if (h.message().isNotEmpty()) s << " | SAID " << h.message();
+            const auto H = m().hand();
+            s << "\n   hand " << K[H.kind] << " " << H.n << " " << H.group << " | kick " << X.m.kslot << " P" << (int) X.seq.pat + 1 << " " << juce::String(X.m.brk) << (X.beat.playing ? " PLAYS" : " stopped") << " | undo " << un.joinIntoString(",") << " | kicks "
+              << juce::String::toHexString((int) X.seq.mask[0][0]) << " " << juce::String::toHexString((int) X.seq.mask[0][1]) << " " << juce::String::toHexString((int) X.seq.mask[0][2]) << " " << juce::String::toHexString((int) X.seq.mask[0][3]);
+            if (auto* q = Menu::now()) s << " | MENU of " << q->size();
+            if (Ask::now() != nullptr) s << " | A QUESTION";
+        });
+        return s;
+    }
+    juce::Point<float> at;
+};
+juce::KeyPress keyOf(const juce::String& s)
+{
+    const juce::String k = s.fromLastOccurrenceOf("+", false, false);
+    int mods = 0;
+    if (s.contains("ctrl+")) mods |= juce::ModifierKeys::ctrlModifier;
+    if (s.contains("shift+")) mods |= juce::ModifierKeys::shiftModifier;
+    using K = juce::KeyPress;
+    for (auto [n, c] : { std::pair<const char*, int> { "esc", K::escapeKey }, { "space", K::spaceKey }, { "ret", K::returnKey }, { "tab", K::tabKey }, { "left", K::leftKey }, { "right", K::rightKey }, { "up", K::upKey }, { "down", K::downKey }, { "del", K::deleteKey }, { "back", K::backspaceKey }, { "F1", K::F1Key } })
+        if (k == n) return { c, juce::ModifierKeys(mods), c == K::spaceKey ? (juce::juce_wchar) ' ' : 0 };
+    return { (int) k[0], juce::ModifierKeys(mods), mods & juce::ModifierKeys::ctrlModifier ? 0 : k[0] };
+}
+int byhand(const juce::StringArray& a)
+{
+    if (a.size() < 2) return 0;
+    Window w(a, true);
+    auto& r = w.r;
+    std::printf("ready\n");
+    std::ifstream f;
+    for (;;) {
+        if (! f.is_open() || f.eof() || ! f.good()) { f.close(); f.clear(); f.open(a[1].toStdString()); }
+        std::string l;
+        // (the sound goes on while the hand thinks: another thread reads)
+        std::atomic<bool> there { false };
+        bool ok = false;
+        std::thread t([&] { ok = (bool) std::getline(f, l); there = true; });
+        while (! there) r.run(20.0);
+        t.join();
+        if (! ok) continue;
+        juce::StringArray q; q.addTokens(juce::String(l), " ", "");
+        const juce::String o = q[0], rest = juce::String(l).fromFirstOccurrenceOf(" ", false, false);
+        auto P = [&](int i) { return juce::Point<float>(q[i].getFloatValue(), q[i + 1].getFloatValue()); };
+        const int mods = (juce::String(l).contains("shift") ? juce::ModifierKeys::shiftModifier : 0) | (juce::String(l).contains("ctrl") ? juce::ModifierKeys::ctrlModifier : 0);
+        std::printf("> %s\n", l.c_str());
+        bool tell = true;
+        if (o == "bye") break;
+        else if (o == "c") r.click(*w.e, w.at = P(1), mods);
+        else if (o == "r") r.right(*w.e, w.at = P(1));
+        else if (o == "d") r.twice(*w.e, w.at = P(1));
+        else if (o == "m") r.move(*w.e, w.at = P(1));
+        else if (o == "down") r.down(*w.e, w.at = P(1), mods);
+        else if (o == "to") r.drag(*w.e, w.at = P(1), 12);
+        else if (o == "up") r.up();
+        else if (o == "w") r.wheel(*w.e, w.at = P(1), q[3].getFloatValue());
+        else if (o == "pull") { r.down(*w.e, P(1), mods); r.drag(*w.e, w.at = P(3), 14); r.run(60.0); r.up(); }
+        else if (o == "k") r.key(keyOf(rest));
+        else if (o == "t") r.type(rest);
+        else if (o == "run") r.run(q[1].getDoubleValue());
+        else if (o == "png") r.png(q[1]), tell = false;
+        else if (o == "size") w.size(q[1].getIntValue(), q[2].getIntValue());
+        else if (o == "zoom") msg([&] { zoom::set(q[1].getIntValue()); w.m().outside.zoomed(); });
+        else if (o == "bak") msg([&] { r.p.desk.getFile(juce::File(rest)); });
+        else if (o == "fm1" && ! M.t.joinable()) {
+            juce::MemoryBlock b;
+            juce::File(rest).loadFileAsData(b);
+            msg([&] { r.p.setController(false); r.p.link.use(std::make_unique<Wire>()); });
+            fp_new();
+            if (fp_save(static_cast<const uint8_t*>(b.getData()), (uint32_t) b.getSize()) != 0) std::printf("   NOT A BACKUP\n");
+            M.press = 1, M.t = std::thread(machine), M.plugged = true;
+        }
+        else if (o == "drop") msg([&] { const juce::StringArray fs(rest); if (w.m().isInterestedInFileDrag(fs)) w.m().filesDropped(fs, 400, 300); else std::printf("   not taken\n"); });
+        else if (o == "project") { juce::MemoryBlock b; msg([&] { r.p.getStateInformation(b); juce::File(rest).replaceWithData(b.getData(), b.getSize()); }); }
+        else if (o == "menu") { tell = false; msg([&] { if (auto* k = Menu::now()) for (int i = 0; i < k->size(); ++i) { const auto z = w.e->getLocalArea(k, k->line(i)); std::printf("   %d \"%s\" at %d %d\n", i, k->textOf(i).toRawUTF8(), z.getCentreX(), z.getCentreY()); } }); }
+        else if (o == "pick") {
+            juce::Point<float> p { -1.0f, 0.0f };
+            msg([&] { if (auto* k = Menu::now()) for (int i = 0; i < k->size() && p.x < 0.0f; ++i) if (k->textOf(i) == rest) p = w.e->getLocalArea(k, k->line(i)).toFloat().getCentre(); });
+            if (p.x < 0.0f) std::printf("   NO SUCH LINE\n"); else r.click(*w.e, w.at = p);
+        }
+        else if (o == "ls") {
+            tell = false;
+            msg([&] { std::vector<juce::Component*> v; Window::deep(*w.e, v); for (auto* k : v) if (k->isShowing() && (rest.isEmpty() || k->getName().containsIgnoreCase(rest) || (dynamic_cast<Touch*>(k) != nullptr && static_cast<Touch*>(k)->help.name.containsIgnoreCase(rest)))) {
+                const auto z = w.e->getLocalArea(k, k->getLocalBounds());
+                std::printf("   %s [%s] %d %d %d x %d\n", k->getName().toRawUTF8(), dynamic_cast<Touch*>(k) != nullptr ? static_cast<Touch*>(k)->help.name.toRawUTF8() : "", z.getCentreX(), z.getCentreY(), z.getWidth(), z.getHeight()); } });
+        }
+        else if (o == "steps") { tell = false; msg([&] { std::printf("   %s\n", r.p.histNames(true, 30).joinIntoString(" < ").toRawUTF8()); }); }
+        else std::printf("   what?\n");
+        if (tell) { r.run(o == "m" ? 60.0 : 250.0); std::printf("%s\n", w.told().toRawUTF8()); }
+        std::printf(".\n");
+        std::fflush(stdout);
+    }
+    if (M.t.joinable()) M.over = true, M.t.join();
+    return 0;
+}
+
+// ---- what the hand found (29 Dec 2026) ----
+bool alike(const juce::Image& a, const juce::Image& b)
+{
+    if (a.getBounds() != b.getBounds()) return false;
+    for (int y = 0; y < a.getHeight(); ++y) for (int x = 0; x < a.getWidth(); ++x) if (a.getPixelAt(x, y) != b.getPixelAt(x, y)) return false;
+    return true;
+}
+juce::Image seen(juce::Component& k) { juce::Image i; msg([&] { i = k.createComponentSnapshot(k.getLocalBounds()); }); return i; }
+int tasks(const juce::StringArray& a)
+{
+    Window w(a);
+    return 0;
+}
+}
+static wins::Test tByHand { "byhand", byhand };
+static wins::Test tTasks { "tasks", tasks };
