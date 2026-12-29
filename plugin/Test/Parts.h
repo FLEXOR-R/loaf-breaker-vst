@@ -38,6 +38,7 @@ struct Rig : juce::AudioPlayHead
 };
 int partServe(const juce::StringArray&);
 int partHost(const juce::StringArray&);
+int partDaw(const juce::StringArray&);
 int partLibrary(const juce::StringArray&);
 int partExport(const juce::StringArray&);
 int partBreaks(const juce::StringArray&);
