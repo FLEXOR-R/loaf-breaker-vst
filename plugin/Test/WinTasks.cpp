@@ -238,11 +238,30 @@ void saysItself(Window& w)               // each setting of the sheets says what
     msg([&] { s = w.m().help().now().sentence; });
     check(s == "Every slice of the break cut short.", "the break's GATE says what it does: " + s);
 }
+void titleStays(Window& w)               // a setting that isn't heard, pointed at: its column keeps its name, the help line says why
+{
+    w.size(1600, 1000);
+    msg([&] { w.m().take({ Hand::Kick, 0 }); }), w.r.run(500.0);
+    juce::Component* t = nullptr;
+    Control* k = nullptr;
+    msg([&] { t = w.m().sheet().title("SUB"), k = w.m().sheet().find(XModel::ad(1, 74), 1); });
+    check(t != nullptr && k != nullptr && k->isShowing(), "SUB's column, RUMBLE'S LENGTH in it");
+    if (t == nullptr || k == nullptr) return;
+    w.r.move(w.m().head(), { 300.0f, 12.0f }), w.r.run(150.0);
+    const auto a = seen(*t);
+    w.r.move(*k, { 10.0f, 8.0f }), w.r.run(200.0);
+    juce::String why;
+    msg([&] { why = w.m().help().now().why; });
+    check(why == "RUMBLE IS OFF", "the help line says why it isn't heard: " + why);
+    check(alike(a, seen(*t)), "SUB is still written over its column");
+    w.size(1200, 750);
+}
 int tasks(const juce::StringArray& a)
 {
     Window w(a);
     heardAnyway(w);
     saysItself(w);
+    titleStays(w);
     return 0;
 }
 }
