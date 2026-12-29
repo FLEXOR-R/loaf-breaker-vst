@@ -10,7 +10,7 @@
 name: Build
 on:
   push:
-    branches: [main, release, next, perso/custom]   # (28 Dec 2026: next, the version being made, and perso/custom, FLEXOR's own edition: a draft each)
+    branches: [main, release, next, perso/custom, one-view]   # (one-view: built and tried, no draft made) (28 Dec 2026: next, the version being made, and perso/custom, FLEXOR's own edition: a draft each)
     paths-ignore: ["**.md"]
   workflow_dispatch:
 permissions:
@@ -149,6 +149,10 @@ jobs:
           # its own JUCE, 8.0.3, called after it is gone; JUCE has repaired it since): again then, and only when the kernel says it fell in its own code
           n=0; until xvfb-run -a ./pluginval --strictness-level 10 --timeout-ms 300000 --validate-in-process --validate "$A/VST3/$NAME.vst3"; do r=$?; n=$((n+1))
             if [ $r = 139 ] && [ $n -lt 4 ] && sudo dmesg | tail -5 | grep -q "pluginval.* in pluginval\["; then echo "pluginval fell by itself: again"; else exit $r; fi; done
+      - name: "The window: every part of it and the whole, moved by the mouse"
+        run: |
+          cd build/cmake/lbwin_artefacts/Release && xvfb-run -a ./lbwin all > win.log 2>&1 || { grep -E "FAIL|ok," win.log | tail -60; tail -5 win.log; exit 1; }
+          grep "ok," win.log
       - name: Steinberg's own validator
         run: |
           git clone -q --depth 1 --branch v3.8.1_build_84 https://github.com/steinbergmedia/vst3sdk.git sdk
@@ -175,7 +179,7 @@ jobs:
       - name: The plugin (JUCE, MSVC)
         run: |
           cmake -S plugin -B build/cmake -A x64 "-DLB_OWN=$env:LB_OWN" "-DLB_VERSION=$env:VERSION" "-DLB_FIRMWARE=$env:FWV" "-DLB_BUILD=$($env:GITHUB_SHA.Substring(0, 7))"   # (the Visual Studio the runner has: 2026 on windows-latest)
-          cmake --build build/cmake --config Release --target LoafBreaker_VST3 LoafBreaker_Standalone lbtest lbsafe lbparts -- /m
+          cmake --build build/cmake --config Release --target LoafBreaker_VST3 LoafBreaker_Standalone lbtest lbsafe lbparts lbwin -- /m
       - name: The core beside the plugin; the checks
         shell: bash
         run: |
@@ -199,6 +203,12 @@ jobs:
           curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip
           (command -v unzip >/dev/null && unzip -q pv.zip) || 7z x -y pv.zip >/dev/null || tar -xf pv.zip   # (the runner image lost unzip on 9 Dec 2026)
           ./pluginval.exe --strictness-level 10 --timeout-ms 300000 --validate "$A/VST3/$NAME.vst3"   # (its window opened and shut too: 28 Dec 2026)
+      - name: "Check: the window, every part of it and the whole, moved by the mouse"
+        shell: bash
+        run: |
+          W=build/cmake/lbwin_artefacts/Release; cp build/lbcore.dll build/breaks.bank build/breaks.index dist/THIRD-PARTY.txt "$W/"
+          (cd "$W" && ./lbwin.exe all) > win.log 2>&1 || { grep -E "FAIL|ok," win.log | tail -60; tail -5 win.log; exit 1; }
+          grep "ok," win.log
       - name: The package
         shell: bash
         run: |
@@ -271,7 +281,7 @@ jobs:
           cmake -S plugin -B build/cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DLB_OWN=$LB_OWN -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
             -DLB_VERSION="$VERSION" -DLB_FIRMWARE="$FWV" -DLB_BUILD="${GITHUB_SHA::7}" \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
-          cmake --build build/cmake --target LoafBreaker_VST3 LoafBreaker_AU LoafBreaker_Standalone lbtest lbsafe lbparts lblink -j4
+          cmake --build build/cmake --target LoafBreaker_VST3 LoafBreaker_AU LoafBreaker_Standalone lbtest lbsafe lbparts lblink lbwin -j4
       - name: The core and the breaks inside each bundle, signed (ad hoc)
         id: bundles
         run: |
@@ -285,7 +295,7 @@ jobs:
             codesign --force --deep -s - "$B"
             codesign --verify --deep "$B"
           done
-          for T in lbtest lbsafe lbparts lblink; do D=build/cmake/${T}_artefacts/Release; cp build/liblbcore.dylib build/breaks.bank build/breaks.index "$D/"; done
+          for T in lbtest lbsafe lbparts lblink lbwin; do D=build/cmake/${T}_artefacts/Release; cp build/liblbcore.dylib build/breaks.bank build/breaks.index "$D/"; done
           echo "VST3=$PWD/$A/VST3/$NAME.vst3" >> "$GITHUB_ENV"
           echo "AU=$PWD/$A/AU/$NAME.component" >> "$GITHUB_ENV"
       # (28 Dec 2026: a step for each check, all of them run whatever one says; one that hangs shows where its threads stand: .github/within.sh)
@@ -301,6 +311,12 @@ jobs:
       - name: "Check: the USB exchange, with the FM-1's own transfer code at the other end"
         if: ${{ !cancelled() && steps.bundles.outcome == 'success' }}
         run: cd build/cmake/lblink_artefacts/Release && "$GITHUB_WORKSPACE/.github/within.sh" 400 ./lblink "$GITHUB_WORKSPACE/core/fm1_full.bak" && "$GITHUB_WORKSPACE/.github/within.sh" 400 ./lblink "$GITHUB_WORKSPACE/core/fm1_full.bak" live
+      - name: "Check: the window, every part of it and the whole, moved by the mouse"
+        if: ${{ !cancelled() && steps.bundles.outcome == 'success' }}
+        run: |
+          cp dist/THIRD-PARTY.txt build/cmake/lbwin_artefacts/Release/ && cd build/cmake/lbwin_artefacts/Release
+          "$GITHUB_WORKSPACE/.github/within.sh" 1200 ./lbwin all > win.log 2>&1 || { grep -E "FAIL|ok," win.log | tail -60; tail -40 win.log; exit 1; }
+          grep "ok," win.log
       - name: "Check: pluginval, its window opened and shut too"
         if: ${{ !cancelled() && steps.bundles.outcome == 'success' }}
         run: |
@@ -342,7 +358,7 @@ jobs:
   publish:
     needs: [core, linux, windows, mac]
     # (a release: everything green. A TEST or a draft: the Windows one even when the Mac's fell; its notes say so)
-    if: ${{ !cancelled() && needs.linux.result == 'success' && needs.windows.result == 'success' && (github.ref_name != 'release' || needs.mac.result == 'success') }}
+    if: ${{ !cancelled() && github.ref_name != 'one-view' && needs.linux.result == 'success' && needs.windows.result == 'success' && (github.ref_name != 'release' || needs.mac.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
