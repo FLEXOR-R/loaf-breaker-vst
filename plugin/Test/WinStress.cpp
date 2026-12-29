@@ -886,6 +886,14 @@ int nodisk(const juce::StringArray&)
         msg([&] { h.m()->take({ Hand::Library }); }), r.run(400.0);
         msg([&] { Fm1Desk::homeAt = keep; });
     }
+    {   // the system refuses a copy of the engine, then takes the next
+        juce::String no, never;
+        bool in = false, out = true;
+        msg([&] { Core k; Core::refuse = 3; in = k.load(no) && k.loaded() && k.abi() == LB_ABI; });
+        msg([&] { Core k; Core::refuse = 4; out = k.load(never); });
+        check(in && no.isEmpty() && Core::refuse == 0, "a copy refused three times: the fourth is good (" + no + ")");
+        check(! out && never.contains("cannot load"), "refused four times: it is said (" + never + ")");
+    }
    #if JUCE_LINUX
     {   // the disk is full: no file of this program goes past 3000 bytes for a moment
         const auto old = h.home.getChildFile("MINE.lbpreset");

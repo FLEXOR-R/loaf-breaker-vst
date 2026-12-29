@@ -98,7 +98,7 @@ void Rig::block()
     if (ear) ear(buf, m, true);
 }
 // a machine lent, with no screen of its own (GitHub's): how much longer it may take, LBWIN_SLOW
-static double slowness()
+double slowness()
 {
     static const double slow = juce::jmax(1.0, juce::SystemStats::getEnvironmentVariable("LBWIN_SLOW", "1").getDoubleValue());
     return slow;
