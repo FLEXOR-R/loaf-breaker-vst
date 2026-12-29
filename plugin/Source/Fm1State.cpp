@@ -54,7 +54,7 @@ bool Fm1State::Now::operator==(const Now& o) const
         return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](const Item& x, const Item& y) { return x.kind == y.kind && x.i == y.i && x.name == y.name; });
     };
     return at == o.at && tone == o.tone && word == o.word && line == o.line && act == o.act && label == o.label && percent == o.percent && seconds == o.seconds
-           && version == o.version && edition == o.edition && playing == o.playing && asking == o.asking && same(here, o.here) && same(there, o.there);
+           && version == o.version && edition == o.edition && playing == o.playing && asking == o.asking && sent == o.sent && same(here, o.here) && same(there, o.there);
 }
 
 Fm1State::Fm1State(LoafBreakerProcessor& p) : juce::Thread("FM-1 state"), proc(p) {}
@@ -235,7 +235,7 @@ Fm1State::Now Fm1State::make()
         }
         case PhaseOf::Idle: case PhaseOf::Looking: break;
     }
-    n.asking = ph == PhaseOf::Looking;
+    n.asking = ph == PhaseOf::Looking, n.sent = done && isThere;
     const juce::String why = badText.isNotEmpty() ? badText : desk.text;
     if (bad || deskBad) {
         switch (bad ? badWhy : Why::Done) {

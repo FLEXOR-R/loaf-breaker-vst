@@ -8,7 +8,7 @@
 #include "../Source/Fm1State.h"
 #include "../Source/Fm1Ear.h"
 #include "../Source/Fm1Live.h"
-#include "Fm1Pretend.h"
+#include "Fm1Machine.h"
 #include <cstdio>
 #include <cstring>
 #include <deque>
@@ -19,11 +19,9 @@ namespace {   // (28 Dec 2026: a check's own names stay its own. This Machine an
 
 using P = LoafBreakerProcessor;
 using D = Fm1Desk;
-static constexpr double FAST = 8.0;
 static int oks = 0, fails = 0;
 static void told(bool ok, const juce::String& what) { if (ok) ++oks; else { ++fails; std::printf("FAIL: %s\n", what.toRawUTF8()); } }
 #define check(ok, what) do { const bool ok_ = (ok); told(ok_, what); } while (0)   // (what is said, after what is done)
-static double nowMs() { return juce::Time::getMillisecondCounterHiRes(); }
 static void lap(const char* w) { static double t = nowMs(); if (juce::SystemStats::getEnvironmentVariable("LBLINK_LAPS", {}).isNotEmpty()) std::printf("%6.1f s  %s\n", (nowMs() - t) / 1000.0, w); }
 template <class F> static void msg(F f)  // done on the message thread, as the window does
 {
@@ -31,194 +29,6 @@ template <class F> static void msg(F f)  // done on the message thread, as the w
     juce::MessageManager::callAsync([&] { f(); e.signal(); });
     e.wait();
 }
-
-struct Machine
-{
-    juce::CriticalSection c;
-    std::deque<std::vector<uint8_t>> in;                     // from the computer
-    Fm1Cable::Heard heard;
-    std::function<void()> act;                               // done by its own thread, when it does nothing else
-    std::atomic<bool> up { false }, plugged { true }, taken { false }, back { true }, over { false }, playing { false }, pull { false };
-    std::atomic<int> press { 1 }, boots { 0 }, asks { 0 }, frames { 0 }, lost { -1 }, bad { -1 }, pulled { -1 }, answers { 0 }, given { 0 }, cut { -1 }, reads { 0 };
-    std::atomic<double> fast { FAST };
-    std::thread t;
-    double last = 0.0, clock = 0.0, asked = 0.0;
-    std::atomic<bool> deaf { false }, mute { false };        // nothing answered at all; the Studio's questions alone not (a CUSTOM without it)
-    juce::String id;                                         // who it says it is, when it is not itself (under c)
-};
-static Machine M;
-static int mUsb() { return M.up && M.plugged; }
-static uint32_t mMs()
-{
-    const double n = nowMs();
-    if (M.last > 0.0) M.clock += (n - M.last) * M.fast;
-    M.last = n;
-    return (uint32_t) (uint64_t) M.clock;
-}
-static int mSend(const uint8_t* p, uint32_t n);
-// its Studio (app/ui/studio.c), its music: the firmware itself, a core of its own with the FM-1's own breaks alone, on the machine's thread. What it has saved
-// is the machine's flash: read from it at a start, written into it when it saves (its SAVE, or a backup of a stopped one)
-static struct Brain
-{
-    Core c;
-    juce::MemoryBlock img { 200000 };
-    bool on = false;
-    uint32_t at = 0;
-    int heard = 0;                                           // the Studio's questions
-    std::atomic<bool> odd { false };
-    void run(int ms) { float lr[2 * 64]; for (int i = 0; i < ms; ++i) { c.ms(0); c.audio(lr, 44); } }
-    void start()
-    {
-        juce::String e;
-        on = false;
-        const uint32_t n = fp_image(static_cast<uint8_t*>(img.getData()), (uint32_t) img.getSize());
-        if (! n || ! c.load(e)) return;
-        char rep[1024];
-        c.init(100);
-        if (c.fm1Import(static_cast<const uint8_t*>(img.getData()), n, rep, sizeof rep) != 0) return;
-        std::vector<uint8_t> f(c.flashSize());
-        c.flashGet(f.data(), (uint32_t) f.size());
-        if (! c.load(e)) return;
-        c.flashSet(f.data(), (uint32_t) f.size());
-        c.roles(1);
-        c.init(2500);
-        M.playing = false;
-        on = true;
-    }
-    void saved()
-    {
-        char rep[1024];
-        const uint32_t n = fp_image(static_cast<uint8_t*>(img.getData()), (uint32_t) img.getSize());
-        std::vector<uint8_t> o(200000);
-        const uint32_t k = c.fm1ExportFor(static_cast<const uint8_t*>(img.getData()), n, o.data(), (uint32_t) o.size(), rep, sizeof rep);
-        if (k && (k != n || std::memcmp(o.data(), img.getData(), n) != 0)) fp_save(o.data(), k);
-    }
-    void play(bool p) { if (p != (c.playing() != 0)) { c.button(LB_PLAY, 1); run(4); c.button(LB_PLAY, 0); run(4); } }
-    void says(const std::vector<uint8_t>& v)
-    {
-        static uint8_t o[65536];
-        play(M.playing);
-        const uint32_t t = mMs();                            // (its own clock goes on between two questions)
-        run((int) juce::jlimit(0u, 400u, t - at)), at = t;
-        ++heard;
-        uint32_t n = c.fm1Says(v.data(), (uint32_t) v.size(), o, sizeof o);
-        if (odd && v[3] == 7) for (uint32_t i = 0; i + 5 < n; ++i) if (std::memcmp(o + i, "PUNCH", 5) == 0) o[i] = 'L';
-        for (uint32_t i = 0, a = 0; i < n; ++i) if (o[i] == 0xF7) { mSend(o + a, i + 1 - a); a = i + 1; }
-        run(8);
-        M.playing = c.playing() != 0;
-        if (v.size() > 5 && v[3] == 9 && v[5] == 3) { run(60); saved(); }
-    }
-} B;
-static bool frameIs(const std::vector<uint8_t>& v, uint8_t cmd)   // (of the update's: 00 59 cmd, packed low bits first)
-{
-    return v.size() > 4 && v[0] == 0 && (v[1] | (v[2] & 3) << 7) == (0x59 << 1) && ((v[2] >> 2) | (v[3] & 7) << 5) == cmd;
-}
-static void saysId()
-{
-    std::vector<uint8_t> m { 0, 0x59, 0x11, 27, 0, 0 }, o { 0xF0 };
-    uint32_t acc = 0, nb = 0, sum = 0;
-    for (int i = 0; i < 27; ++i) m.push_back(i < M.id.length() ? (uint8_t) M.id[i] : 0), sum += m.back();
-    m.push_back((uint8_t) ~sum);
-    for (auto b : m) { acc |= (uint32_t) b << nb; nb += 8; while (nb >= 7) { o.push_back(acc & 0x7F); acc >>= 7; nb -= 7; } }
-    if (nb) o.push_back(acc & 0x7F);
-    o.push_back(0xF7);
-    mSend(o.data(), (uint32_t) o.size());
-}
-static int mSend(const uint8_t* p, uint32_t n)
-{
-    if (! mUsb()) return -1;
-    const int k = M.frames++;
-    if (k == M.lost) return 0;
-    std::vector<uint8_t> v(p + 1, p + n - 1);                // (what is between F0 and F7)
-    if (k == M.bad) v[v.size() / 2] ^= 0x11;
-    if (k == M.pulled) { M.plugged = false; return -1; }
-    const juce::ScopedLock sl(M.c);
-    if (M.heard) M.heard(v.data(), v.size());
-    return 0;
-}
-static int mGet(uint8_t* dst, uint32_t max)
-{
-    std::vector<uint8_t> v;
-    juce::String as;
-    {
-        const juce::ScopedLock sl(M.c);
-        if (M.in.empty()) return 0;
-        v = std::move(M.in.front());
-        M.in.pop_front();
-        as = M.id;
-    }
-    if (v.size() > max || M.deaf) return 0;
-    if (as.isNotEmpty()) { if (frameIs(v, 0x11)) saysId(); if (! as.startsWith("FM-1_2623")) return 0; if (frameIs(v, 0x11)) return 0; }
-    if (v.size() > 3 && v[0] == 0x7D && v[1] == 0x43 && v[2] == 0x48) { if (B.on && ! M.mute && ! fp_taking()) B.says(v); return 0; }
-    if (frameIs(v, 0x42)) ++M.reads;
-    if (frameIs(v, 0x42) && ! M.playing && B.on) B.saved();  // (a stopped one saves before it is read)
-    std::memcpy(dst, v.data(), v.size());
-    return (int) v.size();
-}
-static void mIdle()
-{
-    static int turn = 0;
-    if (++turn % 4 == 0) juce::Thread::sleep(1);
-    std::function<void()> f;
-    {
-        const juce::ScopedLock sl(M.c);
-        std::swap(f, M.act);
-    }
-    if (f) f();
-}
-static int mHand()                       // asked: the hand comes a moment later
-{
-    const double n = (double) mMs();
-    if (n - M.asked > 5000.0) ++M.asks, M.answers = 0;
-    M.asked = n;
-    return ++M.answers < 40 ? 0 : M.press.load();
-}
-static int mPlaying() { return M.playing; }
-static int mStop() { return M.over; }
-static void machine()
-{
-    const fp_world_t w { mSend, mGet, mUsb, mMs, mIdle, mHand, mPlaying, mStop };
-    while (! M.over) {
-        juce::Thread::sleep(40);                             // (it starts)
-        while (! M.over && ! M.back) juce::Thread::sleep(5);
-        B.start();
-        M.up = true;
-        const int r = fp_run(&w);
-        M.up = false;
-        if (r != 1) break;
-        const juce::ScopedLock sl(M.c);
-        M.in.clear();
-        ++M.boots;
-    }
-}
-static void itself(std::function<void()> f)                  // something done on the FM-1 by its own hands
-{
-    juce::WaitableEvent e;
-    {
-        const juce::ScopedLock sl(M.c);
-        M.act = [&] { f(); e.signal(); };
-    }
-    e.wait();
-}
-
-struct Wire : Fm1Cable
-{
-    bool there() override { return mUsb() != 0; }
-    Opened open(Heard h) override
-    {
-        if (! there()) return Absent;
-        if (M.taken) return Taken;
-        { const juce::ScopedLock sl(M.c); M.heard = std::move(h); }
-        juce::Thread::sleep(5);                              // (a port takes its time: what the FM-1 still sends is heard meanwhile)
-        return Open;
-    }
-    void close() override { const juce::ScopedLock sl(M.c); M.heard = {}; }
-    void send(const std::vector<uint8_t>& d) override
-    {
-        if (M.given++ == M.cut) M.plugged = false;           // (unplugged at that piece)
-        if (there()) { const juce::ScopedLock sl(M.c); M.in.push_back(d); }
-    }
-};
 
 struct Daw                               // the DAW: the VST's own changes go through its blocks
 {
