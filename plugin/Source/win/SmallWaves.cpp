@@ -83,6 +83,7 @@ void DrumView::told(const XModel::Moved& m)
 {
     const auto snd = XModel::ad(2, 11, d), spc = XModel::ad(2, 2, d);
     if (m.all) { c.x.list(snd, 2), c.x.list(snd, 3); if (d == 1) c.x.list(spc, 0), c.x.list(spc, 1); }
+    if (m.all && asked.of == Pics::PicAsk::Drum) board->view.pictures({ asked });   // (shown again: it let its picture go while it was hidden, and what was drawn then stayed)
     if (auto p = c.x.pic(asked); p != nullptr && p != pic) {
         pic = p, ++rev;
         rule();

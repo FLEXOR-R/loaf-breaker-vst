@@ -368,6 +368,39 @@ void kitTwice(Window& w)                 // a second click where one was enough:
     msg([&] { again = w.r.p.histNames(true, 12); });
     check(again.size() == now.size(), "the kit in use clicked again: no step made");
 }
+float far(const P::Pic& a, const P::Pic& b)      // how unlike two pictures of a sound are: 0 the same
+{
+    float d = 0.0f, l = 0.0001f;
+    if (a.n != b.n || a.ms != b.ms) return 1.0f;
+    for (int i = 0; i < a.n; ++i) d += std::abs(a.c[(size_t) i * 5 + 1] - b.c[(size_t) i * 5 + 1]), l += std::abs(b.c[(size_t) i * 5 + 1]);
+    return d / l;
+}
+void undoneElsewhere(Window& w)          // UNDO while another sound is in hand; taken again, it is drawn as it is heard
+{
+    std::shared_ptr<const P::Pic> was, other, back;
+    juce::Component* k = nullptr;
+    msg([&] { w.m().take({ Hand::Drum, 3 }); }), w.r.run(900.0);
+    msg([&] { k = w.m().shelf().cell(1); }), w.click(k), w.r.run(1500.0);
+    msg([&] { was = w.m().drum().picture(); });
+    msg([&] { k = w.m().shelf().cell(4); }), w.click(k), w.r.run(1500.0);
+    msg([&] { other = w.m().drum().picture(); w.m().take({ Hand::Keys, 1 }); }), w.r.run(600.0);
+    w.r.undo(), w.r.run(900.0);
+    msg([&] { w.m().take({ Hand::Drum, 3 }); }), w.r.run(2500.0);
+    msg([&] { back = w.m().drum().picture(); });
+    check(was != nullptr && other != nullptr && back != nullptr, "the clap is drawn");
+    if (was == nullptr || other == nullptr || back == nullptr) return;
+    check(far(*other, *was) > 0.1f, "KIT 5's clap doesn't look like KIT 2's: " + juce::String(far(*other, *was)));
+    check(far(*back, *was) < 0.02f, "KIT 5 undone with a key in hand, the clap taken again: KIT 2's is drawn, " + juce::String(far(*back, *was)));
+    // the kick the same
+    msg([&] { w.m().take({ Hand::Kick, 3 }); }), w.r.run(1500.0);
+    msg([&] { was = w.m().kick().picture(), w.x().put(XModel::ad(1, 71), 0, 0.1f); }), w.r.run(1500.0);
+    msg([&] { other = w.m().kick().picture(); w.m().take({ Hand::Break }); }), w.r.run(600.0);
+    w.r.undo(), w.r.run(900.0);
+    msg([&] { w.m().take({ Hand::Kick, 3 }); }), w.r.run(2500.0);
+    msg([&] { back = w.m().kick().picture(); });
+    if (was == nullptr || other == nullptr || back == nullptr) { check(false, "the kick is drawn"); return; }
+    check(far(*other, *was) > 0.1f && far(*back, *was) < 0.02f, "the kick's SUB undone with the break in hand: " + juce::String(far(*other, *was)) + ", then " + juce::String(far(*back, *was)));
+}
 void whitesLate(Window& w)               // the same choice while the sound comes late (a DAW's big buffers, a busy machine): it goes there, and stays there
 {
     auto job = WhiteJob::of(w.x());
@@ -398,6 +431,7 @@ int tasks(const juce::StringArray& a)
     whitesLate(w);
     ownNames(w);
     kitTwice(w);
+    undoneElsewhere(w);
     return 0;
 }
 }
