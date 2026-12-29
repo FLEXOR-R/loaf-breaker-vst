@@ -188,7 +188,7 @@ public:
     bool xSaysIfNew(uint32_t& serial, std::vector<lb_xsay_t>& out);   // one an address, in xWant's order
     void xStep(lb_xaddr_t a, int knob, int steps);  // `steps` values on (lb_x_step)
     void xTurn(lb_xaddr_t a, int knob, int detents);   // detents (4: the effect, 5: on / off, 6: the sound's memory)
-    void xPut(lb_xaddr_t a, int knob, float to);    // to that place of its gauge, 0..1 (lb_x_put)
+    void xPut(lb_xaddr_t a, int knob, float to, const juce::String& val = {});    // to that place of its gauge, 0..1 (lb_x_put); val: and it must say that there (a value of its list)
     void xPick(lb_xaddr_t a, int knob, const juce::String& val, int steps = 0);   // to that value of its list (lb_x_pick); not found there: so many values on
     int xAskList(lb_xaddr_t a, int knob);           // its values, later (xTakeList); -1: too many asked at once, again in a moment
     bool xTakeList(int id, lb_xlist_t& out);        // (n 0: no such setting)

@@ -430,7 +430,7 @@ void XModel::set(Ad a, int k, int i)
     bool down = false, up = false;
     for (int j = 1; j < (int) l->at.size(); ++j) down = down || at(j) < at(j - 1), up = up || at(j) > at(j - 1);
     if (down && up && from >= 0) proc.xStep(a, k, i - from);
-    else if (g >= 0.0f && ! (down && up) && g != at(i - 1) && g != at(i + 1)) proc.xPut(a, k, g);   // (its gauge is that value's alone: a bounded turn)
+    else if (g >= 0.0f && ! (down && up) && g != at(i - 1) && g != at(i + 1)) proc.xPut(a, k, g, l->v[i]);   // (its gauge is that value's alone: a bounded turn)
     else proc.xPick(a, k, l->v[i], from >= 0 ? i - from : 0);
     hold(a, k, l->v[i], g >= 0.0f ? g : l->v.size() > 1 ? (float) i / (float) (l->v.size() - 1) : -1.0f, i);
 }

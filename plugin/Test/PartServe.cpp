@@ -398,6 +398,26 @@ void model()
         if (moved == 12) break;
     }
     check(moved >= 8 && late == 0, "each is where the hand put it (" + juce::String(late) + " of " + juce::String(moved) + " not)");
+    // a value of its list, from a place between them (LEVEL goes by 2 %: 65 for the 66 asked), exactly that one all the same
+    int off = 0, seen = 0;
+    for (auto& [x, k] : ks) {
+        juce::String to;
+        msg([&, x = x, k = k] {
+            const auto* q = m->list(x, k);
+            if (q == nullptr || q->v.size() < 20 || m->action(x, k) || m->state(x, k) > 1 || q->at[1] < 0.0f) return;
+            to = q->v[2 * q->v.size() / 3];
+            l.p.xPick(x, k, q->v[1]), l.p.xTurn(x, k, 1), l.p.xPut(x, k, 0.537f);
+        });
+        if (to.isEmpty()) continue;
+        l.go(60.0);
+        msg([&, x = x, k = k] { m->setText(x, k, to); });
+        l.go(90.0);
+        std::vector<lb_xknob_t> q(4);
+        l.p.silent(false, [&, x = x](Core& c) { c.xRead(&x, 1, q.data()); });
+        ++seen;
+        if (text(q[(size_t) k].val) != to) { ++off; std::printf("  %s: %s, asked %s\n", q[(size_t) k].name, q[(size_t) k].val, to.toRawUTF8()); }
+    }
+    check(seen >= 8 && off == 0, "a value of the list, from between two (" + juce::String(off) + " of " + juce::String(seen) + " not)");
     l.go(700.0);
     same("after the hands");
     // the effect of a slot, by its list
