@@ -406,7 +406,7 @@ static void states(P& p, juce::String& text, Done done, Holds holds, const juce:
     // asked as the plugin's own question is going on: it waits for its end, is never refused, and can be given up
     check(done([&] { s.ask(); check(p.link.where() == Fm1Link::Looking, "the plugin asks by itself"); p.desk.read(); check(p.desk.busy(), "a reading asked meanwhile waits"); }) && n.at != S::At::None, "and is done (" + text + ")");
     done([&] { s.ask(); p.desk.read(); p.desk.cancel(); });
-    check(failed && text.startsWith("Stopped") && ! p.link.busy(), "given up before it began (" + text + ")");
+    check(p.desk.failed && text.startsWith("Stopped") && ! p.link.busy(), "given up before it began (" + text + ")");
     check(done([&] { p.desk.getAll(); }), "and the next one goes (" + text + ")");
 
     // ---------------------------------------------------------------------------------- the shortest ways, one call each ---

@@ -389,6 +389,10 @@ int jobs(const juce::StringArray& a)
     ++w.clicks, w.job(19, 1);
 
     // ---- an FM-1 plugged in ----
+   #if ! LB_FM1_PRETEND
+    std::printf("  no FM-1 to pretend here: its jobs not played\n");
+    return 0;
+   #else
     msg([&] { p.setController(false); p.link.use(std::make_unique<Wire>()); });
     juce::MemoryBlock plain;
     juce::String rep;
@@ -421,6 +425,7 @@ int jobs(const juce::StringArray& a)
     M.over = true;
     if (M.t.joinable()) M.t.join();
     return 0;
+   #endif
 }
 
 // the keyboard, the mouse's rules, the menu's pages, files let go, the windows of before, opened and shut
