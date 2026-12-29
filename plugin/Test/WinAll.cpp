@@ -102,6 +102,18 @@ int sizes(const juce::StringArray& a)
                 }
             });
         }
+    // the other colours: read when it paints, nothing keeps the first ones
+    const int was = ui::curIndex();
+    w.size(1200, 750);
+    for (int k = 0; k < ui::fm1First(); ++k) {
+        msg([&] { ui::setSkin(k); skinChanged(*w.e); w.m().take({ k & 1 ? Hand::Kick : Hand::Break, k & 1 ? 4 : 0 }); });
+        w.r.run(300.0);
+        w.png(("skin_" + juce::String(k)).toRawUTF8());
+        juce::Colour c;
+        msg([&] { const auto i = w.e->createComponentSnapshot({ 0, 0, 8, 8 }); c = i.getPixelAt(1, 1); });
+        check(c == ui::skin(k).bg, juce::String("skin ") + ui::skin(k).name + ": the ground is " + c.toString() + ", not " + ui::skin(k).bg.toString());
+    }
+    msg([&] { ui::setSkin(was); });
     return 0;
 }
 
@@ -610,6 +622,15 @@ int undos(const juce::StringArray& a)
     while (steps().size() > n0) undo();
     r.until(4000.0, [&] { return juce::String(x.m.brk) == brk; });
     check(juce::String(x.m.brk) == brk, "UNDO back there: the break of before (" + juce::String(x.m.brk) + ")");
+    // BRK SEQ picked on P1, another pattern taken (none of its own): UNDO takes it back there too
+    const juce::String s0 = x.bseq.name;
+    w.choose(dynamic_cast<Control*>(w.m().rows().part("brk seq")), "JUNGLE");
+    check(r.until(4000.0, [&] { return juce::String(x.bseq.name) != s0; }), "a BRK SEQ picked: " + juce::String(x.bseq.name));
+    r.run(700.0);
+    r.click(w.m().patterns(), w.tile(2));
+    check(r.until(4000.0, [&] { return x.seq.pat == 2; }), "P3 plays"), r.run(700.0);
+    undo();
+    check(r.until(4000.0, [&] { return juce::String(x.bseq.name) == s0; }), "UNDO on P3: " + s0 + " again (" + juce::String(x.bseq.name) + ")");
     w.lane(Player::KICK);
     const int k0 = x.m.kslot, n1 = steps().size();
     w.thing(8);

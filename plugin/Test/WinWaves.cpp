@@ -27,7 +27,7 @@ void pull(Rig& r, juce::Component& pic, Handle& h, Pt d, int mods = 0) { r.pull(
 void kickPart(Rig& r)
 {
     KickView* k = nullptr;
-    msg([&] { k = new KickView(r.c); });
+    msg([&] { ui::settings().getUserSettings()->setValue("oneKickParts", false); k = new KickView(r.c); });   // (another test may have left it on)
     std::unique_ptr<KickView> own(k);
     r.show(*k, 932, 116);
     check(r.until(6000.0, [&] { return k->picture() != nullptr && r.x.list(ad(1, 77), 0) != nullptr && r.x.list(ad(1, 71), 2) != nullptr && r.x.list(ad(1, 72), 1) != nullptr && r.x.list(ad(1, 69), 2) != nullptr
