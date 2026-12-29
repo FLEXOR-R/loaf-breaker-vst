@@ -473,7 +473,7 @@ private:
     // stems (lbcore lb_audio_ex, 3 a frame, indexed as fifo), resampled as the main one (KICK + DRUMS, BREAK twice)
     std::vector<float> sfifo, schunk, stmp[3];
     SincResampler rsS[2];
-    std::vector<float> gainRamp;
+    float volNow = -1.0f;                // the volume heard: another one is reached in 10 ms at most
     Loudness loud;                       // the master's LUFS and true peak, shown only
 public:
     std::atomic<float> lufsM { -100.0f }, lufsS { -100.0f }, lufsI { -100.0f }, tpDb { -100.0f };

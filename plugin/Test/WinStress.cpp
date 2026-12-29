@@ -746,6 +746,32 @@ int six(const juce::StringArray&)
     h.r.ear = {};
     return 0;
 }
+// VOLUME moved while it plays: no step in the sound (it went from one block to the next at once, a click at each move)
+int volume(const juce::StringArray&)
+{
+    Rig r;
+    std::vector<float> heard;
+    r.ear = [&](juce::AudioBuffer<float>& b, juce::MidiBuffer&, bool after) { if (after) heard.insert(heard.end(), b.getReadPointer(0), b.getReadPointer(0) + b.getNumSamples()); };
+    auto to = [&](float v) { msg([&] { r.p.params.getParameter("volume")->setValueNotifyingHost(v); }); };
+    to(1.0f), r.run(100.0);
+    msg([&] { press(r.p, LB_PLAY); });
+    r.run(600.0);
+    int cut = 0, loud = 0;
+    for (int i = 0; i < 40; ++i) {
+        to(1.0f), r.run(30.0);
+        heard.clear();
+        r.block(), to(0.0f), r.block(), r.block(), r.block();
+        float last = 0.0f, next = 0.0f, after = 0.0f;
+        for (int k = 0; k < 40; ++k) last = juce::jmax(last, std::abs(heard[(size_t) (255 - k)])), next = juce::jmax(next, std::abs(heard[(size_t) (256 + k)]));
+        for (size_t k = 768; k < 1024; ++k) after = juce::jmax(after, std::abs(heard[k]));
+        if (last < 0.05f) continue;
+        ++loud, cut += next < last * 0.1f;
+        check(after <= 0.0f, "VOLUME at 0: nothing is heard a moment later");
+    }
+    check(loud > 10 && cut * 5 < loud, "VOLUME moved cuts the sound in one step: " + juce::String(cut) + " times of " + juce::String(loud));
+    r.ear = {};
+    return 0;
+}
 // a disk that takes no more, a folder that can't be: said, and nothing good written over
 int nodisk(const juce::StringArray&)
 {
@@ -809,5 +835,6 @@ int nodisk(const juce::StringArray&)
 static wins::Test tRounds { "rounds", rounds };
 static wins::Test tBirths { "births", births };
 static wins::Test tSix { "six", six };
+static wins::Test tVolume { "volume", volume };
 static wins::Test tNoDisk { "nodisk", nodisk };
 }

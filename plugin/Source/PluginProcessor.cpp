@@ -154,7 +154,7 @@ void LoafBreakerProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     schunk.assign(3 * 256, 0.0f);
     sfifo.assign((size_t) (maxCore + 1024) * 3, 0.0f);
     for (auto& t : stmp) t.assign((size_t) juce::jmax(samplesPerBlock, 16) + 16, 0.0f);
-    gainRamp.assign((size_t) juce::jmax(samplesPerBlock, 16) + 16, 1.0f);
+    volNow = -1.0f;                      // (the first block at its own volume)
     fifoN = 0;
     interp[0].reset();
     interp[1].reset();
@@ -648,7 +648,11 @@ void LoafBreakerProcessor::block(juce::AudioBuffer<float>& buffer, juce::MidiBuf
     const double ratio = CORE_RATE / hostRate;
     float* outL = buffer.getWritePointer(0);
     float* outR = buffer.getNumChannels() > 1 ? buffer.getWritePointer(1) : nullptr;
-    const float gain = params.getRawParameterValue("volume")->load();
+    // (29 Dec 2026: turned, it went from one block to the next in one step, a click at each. While it moves it is laid on last; still, it is as it always was)
+    const float vol = params.getRawParameterValue("volume")->load();
+    if (volNow < 0.0f) volNow = vol;
+    const bool volMoves = std::abs(volNow - vol) > 0.0f;
+    const float gain = volMoves ? 1.0f : vol;
     // (3 Dec 2026) KICK, DRUMS, BREAK: buses 1-3 when the DAW turned them on; mono stems, the right side a copy
     float* stemOut[3] = { nullptr, nullptr, nullptr };
     for (int c = 0; c < 3; ++c) {
@@ -744,6 +748,13 @@ void LoafBreakerProcessor::block(juce::AudioBuffer<float>& buffer, juce::MidiBuf
             }
         }
     heardOver(outL, outR, n, gain);
+    if (volMoves) {
+        const float st = (float) (1.0 / (0.010 * hostRate));
+        for (int i = 0; i < n; ++i) {
+            volNow += juce::jlimit(-st, st, vol - volNow);
+            for (int c = 0; c < buffer.getNumChannels(); ++c) buffer.getWritePointer(c)[i] *= volNow;
+        }
+    }
     if (bypassed || bypGain != 1.0f) {
         const float to = bypassed ? 0.0f : 1.0f, st = (float) (1.0 / (0.005 * hostRate));
         for (int i = 0; i < n; ++i) {
