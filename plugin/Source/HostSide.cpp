@@ -240,6 +240,7 @@ struct HostSide::Named : public juce::AudioProcessorParameterWithID
     float nowAt = -1.0f;
     // the message thread's
     double gestEnd = 0.0;                        // a hand is on it, for the DAW, until then (0: none)
+    int hands = 0;                               // the window's own hands on it: it doesn't end before they leave
     std::atomic<double> handAt { -1e9 };
     std::atomic<float> said[8];                  // the last values told while a hand turns it: a DAW that says them back changes nothing
     int nSaid = 0;
@@ -482,6 +483,7 @@ struct HostSide::Settings : private juce::Timer
     }
 
     // ---- the message thread's ----
+    static constexpr double HOLD = 350.0;        // (ms a hand stays on after its last turn)
     static bool move(int i) { return i < 3; }    // (KICK, PATTERN, BREAK: one hand's turn that changes many others)
     void timerCallback() override
     {
@@ -495,11 +497,11 @@ struct HostSide::Settings : private juce::Timer
             if (tell[i].exchange(false) && ! q.asked.load()) {
                 if (byHand[i].load() && (n <= 3 || move(i))) {
                     if (q.gestEnd == 0.0) q.beginChangeGesture();
-                    q.gestEnd = t + 350.0;
+                    q.gestEnd = t + HOLD;
                 }
                 say(q, t);
             }
-            if (q.gestEnd != 0.0 && t > q.gestEnd) { q.gestEnd = 0.0; q.endChangeGesture(); }
+            if (q.gestEnd != 0.0 && t > q.gestEnd && q.hands == 0) { q.gestEnd = 0.0; q.endChangeGesture(); }
         }
         stale(t);
     }
@@ -657,6 +659,15 @@ HostSide::HostSide(LoafBreakerProcessor& p) : proc(p) { set = std::make_unique<S
 HostSide::~HostSide() = default;
 int HostSide::count() { return N; }
 juce::AudioProcessorParameter* HostSide::setting(int i) const { return i >= 0 && i < N ? set->p[(size_t) i] : nullptr; }
+// (29 Dec 2026: the window's hand and the value's own were two, one in the other: two begins, and an end while the knob was still held, where a DAW in TOUCH lets go)
+void HostSide::hand(int i, bool on)
+{
+    if (i < 0 || i >= N) return;
+    auto& q = *set->p[(size_t) i];
+    if (on) { if (q.hands++ == 0 && q.gestEnd == 0.0) q.beginChangeGesture(); }
+    else if (q.hands > 0) --q.hands;
+    q.gestEnd = msNow() + Settings::HOLD;
+}
 bool HostSide::movedByHost(int i) const { return i >= 0 && i < N && msNow() - set->p[(size_t) i]->dawAt.load() < 250.0; }
 
 int HostSide::named(lb_xaddr_t a, int knob)

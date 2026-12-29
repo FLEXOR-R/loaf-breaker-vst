@@ -8,6 +8,7 @@
 #include "../Source/win/Grid.h"
 #include "../Source/win/Patterns.h"
 #include "../Source/win/Sheets.h"
+#include <map>
 
 using namespace win;
 using namespace wins;
@@ -15,11 +16,13 @@ namespace
 {
 struct Host : juce::AudioProcessorListener   // the DAW's ear: a hand on a setting, a hand off it
 {
-    int on = 0, off = 0;
+    int on = 0, off = 0, twice = 0;      // (twice: a hand on one that has a hand already, or off one that has none)
+    std::map<int, int> hands;
     void audioProcessorParameterChanged(juce::AudioProcessor*, int, float) override {}
     void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override {}
-    void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor*, int) override { ++on; }
-    void audioProcessorParameterChangeGestureEnd(juce::AudioProcessor*, int) override { ++off; }
+    void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor*, int i) override { ++on; twice += hands[i]++ != 0; }
+    void audioProcessorParameterChangeGestureEnd(juce::AudioProcessor*, int i) override { ++off; twice += hands[i]-- != 1; }
+    int held() const { int n = 0; for (auto& h : hands) n += h.second; return n; }
 };
 struct Open                              // the plugin's own window, as a DAW opens it and shuts it
 {
@@ -106,6 +109,25 @@ int go(const juce::StringArray&)
         msg([&] { w.e.reset(); check(Carry::now() == nullptr, "nothing is carried once the window is gone"); });
         r.up();
         r.run(60.0);
+    }
+    for (int shut = 0; shut < 1; ++shut) {   // a knob turned, then held still: one hand for the DAW, until it leaves
+        Open w(r);
+        Control* k = nullptr;
+        msg([&] { Hand h; h.kind = Hand::Kick, h.n = 0; w.m().take(h); });
+        r.run(900.0);
+        host.on = host.off = host.twice = 0, host.hands.clear();
+        msg([&] { k = w.m().sheet().find({ 1, 80, 0, 0 }, 0); });
+        check(k != nullptr, "the kick's DRIVE is there");
+        if (k == nullptr) break;
+        const auto p = k->getLocalBounds().toFloat().getCentre();
+        r.down(*k, p), r.drag(*k, p.translated(0.0f, -30.0f), 6), r.run(80.0);
+        check(host.held() == 1 && host.twice == 0, "the DAW is told of a hand on DRIVE, once: " + juce::String(host.on) + ", " + juce::String(host.twice) + " wrong");
+        r.run(900.0);
+        check(host.held() == 1 && host.off == 0, "held still, the DAW is told that the hand has left");
+        if (shut) { r.drive(nullptr); msg([&] { w.e.reset(); }); }
+        r.up();
+        r.run(700.0);
+        check(host.held() == 0 && host.twice == 0, (shut ? "the window gone" : "let go") + juce::String(": a hand still on it for the DAW, ") + juce::String(host.on) + " on, " + juce::String(host.off) + " off");
     }
     r.p.removeListener(&host);
     std::printf("lives: %d good, %d wrong\n", oks, fails);

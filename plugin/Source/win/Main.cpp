@@ -185,7 +185,7 @@ Main::Main(P& p) : proc(p), x(p), line(std::make_unique<HelpLine>()), c { p, x, 
     };
     // (a knob's gesture is the DAW's too, when it automates that one)
     x.onGesture = [&p](XModel::Ad a, int k, bool begin) {
-        if (const int i = p.hostSide->named(a, k); i >= 0) { auto* s = p.hostSide->setting(i); if (begin) s->beginChangeGesture(); else s->endChangeGesture(); }
+        p.hostSide->hand(p.hostSide->named(a, k), begin);
     };
     // what was in hand when it was shut
     if (proc.seen.kind >= 0) h = { (Hand::Kind) proc.seen.kind, proc.seen.n, proc.seen.sub, proc.seen.group }; else h = { Hand::Break };
