@@ -3,6 +3,7 @@
 // the processor calls it under its lock.
 #pragma once
 #include <juce_core/juce_core.h>
+#include <atomic>
 #include <cstdint>
 #include "lbcore.h"
 
@@ -12,6 +13,7 @@ public:
     Core() = default;
     ~Core();
     bool load(juce::String& error);      // a fresh copy of the library, not yet booted
+    inline static std::atomic<int> refuse { 0 };   // (the checks': how many copies are said to be refused)
     bool loaded() const { return lib != nullptr; }
     void unload();
 

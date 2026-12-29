@@ -15,8 +15,17 @@ using wins::same;
 using wins::msg;
 using Pt = juce::Point<float>;
 XModel::Ad ad(int kind, int a, int b = 0, int c = 0) { return XModel::ad(kind, a, b, c); }
-juce::String val(Rig& r, XModel::Ad a, int k) { juce::String s; msg([&] { s = r.x.val(a, k); }); return s; }
+juce::String val(Rig& r, XModel::Ad a, int k)
+{
+    juce::String s, was;
+    msg([&] { s = r.x.val(a, k); });
+    if (wins::slowness() > 1.0)          // (a machine lent, slow: a value is read once it has been the same for a quarter of a second)
+        for (int same = 0, i = 0; same < 5 && i < 60; ++i) { r.run(20.0); was = s; msg([&] { s = r.x.val(a, k); }); same = s == was ? same + 1 : 0; }
+    return s;
+}
 double num(Rig& r, XModel::Ad a, int k) { return XModel::read(val(r, a, k)).v; }
+// (a machine that is busy answers a value a moment after the hand)
+bool soon(Rig& r, XModel::Ad a, int k, bool (*f)(double)) { return r.until(2000.0, [&] { return f(XModel::read(r.x.val(a, k)).v); }); }
 Pt mid(Handle& h) { Pt q; msg([&] { q = h.where(); }); return q; }
 void put(Rig& r, XModel::Ad a, int k, const juce::String& v) { msg([&] { r.x.begin(a, k); r.x.setText(a, k, v); r.x.end(a, k); }); r.run(60.0); }
 std::vector<float> data(Curve& q) { std::vector<float> d; msg([&] { d = q.data(); }); return d; }
@@ -85,7 +94,7 @@ void eqPart(Rig& r)
     r.run(200.0);
     r.pull(*q, mid(*q->band(1).ring), { -40.0f, -40.0f });
     r.run(300.0);
-    check(num(r, ad(1, 92, 0, 2), 0) > 3.0, "KICK EQ, its MID: " + val(r, ad(1, 92, 0, 2), 0) + " at " + val(r, ad(1, 92, 0, 2), 1));
+    check(soon(r, ad(1, 92, 0, 2), 0, [](double v) { return v > 3.0; }), "KICK EQ, its MID: " + val(r, ad(1, 92, 0, 2), 0) + " at " + val(r, ad(1, 92, 0, 2), 1));
     r.show(*e, 640, 520, 1.5f);
     r.skin(5);
     r.run(120.0);
@@ -177,7 +186,7 @@ void kickPart(Rig& r)
         msg([&] { m = q->bar(2)->getLocalBounds().getCentre().toFloat(); });
         r.pull(*q->bar(2), m, { 0.0f, 30.0f });
         r.run(200.0);
-        check(num(r, a, 2) < -20.0, "the 4TH pulled down in its column: " + val(r, a, 2));
+        check(soon(r, a, 2, [](double v) { return v < -20.0; }), "the 4TH pulled down in its column: " + val(r, a, 2));
         auto d = data(*q);
         const double fund = harmonic(d.data() + 4, 128, 1);
         near(fund, 1.0, 0.01, "HARM: the body itself unchanged");
@@ -721,7 +730,7 @@ void mixPart(Rig& r)
         check(worst < 1.0, "DUCK against the engine's own steps at seven places: " + juce::String(worst, 2) + " dB");
         pulled(r, *q, *q->deep, { 0.0f, -22.0f }, "DUCK");
         r.up();
-        check(num(r, a, 0) < 80.0, "less of it: " + val(r, a, 0));
+        check(soon(r, a, 0, [](double v) { return v < 80.0; }), "less of it: " + val(r, a, 0));
         pulled(r, *q, *q->back, { 30.0f, 0.0f }, "RELEASE", false);
         r.png("curves_duck_pull", 2.0f);
         r.up();
@@ -851,7 +860,7 @@ void mixPart(Rig& r)
         pulled(r, *q, *q->level[1], { 0.0f, 25.0f }, "BRK MIX, SNARE");
         r.png("curves_brkmix", 2.0f);
         r.up();
-        check(num(r, a, 1) < -3.0, "the snares lower: " + val(r, a, 1));
+        check(soon(r, a, 1, [](double v) { return v < -3.0; }), "the snares lower: " + val(r, a, 1));
         r.pull(*q, mid(*q->level[2]), { 0.0f, 150.0f });
         r.run(60.0);
         same(val(r, a, 2), "OFF", "the hats pulled down to none");
@@ -1067,10 +1076,10 @@ void dropPart(Rig& r)
     pulled(r, *q, *q->riser, { 0.0f, -12.0f }, "RISER");
     r.png("curves_drop_pull", 2.0f);
     r.up();
-    check(num(r, s, 1) > 100.0, "RISER up: " + val(r, s, 1));
+    check(soon(r, s, 1, [](double v) { return v > 100.0; }), "RISER up: " + val(r, s, 1));
     r.pull(*q, mid(*q->crash), { 0.0f, 14.0f });
     r.run(60.0);
-    check(num(r, a, 3) < 100.0, "CRASH down: " + val(r, a, 3));
+    check(soon(r, a, 3, [](double v) { return v < 100.0; }), "CRASH down: " + val(r, a, 3));
     // pressed while it plays: where the build is, moving; the rest of it stands still
     put(r, b, 0, "1"), put(r, b, 3, "1/8");
     auto play = [&] { r.p.send(P::CmdButton, LB_PLAY, 1); r.run(40.0); r.p.send(P::CmdButton, LB_PLAY, 0); r.run(40.0); };

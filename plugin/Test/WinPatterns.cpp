@@ -112,7 +112,13 @@ int go(const juce::StringArray& args)
     same(h.chain(), "2 3 5 5", "two taken out: four places again");
     msg([&] { g->unlink(0); g->unlink(0); g->unlink(0); });
     same(h.chain(), "", "all taken out: empty");
-    msg([&] { g->link(8, 0); g->link(8, 1); g->link(8, 2); });
+    r.run(500.0);
+    msg([&] {
+        g->link(8, 0), g->link(8, 1);
+        r.x.chains = {};                 // (what the window shows can be a moment behind: the next act begins from what the core has)
+        g->link(8, 2);
+    });
+    same(h.chain(), "1 2 3 3", "three in a row, the window behind: none lost");
     h.set("THEN", 1);
     check(h.chains().then[0] == 1, "THEN NEXT");
     h.set("THEN", 0);
@@ -123,7 +129,7 @@ int go(const juce::StringArray& args)
         ChainMarks m;
         m.load(b);
         const auto q = h.chains();
-        check(m.byHand(q.it[0]) == 3, "a project read back: three of the hand's");
+        check(m.byHand(q.it[0]) == 3, "a project read back: three of the hand's, " + h.chain() + ", " + juce::String(m.byHand(q.it[0])));
         const uint8_t other[8] = { 9, 9, 9, 9, 0, 0, 0, 0 };
         check(m.byHand(other) == 4, "a chain that came from an FM-1: as it is, nothing AUTO");
     }

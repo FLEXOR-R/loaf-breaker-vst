@@ -387,9 +387,12 @@ void Patterns::own(int p, int what, int v)
     c.x.owns[p][what] = (uint8_t) v;     // (shown at once)
     show();
 }
-std::vector<uint8_t> Patterns::byHand() const
+std::vector<uint8_t> Patterns::byHand(bool now) const
 {
-    const auto* it = c.x.chains.it[ch];
+    // (now: as the core has it. 29 Dec 2026: what the window shows can be a moment behind, and a second act quick after the first began from the chain of before)
+    lb_chains_t o;
+    const bool read = now && c.proc.silent(false, [&](Core& k) { k.chains(&o); });
+    const auto* it = read ? o.it[ch] : c.x.chains.it[ch];
     std::vector<uint8_t> v;
     const int n = c.proc.chainMarks.byHand(it);
     for (int i = 0; i < n; ++i) v.push_back((uint8_t) (it[i] - 1));
@@ -414,13 +417,13 @@ void Patterns::write(const juce::String& name, const std::vector<uint8_t>& v)
 }
 void Patterns::link(int at, int p)
 {
-    auto v = byHand();
+    auto v = byHand(true);
     if (at >= (int) v.size()) { if (v.size() > 7) { c.go.say("THE CHAIN IS FULL: EIGHT PATTERNS"); return; } v.push_back((uint8_t) p); } else v[(size_t) at] = (uint8_t) p;
     write("CHAIN C" + juce::String(ch + 1), v);
 }
 void Patterns::unlink(int at)
 {
-    auto v = byHand();
+    auto v = byHand(true);
     if (at < 0 || at >= (int) v.size()) return;
     v.erase(v.begin() + at);
     write("CHAIN C" + juce::String(ch + 1), v);

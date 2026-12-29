@@ -48,13 +48,19 @@ struct Bench
     void act(int i, const juce::String& text) { r.right(*s, mid(i)); r.run(40.0); pick(text); }
     void pick(const juce::String& text)
     {
-        Menu* m = nullptr;
+        // (clicked as a hand does it: on a Mac a branch opens under the resting pointer, and letters typed then are its own)
+        int on = text == "COPY" ? -1 : text == "PASTE" ? -2 : 0;
         Pt q;
-        const int on = text == "COPY" ? -1 : text == "PASTE" ? -2 : 0;
-        msg([&] { m = Menu::now(); if (m != nullptr && on < 0) q = m->line(on).toFloat().getCentre(); });
-        if (m == nullptr) { check(false, "a list opens, for " + text); return; }
-        if (on < 0) r.click(*m, q);
-        else { r.type(text); r.run(20.0); r.key(juce::KeyPress(juce::KeyPress::returnKey)); }
+        Menu* m = nullptr;
+        if (! r.until(2000.0, [] { return Menu::now() != nullptr; })) { check(false, "a list opens, for " + text); return; }
+        msg([&] { m = Menu::now(); });
+        if (int n = 0; msg([&] { n = m->getNumChildComponents(); }), n > 1) r.key(juce::KeyPress(juce::KeyPress::leftKey));   // (a branch: shut)
+        msg([&] {
+            if (on == 0) { on = m->size(); for (int i = m->size(); --i >= 0;) if (m->textOf(i).startsWith(text)) on = i; }
+            q = m->line(on).toFloat().getCentre();
+            check(on < m->size(), "the list has " + text);
+        });
+        r.click(*m, q);
         r.run(80.0);
     }
     void whole() { r.until(20000.0, [&] { return r.p.library->list()->whole && ! r.p.library->busy(); }); r.run(80.0); }
@@ -93,7 +99,7 @@ void files(Bench& b)
     b.act(b.at("SECOND"), "TAKE IT OUT");
     r.until(3000.0, [&] { return ! file.existsAsFile(); });   // (a slow Mac: the list's answer comes after the hand)
     b.whole();
-    check(b.at("SECOND") < 0 && ! file.existsAsFile(), "TAKE OUT: gone from the list and from the folder");
+    check(b.at("SECOND") < 0 && ! file.existsAsFile(), "TAKE OUT: gone from the list and from the folder; " + file.getFullPathName() + (file.existsAsFile() ? " is there" : " isn't") + ", in the list at " + juce::String(b.at("SECOND")) + "; said " + b.go.said.joinIntoString(" / "));
     r.click(*b.part("back"));
     r.run(100.0);
     r.until(3000.0, [&] { return file.existsAsFile(); });
