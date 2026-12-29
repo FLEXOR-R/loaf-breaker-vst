@@ -24,6 +24,7 @@ void check(bool ok, const juce::String& what);       // (a line only when it fai
 void same(const juce::String& got, const juce::String& want, const juce::String& what);
 double nowMs();
 void msg(const std::function<void()>& f);            // done on the message thread
+double slowness();                                   // LBWIN_SLOW: how much longer this machine may take (1: it is not said to be slow)
 // a part the check made goes on the message thread, where the mouse over it is heard, wherever the check lets go of it (29 Dec 2026: deleted on the
 // check's own thread, one Mac run in six fell)
 struct Gone

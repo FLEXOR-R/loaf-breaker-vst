@@ -1,6 +1,9 @@
 #include "Core.h"
 #include "Parts.h"
 #include <mutex>
+#if ! JUCE_WINDOWS
+ #include <dlfcn.h>
+#endif
 
 static juce::String libName()
 {
@@ -96,18 +99,27 @@ bool Core::load(juce::String& error)
     for (auto& f : dir.findChildFiles(juce::File::findFiles, false))
         if (f.getLastModificationTime() < juce::Time::getCurrentTime() - juce::RelativeTime::days(1))
             f.deleteFile();
-    copy = dir.getChildFile(juce::Uuid().toDashedString() + "-" + libName());   // (28 Dec 2026: a name of its own: the time and a count were the same in two
-                                                                             // programs started in one millisecond, one writing over the core the other had open)
-    if (! copied(src, copy)) {
-        error = "LOAF BREAKER: cannot copy " + src.getFullPathName();
-        return false;
+    // (29 Dec 2026: on a machine with much to do, a copy just made was refused by the system three times in a thousand or so, why is not known: a window without
+    // UNDO for ten seconds, or a plugin without its engine. Made again, a few times, before it is said)
+    for (int go = 0; lib == nullptr; ++go) {
+        copy = dir.getChildFile(juce::Uuid().toDashedString() + "-" + libName());   // (28 Dec 2026: a name of its own: the time and a count were the same in two
+                                                                                 // programs started in one millisecond, one writing over the core the other had open)
+        const bool made = copied(src, copy), refused = refuse.load() > 0 && refuse-- > 0;
+        if (made && ! refused) {
+            lib = std::make_unique<juce::DynamicLibrary>();
+            if (lib->open(copy.getFullPathName())) break;
+            lib.reset();
+        }
+        error = made ? "LOAF BREAKER: cannot load " + copy.getFullPathName() : "LOAF BREAKER: cannot copy " + src.getFullPathName();
+       #if ! JUCE_WINDOWS
+        if (const char* why = made && ! refused ? dlerror() : nullptr) error << ": " << why;
+       #endif
+        copy.deleteFile();
+        copy = juce::File();
+        if (go == 3) return false;
+        juce::Thread::sleep(5 << go);
     }
-    lib = std::make_unique<juce::DynamicLibrary>();
-    if (! lib->open(copy.getFullPathName())) {
-        error = "LOAF BREAKER: cannot load " + copy.getFullPathName();
-        lib.reset();
-        return false;
-    }
+    error = {};
 #define LB_FN(field, name) field = reinterpret_cast<decltype(field)>(lib->getFunction(name)); \
     if (field == nullptr) { error = "LOAF BREAKER: " name " missing in the core"; unload(); return false; }
     LB_FN(abi, "lb_abi") LB_FN(init, "lb_init") LB_FN(ms, "lb_ms") LB_FN(audio, "lb_audio") LB_FN(audioEx, "lb_audio_ex")
