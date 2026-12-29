@@ -272,6 +272,7 @@ public:
     std::function<float(juce::Point<float>)> toX, toY;       // from a place of the picture (its parent's coordinates) to the setting's gauge, 0..1 (left out: 200 px from end to end)
     std::function<juce::Point<float>()> where;               // where it stands, in its parent
     juce::String words;                                      // a box beside it while pulled ("END 180 MS"; "" its value)
+    bool before = false;                                     // that box at its left (what stands at its right is not to be covered)
     int stem = -1, foot = -1;                                // a thin line up to this y of its parent, and one down to that (-1: none)
     std::function<void(juce::Point<float>)> onPull;          // where the hand is, at once: the picture's own drawing follows it
     void place();                                            // put where `where` says (after the values moved, or the size)

@@ -770,7 +770,7 @@ void Handle::place()
     if (foot >= 0) r = r.withBottom(juce::jmax(r.getBottom(), (float) foot));
     if (pulled) {                        // (its box of words beside it, inside the picture)
         const float w = width(words.isNotEmpty() ? words : v->text(), 14.0f, Bold) + 26.0f, all = (float) getParentWidth();
-        r = p.x + w + 4.0f < all ? r.withRight(juce::jmax(r.getRight(), p.x + w)) : r.withLeft(juce::jmin(r.getX(), p.x - w));
+        r = (p.x + w + 4.0f < all && ! before) || p.x - w < 0.0f ? r.withRight(juce::jmax(r.getRight(), p.x + w)) : r.withLeft(juce::jmin(r.getX(), p.x - w));
     }
     setBounds(r.getSmallestIntegerContainer());
     repaint();
@@ -808,7 +808,7 @@ void Handle::paint(juce::Graphics& g)
     if (pulled) {
         const auto w = words.isNotEmpty() ? words : v->text();
         const float tw = width(w, 14.0f, Bold) + 10.0f;
-        const float x = m.x + tw + 14.0f < (float) getWidth() + 1.0f ? m.x + 14.0f : m.x - 14.0f - tw;
+        const float x = (float) getWidth() - m.x > m.x ? m.x + 14.0f : m.x - 14.0f - tw;
         const juce::Rectangle<float> b(x, m.y - 10.0f, tw, 20.0f);
         box(g, b, Role::well, Role::line);
         text(g, w, b, 14.0f, Bold, Role::value, juce::Justification::centred);

@@ -2,8 +2,7 @@
 // in the beat, loaded. One list of what the folders of Documents/LOAF BREAKER hold, what the project has in hand and what the plugin comes with; two equal
 // sounds are one line of it. Its files and its reading are a thread's of its own: whoever asks never waits for a disk.
 #pragma once
-#include "Parts.h"
-#include "Core.h"
+#include "PluginProcessor.h"
 #include <deque>
 #include <functional>
 #include <map>
@@ -41,7 +40,8 @@ struct LibEntry
     juce::StringArray also;                       // the other names it has (a second file ..)
     std::string hay;                              // what the words are looked for in
 };
-struct LibList { std::vector<std::shared_ptr<const LibEntry>> all; int bad = 0; juce::StringArray badNames; uint32_t serial = 0; bool whole = false; };   // (all: by name; whole: every file read)
+struct LibList { std::vector<std::shared_ptr<const LibEntry>> all; int bad = 0; juce::StringArray badNames; uint32_t serial = 0; bool whole = false;
+                 std::set<uint32_t> born; };         // (all: by name; whole: every file read; born: the twenty kicks of a new project, whatever the edition: not changed, only not listed)
 
 struct LibAsk
 {
@@ -54,8 +54,12 @@ struct LibAsk
     enum Order { Name, Date, Used } order = Name; // (Date and Used: the latest first)
 };
 
+// a sound's columns, the FM-1's own bands (Silent.cpp): `frames` of it, stereo at 44.1 kHz, `ms` long, in n columns
+std::shared_ptr<LoafBreakerProcessor::Pic> soundPicture(const float* lr, int frames, int ms, int n);
+
 class Hear;
-class Library : public ProjectPart
+// (a change message, on the message thread, when the list or one of the small pictures asked for is new: nobody has to look by itself)
+class Library : public ProjectPart, public juce::ChangeBroadcaster
 {
 public:
     explicit Library(LoafBreakerProcessor& p);
@@ -63,12 +67,17 @@ public:
 
     // ---- the list (any thread but the audio's; none of them waits) ----
     void look();                                  // the folders and the project read again, by its thread; list() moves when something has
+    void again();                                 // the project alone read again (its sounds, their names), not the folders: after an UNDO, a knob turned
     std::shared_ptr<const LibList> list() const;
     static std::vector<int> find(const LibList& l, const LibAsk& a);   // the places in l.all, in order
     static juce::StringArray tags(const LibList& l);                   // the player's words, once each
     // a kick's picture, PIC columns over a second (lbcore.h lb_pic: five numbers a column: the wave, lows, mids, highs, peak): false: not yet, asked for now. (A pattern's: LibEntry::look)
     static constexpr int PIC = 64;
     bool picture(const LibEntry& e, std::vector<float>& cols);
+    // a kick's or a drum's, as the window's other small ones are (the FM-1's own bands): null: not yet, asked for now, the last one asked first; picsMade() moves as one is
+    // there. Drawn in this part's own core: the one that plays and the window's data know nothing of it
+    std::shared_ptr<const LoafBreakerProcessor::Pic> small(int kind, int sub, uint32_t crc, const std::shared_ptr<const juce::MemoryBlock>& block);
+    uint32_t picsMade() const { return nPics.load(); }
     juce::String said() const;                    // what went wrong with the disk last, "" nothing
     bool busy() const { return todo.load() > 0; } // (its thread has something to do still)
 
@@ -95,6 +104,14 @@ public:
     void keep(const LibSound& s, const juce::String& folder, Then then);
     void keepFrom(int kind, int sub, int place, const juce::String& name, Then then);
     void keepPreset(const juce::String& name, Then then);
+    // files, and folders whole, from anywhere on the disk: copied into the library's own folders (a folder keeps its name there). Nothing is written over: another
+    // sound of the same name has a number after it, the same sound isn't there twice
+    static bool brings(const juce::File& f);      // (its name says one of ours, or it is a folder)
+    void bring(const juce::StringArray& paths, Then then);
+    // a file out of the library: it goes to Documents/LOAF BREAKER/Taken out, never deleted; putBack: where it was
+    void takeOut(const LibEntry& e, Then then);
+    void putBack(Then then);                      // (the last one taken out, then the one before)
+    juce::String takenOut() const;                // its name, "" none
 
     // ---- the project's things by name: its 20 kicks and 64 patterns ----
     juce::String nameOf(int kind, int i) const;   // LibSound::Kick or Pattern; "" the player gave none
@@ -128,7 +145,7 @@ private:
     juce::CriticalSection postLock;
     std::deque<Job> jobs;
     std::atomic<int> todo { 0 };
-    std::atomic<bool> looks { false };
+    std::atomic<bool> looks { false }, agains { false };
     std::shared_ptr<std::atomic<bool>> alive { std::make_shared<std::atomic<bool>>(true) };
     void later(Then then, bool ok, const juce::String& s);   // to the message thread
 
@@ -136,7 +153,7 @@ private:
     struct Raw { LibSound s; uint32_t crc = 0; juce::String facts, folder; juce::StringArray autoTags; juce::int64 date = 0, size = 0; uint8_t look[40] {};
                  std::shared_ptr<const juce::MemoryBlock> block; bool good = false; };
     static bool describe(Core& c, Raw& r);
-    struct Factory { std::vector<Raw> all; std::map<uint32_t, uint32_t> same; };   // (same: a new project's kicks, which are those of the list set by another way)
+    struct Factory { std::vector<Raw> all; std::map<uint32_t, uint32_t> same; std::set<uint32_t> born; };   // (same: a new project's kicks, which are those of the list set by another way)
     static const Factory& factory(Core& c);
     Core bench;                                   // (its thread's: a core that only reads, let go of after a minute)
     bool benchUp();
@@ -148,6 +165,7 @@ private:
     void publish();
     bool write(const LibSound& s, const juce::String& folder, juce::String& what);
     static juce::File home(int kind);
+    std::vector<std::pair<juce::File, juce::File>> gone;   // (dataLock) where each was, where it is
     std::atomic<bool> stale { false };            // (a name or a tag changed: the list made again)
 
     mutable juce::SpinLock listLock;
@@ -160,6 +178,10 @@ private:
     juce::CriticalSection picLock;
     std::map<juce::uint64, std::vector<float>> pics;
     std::vector<std::pair<juce::uint64, std::shared_ptr<const juce::MemoryBlock>>> picAsk;
+    struct SmallAsk { juce::uint64 key; int kind, sub; std::shared_ptr<const juce::MemoryBlock> block; };
+    std::map<juce::uint64, std::shared_ptr<const LoafBreakerProcessor::Pic>> smalls;   // (null: it can't be drawn)
+    std::vector<SmallAsk> smallAsk;
+    std::atomic<uint32_t> nPics { 0 };
 
     // the index (dataLock)
     struct Line { bool star = false; juce::int64 used = 0; juce::String name, tags, rest; };
