@@ -199,6 +199,7 @@ public:
 protected:
     bool opens() const override { return true; }
     void click(const juce::MouseEvent&) override;
+    void right(const juce::MouseEvent&) override;
     juce::AccessibilityRole role() const override { return juce::AccessibilityRole::comboBox; }
 };
 class Choice : public Control            // all its answers in sight, the one it has lit; as many rows as its width asks

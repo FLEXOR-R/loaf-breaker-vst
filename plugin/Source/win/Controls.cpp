@@ -225,7 +225,7 @@ juce::String Control::called(float w, float size, int weight) const { return nam
 juce::String Control::said()
 {
     const auto n = names.isEmpty() ? now.name : names[0];
-    return part.isEmpty() ? n : n.isEmpty() ? part : part + ", " + n;
+    return part.isEmpty() ? n : n.isEmpty() || n == part ? part : part + ", " + n;   // ("SUB, SUB", 29 Dec 2026)
 }
 Help Control::helpNow()
 {
@@ -321,7 +321,7 @@ MenuAsk Control::values(Control& k, ValueRef q)
     juce::StringArray kicks;             // (a list of the twenty kicks by their number, ATTACK FROM's and MORPH's: each with its name)
     const juce::String kickN("KICK ");
     if (l != nullptr && l->contains("KICK 20")) kicks = kicksNamed(k.c.proc);
-    if (l != nullptr) for (int i = 0; i < l->size(); ++i) a.items.push_back({ .text = (*l)[i], .right = kicks.isEmpty() || ! (*l)[i].startsWith(kickN) ? juce::String() : kicks[(*l)[i].getTrailingIntValue() - 1], .act = [me, q, i]() mutable { if (me != nullptr) me->to(q, i); }, .on = i == now });
+    if (l != nullptr) for (int i = 0; i < l->size(); ++i) a.items.push_back({ .text = apart((*l)[i]), .right = kicks.isEmpty() || ! (*l)[i].startsWith(kickN) ? juce::String() : kicks[(*l)[i].getTrailingIntValue() - 1], .act = [me, q, i]() mutable { if (me != nullptr) me->to(q, i); }, .on = i == now });
     a.title = name;
     a.typed = [q](const juce::String& t) { return q->nearest(t); };
     return a;
@@ -539,6 +539,8 @@ void Pick::paint(juce::Graphics& g)
     const auto r = getLocalBounds().toFloat();
     const bool dim = off();
     auto in = r.reduced(kind == Boxed ? 8.0f : 4.0f, 0.0f);
+// (another list in place of its own: the right click's too. KIT's gave the numbers without their names, a rhythm's one empty line, 29 Dec 2026)
+void Pick::right(const juce::MouseEvent& e) { if (open && now.state < 2) open(*this); else Control::right(e); }
     if (kind == Boxed) face(g, r, { .over = over, .down = down, .edge = lit ? Role::value : Role::line }); else { lineOf(g, r, lit, over, down); in = in.withTrimmedBottom(2.0f); }
     icon(g, Icon::down, juce::Rectangle<float>(in.getRight() - (kind == Boxed ? 6.0f : 7.0f), std::round(in.getCentreY()) - 2.0f, kind == Boxed ? 8.0f : 7.0f, 5.0f), col(now.state >= 2 ? Role::faint : Role::dim));
     in = in.withTrimmedRight(11.0f);
@@ -886,7 +888,7 @@ void Handle::right(const juce::MouseEvent& e)
     if (up == nullptr) { Control::right(e); return; }
     MenuAsk a;
     a.title = said();
-    for (auto q : { v, up }) a.items.push_back({ .text = q->name(), .right = q->text(), .later = [this, q] { return values(*this, q).items; } });
+    for (auto q : { v, up }) a.items.push_back({ .text = q->name(), .right = apart(q->text()), .later = [this, q] { return values(*this, q).items; } });
     v->list(), up->list();
     a.items.push_back({ .text = "AS IT CAME", .act = [this, e] { twice(e); }, .rule = true });
     const auto m = middle().toInt();

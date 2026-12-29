@@ -509,8 +509,7 @@ void SheetView::make()
         if (k->square != nullptr) k->square->role = q.role;
         auto dress = [&](Control& w, const Set& s) {
             w.names = shorter(s.n);
-            w.part = isSlot(q) ? juce::String("FX ") + q.title : juce::String(q.title);
-            if (w.part == w.v->name()) w.part = {};
+            w.part = isSlot(q) ? juce::String("FX ") + q.title : juce::String(q.title);   // (said once if it is the setting's own name too, Control::said; DRIVE's list was called HOW MUCH, 29 Dec 2026)
         };
         if (q.head.kind == Set::Dial) {
             auto& d = board.add<win::Dial>(valueOf(c, q.head), q.role, win::Dial::Beside, stage);
