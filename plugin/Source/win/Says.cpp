@@ -222,6 +222,10 @@ constexpr Says SAYS[] = {
     { 2, 0, 0, 0, 2, "HOLD", "Held at full before it dies away." },
     { 2, 0, 0, 0, 3, "CURVE", "How it dies away." },
     { 2, 0, 0, 0, 0, "STYLE", "The style MAKE and MUTATE work in." },
+    { 2, 0, 0, 0, -1, "MAKE", "A new drum in that style, by chance." },
+    { 2, 0, 0, 0, -1, "MUTATE", "This drum, a little different." },
+    { 2, 0, 0, 0, -1, "CLAP IN", "A clap laid on the snare." },
+    { 2, 0, 0, 0, -1, "RESET", "The LAB back to nothing: the drum as before it." },
     // ---- the break ----
     { 3, 5, 0, 0, 0, nullptr, "How loud the break is." },
     { 3, 5, 0, 0, 1, nullptr, "The volume of all your kicks at once." },
