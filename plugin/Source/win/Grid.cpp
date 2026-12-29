@@ -40,6 +40,7 @@ public:
         };
         addChildComponent(offer);
     }
+    ~Area() override { if (mode == Draw || mode == Pitch) s.end(); }   // (29 Dec 2026: the window shut on a hand that draws; else UNDO waits for it for ever)
     bool offers() const { for (auto& l : s.q.mask) for (auto m : l) if (m != 0) return false; return g.shown == Steps::Break || g.shown == Steps::Kick; }
     void offerNow()
     {

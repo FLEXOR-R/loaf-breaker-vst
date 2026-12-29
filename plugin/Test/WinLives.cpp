@@ -159,6 +159,19 @@ int go(const juce::StringArray&)
             check(off < 0, "its key is still down once the window is gone: " + juce::String(off));
         }
     }
+    {   // steps drawn, the button still down, and the window shut: that hand is over, the next one is a step of UNDO of its own
+        Open w(r);
+        juce::Rectangle<int> a, b;
+        msg([&] { a = w.m().grid().cell(1, 1), b = w.m().grid().cell(1, 3); });
+        r.down(w.m().grid(), a.toFloat().getCentre()), r.drag(w.m().grid(), b.toFloat().getCentre(), 4);
+        const int on = r.p.handsOn.load();
+        r.drive(nullptr);
+        msg([&] { w.e.reset(); });
+        r.up();
+        r.run(60.0);
+        check(on == 1, "a hand draws steps: " + juce::String(on));
+        check(r.p.handsOn.load() == 0, "a hand still draws, its window gone: " + juce::String(r.p.handsOn.load()));
+    }
     r.p.removeListener(&host);
     std::printf("lives: %d good, %d wrong\n", oks, fails);
     return 0;
