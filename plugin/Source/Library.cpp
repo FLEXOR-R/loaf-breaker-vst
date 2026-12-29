@@ -634,10 +634,12 @@ void Library::rename(const LibEntry& e, const juce::String& name0)
 bool Library::readProject(std::vector<Held>& v)
 {
     v.clear();
+    const uint32_t since = taken;
     return proc.silent(true, [&](Core& c) {
         char t[64];
         for (int k = 0; k < NK + NP + 3; ++k) {
             Held h;
+            h.since = since;
             h.s.kind = k < NK ? LibSound::Kick : k < NK + NP ? LibSound::Pattern : LibSound::Drum;
             h.s.block.setSize(k < NK ? c.kickSize() : k < NK + NP ? c.patSize() : c.drumSize());
             auto* b = static_cast<uint8_t*>(h.s.block.getData());
@@ -661,6 +663,7 @@ void Library::settle(const std::vector<Held>& now)
         const int i = slot(h.s.kind, h.at);
         if (i < 0) continue;
         auto& n = names[i];
+        if (n.since > h.since) continue;           // (read before the one taken since: it gave it the name of the sound before, for a moment. 29 Dec 2026)
         n.call = h.call;
         if (h.crc != n.crc) {
             if (n.fresh && nowMs() - loadedAt < 3000.0) continue;
@@ -805,6 +808,7 @@ bool Library::take(const LibSound& s, int place)
         names[i].name = flat(s.name, 60);
         names[i].crc = crc;
         names[i].last = s.block;
+        names[i].since = ++taken;
         names[i].fresh = false;
         known[crc] = names[i].name;
     }

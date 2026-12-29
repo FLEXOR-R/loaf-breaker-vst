@@ -524,6 +524,23 @@ int leftovers(const juce::StringArray&)
         check(a == 1 && held() == 0, "a file dropped in is kept by a window that is shut: " + juce::String(a) + ", " + juce::String(held()));
         h.open(), r.run(400.0);
     }
+    {   // a kick taken from the library: its name with it at once, and for good
+        const auto l = p.library->list();
+        std::vector<const LibEntry*> v;
+        for (auto& e : l->all) if (e->kind == LibSound::Kick && e->block != nullptr && e->name.isNotEmpty()) v.push_back(e.get());
+        check(v.size() > 1, "the library has kicks");
+        int wrong = 0;
+        juce::String as;
+        for (int i = 0; i < 40 && v.size() > 1; ++i) {
+            const auto* e = v[(size_t) i % v.size()];
+            msg([&] { p.library->look(); });
+            r.run(1.0 + 7.0 * (i % 9));
+            msg([&] { p.library->take(p.library->sound(*e), 5); });
+            const double t = wins::nowMs();
+            while (wins::nowMs() - t < 150.0) { r.run(6.0); if (const auto n = p.library->nameOf(LibSound::Kick, 5); n != e->name) { ++wrong, as = e->name + " is called \"" + n + "\""; break; } }
+        }
+        check(wrong == 0, juce::String(wrong) + " kicks of 40 taken without their name for a moment: " + as);
+    }
     return 0;
 }
 static wins::Test tLeft { "leftovers", leftovers };
