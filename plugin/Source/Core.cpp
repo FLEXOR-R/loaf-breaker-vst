@@ -1,4 +1,5 @@
 #include "Core.h"
+#include "Parts.h"
 #include <mutex>
 
 static juce::String libName()
@@ -97,7 +98,7 @@ bool Core::load(juce::String& error)
             f.deleteFile();
     copy = dir.getChildFile(juce::Uuid().toDashedString() + "-" + libName());   // (28 Dec 2026: a name of its own: the time and a count were the same in two
                                                                              // programs started in one millisecond, one writing over the core the other had open)
-    if (! src.copyFileTo(copy)) {
+    if (! copied(src, copy)) {
         error = "LOAF BREAKER: cannot copy " + src.getFullPathName();
         return false;
     }

@@ -20,6 +20,7 @@ public:
     enum Job : int8_t { Other = -1, Slices, KickKeys, Effects, MyKeys };
     explicit WhiteJob(XModel& m) : x(m) {}
     static std::shared_ptr<WhiteJob> of(XModel&);   // the same for every part of a window
+    std::function<void(Job)> lost;       // it wouldn't go there (the keys' row says so)
     Job now() const;                     // (Other: a page of the FM-1 where they do something else)
     Job shown() const { return want == Other ? now() : want; }   // where it is going, at once
     bool hasMine() const { return mine; }   // (MY KEYS: a page there is when the machine has it on)
@@ -27,6 +28,7 @@ public:
     void go(Job);
 private:
     void timerCallback() override;
+    void give();
     int tab(const char*) const;
     XModel& x;
     Job want = Other;

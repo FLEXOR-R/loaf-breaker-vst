@@ -79,6 +79,8 @@ struct Rig
     void run(double ms, const std::function<void()>& each = {});   // time goes by, sound and messages
     bool until(double ms, const std::function<bool()>& f);         // (f on the message thread)
     void block();                        // one block, at once
+    std::function<void(juce::AudioBuffer<float>&, juce::MidiBuffer&, bool after)> ear;   // each block: before (what the DAW gives it), after (what comes out)
+    std::atomic<bool> aside { false };   // the sound card is another thread's (it calls block()): run() only lets time go by
     void show(juce::Component& part, int w, int h, float zoom = 1.0f);   // alone in the window, the help line under it; its size in its own units
     void drive(juce::Component* other);  // the hands, the keys and the pictures are another window's from now: the plugin's own editor (null: this one again)
     void skin(int i);                    // 0 LOAF LORD, 1 BLOOD, 2 TOXIC, 3 ICE, 5 PAPER (the user's own setting put back at the end)

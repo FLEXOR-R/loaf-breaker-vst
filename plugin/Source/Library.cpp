@@ -558,9 +558,7 @@ bool Library::writeIndex()
             o << head << "\n";
             for (auto& [k, n] : x) o << k << "\t" << (n.star ? "*" : "") << "\t" << juce::String(n.used) << "\t" << n.name << "\t" << n.tags << (n.rest.isEmpty() ? "" : "\t") << n.rest << "\n";
             f.getParentDirectory().createDirectory();
-            juce::TemporaryFile t(f);
-            { juce::FileOutputStream s(t.getFile()); ok = s.openedOk() && s.write(o.getData(), o.getDataSize()); s.flush(); ok = ok && s.getStatus().wasOk(); }
-            ok = ok && t.getFile().getSize() == (juce::int64) o.getDataSize() && t.overwriteTargetFileWithTemporary();
+            ok = written(f, o.getData(), o.getDataSize());
         }
         between.exit();
     }
@@ -636,10 +634,12 @@ void Library::rename(const LibEntry& e, const juce::String& name0)
 bool Library::readProject(std::vector<Held>& v)
 {
     v.clear();
+    const uint32_t since = taken;
     return proc.silent(true, [&](Core& c) {
         char t[64];
         for (int k = 0; k < NK + NP + 3; ++k) {
             Held h;
+            h.since = since;
             h.s.kind = k < NK ? LibSound::Kick : k < NK + NP ? LibSound::Pattern : LibSound::Drum;
             h.s.block.setSize(k < NK ? c.kickSize() : k < NK + NP ? c.patSize() : c.drumSize());
             auto* b = static_cast<uint8_t*>(h.s.block.getData());
@@ -663,6 +663,7 @@ void Library::settle(const std::vector<Held>& now)
         const int i = slot(h.s.kind, h.at);
         if (i < 0) continue;
         auto& n = names[i];
+        if (n.since > h.since) continue;           // (read before the one taken since: it gave it the name of the sound before, for a moment. 29 Dec 2026)
         n.call = h.call;
         if (h.crc != n.crc) {
             if (n.fresh && nowMs() - loadedAt < 3000.0) continue;
@@ -807,6 +808,7 @@ bool Library::take(const LibSound& s, int place)
         names[i].name = flat(s.name, 60);
         names[i].crc = crc;
         names[i].last = s.block;
+        names[i].since = ++taken;
         names[i].fresh = false;
         known[crc] = names[i].name;
     }
@@ -867,7 +869,7 @@ bool Library::write(const LibSound& s, const juce::String& folder, juce::String&
     juce::InterProcessLock between("LoafBreakerKeep");
     const bool held = between.enter(2000);
     const auto f = dir.createDirectory().wasOk() ? dir.getNonexistentChildFile(stem, KINDS[s.kind].ext, true) : juce::File();
-    const bool ok = f != juce::File() && f.replaceWithData(s.block.getData(), s.block.getSize()) && f.getSize() == (juce::int64) s.block.getSize();
+    const bool ok = f != juce::File() && written(f, s.block);
     if (held) between.exit();
     if (! ok) { what = "IT CAN'T BE WRITTEN IN " + dir.getFullPathName(); return false; }
     r.date = f.getLastModificationTime().toMilliseconds();
@@ -962,7 +964,7 @@ void Library::bring(const juce::StringArray& paths, Then then)
             auto dir = home(k);
             if (folder.isNotEmpty()) dir = dir.getChildFile(legal(folder, "SOUNDS"));
             const auto to = dir.createDirectory().wasOk() ? dir.getNonexistentChildFile(f.getFileNameWithoutExtension(), KINDS[k].ext, true) : juce::File();
-            if (to == juce::File() || ! f.copyFileTo(to)) { ++no; return; }
+            if (to == juce::File() || ! copied(f, to)) { ++no; return; }
             onDisk[to.getFullPathName()] = r;     // (read again by scan(), with its date)
             ++in;
         };

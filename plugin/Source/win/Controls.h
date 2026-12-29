@@ -270,6 +270,7 @@ class Handle : public Control            // what is pulled on a picture: `v` sid
 public:
     enum Shape : uint8_t { Ring, Diamond, Bar };
     Handle(Ctx&, ValueRef sideways, ValueRef up, Role, Shape = Ring);
+    ~Handle() override;
     ValueRef up;
     Shape shape;
     std::function<float(juce::Point<float>)> toX, toY;       // from a place of the picture (its parent's coordinates) to the setting's gauge, 0..1 (left out: 200 px from end to end)
