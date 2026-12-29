@@ -525,17 +525,21 @@ void pictures()
     ask.push_back(hand);
     l.p.picsWant(ask);
     int first = -1, rounds = 0;
+    size_t early = 0;
     const double t = parts::nowMs();
     check(l.until(9000.0, [&] {
         if (l.p.picsIfNew(s, got)) {
             ++rounds;
-            if (first < 0) first = got.count(hand.key()) ? 1 : 0;
+            if (first < 0) first = got.count(hand.key()) ? 1 : 0, early = got.size();
         }
         return got.size() == 21;
     }), "twenty-one pictures (" + juce::String((int) got.size()) + ")");
     std::printf("21 pictures in %.0f ms\n", parts::nowMs() - t);
     check(first == 1, "the kick in hand first, though asked last");
-    check(rounds >= 10, "one a round (" + juce::String(rounds) + ")");
+    // (29 Dec 2026: drawn one after the other without a rest between two, each told as soon as it is there: how many looks that takes is the machine's; a
+    // second with nothing, then the lot, is what must not be)
+    const double took = parts::nowMs() - t;
+    check((rounds >= 2 && early < 21) || took < 1000.0, "told as they are drawn, not all at the end (" + juce::String((int) early) + " first, " + juce::String(rounds) + " looks)");
     lb_model_t m {};
     uint32_t ms = 0;
     l.p.modelIfNew(ms, m);
