@@ -1,6 +1,7 @@
 #include "Served.h"
 #include "Ui.h"
 #include "PluginEditor.h"
+#include "win/Editor.h"
 #include "Exporter.h"
 #include "Fm1State.h"
 #include "Fm1Ear.h"
@@ -1076,7 +1077,7 @@ void LoafBreakerProcessor::breakStep(int dir)
     breakGo(order[(size_t) next]);
 }
 
-juce::AudioProcessorEditor* LoafBreakerProcessor::createEditor() { return new LoafBreakerEditor(*this); }
+juce::AudioProcessorEditor* LoafBreakerProcessor::createEditor() { return new win::Editor(*this); }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new LoafBreakerProcessor(); }
 
