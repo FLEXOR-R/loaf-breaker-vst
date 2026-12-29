@@ -55,7 +55,8 @@ static int it_load(const uint8_t *img, uint32_t n, it_side_t *o)   /* its kicks 
     if (k.S || (k.S = (settings_t *)sy_ob(1, OBJ_SETTINGS, sizeof(settings_t))) != 0)
         k.S->pitch = 0, k.S->bta_on = 0, k.S->mel_vol = 0, k.S->tut = 0;
     {
-        uint8_t *b = sy_ob(1, OBJ_KLAB, sizeof(klab_obj_t) + sizeof(set2_t));
+        uint8_t *b = sy_ob(1, OBJ_KLAB, sizeof(klab_obj_t) + offsetof(set2_t, ltok) + 1u);   /* (29 Dec 2026: shorter on 0.9.137 and before; asked whole,
+                                          * its marks and its breaks' names stayed in: "its settings" were never the same. What is after its end isn't compared) */
         set2_t *s2 = b ? (set2_t *)(b + sizeof(klab_obj_t)) : 0;
         if (s2 && s2->magic == S2_MAGIC) {
             s2->un_tag = s2->un_base = s2->un_n = 0u;

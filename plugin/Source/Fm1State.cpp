@@ -87,7 +87,12 @@ void Fm1State::timerCallback()
     const double k = Fm1Link::patience, t = nowMs();
     const int ms = juce::jmax(5, juce::roundToInt((busy ? 100.0 : 250.0) * k));
     if (getTimerInterval() != (seen ? ms : 1000)) startTimer(seen ? ms : 1000);
-    if (! seen) return;                                      // (nobody looks at it)
+    if (! seen) {                                            // (nobody looks at it: only is it still the one that was read? Unplugged, changed and plugged in again
+        bool was;                                            // behind a shut window, it was said the same as here: 29 Dec 2026)
+        { const juce::ScopedLock sl(c); was = last != nullptr; }
+        if (was) cable();
+        return;
+    }
     if (t - listed >= 1000.0 * k) { listed = t; cable(); }
     if (nextLook > 0.0 && t >= nextLook && ! busy && isThere && ! proc.controller()) { nextLook = 0.0; look(); }
     LoafBreakerProcessor::HistView h;
@@ -224,7 +229,7 @@ Fm1State::Now Fm1State::make()
                       "It asks RESTORE FROM USB: SEL takes it, HOME says no and nothing changes." + (n.seconds >= 0 ? " " + juce::String(n.seconds) + " s left." : juce::String()), Act::How, "HOW");
         case PhaseOf::Restarting: case PhaseOf::Checking:
             return is(At::Restart, Tone::Busy, ph == PhaseOf::Checking ? "CHECKING" : "IT RESTARTS",
-                      "The FM-1 took it. It is read back, to be sure of what it has: about ten seconds.");
+                      "Gone after the question, as SEL makes it. It is read back, to be sure of what it has: about ten seconds.");
         case PhaseOf::Reading:
             n.percent = desk.percent;
             return is(At::Reading, Tone::Busy, "READING " + juce::String(juce::jmax(0, desk.percent)) + "%", "Nothing changes on the FM-1.", Act::Cancel, "CANCEL");
@@ -245,7 +250,8 @@ Fm1State::Now Fm1State::make()
             case Why::NotTaken: case Why::NotAsSent: return is(At::Failed, Tone::Wrong, "NOT AS SENT", why, Act::Again, "SEND AGAIN");
             case Why::NotBack: return is(At::Failed, Tone::Wrong, "NOT CHECKED", why, Act::Compare, "READ IT");
             case Why::WentAway: return is(At::Failed, Tone::Wrong, "IT WENT AWAY", why, isThere ? Act::Again : Act::Nothing, isThere ? "TRY AGAIN" : "");
-            case Why::Done: return is(At::Failed, Tone::Look, "LOOK FIRST", why, Act::Compare, "COMPARE");
+            case Why::Done: if (! desk.kept()) return is(At::Failed, Tone::Wrong, "NO COPY KEPT", why, Act::Again, "TRY AGAIN");
+                return is(At::Failed, Tone::Look, "LOOK FIRST", why, Act::Compare, "COMPARE");
             default: return is(At::Failed, Tone::Wrong, "IT DIDN'T WORK", why, Act::Again, "TRY AGAIN");
         }
     }

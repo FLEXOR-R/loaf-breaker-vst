@@ -108,7 +108,7 @@ Fm1Panel::Stage::Shown Fm1Panel::Stage::make()
             return q;
         case At::Restart:
             steps();
-            q.on = 2, q.done = 2, q.sel = 0, q.t[0] = "IT HAS ALL OF IT", q.t[1] = "SEL WAS PRESSED", q.say[1] = {}, q.say[0] = {};
+            q.on = 2, q.done = 2, q.sel = 0, q.t[0] = "IT HAS ALL OF IT", q.say[1] = {}, q.say[0] = {};   // (gone after its question: SEL, or its cable; which one, its reading says)
             if (n.word == "CHECKING") q.t[2] = "IT IS READ AGAIN", q.say[2] = { "AND COMPARED WITH", "WHAT WAS SENT." };
             else q.say[2] = { "ABOUT TEN SECONDS.", "DON'T UNPLUG IT." };
             return q;

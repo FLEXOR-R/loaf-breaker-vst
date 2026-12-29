@@ -161,6 +161,37 @@ static void across(const uint8_t *fm1, uint32_t n)   /* an FM-1's save (its own 
     }
     free(flash);
 }
+static uint32_t crc(const uint8_t *q, uint32_t n)
+{
+    uint32_t c = 0xFFFFFFFFu, k;
+    while (n--)
+        for (c ^= *q++, k = 0; k < 8u; k++)
+            c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
+    return ~c;
+}
+static void w32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v, p[1] = (uint8_t)(v >> 8), p[2] = (uint8_t)(v >> 16), p[3] = (uint8_t)(v >> 24); }
+static const uint8_t *klab(const uint8_t *b)   /* its last object (OBJ_KLAB: set2 in it) */
+{
+    uint32_t at = 16, i;
+    for (i = 0; i < 19u; i++)
+        at += 8u + (b[at + 2] | (uint32_t)b[at + 3] << 8);
+    return b + at + 8;
+}
+static uint32_t shorter(const uint8_t *b, uint8_t *o)   /* a backup as LOAF BREAKER 0.9.137 makes one: kfxm, dx, set2 end sooner */
+{
+    uint32_t at = 16, w = 16, i;
+    memcpy(o, b, 16);
+    for (i = 0; i < 20u; i++) {
+        uint32_t n = b[at + 2] | (uint32_t)b[at + 3] << 8, m = i == 16u ? 3256u : i == 17u ? 772u : i == 19u ? 3800u : n;
+        m = m < n ? m : n;
+        memcpy(o + w, b + at, 2), memcpy(o + w + 8, b + at + 8, m);
+        o[w + 2] = (uint8_t)m, o[w + 3] = (uint8_t)(m >> 8);
+        w32(o + w + 4, crc(o + w + 8, m));
+        at += 8u + n, w += 8u + m;
+    }
+    w32(o + w, crc(o, w));
+    return w + 4u;
+}
 /* an FM-1's backup (made in the firmware's simulator: every kind of setting used, five patterns with a KICK and a BREAK of their own,
  * KICK KEYS' banks, SPACE, WAVE, MID EQ and GLUE, MOTEUR 2's kicks; FM1_OWN the same on an FM-1 with two breaks of its own, the
  * sixth's number after them) into the VST and out again: byte for byte fm1_full.bak's, whose FM-1 has none of its own. fm1_full is a
@@ -217,6 +248,12 @@ static int trip(const char *file)
             lb_ms(i % 15u == 0u);
         m2 = lb_fm1_export_for(in, n, two, sizeof two, rep, sizeof rep);
         check(m && !r && m2 == m && !memcmp(two, out, m) && lb_fm1_edition(out, m) == lb_fm1_edition(in, n), "for the FM-1 it came from: the same twice, its firmware's numbers");
+        /* (29 Dec 2026) the same FM-1 on 0.9.137, its save shorter (its own lengths): its breaks' names are still read, still there */
+        lb_diff_t d;
+        m = n, n = shorter(in, two);
+        check(lb_fm1_diff(in, m, two, n, &d) == 0 && !d.pat[0] && !d.pat[1] && !d.rest, "for an FM-1 on 0.9.137: the same backup, its patterns and settings the same");
+        m = lb_fm1_export_for(two, n, out, sizeof out, rep, sizeof rep);
+        check(m && !memcmp(klab(two) + 3619, klab(out) + 3619, 99) && klab(two)[3619] == 0xD5u, "for an FM-1 on 0.9.137: its own breaks known, kept");
     }
     return bad != 0;
 }
@@ -277,6 +314,15 @@ static void pieces(void)
     check(m && lb_fm1_diff(a, n, b, m, &d) == 0 && d.kick == 1u << 4 && !d.pat[0] && !d.pat[1] && !d.rest, "pieces: another kick on K5, K5 alone");
     m = lb_fm1_put(a, n, &p, 1, b, sizeof b, rep, sizeof rep);
     check(m && lb_fm1_diff(a, n, b, m, &d) == 0 && !d.kick && !d.pat[0] && d.pat[1] == 1u << 7 && !d.rest, "pieces: P1 on P40, P40 alone");
+    {                                    /* (29 Dec 2026) an FM-1 whose P40 has a KICK of its own, a VST without any: it was said the same, and a SEND ALL took it away unsaid */
+        static uint8_t c[90000];
+        uint32_t k;
+        lb_pat_own(39, 0, 5);
+        m = lb_fm1_export(b, sizeof b, rep, sizeof rep);
+        lb_pat_own(39, 0, 0);
+        k = lb_fm1_export_for(b, m, c, sizeof c, rep, sizeof rep);
+        check(k && lb_fm1_diff(b, m, c, k, &d) == 0 && !d.kick && !d.pat[0] && d.pat[1] == 1u << 7 && !d.rest, "pieces: P40's own KICK, the FM-1's alone, P40 told");
+    }
     lb_tempo(3);
     run(100);
     m = lb_fm1_export(b, sizeof b, rep, sizeof rep);

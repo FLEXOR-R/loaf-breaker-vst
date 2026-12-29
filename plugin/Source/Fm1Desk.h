@@ -72,6 +72,7 @@ public:
         bool playing = false;                                // the FM-1 plays: go(l, true) stops it first, go(l) says so and does nothing
         std::vector<Change> picks;                           // (empty: whole)
         Image on, out;                                       // the FM-1 the lists are about; what is sent to it
+        uint32_t project = 0;                                // the project they were made of (Fm1State::project)
     };
     void prepare(const Ask& a, std::function<void(const Lists&)> then);
     void go(const Lists& l, bool stopIt = false);
@@ -109,10 +110,15 @@ public:
     static juce::File kicks() { return home().getChildFile("Kicks"); }
     static juce::File backups() { return home().getChildFile("Backups"); }
     static juce::File homeAt;                                // (the tests': another one)
-    static void keep(const juce::MemoryBlock& image);        // a dated copy, unless it is what the last one has
+    static bool keep(const juce::MemoryBlock& image);        // a dated copy, unless it is what the last one has; false: it could not be written
+    void readWas(const juce::MemoryBlock& image) { copied = keep(image); }   // (the link's: each FM-1 read whole, before anything is done with it)
+    bool kept() const { return copied; }                     // the FM-1 as last read has its dated copy: without it nothing goes to it (29 Dec 2026: a full disk, and
+                                                             // the send went on over what nobody had kept)
+    static juce::String notKept();                           // why, in words
     static juce::Array<juce::File> copies();                 // the dated copies, the newest first
     static juce::String when(const juce::File& copy);        // "28 Dec 2026  18:42"
     static juce::StringArray notThere(const juce::String& report);   // exportFm1's report: the breaks the FM-1 doesn't have, and what plays there instead
+    static juce::MemoryBlock asItKeeps(const juce::MemoryBlock& sent, const juce::MemoryBlock& back);   // what was sent, as long as the FM-1's own firmware keeps it
     juce::String differs(const juce::MemoryBlock& a, const juce::MemoryBlock& b);   // "K4, P12, its settings"; empty: the same
 
 private:
@@ -123,12 +129,15 @@ private:
     void took(const juce::MemoryBlock& i, bool isFile);
     void fetch(std::function<void()> then, bool toSend = false);   // the FM-1 read (img it), then (toSend: it can't be playing)
     void sendImage(const juce::MemoryBlock& b, Image seen = {});   // a backup to the FM-1 as it is
-    void sendWhole(Image seen);
+    void sendWhole(Image seen, Image shown = {});            // (shown: what the lists said goes: that, whatever is turned or opened here since)
+    bool elsewhere(bool said = false);                       // another project was opened in this plugin since it was asked for (said: told, ended)
     void getWhole(Image seen);
     void applyOn(Image seen);                                // the plan, on the FM-1 as it was then
     bool moved(const Image& seen);                           // it isn't as it was seen any more: said, stopped
     void said(Lists& l, const juce::MemoryBlock& out);       // (the lists of a send: `out` in the place of l.on)
     void taken(Lists& l, const juce::MemoryBlock& from);
+    void itsAge(Lists& l);                                   // (an older firmware: what of a kick it can't keep, said)
+    void itsBreaks(Lists& l);                                // (a CUSTOM beside everybody's plugin: its breaks, said)
     Lists make(const Ask& a, const Image& on, const juce::String& asOf);
     Sides table(const Image& there, const juce::String& asOf);
     void same(const std::vector<Change>& v, bool whole);     // (to Fm1State: these are now the same on both sides)
@@ -144,7 +153,8 @@ private:
     bool asided = false;                                     // (the manager's plan put by while one of the short ways goes)
     Image img;
     lb_list_t have1 {};
-    bool file = false, working = false, withFm1 = false, stopFirst = false;
+    bool file = false, working = false, withFm1 = false, stopFirst = false, copied = true;
+    uint32_t opened = 0;                                     // the project it was asked in
     Image had;                                               // the FM-1 before the last send
     std::function<void()> order;
     std::shared_ptr<bool> alive = std::make_shared<bool>(true);

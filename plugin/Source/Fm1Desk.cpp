@@ -38,15 +38,17 @@ juce::String Fm1Desk::when(const juce::File& copy)
     return juce::String(n.substring(8, 10).getIntValue()) + " " + MON[m - 1] + " " + n.substring(0, 4) + "   " + n.substring(11, 13) + ":" + n.substring(14, 16);
 }
 
-void Fm1Desk::keep(const juce::MemoryBlock& image)
+bool Fm1Desk::keep(const juce::MemoryBlock& image)
 {
     const auto dir = backups();
-    if (image.getSize() == 0 || ! dir.createDirectory()) return;
+    if (image.getSize() == 0 || ! dir.createDirectory()) return false;
     const auto had = copies();
     juce::MemoryBlock b;
-    if (! had.isEmpty() && had[0].loadFileAsData(b) && b == image) return;
-    dir.getNonexistentChildFile("FM-1 " + juce::Time::getCurrentTime().formatted("%Y-%m-%d %H-%M-%S"), ".bak", false).replaceWithData(image.getData(), image.getSize());
+    if (! had.isEmpty() && had[0].loadFileAsData(b) && b == image) return true;
+    return dir.getNonexistentChildFile("FM-1 " + juce::Time::getCurrentTime().formatted("%Y-%m-%d %H-%M-%S"), ".bak", false).replaceWithData(image.getData(), image.getSize());
 }
+
+juce::String Fm1Desk::notKept() { return "No copy of what the FM-1 has could be written in " + backups().getFullPathName() + " (a full disk, a folder locked?). "; }
 
 // ------------------------------------------------------------------------------------------------ what is said ---
 void Fm1Desk::tell(const juce::String& t, int pct, bool bad)
@@ -63,6 +65,16 @@ bool Fm1Desk::begin(bool fm1)
     if (working || proc.link.taken()) { tell("One transfer at a time: the last one is not over.", -1, true); return false; }
     working = true;
     withFm1 = fm1;
+    opened = proc.fm1State->project();
+    return true;
+}
+
+// (29 Dec 2026) a DAW opens another project in the same plugin as the FM-1 is read or written: what was asked was of the one before. Nothing of the new one goes
+// for it, nothing comes into the new one, and no exchange is remembered that it never had
+bool Fm1Desk::elsewhere(bool said)
+{
+    if (proc.fm1State->project() == opened) return false;
+    if (said) ended("Another project was opened here meanwhile: nothing was sent or taken. Look again.", true);
     return true;
 }
 
@@ -96,7 +108,7 @@ void Fm1Desk::same(const std::vector<Change>& v, bool whole)
 {
     std::vector<Fm1State::Item> t;
     for (auto& c : v) if (c.kind != 2) t.push_back({ c.kind, c.dst == FM1 ? c.to : c.from, {} });
-    if (whole || ! t.empty()) proc.fm1State->exchanged(t, whole);
+    if ((whole || ! t.empty()) && ! elsewhere()) proc.fm1State->exchanged(t, whole);
 }
 
 void Fm1Desk::fetch(std::function<void()> then, bool toSend)
@@ -105,12 +117,13 @@ void Fm1Desk::fetch(std::function<void()> then, bool toSend)
     const Fm1Link::Need need { toSend, toSend && stopFirst };
     stopFirst = false;
     proc.link.fetch([this, a](int pct, const juce::String& t) { if (*a) tell(t, pct); },
-                    [this, a, then](bool ok, const juce::String& t, const juce::MemoryBlock& i) {
+                    [this, a, then, toSend](bool ok, const juce::String& t, const juce::MemoryBlock& i) {
                         if (! *a) return;
                         if (! ok) { ended(t, true); return; }
                         took(i, false);
                         if (! have()) { ended("The FM-1 sent something that is not a LOAF BREAKER backup.", true); return; }
                         proc.fm1State->read(img);
+                        if (toSend && ! copied) { ended(notKept() + "Nothing was sent.", true); return; }
                         tell(t);
                         then();
                     }, need);
@@ -120,10 +133,12 @@ void Fm1Desk::fetch(std::function<void()> then, bool toSend)
 void Fm1Desk::put(const juce::MemoryBlock& i, const juce::String& after, std::function<void(const juce::String&)> then)
 {
     auto a = alive;
-    had = img;                                               // (just read, and kept in a file too)
+    const auto was = img;                                    // (just read, and kept in a file too)
     proc.link.send(i, [this, a](int pct, const juce::String& t) { if (*a) tell(t, pct); },
-                   [this, a, after, then](bool ok, const juce::String& t, const juce::MemoryBlock& back) {
+                   [this, a, after, then, was](bool ok, const juce::String& t, const juce::MemoryBlock& back) {
                        if (! *a) return;
+                       using W = Fm1Link::Why;               // (what it had before the last send TAKEN: 29 Dec 2026, one refused, HOME, put what it has now in its place)
+                       if (const auto w = proc.link.why(); ok || w == W::NotBack || w == W::NotAsSent) had = was;
                        if (back.getSize()) { took(back, false); if (have()) proc.fm1State->read(img, true); }
                        if (! ok) { ended(t + after, true); return; }
                        then(t);
@@ -135,6 +150,36 @@ lb_diff_t Fm1Desk::diff(const juce::MemoryBlock& x, const juce::MemoryBlock& y)
     lb_diff_t d { 0xFFFFFu, { 0xFFFFFFFFu, 0xFFFFFFFFu }, 1u };   // (not told: all of it)
     proc.fm1Diff(x, y, d);
     return d;
+}
+
+// (29 Dec 2026) an FM-1 on an older firmware (0.9.137, the players' before 1.0) keeps each part of a save up to its own length: what is after it, a kick's
+// MOTEUR 2 or its MID EQ, can't be read back from it. `sent` as it can keep it, each part as long as `back`'s: compared whole, one kick sent to such a one was
+// "not what was sent: K5. Send it again.", for ever
+juce::MemoryBlock Fm1Desk::asItKeeps(const juce::MemoryBlock& sent, const juce::MemoryBlock& back)
+{
+    const auto *a = static_cast<const uint8_t*>(sent.getData()), *b = static_cast<const uint8_t*>(back.getData());
+    const size_t an = sent.getSize(), bn = back.getSize();
+    if (an < 20 || bn < 20 || std::memcmp(a + 4, b + 4, 4) != 0) return sent;
+    auto two = [](const uint8_t* p) { return (size_t) p[0] | (size_t) p[1] << 8; };
+    auto sum = [](const uint8_t* p, size_t n) { uint32_t c = ~0u; while (n--) { c ^= *p++; for (int k = 0; k < 8; ++k) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u))); } return ~c; };
+    juce::MemoryBlock o(a, 16);
+    size_t i = 16, j = 16;
+    bool cut = false;
+    for (size_t k = two(a + 6); k > 0; --k) {
+        if (i + 8 > an || j + 8 > bn || two(a + i) != two(b + j)) return sent;
+        const size_t n = two(a + i + 2), m = two(b + j + 2), w = m > 0 ? juce::jmin(n, m) : n;
+        if (i + 8 + n > an) return sent;
+        cut = cut || w < n;
+        o.append(a + i, 2);
+        const uint32_t c = sum(a + i + 8, w);
+        const uint8_t h[6] = { (uint8_t) w, (uint8_t) (w >> 8), (uint8_t) c, (uint8_t) (c >> 8), (uint8_t) (c >> 16), (uint8_t) (c >> 24) };
+        o.append(h, 6), o.append(a + i + 8, w);
+        i += 8 + n, j += 8 + m;
+    }
+    const uint32_t c = sum(static_cast<const uint8_t*>(o.getData()), o.getSize());
+    const uint8_t h[4] = { (uint8_t) c, (uint8_t) (c >> 8), (uint8_t) (c >> 16), (uint8_t) (c >> 24) };
+    o.append(h, 4);
+    return cut ? o : sent;
 }
 
 juce::String Fm1Desk::differs(const juce::MemoryBlock& x, const juce::MemoryBlock& y)
@@ -154,7 +199,7 @@ void Fm1Desk::read(std::function<void(bool)> then)
     if (! begin()) { if (then) then(false); return; }
     readThen = std::move(then);
     order = [this] { read(); };
-    fetch([this] { ended("FM-1 read, a dated copy kept. Listen to its kicks (>), drag what you want from one side to the other.", false); });
+    fetch([this] { ended((copied ? juce::String("FM-1 read, a dated copy kept.") : "FM-1 read. " + notKept().trimEnd()) + " Listen to its kicks (>), drag what you want from one side to the other.", false); });
 }
 
 bool Fm1Desk::open(const juce::File& bak)
@@ -249,6 +294,7 @@ void Fm1Desk::apply(const juce::File& bak)
 void Fm1Desk::applyOn(Image seen)
 {
     fetch([this, seen] {
+        if (elsewhere(true)) return;
         juce::MemoryBlock out;
         juce::String said;
         if (! build(plan, *img, out, said)) { ended(said, true); return; }
@@ -273,6 +319,11 @@ void Fm1Desk::carry(const juce::String& first)
     juce::StringArray said, bad;
     std::vector<Change> left;
     int kept = 0, in = 0;
+    if (elsewhere()) {                                       // (its part for the FM-1 is done, as it was shown; the rest was for the project that isn't here any more)
+        plan.erase(std::remove_if(plan.begin(), plan.end(), [](const Change& c) { return c.dst == FM1; }), plan.end());
+        ended((first.isEmpty() ? juce::String() : first + " ") + (plan.empty() ? "" : "Another project was opened here meanwhile: nothing was taken into it."), ! plan.empty());
+        return;
+    }
     if (libTo == juce::File() || ! libTo.isDirectory()) { libTo = kicks(); libTo.createDirectory(); }
     for (auto& c : plan) {                                   // (each a file, named after it; the VST's before they are written over)
         if (c.dst != LIB) continue;
@@ -334,13 +385,14 @@ void Fm1Desk::sendAll()
     sendWhole({});
 }
 
-void Fm1Desk::sendWhole(Image seen)
+void Fm1Desk::sendWhole(Image seen, Image shown)
 {
-    fetch([this, seen] {                                           // (read first: which firmware it is on, its own breaks' keys kept)
-        if (moved(seen)) return;
+    fetch([this, seen, shown] {                                           // (read first: which firmware it is on, its own breaks' keys kept)
+        if (moved(seen) || (shown == nullptr && elsewhere(true))) return;
         juce::MemoryBlock out;
         juce::String rep;
-        if (! proc.exportFm1(out, rep, img.get())) { ended(rep.isEmpty() ? juce::String("The VST could not make the FM-1's save: nothing was sent.") : rep, true); return; }
+        if (shown != nullptr) out = *shown;
+        else if (! proc.exportFm1(out, rep, img.get())) { ended(rep.isEmpty() ? juce::String("The VST could not make the FM-1's save: nothing was sent.") : rep, true); return; }
         if (none(diff(*img, out))) { same({}, true); ended("The FM-1 has all of it already. " + rep, false); return; }
         put(out, {}, [this, rep](const juce::String& t) { same({}, true); ended(t + " " + rep, false); });
     }, true);
@@ -356,7 +408,7 @@ void Fm1Desk::getAll()
 void Fm1Desk::getWhole(Image seen)
 {
     fetch([this, seen] {
-        if (moved(seen)) return;
+        if (moved(seen) || elsewhere(true)) return;
         juce::String rep;
         const bool ok = proc.importFm1(*img, rep);
         if (ok) same({}, true);
@@ -464,6 +516,23 @@ void Fm1Desk::said(Lists& l, const juce::MemoryBlock& out)
     }
 }
 
+// (29 Dec 2026) an FM-1 on an older firmware keeps less of a kick than this plugin has (MOTEUR 2, MID EQ): it goes, plays another way there, and nothing said so
+void Fm1Desk::itsAge(Lists& l)
+{
+    if (l.out == nullptr || l.on == nullptr) return;
+    if (const auto less = differs(*l.out, asItKeeps(*l.out, *l.on)); less.isNotEmpty())
+        l.changed.add("This FM-1's LOAF BREAKER is older and doesn't keep all of " + less + ": what it lacks isn't heard there. Updated from the site, it keeps it all");
+}
+
+// (29 Dec 2026) a CUSTOM has breaks of its own, which everybody's plugin doesn't know: the same number is another break there, and nothing said so
+void Fm1Desk::itsBreaks(Lists& l)
+{
+    if (proc.ownEdition() || proc.link.who().edition != 2) return;
+    bool some = l.picks.empty();
+    for (auto& c : l.picks) some = some || c.kind == 1 || (c.kind == 3 && (c.from == LB_PIECE_BREAK || c.from == LB_PIECE_BRKSEQ || c.from == LB_PIECE_DROPS || c.from == LB_PIECE_CHAINS));
+    if (some) l.changed.add("This FM-1 is a CUSTOM, with breaks of its own: where a pattern names a break, another one plays on the other side");
+}
+
 // what is in `from` written over what is here
 void Fm1Desk::taken(Lists& l, const juce::MemoryBlock& from)
 {
@@ -506,7 +575,7 @@ static const char* const BACK = "The FM-1 isn't changed. UNDO brings back what i
 Fm1Desk::Lists Fm1Desk::lists(const std::vector<Change>& picks, const Image& on, Way way)
 {
     Lists l;
-    l.way = way, l.on = on, l.picks = picks;
+    l.way = way, l.on = on, l.picks = picks, l.project = proc.fm1State->project();
     bool to = false, from = false;
     for (auto& c : picks) to = to || c.dst == FM1, from = from || c.dst == VST;
     if (on == nullptr || picks.empty()) { l.what = "Nothing to send or to get."; return l; }
@@ -533,6 +602,8 @@ Fm1Desk::Lists Fm1Desk::lists(const std::vector<Change>& picks, const Image& on,
     l.button = to && from ? "DO IT" : to ? "SEND" : "GET";
     l.then = to ? PRESS : BACK;
     l.playing = to && proc.link.who().playing == 1;
+    itsBreaks(l);
+    itsAge(l);
     l.ok = true;
     return l;
 }
@@ -583,7 +654,9 @@ Fm1Desk::Lists Fm1Desk::make(const Ask& a, const Image& on, const juce::String& 
         l.button = a.way == Way::PutBack ? "PUT IT BACK" : "SEND", l.then = PRESS;
         l.playing = proc.link.who().playing == 1;
     }
-    l.asOf = asOf;
+    if (a.way == Way::SendAll || a.way == Way::GetAll) itsBreaks(l);
+    if (a.way == Way::SendAll) itsAge(l);
+    l.asOf = asOf, l.project = proc.fm1State->project();
     return l;
 }
 
@@ -612,11 +685,12 @@ void Fm1Desk::go(const Lists& l, bool stopIt)
 {
     if (working) { begin(); return; }
     if (! l.ok || l.on == nullptr) { tell(l.what, -1, true); return; }
+    if (l.project != proc.fm1State->project() && l.way != Way::PutBack && l.way != Way::SendFile) { tell("Another project was opened here since this was shown: look again.", -1, true); return; }
     const auto again_ = [this, l] { const bool s = stopFirst; go(l, s); };
     if (l.way == Way::PutBack || l.way == Way::SendFile) { stopFirst = stopIt; sendImage(*l.out, l.on); order = again_; return; }
     if (! begin()) return;
     stopFirst = stopIt;
-    if (l.picks.empty()) { if (l.way == Way::GetAll) getWhole(l.on); else sendWhole(l.on); order = again_; return; }
+    if (l.picks.empty()) { if (l.way == Way::GetAll) getWhole(l.on); else sendWhole(l.on, l.out); order = again_; return; }
     aside = plan, asided = true;
     plan = l.picks;
     bool to = false;

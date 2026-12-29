@@ -165,6 +165,7 @@ void Fm1Panel::fresh()
 void Fm1Panel::compared(const Desk::Sides& s)
 {
     const bool other = s.there != both.there;
+    if (const auto n = c.proc.fm1State->project(); n != project) project = n, said.clear(), moves.clear(), whole = nullptr;   // (another project opened in this plugin: 29 Dec 2026)
     both = s;
     if (bak != nullptr) for (auto& r : both.rows) r.hereMoved = r.thereMoved = false, r.side = Desk::Leave;   // (which is the newer means nothing here)
     ++serial;

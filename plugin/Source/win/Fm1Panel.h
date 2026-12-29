@@ -88,6 +88,7 @@ private:
     std::set<int> wasApart;
     bool inSight = false, waiting = false, dirty = true, going = false, sure = false;
     uint32_t serial = 0;                 // moves with `both`
+    uint32_t project = 0;                // the one the rows, what was said of them and the lists are of
     juce::String readAt;
 
     Board board;
