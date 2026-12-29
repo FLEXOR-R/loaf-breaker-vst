@@ -442,6 +442,38 @@ void aHit(Window& w)                     // a clap that is a hit of a break has 
     const auto c = dials();
     check(c == a, "UNDO: they are back, " + juce::String(c.first));
 }
+juce::Component* within(juce::Component& c, const juce::String& n)
+{
+    for (auto* k : c.getChildren()) { if (k->getName() == n && k->isShowing()) return k; if (auto* q = within(*k, n)) return q; }
+    return nullptr;
+}
+void dropSaid(Window& w)                 // DROP pressed once more brings the drop sooner, as on the FM-1: the help line doesn't say it is called off; STOP calls it off
+{
+    juce::Component* k = nullptr;
+    juce::String s;
+    int at = 0, to = -1;
+    msg([&] { k = within(w.m(), "DROP"); });
+    if (k == nullptr) { check(false, "DROP is on the window"); return; }
+    w.r.run(500.0);
+    auto play = [&](bool on) { bool is = false; msg([&] { is = w.x().m.playing != 0; }); if (is != on) w.r.key(keyOf("space")), w.r.run(100.0); };
+    play(true);
+    auto pat = [&] { int q = -1; msg([&] { q = w.x().seq.pat; }); return q; };
+    w.r.run(700.0), at = pat();
+    w.click(k);
+    check(w.r.until(4000.0, [&] { return w.x().drop.state == 2; }), "DROP: it builds");
+    msg([&] { s = w.m().help().now().sentence; });
+    check(s.contains("sooner") && ! s.contains("called off"), "one more press, the help line says: " + s);
+    w.click(k);
+    check(w.r.until(4000.0, [&] { return w.x().drop.state == 0; }), "it came at the loop's end, four bars weren't over");
+    w.r.run(300.0), to = pat();
+    check(to != at, "and it landed: from P" + juce::String(at + 1) + " into P" + juce::String(to + 1));
+    w.click(k);
+    w.r.until(4000.0, [&] { return w.x().drop.state == 2; });
+    play(false), w.r.run(400.0);
+    play(true), w.r.run(6500.0);
+    check(pat() == to, "stopped, played again: no drop");
+    play(false), w.r.run(300.0);
+}
 void whitesLate(Window& w)               // the same choice while the sound comes late (a DAW's big buffers, a busy machine): it goes there, and stays there
 {
     auto job = WhiteJob::of(w.x());
@@ -475,6 +507,7 @@ int tasks(const juce::StringArray& a)
     kitTwice(w);
     undoneElsewhere(w);
     aHit(w);
+    dropSaid(w);
     return 0;
 }
 }

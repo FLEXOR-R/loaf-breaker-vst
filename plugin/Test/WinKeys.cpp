@@ -107,7 +107,7 @@ int go(const juce::StringArray& args)
     check(r.paints("DROP") <= 40, "the drop's bar alone moves: " + r.painted());
     check(r.paints("black key") == 0, "no black key is painted for it");
     r.click(h.box("DROP"));
-    check(r.until(3000.0, [&] { return r.x.drop.state == 0; }), "one more press: called off");
+    check(r.until(3000.0, [&] { return r.x.drop.state == 0; }), "one more press: it comes sooner");
     play(r, false);
     r.run(300.0);
     r.count();

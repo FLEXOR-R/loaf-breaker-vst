@@ -339,7 +339,8 @@ public:
         const auto& d = c.x.drop;
         Help h { "DROP " + juce::String(d.sel + 1), {}, {}, { "RIGHT CLICK", "THE EIGHT DROPS" }, {} };
         const auto n = d.bars == 0 ? juce::String("The next bar drops") : "The music builds for " + juce::String(d.bars) + (d.bars == 1 ? " bar, then drops" : " bars, then drops");
-        h.sentence = d.state != 0 ? "One more press: it is called off." : n + " into P" + juce::String(d.to + 1) + ".";
+        const bool chained = c.x.m.ch_n > 0 && c.x.m.ch_drop >= 0 && juce::String(c.x.m.pat).startsWithChar('C');   // (a chain's drop waits for its place: one more press changes nothing)
+        h.sentence = d.state == 2 && ! chained ? "One more press: sooner, at the loop's end. STOP: no drop." : d.state != 0 ? "It is coming. STOP: no drop." : n + " into P" + juce::String(d.to + 1) + ".";
         if (d.empty && d.state == 0) h.why = "P" + juce::String(d.to + 1) + " IS EMPTY";
         return h;
     }
