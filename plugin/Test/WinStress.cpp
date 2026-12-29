@@ -524,6 +524,12 @@ int leftovers(const juce::StringArray&)
         check(a == 1 && held() == 0, "a file dropped in is kept by a window that is shut: " + juce::String(a) + ", " + juce::String(held()));
         h.open(), r.run(400.0);
     }
+    {   // the white keys asked for KICK KEYS while the machine is taken elsewhere each time: it gives up, and says so
+        juce::String said;
+        msg([&] { WhiteJob::of(h.m()->ctx().x)->go(WhiteJob::KickKeys); });
+        r.until(20000.0, [&] { p.send(P::CmdButton, LB_LFO, 1), p.send(P::CmdButton, LB_LFO, 0); said = h.m()->help().message(); return said.contains("KICK KEYS: TRY AGAIN"); });
+        check(said.contains("KICK KEYS: TRY AGAIN"), "the white keys give up without a word");
+    }
     {   // a kick taken from the library: its name with it at once, and for good
         const auto l = p.library->list();
         std::vector<const LibEntry*> v;

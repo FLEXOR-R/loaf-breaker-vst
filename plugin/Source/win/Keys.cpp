@@ -54,6 +54,11 @@ void WhiteJob::go(Job j)
     timerCallback();
     if (want != Other) startTimer(30);
 }
+void WhiteJob::give()                    // (it won't: what is lit is what is, and it is said: 29 Dec 2026)
+{
+    stopTimer();
+    if (const auto j = std::exchange(want, Other); lost) lost(j);
+}
 void WhiteJob::timerCallback()
 {
     auto& p = x.proc;
@@ -63,7 +68,7 @@ void WhiteJob::timerCallback()
     // (asked again only when it moved, or when nothing came for half a second)
     if (const juce::String is = juce::String(x.m.dom) + juce::String(x.m.tab_on); is != last) last = is, wait = 0;
     if (--wait > 0) return;
-    if (++tries > 12) { want = Other; stopTimer(); return; }   // (it won't: what is lit is what is)
+    if (++tries > 12) { give(); return; }
     const bool live = std::strcmp(x.m.dom, "LIVE") == 0, arp = std::strcmp(x.m.dom, "ARP") == 0;
     if (want == Effects ? ! arp : ! live) {
         const int b = want == Effects ? LB_ARP : LB_HOME;
@@ -72,7 +77,7 @@ void WhiteJob::timerCallback()
         return;
     }
     const int to = tab(want == Effects ? "EFFECTS" : want == KickKeys ? "KICKS" : want == MyKeys ? "MY KEYS" : "PERFORM");
-    if (to < 0) { want = Other; stopTimer(); return; }
+    if (to < 0) { give(); return; }
     if (to != x.m.tab_on) { p.send(P::CmdTurn, LB_SELECT, to - x.m.tab_on); wait = 18; return; }
     // (HOME, KICKS, its MODE on OFF: the slices still)
     if (std::exchange(replace, false)) p.hand("KICK KEYS: REPLACE", [](Core& k) { return k.kkeysDo(4, 1, 0) != 0; });
@@ -483,9 +488,14 @@ Keys::Keys(Ctx& cc) : c(cc), job(WhiteJob::of(cc.x)), play(cc), board(cc, *this,
     addAndMakeVisible(*dropB);
     for (int i = 0; i < 27; ++i) keys.push_back(std::make_unique<Key>(*this, i)), addAndMakeVisible(*keys.back());
     board.told = [this](const XModel::Moved& m) { told(m); };
+    job->lost = [this](WhiteJob::Job j) {
+        static const char* const N[4] = { "SLICES", "KICK KEYS", "EFFECTS", "MY KEYS" };
+        if (j >= 0) c.go.say(juce::String("THE WHITE KEYS COULDN'T GO TO ") + N[j] + ": TRY AGAIN", Tone::Bad);
+        which->show(), look();
+    };
     look();
 }
-Keys::~Keys() = default;
+Keys::~Keys() { job->lost = {}; }
 juce::Component& Keys::key(int n) const { return *keys[(size_t) juce::jlimit(0, 26, n)]; }
 juce::Component& Keys::named(const juce::String& n) const
 {
