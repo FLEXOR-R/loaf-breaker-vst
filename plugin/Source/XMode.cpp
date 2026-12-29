@@ -471,9 +471,9 @@ struct Curve : Component, private Timer
     void timerCallback() override { const auto s = signature(); if (s != last) { last = s; repaint(); } }
     int64 sig(std::initializer_list<std::pair<Ad, int>> ks)
     {
-        int64 h = 1469598103934665603LL;
-        for (auto& [a, k] : ks) h = (h ^ (int64) m.val(a, k).hashCode64()) * 1099511628211LL;
-        return h;
+        uint64 h = 1469598103934665603ULL;   // (unsigned: it goes round)
+        for (auto& [a, k] : ks) h = (h ^ (uint64) m.val(a, k).hashCode64()) * 1099511628211ULL;
+        return (int64) h;
     }
     static float fx(Rectangle<float> r, double f) { return r.getX() + r.getWidth() * (float) (std::log(f / 20.0) / std::log(1000.0)); }
     static double xf(Rectangle<float> r, float x) { return 20.0 * std::pow(1000.0, (double) ((x - r.getX()) / r.getWidth())); }
@@ -523,9 +523,9 @@ struct EqView : Curve
     }
     int64 signature() override
     {
-        int64 h = held + 7;
-        for (auto& b : bands) h = h * 31 + sig({ { b.a, 0 }, { b.a, 1 }, { b.a, 2 }, { b.a, 3 } });
-        return h;
+        uint64 h = (uint64) (held + 7);
+        for (auto& b : bands) h = h * 31 + (uint64) sig({ { b.a, 0 }, { b.a, 1 }, { b.a, 2 }, { b.a, 3 } });
+        return (int64) h;
     }
     Rectangle<float> area() const { return getLocalBounds().toFloat().reduced(10, 8).withTrimmedBottom(14).withTrimmedLeft(22); }
     float db(const Band& b) { const double v = m.numv(b.a, 0); return std::isnan(v) ? 0.0f : (float) v; }
@@ -1002,9 +1002,9 @@ struct ChaosView : Curve
     using Curve::Curve;
     int64 signature() override
     {
-        int64 h = m.roles.ch_step + 1;
-        for (int k = 0; k < 32; ++k) h = h * 131 + m.roles.ch_heard[k] * 7 + m.roles.ch_rev[k] * 3 + m.roles.ch_rat[k] + m.roles.ch_plain[k] * 11;
-        return h;
+        uint64 h = (uint64) (m.roles.ch_step + 1);
+        for (int k = 0; k < 32; ++k) h = h * 131 + (uint64) (m.roles.ch_heard[k] * 7 + m.roles.ch_rev[k] * 3 + m.roles.ch_rat[k] + m.roles.ch_plain[k] * 11);
+        return (int64) h;
     }
     void paint(Graphics& g) override
     {
@@ -1057,6 +1057,7 @@ struct GainCurve : Curve
         f = num(u.fromFirstOccurrenceOf(" ", false, false));
         return (u.contains("LP") || u.contains("HP") || u.contains("LOW") || u.contains("HIGH")) && ! std::isnan(f) && f > 0;
     }
+    static double depth(const String& a) { const double v = num(a); return std::isnan(v) ? 0.0 : jlimit(0.0, 1.0, v / 100.0); }   // ("OFF"; "": not read yet)
     static double filt(double f, double fc, bool low, double q)
     {
         const double w = f / fc, w2 = w * w;
@@ -1095,12 +1096,12 @@ struct GainCurve : Curve
         double amt = 0, len = 30, ret = 20;
         if (what == CROSS) {
             const String a = m.val(page(PG_MIX, 6), 0);
-            amt = a.trim() == "OFF" ? 0.0 : jlimit(0.0, 1.0, num(a) / 100.0);
+            amt = depth(a);
             len = std::isnan(m.numv(page(PG_MIX, 6), 1)) ? 30.0 : m.numv(page(PG_MIX, 6), 1);
             ret = std::isnan(m.numv(page(PG_MIX, 6), 2)) ? 20.0 : m.numv(page(PG_MIX, 6), 2);
         } else {
             const String a = m.val(page(PG_MIX, 3), 0);
-            amt = a.trim() == "OFF" ? 0.0 : jlimit(0.0, 1.0, num(a) / 100.0);
+            amt = depth(a);
             len = 0.0;
             ret = std::isnan(m.numv(page(PG_MIX, 3), 1)) ? 75.0 : m.numv(page(PG_MIX, 3), 1);
         }
@@ -1191,7 +1192,7 @@ struct SeqGrid : Component, private Timer
     int64 last = 0;
     void timerCallback() override        // (28 Dec 2026: drawn when what it shows changed, not 30 times a second)
     {
-        auto h = [](const auto& x, int64 v) { auto* b = reinterpret_cast<const uint8*>(&x); for (size_t i = 0; i < sizeof x; ++i) v = (v ^ b[i]) * 1099511628211LL; return v; };
+        auto h = [](const auto& x, int64 v) { auto* b = reinterpret_cast<const uint8*>(&x); for (size_t i = 0; i < sizeof x; ++i) v = (int64) (((uint64) v ^ b[i]) * 1099511628211ULL); return v; };
         const int own[5] = { page, selRow, selCol, paintRow, brkStep };
         const int64 now = h(own, h(m.seq, h(m.bseq, 7)));
         if (now != last) { last = now; repaint(); }

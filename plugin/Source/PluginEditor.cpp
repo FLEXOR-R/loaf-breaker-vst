@@ -4432,7 +4432,7 @@ void LoafBreakerEditor::setXMode(bool on)
     xMachine = false;
     machineShow();
     resized();
-    grabKeyboardFocus();
+    if (isShowing()) grabKeyboardFocus();
 }
 
 void LoafBreakerEditor::skinned()

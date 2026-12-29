@@ -702,7 +702,7 @@ Level::Level(Ctx& cc, ValueRef q, Role r, bool up) : Control(cc, std::move(q), r
         const auto full = lane ? mix(col(onFill), juce::Colours::black, 0.38f) : wash(colour, 0.4f), none = lane ? mix(col(onFill), juce::Colours::black, 0.16f) : col(Role::card);
         g.fillAll(none);
         g.setColour(full);
-        if (upright) g.fillRect(0.0f, std::round(h * (1.0f - at)), w, h); else g.fillRect(0.0f, 0.0f, std::round((w + 4.0f) * at) - 2.0f, h);
+        if (upright) g.fillRect(0.0f, std::round(h * (1.0f - at)), w, h); else g.fillRect(0.0f, 0.0f, juce::jmax(0.0f, std::round((w + 4.0f) * at) - 2.0f), h);
         g.setColour(lane ? win::over(col(onFill)) : mix(col(colour), col(Role::value), 0.35f));
         if (upright) g.fillRect(0.0f, std::round(h * (1.0f - hv)), w, h); else g.fillRect(0.0f, 0.0f, std::round(w * hv), h);
     };
