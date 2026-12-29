@@ -486,6 +486,15 @@ void Fm1Desk::said(Lists& l, const juce::MemoryBlock& out)
     }
 }
 
+// (29 Dec 2026) a CUSTOM has breaks of its own, which everybody's plugin doesn't know: the same number is another break there, and nothing said so
+void Fm1Desk::itsBreaks(Lists& l)
+{
+    if (proc.ownEdition() || proc.link.who().edition != 2) return;
+    bool some = l.picks.empty();
+    for (auto& c : l.picks) some = some || c.kind == 1 || (c.kind == 3 && (c.from == LB_PIECE_BREAK || c.from == LB_PIECE_BRKSEQ || c.from == LB_PIECE_DROPS || c.from == LB_PIECE_CHAINS));
+    if (some) l.changed.add("This FM-1 is a CUSTOM, with breaks of its own: where a pattern names a break, another one plays on the other side");
+}
+
 // what is in `from` written over what is here
 void Fm1Desk::taken(Lists& l, const juce::MemoryBlock& from)
 {
@@ -555,6 +564,7 @@ Fm1Desk::Lists Fm1Desk::lists(const std::vector<Change>& picks, const Image& on,
     l.button = to && from ? "DO IT" : to ? "SEND" : "GET";
     l.then = to ? PRESS : BACK;
     l.playing = to && proc.link.who().playing == 1;
+    itsBreaks(l);
     l.ok = true;
     return l;
 }
@@ -605,6 +615,7 @@ Fm1Desk::Lists Fm1Desk::make(const Ask& a, const Image& on, const juce::String& 
         l.button = a.way == Way::PutBack ? "PUT IT BACK" : "SEND", l.then = PRESS;
         l.playing = proc.link.who().playing == 1;
     }
+    if (a.way == Way::SendAll || a.way == Way::GetAll) itsBreaks(l);
     l.asOf = asOf, l.project = proc.fm1State->project();
     return l;
 }

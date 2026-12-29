@@ -135,6 +135,7 @@ private:
     bool moved(const Image& seen);                           // it isn't as it was seen any more: said, stopped
     void said(Lists& l, const juce::MemoryBlock& out);       // (the lists of a send: `out` in the place of l.on)
     void taken(Lists& l, const juce::MemoryBlock& from);
+    void itsBreaks(Lists& l);                                // (a CUSTOM beside everybody's plugin: its breaks, said)
     Lists make(const Ask& a, const Image& on, const juce::String& asOf);
     Sides table(const Image& there, const juce::String& asOf);
     void same(const std::vector<Change>& v, bool whole);     // (to Fm1State: these are now the same on both sides)
