@@ -35,7 +35,7 @@ int run(const juce::File& dir)
     // plugged in: a new FM-1, the public firmware's own content
     juce::MemoryBlock plain;
     juce::String rep;
-    msg([&] { p.exportFm1(plain, rep); });
+    msg([&] { p.hand("OWN", [](Core& c) { return c.patOwn(63, 0, 1) != 0; }); p.exportFm1(plain, rep); });   // (P64's own kick: its save is a whole one, as after a SAVE on it)
     const auto first = plain;
     fp_new();
     check(plain.getSize() > 1000 && fp_save(static_cast<const uint8_t*>(plain.getData()), (uint32_t) plain.getSize()) == 0, "the FM-1 has its save");
@@ -118,7 +118,7 @@ int run(const juce::File& dir)
     mark("differs");
     // all of what goes, in words; what isn't the same there
     const auto cell = [&](const char* name, int i) { auto& q = t.named(name); juce::Rectangle<int> at; msg([&] { at = dynamic_cast<Tabs&>(q).cell(i); }); r.click(q, at.toFloat().getCentre()); r.run(150.0); };
-    { juce::String s; msg([&] { s = t.page->lists().changed.joinIntoString("; "); }); check(br >= 0 && s.contains("isn't on the FM-1"), "P1's break is said not to be there: " + s); }
+    { juce::String s; msg([&] { s = t.page->lists().changed.joinIntoString("; "); }); check(br >= 0 && s.contains("isn't on the FM-1") && ! s.contains("a pattern's own"), "P1's break is said not to be there: " + s); }
     cell("WHAT GOES", 1); r.png("fm1_patterns");
     cell("WHAT GOES", 0);
     r.click(t.named("NOT AS IT IS"));

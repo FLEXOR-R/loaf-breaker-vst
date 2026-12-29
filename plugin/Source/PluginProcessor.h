@@ -304,6 +304,9 @@ private:
     void coreMs();                       // one core millisecond
     void produceCore(int n);             // n more 44.1 kHz frames into the core FIFO
     void sendMidi(uint32_t pkt);
+    static constexpr int ROOM = 224;     // (of the core's 256, the clock's own kept)
+    std::array<uint32_t, 8192> late;     // what waits for its next millisecond
+    int lateN = 0, lateAt = 0, given = 0;
     void block(juce::AudioBuffer<float>&, juce::MidiBuffer&, bool bypassed);
     void hostClock(int numSamples, juce::MidiBuffer& out);   // the host's transport as MIDI clock messages (a project of 0.9.138 or before; else HostSide's)
     void startHere();                    // the core's next block of sound begun at this very sample, what was left of the last one fading out over it

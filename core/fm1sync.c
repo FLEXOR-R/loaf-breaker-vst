@@ -1344,6 +1344,11 @@ int lb_fm1_list(const uint8_t *img, uint32_t n, lb_list_t *o)
     return 0;
 }
 
+int lb_fm1_owns(const uint8_t *img, uint32_t n)
+{
+    return sy_parse(img, n) ? 0 : (sy_sc(1) != 0) | (sy_s2pbp(1) != 0) << 1;
+}
+
 /* VST -> FM-1: the picks written into an FM-1 backup (fetched just before), the rest of it as it was: the new image
  * (to send back with a restore); its length, 0 failed (report: why) */
 uint32_t lb_fm1_put(const uint8_t *fm1, uint32_t n, const lb_pick_t *p, int np, uint8_t *out, uint32_t cap, char *report,

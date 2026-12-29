@@ -44,7 +44,11 @@ private:
     bool dragging = false;
     juce::Point<float> mouse, pressAt;
     // the library
-    struct Entry { juce::File file; bool folder; int depth; };
+    struct Entry
+    {
+        juce::File file; bool folder; int depth;
+        juce::String name() const { return folder ? file.getFileName() : file.getFileNameWithoutExtension(); }   // (a folder's name has no ending: "KICKS 1.0")
+    };
     std::vector<Entry> lib;
     juce::File libSel;                   // (the folder new kicks go into)
     int libTop[2] = { 0, 0 };            // (each deck's scroll)
