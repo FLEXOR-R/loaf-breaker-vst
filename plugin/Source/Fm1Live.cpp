@@ -306,7 +306,7 @@ void Fm1Live::answered(bool ok, const std::vector<uint8_t>& a)
     const auto q = asked;
     asked = Q::None;
     if (! ok) {
-        if (++misses >= 4) { silent = true; proc.link.cancel(); return; }
+        if (proc.link.mute || ++misses >= 4) { silent = true; proc.link.cancel(); return; }
         // (heard or not? its page looked at again: what isn't as here is turned there)
         if (q == Q::Turn || q == Q::Band || q == Q::Look) { bandAt.erase(askedAd.a); if (q != Q::Band) look(askedAd), mending = true; }
         next();
@@ -416,7 +416,7 @@ void Fm1Live::timerCallback()
     const double t = nowMs();
     LoafBreakerProcessor::HistView h;
     if (proc.histIfNew(histSeen, h)) histAt = t;
-    if (histAt > 0.0 && t - histAt > 200.0 && todo.empty() && t - quiet > 1000.0 && looks.empty() && ! mend.is) {
+    if (histAt > 0.0 && t - histAt > 200.0 && todo.empty() && t - quiet > 1000.0 && looks.empty() && ! mend.is && (asked == Q::None || asked == Q::Ask)) {   // (nor a look still to be answered: what it finds is a knob's)
         // (something changed that no knob turned: is the kick another?)
         histAt = 0.0;
         lb_model_t m {};

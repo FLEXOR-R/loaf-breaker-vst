@@ -204,15 +204,44 @@ static void live(P& p, juce::String& text, Holds holds, Kick kick)
     msg([&] { v.follow(); });
     check(until([&] { return (n.at == L::At::Same || (n.at == L::At::Parted && n.sendFirst)) && ! n.canFollow; }, 20000.0), "made to follow, as far as knobs go: " + n.word + " / " + n.text);
     msg([&] { p.history(P::HistUndo); });
-    is(L::At::Same, "SAME", "undone: the same again");
+    // (followed knob by knob to another kick and back: a value between two steps may not be reached again, and it says so: 29 Dec 2026)
+    const auto asFar = [&] { return n.at == L::At::Same || (n.at == L::At::Parted && n.sendFirst && n.text.contains("don't stop there")); };
+    check(until(asFar, 20000.0), "undone: the same again, as far as knobs go: " + n.word + " / " + n.text);
     juce::Thread::sleep(900);
     msg([&] { p.xTurn({ 1, 65, 0, 0 }, 0, 2); });            // (MAKE's BASE)
-    check(until([&] { return n.at == L::At::Parted; }) && n.text.contains("MAKE"), "MAKE isn't live, and it is said: " + n.word + " / " + n.text);
+    check(until([&] { return n.at == L::At::Parted && n.text.contains("MAKE"); }), "MAKE isn't live, and it is said: " + n.word + " / " + n.text);
     msg([&] { p.history(P::HistUndo); });
-    is(L::At::Same, "SAME", "undone too");
+    check(until(asFar, 20000.0), "undone too: " + n.word + " / " + n.text);
     msg([&] { v.off(); });
     is(L::At::Off, "LIVE IS OFF", "off");
     over([&] { p.desk.getAll(); });
+
+    // answers that come after their time (29 Dec 2026): each is of its own page, none is taken for the next one's
+    for (int i = 0; i < 3; ++i) {
+        M.late = 130;                                        // (it waits 88 here)
+        on();
+        if (! is(L::At::Same, "SAME", "on, with answers that come late")) { M.late = 0; break; }
+        for (int j = 0; j < 60; ++j) { msg([&] { p.xTurn(x[(size_t) r.nextInt((int) x.size())].ad.a == 65 ? lb_xaddr_t { 1, 80, 0, 0 } : lb_xaddr_t { 1, 92, 0, (uint8_t) r.nextInt(5) }, r.nextInt(4), r.nextInt(21) - 10); }); juce::Thread::sleep(3); }
+        landed();
+        is(L::At::Same, "SAME", "turned, with answers that come late");
+        M.late = 0;
+        const auto mine = kick(nullptr, k);
+        juce::MemoryBlock its2 { mine.getSize() };
+        itself([&] { B.c.kickRead(nullptr, 0, k, static_cast<uint8_t*>(its2.getData())); });
+        // (the KICK EQ's eight, two bytes each at 306: a detent at a time here, all at once there, rounded apart by one 65535th at most)
+        juce::String off;
+        for (size_t z = 0; z < mine.getSize(); ++z) {
+            if (its2[z] == mine[z]) continue;
+            const size_t e = z & ~(size_t) 1;
+            const auto two = [&](const juce::MemoryBlock& m) { return (int) (uint8_t) m[e] | (int) (uint8_t) m[e + 1] << 8; };
+            if (z >= 306 && z < 322 && std::abs(two(its2) - two(mine)) <= 1) continue;
+            off << " " << (int) z << ":" << (int) (uint8_t) mine[z] << "/" << (int) (uint8_t) its2[z];
+        }
+        check(off.isEmpty(), "late or not, the kick it plays is the one here" + off);
+        msg([&] { v.off(); });
+        is(L::At::Off, "LIVE IS OFF", "off");
+        over([&] { p.desk.getAll(); });
+    }
 
     // it goes away, in a turn, in the save; back as it was
     for (int at : { 3, 60 }) {

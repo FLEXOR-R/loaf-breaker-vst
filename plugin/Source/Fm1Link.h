@@ -65,6 +65,7 @@ public:
     void send(const juce::MemoryBlock& image, Progress p, Done d);   // a restore
     // LIVE (Fm1Live): the port held, one of the Studio's questions at a time and its answer; nobody else has the FM-1 until `cancel`, or until it is gone
     void live(Done d) { if (! behind([this, d] { live(d); })) begin(Live, {}, std::move(d)); }
+    std::atomic<bool> mute { false };                        // LIVE: asked twice, it said nothing
     bool question(uint8_t cmd, const std::vector<uint8_t>& data, double ms = 700.0);   // false: the one before isn't answered yet
     std::function<void(bool, const std::vector<uint8_t>&)> onAnswer;   // (the message thread) false: none came
     bool liveLast() const { return lastly == Live; }
@@ -90,6 +91,8 @@ private:
     void sendFrame(uint8_t cmd, const std::vector<uint8_t>& body);
     void sendResponse(uint32_t addr, const uint8_t* data, size_t n, uint8_t fl);
     // the Studio's messages (F0 7D 43 48): one asked, its answer (its own packing off): false: none in `ms`
+    bool inTurn(uint8_t cmd, const std::vector<uint8_t>& data, std::vector<uint8_t>& answer, double ms);   // LIVE's: which question an answer is of
+    int owed = 0;                                            // INFOs asked after a late one, not come yet (the thread's)
     bool studio(uint8_t cmd, const std::vector<uint8_t>& data, std::vector<uint8_t>& answer, double ms = 700.0, bool letThem = true);
     bool hello(uint8_t full, juce::String& id);              // 0x11
     bool info(Who& w);
