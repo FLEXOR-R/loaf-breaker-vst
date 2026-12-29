@@ -288,6 +288,21 @@ void orders()
     int wrong = 0;
     for (int i : ks) if (std::strcmp(v[(size_t) i].val, ten[(size_t) i].val) != 0) { ++wrong; std::printf("  %s: %s, one by one %s\n", v[(size_t) i].name, ten[(size_t) i].val, v[(size_t) i].val); }
     check(wrong == 0, "ten detents on every knob between two blocks: none lost (" + juce::String(wrong) + " wrong)");
+    // (29 Dec 2026) down past the end and back up between two blocks: as the hand did, one after the other, not their sum (OFF for 18 %)
+    low();
+    for (int i : ks) l.p.xTurn(a[(size_t) i / 4], i & 3, -60);
+    l.go(500.0);
+    for (int i : ks) l.p.xTurn(a[(size_t) i / 4], i & 3, 9);
+    l.go(500.0), calm();
+    l.p.xIfNew(s, v);
+    const auto nine = v;
+    low();
+    for (int i : ks) l.p.xTurn(a[(size_t) i / 4], i & 3, -60), l.p.xTurn(a[(size_t) i / 4], i & 3, 9);
+    l.go(500.0), calm();
+    l.p.xIfNew(s, v);
+    int sums = 0;
+    for (int i : ks) if (std::strcmp(v[(size_t) i].val, nine[(size_t) i].val) != 0) { ++sums; std::printf("  %d.%d %s: %s, with time between the two %s\n", a[(size_t) i / 4].a, i & 3, v[(size_t) i].name, v[(size_t) i].val, nine[(size_t) i].val); }
+    check(sums == 0, "down past the end and back between two blocks: where the hand is (" + juce::String(sums) + " of " + juce::String((int) ks.size()) + " wrong)");
 }
 
 // ---- XModel: what the panels are told is what the core says ----

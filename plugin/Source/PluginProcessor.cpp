@@ -1156,6 +1156,7 @@ bool LoafBreakerProcessor::XOrders::add(const XOp& x)
     for (int i = n; --i >= 0;) {
         XOp& w = o[(size_t) i];
         if (w.knob == x.knob && sameAd(w.a, x.a)) {
+            if (! x.abs && ((w.dets < 0 && x.dets > 0) || (w.dets > 0 && x.dets < 0))) break;   // (29 Dec 2026: back again: after it, not their sum: past an end it is another place)
             if (x.abs) {
                 const int32_t late = x.abs == 2 ? w.steps : 0;   // (picks in a row: the values between the first and the last)
                 w = x;

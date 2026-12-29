@@ -30,6 +30,14 @@ template <class F> static void msg(F f)  // done on the message thread, as the w
     e.wait();
 }
 
+static std::atomic<int> blocks { 0 };    // (the DAW's, done)
+static void landed()                     // what was turned is in the core: a machine that is late has it later (29 Dec 2026: read too early, on a Mac of GitHub's)
+{
+    const int at = blocks.load();
+    for (const double t = nowMs(); blocks.load() < at + 4 && nowMs() - t < 10000.0;) juce::Thread::sleep(2);
+    juce::Thread::sleep(20);
+}
+
 struct Daw                               // the DAW: the VST's own changes go through its blocks
 {
     P& p;
@@ -41,7 +49,7 @@ struct Daw                               // the DAW: the VST's own changes go th
         t = std::thread([this] {
             juce::AudioBuffer<float> b(juce::jmax(2, p.getTotalNumOutputChannels()), 256);
             juce::MidiBuffer m;
-            while (! stop) { b.clear(); m.clear(); p.processBlock(b, m); juce::Thread::sleep(4); }
+            while (! stop) { b.clear(); m.clear(); p.processBlock(b, m); ++blocks; juce::Thread::sleep(4); }
         });
     }
     ~Daw() { stop = true; t.join(); }
@@ -118,6 +126,7 @@ static void live(P& p, juce::String& text, Holds holds, Kick kick)
     msg([&] { p.silent(false, [&](Core& c) { x.resize((size_t) c.xParts(0, x.data(), (int) x.size())); }); });
     juce::Random r(7);
     int same = 0, parted = 0, rests = 0;
+    juce::String rest;
     const double t0 = nowMs();
     for (int i = 0; i < 1000;) {
         lb_xaddr_t a = x[(size_t) r.nextInt((int) x.size())].ad;
@@ -137,10 +146,10 @@ static void live(P& p, juce::String& text, Holds holds, Kick kick)
         });
         if (++i % 100) { if (i % 3 == 0) juce::Thread::sleep(1); continue; }
         ++rests;                                             // (the hand rests: it says the same)
-        juce::Thread::sleep(20);
-        if (until([&] { return n.at == L::At::Same; })) ++same; else if (++parted > 2) break; else { std::printf("  %s\n", n.text.toRawUTF8()); }
+        landed();
+        if (until([&] { return n.at == L::At::Same; })) ++same; else if (++parted > 2) break; else { rest << " / rest " << rests << ": " << n.word << ", " << n.text; }
     }
-    check(same == rests && parted == 0, "a thousand turns: the same at each of " + juce::String(rests) + " rests: " + juce::String(same));
+    check(same == rests && parted == 0, "a thousand turns: the same at each of " + juce::String(rests) + " rests: " + juce::String(same) + rest);
     if (juce::SystemStats::getEnvironmentVariable("LBLINK_LAPS", {}).isNotEmpty()) std::printf("         1000 turns in %.1f s, %d messages\n", (nowMs() - t0) / 1000.0, B.heard);
     check(n.canKeep && n.canPutBack, "to keep, or to put back");
     auto here = kick(nullptr, k);
@@ -149,7 +158,7 @@ static void live(P& p, juce::String& text, Holds holds, Kick kick)
     check(until([&] { return n.kept && n.at == L::At::Same; }) && ! n.canKeep, "kept: " + n.text);
 
     // UNDO and REDO, a hand on the FM-1's own knob
-    auto turn = [&](int d) { msg([&] { p.xTurn({ 1, 80, 0, 0 }, 0, d); }); juce::Thread::sleep(20); is(L::At::Same, "SAME", "turned"); };
+    auto turn = [&](int d) { msg([&] { p.xTurn({ 1, 80, 0, 0 }, 0, d); }); landed(); is(L::At::Same, "SAME", "turned"); };
     auto there = [&] { lb_xknob_t q[4] {}; const lb_xaddr_t a { 1, 80, 0, 0 }; itself([&] { B.c.xRead(&a, 1, q); }); return juce::String(q[0].val); };
     auto val = [&] { lb_xknob_t q[4] {}; const lb_xaddr_t a { 1, 80, 0, 0 }; msg([&] { p.silent(false, [&](Core& c) { c.xRead(&a, 1, q); }); }); return juce::String(q[0].val); };
     turn(-60), turn(9);
@@ -157,12 +166,12 @@ static void live(P& p, juce::String& text, Holds holds, Kick kick)
     juce::Thread::sleep(900), turn(-3);
     const auto v6 = val();
     msg([&] { p.history(P::HistUndo); });
-    check(until([&] { return n.at == L::At::Same && val() == v9 && there() == v9; }) && v6 != v9, "UNDO follows: " + v6 + " " + val() + " " + there() + " / " + n.text);
+    check(until([&] { return n.at == L::At::Same && val() == v9 && there() == v9; }) && v6 != v9, "UNDO follows: " + v9 + " " + v6 + " " + val() + " " + there() + " / " + n.text);
     msg([&] { p.history(P::HistRedo); });
     check(until([&] { return n.at == L::At::Same && val() == v6 && there() == v6; }), "REDO too: " + val() + " " + there() + " / " + n.text);
     itself([&] { B.c.xTurn({ 1, 80, 0, 0 }, 0, 4, nullptr); });   // (a hand on the FM-1's own knob, then one here on that page)
     msg([&] { p.xTurn({ 1, 80, 0, 0 }, 0, 2); });
-    juce::Thread::sleep(20);
+    landed();
     is(L::At::Same, "SAME", "turned there too: brought back");
     here = kick(nullptr, k);
     check(p.fm1State->now().at == Fm1State::At::Live || until([&] { return p.fm1State->now().at == Fm1State::At::Live; }), "the FM-1's own place says LIVE");
