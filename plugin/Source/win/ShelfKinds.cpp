@@ -474,9 +474,7 @@ void Shelf::rest(std::vector<Section>& v)
         Thing t;
         t.kind = Thing::Pattern, t.n = p, t.name = "P" + juce::String(p + 1);
         const auto* b = c.x.pats[p];
-        t.empty = true;
-        for (int i = 4; i < 36; ++i) t.empty = t.empty && b[i] == 0;
-        for (int i = 36; i < 40; ++i) t.empty = t.empty && b[i] == 0xFF;
+        t.empty = ! XModel::written(b);
         const auto* o = c.x.owns[p];
         juce::StringArray w;
         if (o[0]) w.add("KICK " + juce::String((int) o[0]));

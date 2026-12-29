@@ -33,12 +33,7 @@ public:
     Overlay bar;                         // where the one that plays is
     int p() const { return all.first + index; }
     const uint8_t* pic() const { return c.x.pats[p()]; }
-    static bool written(const uint8_t* b)
-    {
-        for (int i = 4; i < 36; ++i) if (b[i] != 0) return true;
-        return b[36] != 0xFF || b[37] != 0xFF || b[38] != 0xFF || b[39] != 0xFF;
-    }
-    bool written() const { return written(pic()) || c.x.owns[p()][0] || c.x.owns[p()][1] || c.x.owns[p()][2]; }
+    bool written() const { return XModel::written(pic()) || c.x.owns[p()][0] || c.x.owns[p()][1] || c.x.owns[p()][2]; }
     uint64_t seen = 0;
     void look()                          // painted again only if what it shows moved
     {
@@ -441,7 +436,8 @@ void Patterns::resized()
     if (was != count || o->values.size() != 64 / count) {
         o->values.clear();
         for (int i = 0; i < 64; i += count) o->values.add(juce::String(i + 1) + "-" + juce::String(i + count));
-        first = first / count * count;
+        // (eight in place of sixteen: the pattern in hand stays in sight if it was; P16 was left behind 1-8, 29 Dec 2026)
+        first = (inHand() >= first && inHand() < first + was ? inHand() : first) / count * count;
     }
     lay();
     show();
