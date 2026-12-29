@@ -552,6 +552,20 @@ int leftovers(const juce::StringArray&)
         check(a == 1 && held() == 0, "a file dropped in is kept by a window that is shut: " + juce::String(a) + ", " + juce::String(held()));
         h.open(), r.run(400.0);
     }
+    {   // the box that asks where a file goes, open from the FM-1's page, and the window shut under it: nothing falls (the mouse came back in a window half gone)
+        for (int i = 0; i < 2; ++i) {
+            msg([&] { h.m()->take({ Hand::Fm1 }); h.m()->fm1().show(Fm1Panel::Machine); });
+            r.run(600.0);
+            auto* k = h.m()->fm1().named("SAVE A BACKUP ..");
+            check(k != nullptr, "the FM-1's page saves a backup");
+            if (k == nullptr) break;
+            r.click(*k), r.run(500.0);
+            check(juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0, "it asks where");
+            r.move(h.m()->fm1(), { 5.0f, 5.0f });
+            if (i) h.shut(), r.run(60.0), h.open(); else msg([&] { h.e->before(true); }), r.run(200.0), msg([&] { h.e->before(false); });
+            r.run(400.0);
+        }
+    }
     {   // the white keys asked for KICK KEYS while the machine is taken elsewhere each time: it gives up, and says so
         juce::String said;
         msg([&] { WhiteJob::of(h.m()->ctx().x)->go(WhiteJob::KickKeys); });

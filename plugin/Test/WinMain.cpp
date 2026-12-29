@@ -292,7 +292,7 @@ struct Asserts : juce::Logger
     void logMessage(const juce::String& m) override
     {
         if (! m.contains("Assertion") && ! m.contains("Leaked")) { std::printf("  (%s)\n", m.toRawUTF8()); return; }
-        if (m.contains("juce_Midi_linux")) return;   // (a computer without a MIDI driver)
+        if (m.contains("juce_Midi_linux") || m.contains("juce_MP3AudioFormat")) return;   // (a computer without a MIDI driver; a file of rubbish that looks like an MP3)
         wins::check(false, m + "\n" + juce::SystemStats::getStackBacktrace());
     }
 };
