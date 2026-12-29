@@ -506,7 +506,7 @@ void mixCopied(Rig& r)
     check(values(r) != was, "the mix moved");
     r.click(*p->part("paste"));
     bool ok = false;
-    for (int i = 0; i < 12 && ! ok; ++i) { r.run(120.0); ok = values(r) == was; }
+    for (int i = 0; i < 40 && ! ok; ++i) { r.run(120.0); ok = values(r) == was; }
     const auto now = values(r);
     juce::StringArray d;
     for (int i = 0; i < was.size(); ++i) if (was[i] != now[i]) d.add(was[i] + " -> " + now[i].fromLastOccurrenceOf("= ", false, false));

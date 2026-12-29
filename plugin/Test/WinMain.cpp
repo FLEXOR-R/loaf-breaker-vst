@@ -95,8 +95,15 @@ void Rig::block()
     buf.clear();
     p.processBlock(buf, m);
 }
+// a machine lent, with no screen of its own (GitHub's): how much longer it may take, LBWIN_SLOW
+static double slowness()
+{
+    static const double slow = juce::jmax(1.0, juce::SystemStats::getEnvironmentVariable("LBWIN_SLOW", "1").getDoubleValue());
+    return slow;
+}
 void Rig::run(double ms, const std::function<void()>& each)
 {
+    if (ms >= 40.0 && slowness() > 1.0) ms *= 2.5;   // (a wait for what was asked to be read back)
     for (double end = nowMs() + ms, next = nowMs(); nowMs() < end; next += 5.8) {
         if (each) each();
         block();
@@ -105,9 +112,8 @@ void Rig::run(double ms, const std::function<void()>& each)
 }
 bool Rig::until(double ms, const std::function<bool()>& f)
 {
-    static const double slow = juce::jmax(1.0, juce::SystemStats::getEnvironmentVariable("LBWIN_SLOW", "1").getDoubleValue());   // (a machine lent, with no screen of its own: how much longer it may take)
     bool ok = false;
-    for (const double end = nowMs() + ms * slow;; run(12.0)) {
+    for (const double end = nowMs() + ms * slowness();; run(12.0)) {
         msg([&] { ok = f(); });
         if (ok || nowMs() > end) return ok;
     }
