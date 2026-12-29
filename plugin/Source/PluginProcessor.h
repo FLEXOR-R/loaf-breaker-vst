@@ -363,6 +363,7 @@ private:
     juce::CriticalSection twinLock;      // whoever uses `twin` (never the audio thread)
     uint64_t twinSound = 0, twinImage = 0;
     std::vector<uint8_t> imageBuf;
+    std::atomic<int> twinAsked { 0 };    // (somebody waits for it: the worker, drawing one picture after the other, lets go)
     bool twinReady();                    // twinLock held: the second core there (made the first time)
     bool twinPut(const Clone& c);
     bool freshTwin(bool image, bool* cut = nullptr);   // twinLock held: the silent core as the playing one is this instant (cut: the hand's gesture ended there; was there one)
@@ -451,7 +452,7 @@ private:
     std::vector<PicAsk> picAsks;
     std::map<uint64_t, std::shared_ptr<const Pic>> picGot;   // (by PicAsk::key; under picLock)
     uint32_t picsSerial = 0;
-    void drawPictures(Core& c, uint32_t cmds);
+    bool drawPictures(Core& c, uint32_t cmds);   // true: another waits
     PicView picBuf;
     std::atomic<int> picWhat { -1 }, picMs { 400 }, picN { 1000 };
     std::atomic<bool> ready { false };
