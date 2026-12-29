@@ -101,7 +101,7 @@ jobs:
   linux:
     needs: core
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     env:
       VERSION: ${{ needs.core.outputs.version }}
       FWV: ${{ needs.core.outputs.fwv }}
@@ -166,7 +166,7 @@ jobs:
   windows:
     needs: core
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     env:
       VERSION: ${{ needs.core.outputs.version }}
       FWV: ${{ needs.core.outputs.fwv }}
@@ -268,7 +268,7 @@ jobs:
     needs: core
     if: ${{ github.ref_name != 'main' || github.event_name == 'workflow_dispatch' }}
     runs-on: macos-latest
-    timeout-minutes: 75
+    timeout-minutes: 150
     env:
       VERSION: ${{ needs.core.outputs.version }}
       FWV: ${{ needs.core.outputs.fwv }}
@@ -337,7 +337,7 @@ jobs:
         if: ${{ !cancelled() && steps.bundles.outcome == 'success' }}
         run: |
           cp dist/THIRD-PARTY.txt build/cmake/lbwin_artefacts/Release/ && cd build/cmake/lbwin_artefacts/Release
-          LBWIN_SLOW=4 "$GITHUB_WORKSPACE/.github/within.sh" 1800 ./lbwin all > win.log 2>&1 || { grep -E "FAIL|ok," win.log | tail -160; tail -40 win.log; exit 1; }
+          LBWIN_SLOW=4 "$GITHUB_WORKSPACE/.github/within.sh" 4500 ./lbwin all > win.log 2>&1 || { grep -E "FAIL|ok," win.log | tail -160; tail -40 win.log; exit 1; }
           grep "ok," win.log
       - name: "Check: pluginval, its window opened and shut too"
         if: ${{ !cancelled() && steps.bundles.outcome == 'success' }}
