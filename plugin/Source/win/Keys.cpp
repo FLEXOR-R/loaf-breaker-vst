@@ -50,26 +50,30 @@ void WhiteJob::seen()
 void WhiteJob::go(Job j)
 {
     if (j == Other || (j == now() && want == Other)) return;
-    want = j, tries = 0, wait = 0, replace = j == KickKeys;
+    want = j, tries = 0, wait = 0, stays = 0, replace = j == KickKeys;
     timerCallback();
     if (want != Other) startTimer(30);
 }
 void WhiteJob::timerCallback()
 {
     auto& p = x.proc;
-    if (now() == want) { want = Other; stopTimer(); return; }
+    // (kept for a quarter of a second more: a turn asked twice, the first answer late, went one page too far)
+    if (now() == want) { if (++stays > 8) want = Other, stopTimer(); return; }
+    stays = 0;
+    // (asked again only when it moved, or when nothing came for half a second)
+    if (const juce::String is = juce::String(x.m.dom) + juce::String(x.m.tab_on); is != last) last = is, wait = 0;
     if (--wait > 0) return;
     if (++tries > 12) { want = Other; stopTimer(); return; }   // (it won't: what is lit is what is)
     const bool live = std::strcmp(x.m.dom, "LIVE") == 0, arp = std::strcmp(x.m.dom, "ARP") == 0;
     if (want == Effects ? ! arp : ! live) {
         const int b = want == Effects ? LB_ARP : LB_HOME;
         p.send(P::CmdButton, b, 1), p.send(P::CmdButton, b, 0);
-        wait = 6;
+        wait = 18;
         return;
     }
     const int to = tab(want == Effects ? "EFFECTS" : want == KickKeys ? "KICKS" : want == MyKeys ? "MY KEYS" : "PERFORM");
     if (to < 0) { want = Other; stopTimer(); return; }
-    if (to != x.m.tab_on) { p.send(P::CmdTurn, LB_SELECT, to - x.m.tab_on); wait = 4; return; }
+    if (to != x.m.tab_on) { p.send(P::CmdTurn, LB_SELECT, to - x.m.tab_on); wait = 18; return; }
     // (HOME, KICKS, its MODE on OFF: the slices still)
     if (std::exchange(replace, false)) p.hand("KICK KEYS: REPLACE", [](Core& k) { return k.kkeysDo(4, 1, 0) != 0; });
     wait = 4;

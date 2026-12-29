@@ -368,6 +368,24 @@ void kitTwice(Window& w)                 // a second click where one was enough:
     msg([&] { again = w.r.p.histNames(true, 12); });
     check(again.size() == now.size(), "the kit in use clicked again: no step made");
 }
+void whitesLate(Window& w)               // the same choice while the sound comes late (a DAW's big buffers, a busy machine): it goes there, and stays there
+{
+    auto job = WhiteJob::of(w.x());
+    juce::StringArray wrong;
+    const std::pair<const char*, WhiteJob::Job> J[3] = { { "KICK KEYS", WhiteJob::KickKeys }, { "EFFECTS", WhiteJob::Effects }, { "SLICES", WhiteJob::Slices } };
+    for (int late : { 40, 70, 90, 110, 130, 160, 200, 260 })
+        for (auto [n, want] : J) {
+            juce::Component* b = nullptr;
+            msg([&] { b = &w.m().keys().named(n); });
+            w.click(b);
+            for (const double t0 = nowMs(); nowMs() - t0 < 1500.0;) juce::Thread::sleep(late), w.r.block();
+            WhiteJob::Job is {};
+            w.r.run(500.0);
+            msg([&] { is = job->now(); });
+            if (is != want) wrong.add(juce::String(n) + " at " + juce::String(late) + " MS");
+        }
+    check(wrong.isEmpty(), "what the white keys play, chosen while the sound comes late: " + juce::String(wrong.size()) + " of 24 not taken: " + wrong.joinIntoString(", "));
+}
 int tasks(const juce::StringArray& a)
 {
     Window w(a);
@@ -377,6 +395,7 @@ int tasks(const juce::StringArray& a)
     lists(w);
     preset(w);
     whites(w);
+    whitesLate(w);
     ownNames(w);
     kitTwice(w);
     return 0;
