@@ -163,9 +163,36 @@ bool alike(const juce::Image& a, const juce::Image& b)
     return true;
 }
 juce::Image seen(juce::Component& k) { juce::Image i; msg([&] { i = k.createComponentSnapshot(k.getLocalBounds()); }); return i; }
+void heardAnyway(Window& w)              // a kick, a snare taken while a pattern that has none of it plays
+{
+    juce::Component* pic = nullptr;
+    msg([&] { w.x().put(XModel::ad(3, 5, 0), 0, 0.0f); w.m().take({ Hand::Kick, 0 }); });   // (the break silent)
+    w.r.run(400.0);
+    w.r.key(juce::KeyPress(juce::KeyPress::spaceKey));
+    w.r.run(800.0);
+    float most = 0.0f;
+    auto listen = [&](int s) { most = 0.0f; w.r.run(700.0, [&] { msg([&] { most = juce::jmax(most, w.x().level[s]); }); }); return most; };
+    bool on = false;
+    msg([&] { on = w.x().beat.playing != 0 && w.x().seq.mask[0][0] == 0; });
+    check(on, "it plays, and the pattern has no kick");
+    check(listen(2) < 0.001f, "no kick before a click: " + juce::String(most));
+    msg([&] { pic = w.m().shelf().cell(5); });
+    w.r.move(*pic, { 20.0f, 20.0f }), w.r.run(60.0);
+    { juce::String q; msg([&] { q = w.m().help().now().sentence; }); check(q == "A click: it is in hand, and heard.", "what the click does is said as it is: " + q); }
+    w.click(pic);
+    check(listen(2) > 0.05f, "KICK 6 taken while the pattern has no kick: it is heard once, " + juce::String(most));
+    msg([&] { w.m().take({ Hand::Drum, 1 }); }), w.r.run(400.0);
+    msg([&] { pic = w.m().shelf().cell(2); });
+    w.click(pic);
+    check(listen(3) > 0.02f, "a kit taken while the pattern has no drum: heard once, " + juce::String(most));
+    // with kicks in it, the pattern plays it: not doubled
+    msg([&] { w.m().take({ Hand::Kick, 5 }); }), w.r.run(300.0);
+    w.r.key(juce::KeyPress(juce::KeyPress::spaceKey)), w.r.run(300.0);
+}
 int tasks(const juce::StringArray& a)
 {
     Window w(a);
+    heardAnyway(w);
     return 0;
 }
 }

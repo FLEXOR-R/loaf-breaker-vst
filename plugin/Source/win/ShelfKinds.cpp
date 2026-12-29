@@ -515,6 +515,13 @@ void Shelf::put(const LibSound& s, int memory)
     if (! putSound(c, s, memory)) { c.go.say(s.name + " CAN'T GO THERE", Tone::Bad); return; }
     c.go.say(s.name + " IS IN " + where + (was.isNotEmpty() && was != s.name ? " IN PLACE OF " + was + ". UNDO BRINGS IT BACK" : juce::String()), Tone::Good);
 }
+// what is taken will be heard by itself: it plays, and the pattern has a step of it (with none, a click would be silent)
+bool Shelf::plays(int lane) const
+{
+    if (! c.x.beat.playing) return false;
+    for (int b = 0; b < juce::jlimit(1, 4, c.x.seq.bars[lane]); ++b) if (c.x.seq.mask[lane][b] != 0) return true;
+    return false;
+}
 void Shelf::take(const Thing& t, juce::Component& over)
 {
     heard = false;
@@ -523,7 +530,7 @@ void Shelf::take(const Thing& t, juce::Component& over)
     case Thing::Kick:
         hand.kind = againstFm1 ? hand.kind : Hand::Kick, hand.n = t.n, hand.sub = 0;
         c.go.take({ Hand::Kick, t.n, 0, hand.kind == Hand::Kick ? hand.group : juce::String() });
-        if (stopped) c.proc.hear(0);
+        if (! plays(0)) c.proc.hear(0);
         break;
     case Thing::Kit: {
         int by[4] {};
@@ -535,7 +542,7 @@ void Shelf::take(const Thing& t, juce::Component& over)
     }
     case Thing::Piece:
         c.x.setText(XModel::ad(2, 11, drum()), 0, t.name);
-        if (stopped) c.proc.hear(drum());
+        if (! plays(drum())) c.proc.hear(drum());
         break;
     case Thing::Kept: {
         last = t.e;
@@ -546,7 +553,7 @@ void Shelf::take(const Thing& t, juce::Component& over)
             break;
         }
         put(c.proc.library->sound(*t.e), -1);
-        if (stopped && t.e->kind != LibSound::Pattern) c.proc.hear(t.e->kind == LibSound::Kick ? 0 : t.e->sub + 1);
+        if (const int l = t.e->kind == LibSound::Kick ? 0 : t.e->sub + 1; t.e->kind != LibSound::Pattern && ! plays(l)) c.proc.hear(l);
         break;
     }
     case Thing::Break:
@@ -695,7 +702,7 @@ Help Shelf::help(const Thing& t) const
     switch (t.kind) {
     case Thing::Kick:
         h.name = "KICK " + juce::String(t.n + 1) + ": " + t.name;
-        h.sentence = plays ? "A click: it plays from the next hit." : "A click: it is in hand, and heard.";
+        h.sentence = this->plays(0) ? "A click: it plays from the next hit." : "A click: it is in hand, and heard.";
         if (t.fm1 != 0) h.value = t.fm1 == 2 ? "CHANGED ON THE FM-1" : "NOT WHAT THE FM-1 HAS"; else if (t.changed) h.value = "CHANGED, NOT KEPT";
         h.key = { "CARRY", "ONTO A PLACE, A PATTERN", hold, "HEARD, NOT TAKEN" };
         break;

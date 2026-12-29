@@ -120,6 +120,7 @@ private:
     int foot() const { return at == Breaks || at == Mine ? 24 : 0; }
     // a thing's hands
     void take(const Thing&, juce::Component& over);
+    bool plays(int lane) const;                      // the pattern that plays has a step of that lane
     bool inHand(const Thing&) const;
     bool waits(const Thing&) const;                  // NEXT
     bool listens(const Thing&) const;                // it can be heard so
