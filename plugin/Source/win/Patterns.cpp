@@ -69,9 +69,9 @@ public:
         }
         if (cur) { g.setColour(col(Role::faint)); g.fillRect(track()); }
         // what it brings with it: its kick, its break, its BRK SEQ
-        float y = low ? 2.0f : 5.0f;     // (over the picture's first row, not on it)
+        float y = low ? 3.0f : 5.0f;     // (over the picture's first row, not on it)
         static const Role R3[3] = { Role::kick, Role::brk, Role::hit };
-        for (int i = 0; i < 3; ++i) if (c.x.owns[p()][i]) { mark(g, { r.getRight() - 7.0f, y, 3.0f, low ? 2.0f : 3.0f }, col(R3[i])); y += 4.0f; }
+        for (int i = 0; i < 3; ++i) if (c.x.owns[p()][i]) { mark(g, { r.getRight() - 7.0f, y, 3.0f, low ? 2.0f : 3.0f }, col(R3[i])); y += low ? 3.0f : 4.0f; }
         if (ringed()) ring(g, r);
     }
     Help helpNow() override

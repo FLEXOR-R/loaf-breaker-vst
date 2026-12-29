@@ -280,10 +280,7 @@ public:
                 if (z.who == 1 && r == 0) { q.setColour(win::mix(col(Role::panel), wc, 0.75f)); q.drawRect(R(a, 0.0f, e - a - 1.0f, h), 1.0f); }
                 q.setColour(wc);
                 q.fillRect(a, 0.0f, e - a - 1.0f, z.who == 1 ? 1.0f : 2.0f);
-            }
-            for (auto& z : Z) {          // (the numbers once all that is there: the next slice's edge went through "16" and "8X2", 29 Dec 2026)
-                const float a = x((float) (z.a + 32 * r)), e = x((float) (z.e + 32 * r));
-                if (e <= 0.0f || a >= w || z.who == 0 || h <= 34.0f || z.slice < 0 || a < room) continue;
+                if (h <= 34.0f || z.slice < 0 || a < room) continue;
                 // (over its neighbours when it is narrow; the next number waits for room)
                 const auto num = juce::String(z.slice + 1), rep = z.reps > 1 ? "X" + juce::String(z.reps) : juce::String();
                 const float nw = width(num, 13.0f, Bold), xw = rep.isEmpty() ? 0.0f : width(rep, 13.0f, Bold) + 3.0f, all = nw + (z.rev ? 9.0f : 0.0f) + xw + 6.0f;
