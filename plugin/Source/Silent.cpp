@@ -289,7 +289,7 @@ void LoafBreakerProcessor::work(Worker& t)
             if (c.tag == 0 && ++sv->evalAge >= 8) {   // (four times a second)
                 sv->evalAge = 0;
                 const juce::ScopedLock hl(histLock);
-                if (histLate && ! histOpen) { histNow(); histEval(c.ext); }
+                if ((histLate || askedBreak.load() >= 0) && ! histOpen) { histNow(); histEval(c.ext); }
             }
         }
     }
@@ -832,7 +832,9 @@ void LoafBreakerProcessor::histClose(uint32_t ext, uint8_t hands)
     histMade = false;
     histLate = true, histExt = ext, histAt = nowMs();
     histName = histCall(histFrom, d);
-    if (d == 0 || (! (d & ~sel) && hands == 1)) return;   // (keys played while a song moves on: nobody's step)
+    const bool taken = breakCame(d);
+    if (taken) askedBreak.store(-1);
+    if (d == 0 || (! (d & ~sel) && hands == 1 && ! taken)) return;   // (keys played while a song moves on: nobody's step)
     auto s = std::make_unique<HistoryStep>();
     s->from = histBefore;
     histKeep(s->to, &histBefore);
@@ -843,9 +845,36 @@ void LoafBreakerProcessor::histClose(uint32_t ext, uint8_t hands)
     dirtyMark.mark();
 }
 
+bool LoafBreakerProcessor::breakCame(uint32_t d) const
+{
+    if (! (d & 1u << LB_ST_BRKSEL)) return false;
+    int32_t k = 0, b = -1, p = 0;
+    twin.stateAt(stPlain.data(), &k, &b, &p);
+    return b == askedBreak.load();
+}
+
 // what a gesture sets going lands later by itself (MATCH ALL hears twenty kicks): still its step, for a while, as long as nobody touches anything
 void LoafBreakerProcessor::histEval(uint32_t ext)
 {
+    if (askedBreak.load() >= 0 && nowMs() - askedAt.load() > 30000.0) askedBreak.store(-1);
+    if (askedBreak.load() >= 0) {        // (29 Dec 2026: a break taken while it plays lands at the loop's end, whatever was touched since: UNDO brings the other back)
+        histBefore.plain.get(stB.data());
+        const uint32_t d = twin.stateDiff(stB.data(), stPlain.data());
+        if (breakCame(d)) {
+            const bool same = histMade && hist.last() != nullptr;
+            const StateFull ref = same ? hist.last()->to : histBefore;
+            askedBreak.store(-1);
+            auto s = std::make_unique<HistoryStep>();
+            s->from = ref;
+            histKeep(s->to, &ref);
+            s->what = "BREAK PICKED";
+            hist.push(std::move(s));
+            histMade = true;
+            histSay({});
+            dirtyMark.mark();
+            return;
+        }
+    }
     if (! histLate) return;
     if (ext != histExt || nowMs() - histAt > 12000.0) { histLate = false; return; }
     const uint32_t sel = 1u << LB_ST_KICKSEL | 1u << LB_ST_BRKSEL;

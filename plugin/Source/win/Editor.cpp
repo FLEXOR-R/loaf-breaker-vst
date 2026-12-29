@@ -8,7 +8,16 @@ static juce::PropertiesFile& kept() { return *ui::settings().getUserSettings(); 
 
 struct Editor::Strip : juce::Component
 {
-    juce::TextButton go { "BACK TO THE NEW WINDOW" };
+    struct Back : juce::Button
+    {
+        Back() : juce::Button("BACK TO THE NEW WINDOW") {}
+        void paintButton(juce::Graphics& g, bool over, bool down) override
+        {
+            const auto r = getLocalBounds().toFloat().reduced(0.5f);
+            g.setColour(col(down ? Role::ink : over ? Role::mid : Role::ink)), g.fillRoundedRectangle(r, 3.0f);
+            win::text(g, getButtonText(), r, 14.0f, Bold, Role::bg, juce::Justification::centred);
+        }
+    } go;
     explicit Strip(std::function<void()> f) { go.onClick = std::move(f); addAndMakeVisible(go); setOpaque(true); }
     void paint(juce::Graphics& g) override
     {

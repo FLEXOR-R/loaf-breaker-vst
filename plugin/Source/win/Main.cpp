@@ -393,7 +393,8 @@ void Main::mouseDown(const juce::MouseEvent& e)
     auto* k = e.eventComponent;
     auto in = [k](juce::Component* p) { return p != nullptr && (p == k || p->isParentOf(k)); };
     place = in(lanes.get()) ? InLanes : in(pats.get()) ? InPatterns : in(list.get()) ? InList : k == this || in(top.get()) || in(foot.get()) ? place : InSound;
-    if (! hasKeyboardFocus(true) || ! k->hasKeyboardFocus(true)) if (! dynamic_cast<juce::TextEditor*>(k)) grabKeyboardFocus();
+    // (a list the press has just opened keeps the keyboard: ESC is its own)
+    if (Menu::now() == nullptr && (! hasKeyboardFocus(true) || ! k->hasKeyboardFocus(true))) if (! dynamic_cast<juce::TextEditor*>(k)) grabKeyboardFocus();
     if (first != nullptr) {
         kept().setValue("helloSeen", true);
         // (its own buttons act at the mouse's release: it is seen no more, and goes after)

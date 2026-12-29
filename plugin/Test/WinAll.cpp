@@ -4,6 +4,7 @@
 //   sizes  four sizes and those between, two skins
 //   load   the message thread's time, stopped and playing; 200 random gestures while it plays
 #include "Win.h"
+#include "Fm1Machine.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include "../Source/HostSide.h"
 #include "../Source/KeyMap.h"
@@ -28,8 +29,15 @@ namespace
 {
 juce::PropertiesFile& kept() { return *ui::settings().getUserSettings(); }
 
+struct Home                              // (never in the Documents of who runs the test)
+{
+    juce::File was = Fm1Desk::homeAt, dir = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("lbwin-all-" + juce::Uuid().toString());
+    Home() { dir.createDirectory(); Fm1Desk::homeAt = dir; }
+    ~Home() { dir.deleteRecursively(); Fm1Desk::homeAt = was; }
+};
 struct Whole                             // the plugin's own editor on the screen, the rig's hands in it
 {
+    Home home;
     Rig r;
     std::unique_ptr<win::Editor> e;
     explicit Whole(const juce::StringArray& a, int w = 1200, int h = 750, const juce::MemoryBlock* project = nullptr) : r(a.isEmpty() ? juce::File() : juce::File(a[0]), project)
@@ -61,7 +69,9 @@ struct Whole                             // the plugin's own editor on the scree
     {
         int at = -1000;
         msg([&] { if (auto* q = Menu::now()) for (int i = 0; i < q->size(); ++i) if (q->textOf(i) == words) at = i; });
-        check(at >= 0, "the menu has no \"" + words + "\"");
+        juce::String all = "nothing open";
+        if (at < 0) msg([&] { if (auto* q = Menu::now()) { all = {}; for (int i = 0; i < q->size(); ++i) all << q->textOf(i) << " / "; } });
+        check(at >= 0, "the menu has no \"" + words + "\": " + all);
         if (at < 0) { msg([] { Menu::shut(); }); return; }
         juce::Rectangle<int> z;
         Menu* in = nullptr;
@@ -154,10 +164,10 @@ int scenes(const juce::StringArray& a)
     w.png("1_open");
     // 20: PLAY, + 4X4 KICK
     w.press("PLAY");
-    w.lane(Player::KICK); w.tool("4X4"); w.job(20, 3);
+    w.tool("+ 4X4 KICK"); w.job(20, 2);
     r.run(900.0);
     // 1: KICK 5, a base, a dirt
-    w.start();
+    w.lane(Player::KICK), w.start();
     w.thing(4), w.choose(w.find(K(65), 0), "TERROR"), w.choose(w.find(K(65), 1), "HEAVY"); w.job(1, 3);
     // 4: END, DRIVE
     w.value(w.find(K(80), 0), 40.0f), w.value(w.find(K(77), 0), 60.0f); w.job(4, 2);
@@ -217,6 +227,187 @@ int scenes(const juce::StringArray& a)
     w.lane(Player::KICK), r.run(200.0);
     w.size(1600, 1000), r.run(500.0), w.png("7_big");
     w.size(1000, 650), r.run(500.0), w.png("9_small");
+    return 0;
+}
+
+// the twenty jobs of S/w47/u/jobs.md, one after the other, each looked at when it is done, its gestures counted as the drawing's notes count them
+int jobs(const juce::StringArray& a)
+{
+    Player w(a);
+    auto& r = w.r;
+    auto& p = r.p;
+    w.whole();
+    auto& x = w.m().ctx().x;
+    const auto K0 = [&] { return x.m.kslot - 1; };
+    // one thing pulled onto another, wherever they are
+    const auto pull = [&](juce::Component& f, juce::Point<float> at, juce::Component& t, juce::Point<float> to) { r.down(f, at), r.drag(t, to, 14), r.run(60.0), r.up(), ++w.clicks, r.run(200.0); };
+    const auto named = [&](auto& part, const char* n) { juce::Component* k = nullptr; msg([&] { k = part.named(n); }); check(k != nullptr, juce::String("no ") + n); return k; };
+    const auto onTile = [&](int to) { return w.tile(to); };
+
+    w.start();                           // 20: a break and a kick on every beat
+    w.press("PLAY"), w.tool("+ 4X4 KICK");
+    check(r.until(1500.0, [&] { return x.beat.playing != 0 && x.seq.mask[0][0] == 0x1111; }), "job 20: the break plays, a kick on every beat");
+    w.job(20, 2);
+
+    w.lane(Player::KICK);
+    w.start();                           // 1: a kick of the style wanted
+    w.thing(4), w.choose(w.find(K(65), 0), "TERROR"), w.choose(w.find(K(65), 1), "HEAVY");
+    check(r.until(1500.0, [&] { return K0() == 4 && x.val(K(65), 0) == "TERROR" && x.val(K(65), 1) == "HEAVY"; }), "job 1: KICK 5, TERROR, HEAVY");
+    w.job(1, 3);
+
+    w.start();                           // 2: ten of them, one after the other, in the loop
+    for (int i = 0; i < 10; ++i) { w.thing((i + 6) % 20); check(r.until(1500.0, [&] { return K0() == (i + 6) % 20; }), "job 2: kick " + juce::String((i + 6) % 20 + 1)); }
+    w.job(2, 10);
+
+    w.thing(4);                          // 3: another kick's attack
+    w.start();
+    { const auto before = x.wave.serial; const auto was = x.val(K(68), 0);
+      auto* k = w.m().head().part("from");
+      w.click(k);
+      juce::String line;
+      msg([&] { if (auto* q = Menu::now()) for (int i = 0; i < q->size(); ++i) if (q->textOf(i).startsWith("2 ") || q->textOf(i).startsWith("KICK 2")) { line = q->textOf(i); break; } });
+      check(line.isNotEmpty(), "job 3: the twenty are in the list"), w.line(line);
+      juce::ignoreUnused(before, was);
+      check(r.until(1500.0, [&] { return x.val(K(79), 0).startsWith("2") || x.val(K(79), 0).contains("KICK 2"); }), "job 3: ATTACK FROM kick 2: " + x.val(K(79), 0)); }
+    w.job(3, 2);
+
+    w.start();                           // 4: shorter, harder
+    { const auto e = x.val(K(80), 0), d = x.val(K(77), 0);
+      w.value(w.find(K(80), 0), 40.0f), w.value(w.find(K(77), 0), 60.0f);
+      check(r.until(1500.0, [&] { return x.val(K(80), 0) != e && x.val(K(77), 0) != d; }), "job 4: END and DRIVE are others"); }
+    { juce::String l; r.until(1500.0, [&] { l = w.m().head().last(); return l.contains("NOW"); }); check((l.contains("DRIVE") || l.contains("END")) && l.contains("NOW"), "what was changed last is said: \"" + l + "\""); }
+    w.job(4, 2);
+
+    w.start();                           // 5: is it better?
+    w.click(w.m().head().part("before"));
+    w.job(5, 1);
+    w.click(w.m().head().part("after"));
+    { juce::String n; msg([&] { n = w.m().head().title_(); }); std::printf("   kick 5 is called %s\n", n.toRawUTF8()); }
+
+    w.start();                           // 6: kept, and back
+    w.click(w.m().head().part("keep")), r.run(300.0);
+    std::printf("   kept as %s\n", w.home.dir.getChildFile("Kicks").findChildFiles(juce::File::findFiles, false).size() > 0 ? w.home.dir.getChildFile("Kicks").findChildFiles(juce::File::findFiles, false)[0].getFileName().toRawUTF8() : "nothing");
+    { juce::Component* b = nullptr; msg([&] { b = Menu::now(); }); if (b != nullptr) r.key(juce::KeyPress(juce::KeyPress::escapeKey)); }
+    w.job(6, 1);
+
+    w.start();                           // 7: four bars, a kick a beat, a roll at the end
+    { juce::Component* k = nullptr; msg([&] { k = w.m().grid().tool("BARS"); }); w.choose(dynamic_cast<Control*>(k), "4"); }
+    w.tool("4X4");
+    r.down(w.m().grid().lanes(), w.step(0, 60), SHIFT), r.drag(w.m().grid().lanes(), w.step(0, 63), 8), r.up(), r.run(200.0), ++w.clicks;
+    { juce::Component* k = nullptr; msg([&] { k = w.m().grid().tool("HITS IN THE STEP"); }); w.choose(dynamic_cast<Control*>(k), "3"); }
+    check(r.until(1500.0, [&] { return x.seq.mask[0][0] == 0x1111u && x.seq.mask[0][3] == 0xF111u; }), "job 7: a kick a beat over four bars, a roll at the end: " + juce::String::toHexString((int) x.seq.mask[0][0]) + " " + juce::String::toHexString((int) x.seq.mask[0][3]));
+    w.job(7, 4);
+    r.key(juce::KeyPress(juce::KeyPress::escapeKey));
+
+    w.start();                           // 8: two more patterns out of it, a chain of the three
+    for (int i = 1; i < 3; ++i) pull(w.m().patterns(), onTile(0), w.m().patterns(), onTile(i));
+    for (int i = 0; i < 3; ++i) {
+        juce::Rectangle<int> to;
+        msg([&] { auto& q = w.m().patterns(); to = q.place(i); if (to.isEmpty()) to = q.place(0); });
+        pull(w.m().patterns(), onTile(i), w.m().patterns(), to.toFloat().getCentre());
+    }
+    check(r.until(1500.0, [&] { return x.chains.it[0][0] == 1 && x.chains.it[0][1] == 2 && x.chains.it[0][2] == 3; }), "job 8: P1, P2, P3 in the chain");
+    w.click(named(w.m().patterns(), "PLAY"));
+    check(r.until(3000.0, [&] { return x.chains.run == 0 || x.chains.ask == 0; }), "job 8: the chain plays");
+    w.job(8, 6);
+    r.run(300.0), w.png("j_chain");
+    w.click(named(w.m().patterns(), "STOP")), r.run(200.0);
+    r.click(w.m().patterns(), onTile(0)), r.until(8000.0, [&] { return x.seq.pat == 0; });
+
+    w.start();                           // 10: another break under it
+    w.lane(Player::BREAK), w.thing(3);
+    { const juce::String was = "THEWORM 110"; check(r.until(8000.0, [&] { return juce::String(x.m.brk) == was; }), "job 10: " + juce::String(x.m.brk) + " plays"); }
+    w.job(10, 2);
+
+    w.start();                           // 9: four slices, one of them backwards
+    for (int i = 0; i < 4; ++i) {
+        juce::Rectangle<float> c;
+        msg([&] { c = w.m().brk().cell(3 * i); });
+        pull(w.m().brk(), c.getCentre(), w.m().grid().lanes(), w.step(Player::BREAK, 4 * i));
+        if (i == 2) { juce::Component* k = nullptr; msg([&] { k = w.m().grid().tool("REVERSE"); }); if (k != nullptr) w.click(k); else check(false, "job 9: no REVERSE"); }
+    }
+    r.run(200.0), w.png("j_slices");
+    w.job(9, 5);
+
+    w.start();                           // 11: a pattern's own kick, its own break
+    w.lane(Player::KICK);
+    pull(w.m().shelf(), w.mid(8), w.m().patterns(), onTile(2));
+    w.lane(Player::BREAK);
+    pull(w.m().shelf(), w.mid(5), w.m().patterns(), onTile(2));
+    check(r.until(1500.0, [&] { return x.owns[2][0] == 9 && x.owns[2][1] != 0; }), "job 11: P3 has kick 9 and a break: " + juce::String((int) x.owns[2][0]) + ", " + juce::String((int) x.owns[2][1]));
+    w.job(11, 4);                        // (the kick wasn't in hand: one more than the drawing's three)
+
+    w.start();                           // 12: a drop into the next one
+    w.click(&w.m().keys().named("DROP"));
+    check(r.until(2000.0, [&] { return x.drop.state != 0; }), "job 12: the drop is asked");
+    w.job(12, 1);
+    r.run(200.0), w.png("j_drop");
+    w.click(&w.m().keys().named("DROP")), r.run(300.0);
+
+    w.start();                           // 16: three levels
+    { const auto v = [&] { return x.val(G(5, 0), 0) + " " + x.val(G(5, 0), 1) + " " + x.val(G(5, 0), 2); };
+      const auto was = v();
+      for (const int l : { (int) Player::KICK, (int) Player::BREAK }) {
+          juce::Rectangle<int> c;
+          msg([&] { c = w.m().grid().row(l); });
+          r.pull(w.m().grid(), { 190.0f, (float) c.getY() + 12.0f }, { -14.0f, 0.0f }), ++w.clicks;
+      }
+      juce::Component* d = nullptr;
+      msg([&] { for (auto* k : Player::deep(w.m().grid())) if (auto* q = dynamic_cast<Control*>(k); q != nullptr && q->isShowing() && q->getName() == "level" && q->v->name().contains("DRUM")) d = q; });
+      if (d != nullptr) r.pull(*d, { 20.0f, 8.0f }, { -14.0f, 0.0f }), ++w.clicks;
+      check(r.until(1500.0, [&] { return v() != was; }), "job 16: the levels are others: " + was + " / " + v()); }
+    w.job(16, 3);
+
+    w.start();                           // 17: a black key's function
+    w.click(&w.m().keys().key(w.black(5))), r.run(300.0);
+    { juce::Rectangle<int> c; int f = -1;
+      msg([&] { for (int i = 0; i < 80 && f < 0; ++i) if (fnName(x, i) == "FREEZE") f = i; if (auto* q = w.m().keysPage(); q != nullptr && f >= 0) c = q->cellOf(f); });
+      check(! c.isEmpty(), "job 17: FREEZE is in sight");
+      if (! c.isEmpty()) w.click(*w.m().keysPage(), c);
+      check(r.until(1500.0, [&] { return juce::String::fromUTF8(x.key.fn) == "FREEZE"; }), "job 17: it is the key's: " + juce::String::fromUTF8(x.key.fn)); }
+    w.job(17, 2);
+
+    w.start();                           // 18: the keys play the kick
+    w.click(&w.m().keys().named("KICK KEYS")), r.run(200.0);
+    w.job(18, 1);
+    w.click(&w.m().keys().named("SLICES")), r.run(200.0);
+
+    w.start();                           // 19: into the DAW: its files are there when it is pulled out
+    { juce::StringArray f; msg([&] { if (w.m().patterns().files) f = w.m().patterns().files(0, true); }); check(f.size() == 1 && juce::File(f[0]).existsAsFile(), "job 19: the MIDI file there: " + f.joinIntoString(", ")); }
+    ++w.clicks, w.job(19, 1);
+
+    // ---- an FM-1 plugged in ----
+    msg([&] { p.setController(false); p.link.use(std::make_unique<Wire>()); });
+    juce::MemoryBlock plain;
+    juce::String rep;
+    msg([&] { p.exportFm1(plain, rep); });
+    fp_new();
+    check(plain.getSize() > 1000 && fp_save(static_cast<const uint8_t*>(plain.getData()), (uint32_t) plain.getSize()) == 0, "the FM-1 has its save");
+    M.press = 1, M.t = std::thread(machine), M.plugged = true;
+    check(r.until(20000.0, [&] { return p.fm1State->now().at != Fm1State::At::None; }), "plugged in: seen");
+    r.run(300.0);
+    w.start();                           // 13: its kicks here
+    w.press("FM-1"), r.run(300.0);
+    check(w.kindIs(Hand::Fm1), "job 13: the sign opens its page");
+    r.until(30000.0, [&] { return ! p.desk.busy() && ! p.link.busy() && w.m().fm1().settled(); }), r.run(300.0);
+    w.png("j_fm1_new");                  // (one this project never met: it is read once)
+    { juce::Component* b = nullptr; msg([&] { b = w.m().fm1().named("READ AGAIN"); }); w.click(b); }
+    r.until(5000.0, [&] { return p.desk.busy(); });
+    r.until(60000.0, [&] { return ! p.desk.busy() && ! p.link.busy() && p.fm1State->still() && w.m().fm1().settled(); }), r.run(300.0);
+    w.png("j_fm1");
+    r.key(juce::KeyPress(juce::KeyPress::escapeKey)), r.run(200.0);
+    w.lane(Player::KICK);
+    w.thing(4), w.value(w.find(K(77), 0), -50.0f), r.run(400.0);
+    r.until(20000.0, [&] { return p.fm1State->still() && w.m().fm1().settled(); }), r.run(400.0);
+    w.start();                           // 14, 15: what is changed is seen on the tile and on the sign; one click sends
+    w.press("FM-1"), r.run(500.0);
+    w.png("j_fm1_changed");
+    w.job(15, 1);
+    juce::String words;
+    msg([&] { words = w.m().fm1().toSend() > 0 ? "something" : "nothing"; });
+    check(words == "something", "job 14: what goes to the FM-1 is known: " + words);
+    M.over = true;
+    if (M.t.joinable()) M.t.join();
     return 0;
 }
 
@@ -283,8 +474,10 @@ int hands(const juce::StringArray& a)
     r.key(esc), r.run(100.0);
     check(w.kindIs(Hand::Kick), "ESC: the kick again");
     // UNDO's right click: the steps
-    { auto* k = w.bar("UNDO"); r.right(*k, { 10.0f, 10.0f }); r.run(100.0); int n = 0; msg([&] { n = Menu::now() != nullptr ? Menu::now()->size() : 0; }); check(n >= 1, "UNDO's right click lists the steps"); w.png("m_undo"); r.key(esc); }
+    { auto* k = w.bar("UNDO"); r.right(*k, { 10.0f, 10.0f }); r.run(100.0); int n = 0; msg([&] { n = Menu::now() != nullptr ? Menu::now()->size() : 0; }); check(n >= 1, "UNDO's right click lists the steps"); w.png("m_undo"); r.key(esc); msg([&] { n = Menu::now() != nullptr; }); check(n == 0, "ESC shuts the list of the steps"); }
     // the tempo typed
+    r.key(esc), r.run(80.0);
+    w.choose(dynamic_cast<Control*>(w.bar("FROM")), "OWN TEMPO"), r.run(200.0);
     { auto* k = w.bar("TEMPO"); r.click(*k, { 24.0f, 14.0f }); r.run(80.0); r.type("181"); r.key(juce::KeyPress(juce::KeyPress::returnKey)); check(r.until(1500.0, [&] { return std::abs(w.m().ctx().x.m.bpm - 181.0f) < 0.6f; }), "181 typed is the tempo"); }
     // ---- files ----
     const auto tmp = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("lb_all_" + juce::String(juce::Time::currentTimeMillis()));
@@ -332,10 +525,9 @@ int hands(const juce::StringArray& a)
         msg([&] { for (int i = 0; i < 3; ++i) { ps.push_back(std::make_unique<P>()); ps.back()->prepareToPlay(44100.0, 256); es.emplace_back(ps.back()->createEditor()); es.back()->addToDesktop(0); es.back()->setVisible(true); } });
         r.run(600.0);
         w.lane(Player::SNARE);
-        bool alone = true;
-        msg([&] { for (auto& e : es) std::printf("   another one: %d\n", (int) static_cast<win::Editor*>(e.get())->main()->hand().kind); });
-        msg([&] { for (auto& e : es) alone = alone && static_cast<win::Editor*>(e.get())->main()->hand().kind == Hand::Break; });
-        check(alone, "what is in hand in one isn't in the others");
+        int drums = 0;                   // (four windows in one place: the click is one of them's)
+        msg([&] { drums = w.m().hand().kind == Hand::Drum; for (auto& e : es) drums += static_cast<win::Editor*>(e.get())->main()->hand().kind == Hand::Drum; });
+        check(drums == 1, "what is in hand in one isn't in the others");
         msg([&] { es.clear(); ps.clear(); });
     }
     return 0;
@@ -387,9 +579,46 @@ int load(const juce::StringArray& a)
     }
     return 0;
 }
+// a break and a kick taken while it plays, a knob touched before they come: two steps all the same
+int undos(const juce::StringArray& a)
+{
+    Player w(a);
+    auto& r = w.r;
+    auto& x = w.m().ctx().x;
+    auto steps = [&] { juce::StringArray l; msg([&] { l = r.p.histNames(true, 1000); }); return l; };
+    auto undo = [&] { msg([&] { r.p.history(P::HistUndo); }); r.run(900.0); };
+    r.key(juce::KeyPress(juce::KeyPress::spaceKey)), r.run(700.0);
+    w.lane(Player::BREAK);
+    const juce::String brk = x.m.brk;
+    const int n0 = steps().size();
+    w.thing(5);
+    r.run(3500.0);
+    const juce::String other = x.m.brk;
+    check(other != brk, "another break plays: " + other);
+    check(steps().size() == n0 + 1, "a break taken while it plays is a step: " + steps().joinIntoString(", "));
+    undo();
+    r.until(4000.0, [&] { return juce::String(x.m.brk) == brk; });
+    check(juce::String(x.m.brk) == brk, "UNDO: the break of before (" + juce::String(x.m.brk) + ")");
+    w.thing(7), w.value(w.find(XModel::ad(3, 5, 0), 0), 30.0f);
+    r.run(3500.0);
+    check(steps().size() > n0, "a break taken, a knob turned before it came: steps: " + steps().joinIntoString(", "));   // (one when it lands under the hand)
+    while (steps().size() > n0) undo();
+    r.until(4000.0, [&] { return juce::String(x.m.brk) == brk; });
+    check(juce::String(x.m.brk) == brk, "UNDO back there: the break of before (" + juce::String(x.m.brk) + ")");
+    w.lane(Player::KICK);
+    const int k0 = x.m.kslot, n1 = steps().size();
+    w.thing(8);
+    r.run(3500.0);
+    check(x.m.kslot != k0, "another kick in hand");
+    check(steps().size() == n1 + 1, "a kick taken while it plays is a step: " + steps().joinIntoString(", "));
+    undo();
+    check(r.until(4000.0, [&] { return x.m.kslot == k0; }), "UNDO: the kick of before");
+    return 0;
+}
 int gestures(const juce::StringArray& a)
 {
     const int seed = a.size() > 1 ? a[1].getIntValue() : 7, n = a.size() > 2 ? a[2].getIntValue() : 200;
+    const double pace = a.size() > 3 ? a[3].getDoubleValue() : 480.0;   // (a hand's: closer than 450 ms, several are one step)
     Player w(a);
     auto& r = w.r;
     juce::Random rnd(seed);
@@ -417,7 +646,7 @@ int gestures(const juce::StringArray& a)
         const double b0 = nowMs();
         r.block();
         took.push_back(nowMs() - b0);
-        r.run(25.0);
+        r.run(pace);
         if (i % 5 == 4) r.key(juce::KeyPress(juce::KeyPress::escapeKey));
         bool alive = true;
         msg([&] { alive = w.e->main() != nullptr; });
@@ -431,7 +660,9 @@ int gestures(const juce::StringArray& a)
     if (r.until(10.0, [&] { return w.m().ctx().x.beat.playing != 0; })) r.key(juce::KeyPress(juce::KeyPress::spaceKey));
     r.run(1200.0);
     int back = 0;
-    for (; back < 2000; ++back) { int left = 0; msg([&] { left = r.p.histNames(true, 1000).size(); }); if (left <= steps0) break; msg([&] { r.p.history(P::HistUndo); }); const int was = left; r.until(1500.0, [&] { return r.p.histNames(true, 1000).size() < was; }); }
+    for (; back < 2000; ++back) { int left = 0; msg([&] { left = r.p.histNames(true, 1000).size(); }); if (left <= steps0) break;
+        if (std::getenv("LB_SAY")) msg([&] { std::printf("   undo %s: P%d, BRK SEQ %d\n", r.p.histNames(true, 1)[0].toRawUTF8(), (int) w.m().ctx().x.seq.pat + 1, (int) w.m().ctx().x.bseq.cur); });
+        msg([&] { r.p.history(P::HistUndo); }); const int was = left; r.until(1500.0, [&] { return r.p.histNames(true, 1000).size() < was; }); }
     r.run(500.0);
     state(s1);
     uint32_t d = 1;
@@ -444,7 +675,9 @@ int gestures(const juce::StringArray& a)
 static wins::Test tHands { "allhands", hands };
 static wins::Test tNoCore { "allnocore", nocore };
 static wins::Test tLoad { "allload", load };
+static wins::Test tUndos { "allundos", undos };
 static wins::Test tGestures { "allgestures", gestures };
 static wins::Test tSizes { "allsizes", sizes };
 static wins::Test tOpen { "allopen", open };
+static wins::Test tJobs { "alljobs", jobs };
 static wins::Test tScenes { "allscenes", scenes };

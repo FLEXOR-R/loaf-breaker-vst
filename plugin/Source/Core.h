@@ -105,6 +105,7 @@ public:
     uint32_t (*stateSize)() = nullptr;
     void (*stateGet)(uint8_t* raw, uint8_t* plain) = nullptr;
     uint32_t (*stateDiff)(const uint8_t* a, const uint8_t* b) = nullptr;
+    void (*stateAt)(const uint8_t* b, int32_t* kick, int32_t* brk, int32_t* pat) = nullptr;
     void (*stateStep)(uint8_t* out, const uint8_t* nowRaw, const uint8_t* nowPlain, const uint8_t* fromRaw, const uint8_t* fromPlain,
                       const uint8_t* toRaw, const uint8_t* toPlain) = nullptr;
     void (*stateWhole)(uint8_t* out, const uint8_t* nowRaw, const uint8_t* toRaw, int keep) = nullptr;

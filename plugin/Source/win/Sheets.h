@@ -64,6 +64,7 @@ public:
     void show(const Hand&);
     const Hand& shown() const { return h; }
     bool eqBeside = false;               // (1500 wide and more: the three EQs stand beside the wave; their column shows the effects)
+    bool madeBeside = false;             // (what the columns in sight were made with)
     // curves': "EQ" "EQ PRE" "EQ MID" "EQ KICK" "WAVE" "HARM" "FX" (its slot the address) "BRK MIX" "SPLIT" "FILL" "ROOM", from 34 x 34 to 160 x 56; null: a plain hole.
     // "BREAK STEPS": what the grid would show of the slice in hand, a column of its own, 280 x 120: only there when it is given
     std::function<std::unique_ptr<juce::Component>(const juce::String& key, XModel::Ad)> pictures;
@@ -155,6 +156,7 @@ public:
     static int leastWidth() { return 740; }
     void resized() override;
     void paint(juce::Graphics&) override;
+    juce::String title_() const { return title; }         // the name in sight
     juce::String last() const { return said; }           // "END WAS OFF, NOW AIR 10%"
     bool isBefore() const { return heardBefore; }
     std::shared_ptr<const juce::MemoryBlock> keptSound() const { return kept != nullptr ? std::shared_ptr<const juce::MemoryBlock>(kept, &kept->b) : nullptr; }   // as it was then (null: being read)
@@ -176,6 +178,7 @@ private:
     bool heardBefore = false, small = false;
     int slot = -1;
     juce::String sound, said, saidOf, was, title;        // (sound: which one's values these are)
+    bool byRow = false;                                  // (said of BASE or DIRT)
     double at = 0.0, quiet = 0.0;        // the last change; until when values that move are another sound's
     std::vector<Item> items;
     std::map<uint64_t, juce::String> known;

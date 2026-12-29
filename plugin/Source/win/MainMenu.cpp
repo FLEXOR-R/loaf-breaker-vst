@@ -272,7 +272,7 @@ protected:
             o.removeFromTop(22);
             for (auto& l : lines("1 all of it, 2 the kick, 3 the drums, 4 the break. The last three are switched on in the DAW.", (float) col, 14.0f, Medium, o.getHeight() / 18)) text(g, l, o.removeFromTop(18).toFloat(), 14.0f, Medium, Role::mid);
         }
-        const int all = (int) std::size(host::TABLE), n = juce::jmax(1, names.getWidth() / 128), per = (all + n - 1) / n, h = juce::jlimit(15, 20, (r.getHeight() - 24) / juce::jmax(1, per));
+        const int all = (int) std::size(host::TABLE), room = juce::jmax(1, (r.getHeight() - 24) / 15), n = juce::jlimit(1, juce::jmax(1, names.getWidth() / 112), juce::jmax(names.getWidth() / 160, (all + room - 1) / room)), per = (all + n - 1) / n, h = juce::jlimit(15, 20, (r.getHeight() - 24) / juce::jmax(1, per));
         for (int i = 0; i < all; ++i)
             text(g, shortened(host::TABLE[i].name, (float) (names.getWidth() / n) - 8.0f), { (float) (names.getX() + i / per * names.getWidth() / n), (float) (r.getY() + 24 + i % per * h), (float) (names.getWidth() / n) - 8.0f, (float) h }, 13.0f, Medium, Role::mid);
     }

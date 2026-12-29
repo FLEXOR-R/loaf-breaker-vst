@@ -205,11 +205,14 @@ struct SheetView::Title : Touch
             } else r = r.withRight(r.getRight() + 12.0f);
         }
         r.removeFromLeft(4.0f);
-        const float pw = plus.isNotEmpty() ? width(plus, 13.0f, Semi) + 3.0f : 0.0f;
+        float pw = plus.isNotEmpty() ? width(plus, 13.0f, Semi) + 3.0f : 0.0f;
+        // (the count beside a name with no room for both: PITCH DROP is PITCH, as the drawing's 1000 x 650 has it; else the count goes)
+        juce::String t = text;
+        if (pw > 0.0f && width(t, 13.0f, Bold) > r.getWidth() - pw - (room ? 12.0f : 0.0f) + 0.5f) { if (t == "PITCH DROP") t = "PITCH"; else pw = 0.0f; }
         if (pw > 0.0f) win::text(g, plus, r.removeFromRight(pw), 13.0f, Semi, Role::mid, juce::Justification::centredRight);
         if (room) r.removeFromLeft(12.0f);
         if (reason.isNotEmpty() && width(reason, 13.0f, Semi) <= r.getWidth() + pw + 0.5f) win::text(g, reason, r, 13.0f, Semi, Role::differ);
-        else win::text(g, text, r, width(text, size, Bold) <= r.getWidth() + 0.5f ? size : 13.0f, Bold, away ? col(role).withMultipliedAlpha(0.72f) : col(role));
+        else win::text(g, t, r, width(t, size, Bold) <= r.getWidth() + 0.5f ? size : 13.0f, Bold, away ? col(role).withMultipliedAlpha(0.72f) : col(role));
         if (ringed()) ring(g, getLocalBounds().toFloat());
     }
 };
@@ -356,7 +359,8 @@ int SheetView::extrasNow()               // (the core's own list of parts came: 
 
 void SheetView::show(const Hand& to)
 {
-    if (h == to) return;
+    if (h == to && madeBeside == eqBeside) return;
+    madeBeside = eqBeside;
     if (h.kind != to.kind || h.n != to.n) { more.clear(); for (auto& b : looked) b = false; }
     h = to;
     extrasNow();
