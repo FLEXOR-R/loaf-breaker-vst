@@ -288,7 +288,7 @@ void Main::show()
         if (h.kind == Hand::Break) breakV->byRole(h.group == "BRK MIX");
         if (h.kind == Hand::Kick && h.group.startsWith("EQ/")) eqs->show(h.group.contains("MID") ? 1 : h.group.contains("KICK") ? 2 : 0);
     }
-    lanes->inHand(sound ? s : over || keysIn ? was : h.kind == Hand::Library ? was : h);
+    lanes->inHand(sound ? s : over ? was : h);   // (29 Dec 2026: with a key in hand no lane is filled, as drawn: OUT stayed lit beside THE WHITE KEYS PLAY)
     lay();
     list->setVisible(! keysIn);
     if (dropsV != nullptr) dropsV->setVisible(keysIn);
