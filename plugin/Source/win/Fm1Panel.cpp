@@ -135,7 +135,11 @@ void Fm1Panel::changeListenerCallback(juce::ChangeBroadcaster* b)
     auto& pr = c.proc;
     if (b == &pr.desk && going && ! pr.desk.busy()) {
         going = false;
-        if (! pr.desk.failed) { said.clear(), moves.clear(), whole = nullptr; }   // (done: nothing of it is left to do)
+        if (! pr.desk.failed) {                              // (done: nothing of it is left to do; what was left is left)
+            said.clear(), moves.clear(), whole = nullptr;
+            if (its->tab() == 2) its->show(0);
+            for (auto& r : both.rows) if (r.apart && r.side == Desk::Leave) said[KEY(r.kind, r.i)] = Desk::Leave;
+        }
         copies->tell();
     }
     if (b == pr.fm1State.get() || b == &pr.desk) { dirty = true; if (! pr.desk.busy()) fresh(); }
@@ -162,7 +166,8 @@ void Fm1Panel::compared(const Desk::Sides& s)
     const bool other = s.there != both.there;
     both = s;
     ++serial;
-    if (other) {                                             // (another reading: what was to be taken from the one before is taken from this one)
+    if (other) {
+        copies->tell();                                      // (another reading: it is kept; what was to be taken from the one before is taken from this one)
         for (auto& m : moves) if (m.src == Desk::FM1) m.img = both.there;
         if (both.rows.empty()) moves.clear(), whole = nullptr;
     }
@@ -270,10 +275,12 @@ void Fm1Panel::move(int kind, bool send, int from, int to)
 void Fm1Panel::prepare(const Desk::Ask& a)
 {
     show(Exchange);
-    c.proc.desk.prepare(a, [me = juce::Component::SafePointer<Fm1Panel>(this)](const Desk::Lists& l) {
+    const auto name = a.way == Desk::Way::SendFile && a.file.isAChildOf(Desk::backups()) ? "What it had on the " + Desk::when(a.file).replace("   ", ", ") + " goes back on it" : juce::String();
+    c.proc.desk.prepare(a, [me = juce::Component::SafePointer<Fm1Panel>(this), name](const Desk::Lists& l) {
         if (me == nullptr) return;
         if (! l.ok) { me->c.go.say(l.what, Tone::Said); me->fresh(); return; }
         me->whole = std::make_shared<Desk::Lists>(l);
+        me->wholeSays = name;
         me->its->show(2);
         me->fresh();
         me->tell();
@@ -404,7 +411,7 @@ juce::Component* Fm1Panel::named(const juce::String& n) const
 {
     auto has = [&](juce::Component& in) -> juce::Component* {
         for (auto* k : in.getChildren()) {
-            if (auto* b = dynamic_cast<Button*>(k); b != nullptr && (b->getName() == n || b->words.contains(n))) return b;
+            if (auto* b = dynamic_cast<Button*>(k); b != nullptr && (b->getName() == n || (b->isVisible() && b->words.contains(n)))) return b;
             if (auto* t = dynamic_cast<Tabs*>(k); t != nullptr && t->names.contains(n)) return t;
         }
         return nullptr;

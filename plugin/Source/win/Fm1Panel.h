@@ -75,6 +75,7 @@ private:
     Desk::Sides both;
     Desk::Lists now;                     // the rows'
     std::shared_ptr<Desk::Lists> whole;  // all of it, or a copy, in place of the rows
+    juce::String wholeSays;              // .. and its name, when its own is a file's
     std::map<int, Desk::Side> said;      // the player's word on a row (kind * 100 + i), in place of what is offered
     std::vector<Desk::Change> moves;
     std::vector<Line> shown;             // the table's rows

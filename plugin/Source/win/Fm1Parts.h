@@ -120,10 +120,11 @@ private:
     Fm1Panel& p;
     Board board;
     Tabs* tabs;
+    juce::Component clip;                // the tiles', under the tabs
     std::vector<std::unique_ptr<Tile>> kicks, pats;
     std::vector<Say> goes;
     uint32_t patsOf = 0;
-    int y = 0;
+    int y = 0, tall = 0;                 // scrolled by; what there is to scroll
 };
 
 // ---- the three steps, before and while it goes; how it ended ----
@@ -174,6 +175,8 @@ private:
     Ctx& c;
     Fm1Panel& p;
     int first = 0;
+    bool now = false;                    // the newest is what the FM-1 has now: nothing to put back
+    const void* nowOf = nullptr;         // .. of that reading
 };
 
 // ---- the machine: played with, looked at, its settings, all of it ----

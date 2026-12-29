@@ -98,6 +98,7 @@ Fm1Panel::Mine::Mine(Ctx& cc, Fm1Panel& pp) : c(cc), p(pp), board(cc, *this)
     ctl = &board.add<Button>("PLAY THIS WINDOW WITH IT", [this, &pr] { if (! pr.controller() && pr.fm1Live->isOn()) pr.fm1Live->off(); pr.setController(! pr.controller()); p.tell(); });
     ctl->setName("CONTROLLER");
     live = &board.add<Button>("LIVE", [this, &pr] { if (pr.fm1Live->isOn()) pr.fm1Live->off(); else pr.fm1Live->on(); p.tell(); });
+    live->setName("LIVE");
     keep = &board.add<Button>("KEEP", [&pr] { pr.fm1Live->keep(); });
     back = &board.add<Button>("PUT BACK", [this, &pr] { p.show(Exchange); pr.fm1Live->putBack(); });
     mend = &board.add<Button>("DO IT THERE TOO", [this, &pr] {
@@ -293,7 +294,7 @@ void Fm1Panel::Mine::paint(juce::Graphics& g)
     words(g, ctlSays, ctlText, st.at == At::Controller ? Role::ink : Role::mid);
     rule(g, (float) col_[0].getX(), (float) liveY - 5.0f, (float) col_[0].getWidth(), 1.0f);
     const auto& l = c.proc.fm1Live->now();
-    if (l.at == LAt::Same) icon(g, Icon::tick, { (float) col_[0].getX() - 2.0f, (float) liveY + 2.0f, 14.0f, 22.0f }, col(Role::good));
+    if (l.at == LAt::Same) icon(g, Icon::tick, iconIn(Icon::tick, { (float) col_[0].getX() - 2.0f, (float) liveY + 2.0f, 14.0f, 22.0f }), col(Role::good));
     const float lx = (float) col_[0].getX() + (l.at == LAt::Same ? 14.0f : 0.0f);
     text(g, fit({ liveWord, "LIVE" }, (float) col_[0].getRight() - lx, 15.0f, Bold), { lx, (float) liveY + 2.0f, (float) col_[0].getWidth(), 22.0f }, 15.0f, Bold, l.at == LAt::Refused ? Role::bad : Role::ink);
     words(g, liveSays, liveText, l.at == LAt::Parted || l.at == LAt::Refused ? Role::ink : Role::mid);

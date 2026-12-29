@@ -50,12 +50,12 @@ void Fm1Panel::Tile::looks()
     repaint();
     tell();
 }
-void Fm1Panel::Tile::resized() { if (wave != nullptr) wave->setBounds(6, 16, juce::jmax(0, getWidth() - 12 - ((state & 7) ? 11 : 0)), juce::jmax(0, getHeight() - 18)); }
+void Fm1Panel::Tile::resized() { if (wave != nullptr) wave->setBounds(6, 16, juce::jmax(0, getWidth() - 12 - (state ? 11 : 0)), juce::jmax(0, getHeight() - 18)); }
 void Fm1Panel::Tile::paint(juce::Graphics& g)
 {
     painted(*this);
     const auto r = getLocalBounds().toFloat();
-    const bool df = (state & 7) != 0;
+    const bool df = state != 0;          // (also one the same on both, about to be written over)
     if (kind == 0) {
         box(g, r, df || over || aim ? Role::field : Role::card, aim ? Role::value : df ? Role::heldLine : Role::N, 3.0f, 1.0f, aim);
         text(g, juce::String(i + 1), { 3.0f, 0.0f, 16.0f, 16.0f }, 13.0f, Semi, df ? Role::ink : Role::dim, juce::Justification::centredRight);
@@ -76,7 +76,7 @@ Help Fm1Panel::Tile::helpNow()
     h.name = "ITS " + longName(kind, i);
     h.value = kind == 0 ? name : written ? juce::String() : juce::String("EMPTY");
     const juce::String goes = (state & 8) ? " It will be written over when you send." : (state & 16) ? " It will come here when you press GET." : "";
-    h.sentence = (state & 7) == 0 ? (kind == 1 && ! written ? "Empty, here too." : "The same here.") : (state & 7) == 1 ? "Changed here since the last exchange." + goes : (state & 7) == 2 ? "Changed on the FM-1 since the last exchange." + goes
+    h.sentence = (state & 7) == 0 ? juce::String(kind == 1 && ! written ? "Empty, here too." : "The same here.") + goes : (state & 7) == 1 ? "Changed here since the last exchange." + goes : (state & 7) == 2 ? "Changed on the FM-1 since the last exchange." + goes
                  : (state & 7) == 3 ? "Changed on both sides since the last exchange." + goes : "Not the same as here." + goes;
     h.key = { "CLICK", "HEAR IT", "DRAG", "ONTO ONE OF YOURS" };
     return h;
@@ -90,13 +90,15 @@ Fm1Panel::Its::Its(Ctx& cc, Fm1Panel& pp) : c(cc), p(pp), board(cc, *this)
     setName("fm1 its");
     tabs = &board.add<Tabs>(juce::StringArray { "ITS KICKS", "ITS PATTERNS", "WHAT GOES" }, [this](int i) { show(i); });
     tabs->help = { "ALL THE FM-1 HAS", "Its twenty kicks, its 64 patterns: grey, the same as here. WHAT GOES: all of what will be done, before it is.", {}, {}, {} };
-    for (int i = 0; i < 20; ++i) { kicks.push_back(std::make_unique<Tile>(c, p, 0, i)); addChildComponent(*kicks.back()); }
+    for (int i = 0; i < 20; ++i) { kicks.push_back(std::make_unique<Tile>(c, p, 0, i)); clip.addChildComponent(*kicks.back()); }
+    clip.setInterceptsMouseClicks(false, true);
+    addAndMakeVisible(clip);
 }
 void Fm1Panel::Its::show(int t)
 {
     tabs->show(t);
     y = 0;
-    if (t == 1 && pats.empty()) for (int i = 0; i < 64; ++i) { pats.push_back(std::make_unique<Tile>(c, p, 1, i)); addChildComponent(*pats.back()); }
+    if (t == 1 && pats.empty()) for (int i = 0; i < 64; ++i) { pats.push_back(std::make_unique<Tile>(c, p, 1, i)); clip.addChildComponent(*pats.back()); }
     tell();
     resized();
     repaint();
@@ -127,8 +129,9 @@ void Fm1Panel::Its::tell()
     }
     for (auto& k : kicks) k->setVisible(t == 0 && has);
     for (auto& k : pats) k->setVisible(t == 1 && has);
+    clip.setVisible(t < 2 && has);
     goes = list(getWidth() - 26);
-    y = juce::jlimit(0, juce::jmax(0, (int) goes.size() * 18 - (getHeight() - 24)), y);
+    resized();
     repaint();
 }
 std::vector<Fm1Panel::Its::Say> Fm1Panel::Its::list(int w) const
@@ -153,9 +156,9 @@ std::vector<Fm1Panel::Its::Say> Fm1Panel::Its::list(int w) const
 }
 void Fm1Panel::Its::mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails& d)
 {
-    if (tab() != 2) return;
     const int was = y;
-    y = juce::jlimit(0, juce::jmax(0, (int) goes.size() * 18 - (getHeight() - 24)), y - juce::roundToInt(d.deltaY * 180.0f));
+    y -= juce::roundToInt(d.deltaY * 180.0f);
+    resized();
     if (y != was) repaint();
 }
 void Fm1Panel::Its::resized()
@@ -164,16 +167,20 @@ void Fm1Panel::Its::resized()
     int tw = 0;
     for (auto& s : tabs->names) tw += juce::roundToInt(width(s, tabs->size, Bold)) + 14;
     tabs->setBounds(2, 0, juce::jmin(tw, W - 4), 20);
-    auto lay = [&](std::vector<std::unique_ptr<Tile>>& v, int nc) {
+    clip.setBounds(0, hh, W, juce::jmax(0, H - hh - 2));
+    auto lay = [&](std::vector<std::unique_ptr<Tile>>& v, int nc, float least) {
         const int nr = ((int) v.size() + nc - 1) / nc;
-        const float w = (float) (W - 6) / (float) nc, h = (float) (H - hh - 2) / (float) nr;
+        const float h = juce::jmax(least, (float) (H - hh - 2) / (float) nr);   // (no room for all: scrolled)
+        tall = juce::roundToInt(h * (float) nr), y = juce::jlimit(0, juce::jmax(0, tall - (H - hh - 2)), y);
+        const float w = (float) (W - 6 - (tall > H - hh ? 5 : 0)) / (float) nc;
         for (int i = 0; i < (int) v.size(); ++i) {
-            const int a = juce::roundToInt(4.0f + (float) (i % nc) * w), b = juce::roundToInt((float) hh + (float) (i / nc) * h);
-            v[(size_t) i]->setBounds(a, b, juce::roundToInt(4.0f + (float) (i % nc + 1) * w) - a - 2, juce::roundToInt((float) hh + (float) (i / nc + 1) * h) - b - 2);
+            const int a = juce::roundToInt(4.0f + (float) (i % nc) * w), b = juce::roundToInt((float) (i / nc) * h);
+            v[(size_t) i]->setBounds(a, b - y, juce::roundToInt(4.0f + (float) (i % nc + 1) * w) - a - 2, juce::roundToInt((float) (i / nc + 1) * h) - b - 2);
         }
     };
-    lay(kicks, W >= 500 ? 5 : W >= 340 ? 4 : 2), lay(pats, 8);
-    if (tab() == 2) goes = list(W - 26);
+    if (tab() == 0) lay(kicks, W >= 500 ? 5 : W >= 340 ? 4 : 2, 27.0f);
+    else if (tab() == 1) lay(pats, 8, 15.0f);
+    else goes = list(W - 26), tall = (int) goes.size() * 18, y = juce::jlimit(0, juce::jmax(0, tall - (H - 24)), y);
 }
 void Fm1Panel::Its::paint(juce::Graphics& g)
 {
@@ -183,6 +190,7 @@ void Fm1Panel::Its::paint(juce::Graphics& g)
     if (tab() < 2) {
         const juce::StringArray s = p.both.there == nullptr ? juce::StringArray { "" } : juce::StringArray { "GREY: EQUAL. DRAG ONE LEFT", "GREY: EQUAL", "" };
         text(g, fit(s, W - 8.0f - end, 13.0f, Medium), { end, 0.0f, W - 8.0f - end, 20.0f }, 13.0f, Medium, Role::dim, juce::Justification::centredRight);
+        if (clip.isVisible()) Bar::draw(g, clip.getBounds().withTrimmedRight(1), (float) y, tall);
         if (p.both.there == nullptr) text(g, "KNOWN ONCE IT IS READ", { 10.0f, 28.0f, W - 20.0f, 18.0f }, 14.0f, Semi, Role::dim);
         return;
     }

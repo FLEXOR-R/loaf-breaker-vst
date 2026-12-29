@@ -26,7 +26,7 @@ void Fm1Sign::look()
     switch (n.at) {
         case At::None: says = { "NOT PLUGGED IN" }, ink = Role::dim; break;
         case At::Held: says = { "TAKEN" }, ink = Role::mid; break;
-        case At::Other: says = n.word.contains("ANSWER") ? juce::StringArray { "NO ANSWER" } : juce::StringArray { "NOT LOAF BREAKER", "NOT OURS" }, ink = Role::mid; break;
+        case At::Other: says = n.word.contains("ANSWER") ? juce::StringArray { "NO ANSWER" } : juce::StringArray { "NOT LOAF BREAKER", "OTHER FIRMWARE", "UNKNOWN" }, ink = Role::mid; break;
         case At::Old: says = { "TOO OLD" }, ink = Role::mid; break;
         case At::There: says = { n.version.isEmpty() ? juce::String("PLUGGED IN") : n.version + (n.playing == 1 ? ", PLAYING" : ", PLUGGED IN"), n.version.isEmpty() ? juce::String("THERE") : n.version }; break;
         case At::Reading: says = { "READING " + juce::String(juce::jmax(0, n.percent)) + "%", juce::String(juce::jmax(0, n.percent)) + "%" }; break;
@@ -43,6 +43,7 @@ void Fm1Sign::look()
         case At::Live: says = { n.word, n.word.contains("SAME") ? "LIVE, SAME" : n.word.contains("LIVE") ? "LIVE" : "LIVE" }, dot = n.tone == Fm1State::Tone::Fine ? 4 : 0; break;
     }
     there = n.at != At::None, open = page.isShowing();
+    if (n.sent && open && (n.at == At::Here || n.at == At::Moved || n.at == At::Both) && ! page.lists().ok) says = { "SENT AND CHECKED", "CHECKED", "SENT" }, dot = 4;   // (its page has the rest)
     const auto u = page.useful();
     b->setVisible(! u.words.isEmpty());
     if (b->words != u.words && ! u.words.isEmpty()) b->words = u.words, b->repaint();
@@ -76,10 +77,10 @@ void Fm1Sign::paint(juce::Graphics& g)
     const auto r = getLocalBounds().toFloat();
     box(g, r, isOver() ? Role::field : Role::card, open ? Role::heldLine : Role::line);
     const float h = r.getHeight();
-    icon(g, Icon::fm1, { 8.0f, 0.0f, 28.0f, h }, col(there ? Role::ink : Role::faint));
+    icon(g, Icon::fm1, iconIn(Icon::fm1, { 8.0f, 0.0f, 28.0f, h }), col(there ? Role::ink : Role::faint));
     text(g, "FM-1", { 42.0f, 0.0f, 34.0f, h }, 14.0f, Bold, there ? Role::ink : Role::dim);
     float x = 78.0f;
-    if (dot == 4) icon(g, Icon::tick, { x - 3.0f, 0.0f, 12.0f, h }, col(Role::good)), x += 12.0f;
+    if (dot == 4) icon(g, Icon::tick, iconIn(Icon::tick, { x - 3.0f, 0.0f, 12.0f, h }), col(Role::good)), x += 12.0f;
     else if (dot) diff(g, { x + 4.0f, h * 0.5f }, dot == 2), x += 12.0f;
     text(g, said, { x, 0.0f, r.getWidth() - x, h }, 15.0f, Bold, ink);
     if (ringed()) ring(g, r);

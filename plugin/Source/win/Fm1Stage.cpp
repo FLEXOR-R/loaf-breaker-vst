@@ -47,7 +47,12 @@ struct Notice : Button
         painted(*this);
         const auto r = getLocalBounds().toFloat();
         box(g, r, over ? Role::raised : Role::card);
-        const auto l = win::lines(words[0], r.getWidth() - 12.0f, 13.0f, Semi, 2);
+        // (its two halves on its two lines; else as it goes; else its first half alone: never a word cut)
+        const float w = r.getWidth() - 12.0f;
+        const auto a = words[0].upToFirstOccurrenceOf(", ", false, false), b = words[0].fromFirstOccurrenceOf(", ", false, false);
+        auto l = win::lines(words[0], w, 13.0f, Bold, 99);
+        if (b.isNotEmpty() && width(a, 13.0f, Bold) <= w && width(b, 13.0f, Semi) <= w) l = { a + ",", b };
+        else if (l.size() > 2) l = win::lines(a, w, 13.0f, Bold, 2);
         const float h = juce::jmin(17.0f, (r.getHeight() - 2.0f) / (float) juce::jmax(1, l.size()));
         for (int i = 0; i < l.size(); ++i) text(g, l[i], { 6.0f, 1.0f + (float) i * h, r.getWidth() - 10.0f, h }, 13.0f, i == 0 ? Bold : Semi, i == 0 ? Role::ink : Role::mid);
         if (ringed()) ring(g, r);
@@ -102,17 +107,16 @@ Fm1Panel::Stage::Shown Fm1Panel::Stage::make()
             else q.say[2] = { "ABOUT TEN SECONDS.", "DON'T UNPLUG IT." };
             return q;
         case At::Reading: plain("READING " + juce::String(juce::jmax(0, n.percent)) + "%", n.line), q.percent = juce::jmax(0, n.percent); return q;
-        case At::Failed: plain(n.word, n.line), q.tone = n.tone == Fm1State::Tone::Wrong ? Tone::Bad : Tone::Said, q.sel = n.word.contains("SEL") || n.word.contains("HOME") ? 1 : 0; return q;
+        case At::Failed: plain(n.word, n.line + (n.word.contains("HOME") || n.word.contains("NOBODY") ? " To send it: " + n.label + ", then SEL on the FM-1, the key lit here." : juce::String())), q.tone = n.tone == Fm1State::Tone::Wrong ? Tone::Bad : Tone::Said, q.sel = n.word.contains("SEL") || n.word.contains("HOME") ? 1 : 0; return q;
         case At::None: case At::Held: case At::Other: case At::Old: case At::Controller: case At::Live: plain(n.word, n.line); return q;
-        case At::Done:
-            if (! l.ok) {
-                steps();
-                q.done = 3, q.sel = 0, q.tone = Tone::Good, q.t[0] = "SENT", q.say[0] = { "WHAT IT HAD BEFORE", "IS KEPT, WITH ITS DATE." }, q.t[1] = "SEL WAS PRESSED", q.say[1] = {};
-                q.t[2] = "THE SAME ON BOTH", q.say[2] = { "IT WAS READ AGAIN", "AND COMPARED." };
-                return q;
-            }
-            break;
         default: break;
+    }
+    if (n.sent && ! l.ok) {                                  // (over; what was left on both sides is still in the rows)
+        steps();
+        q.done = 3, q.sel = 0, q.tone = Tone::Good, q.t[0] = "SENT", q.say[0] = { "WHAT IT HAD BEFORE", "IS KEPT, WITH ITS DATE." }, q.t[1] = "SEL WAS PRESSED", q.say[1] = {};
+        const bool all_ = n.at == At::Done;
+        q.t[2] = all_ ? "THE SAME ON BOTH" : "IT HAS WHAT WAS SENT", q.say[2] = { "IT WAS READ AGAIN", all_ ? "AND COMPARED." : "AND COMPARED: THE SAME." };
+        return q;
     }
     if (l.ok) {
         const auto u = p.useful();
@@ -132,7 +136,7 @@ Fm1Panel::Stage::Shown Fm1Panel::Stage::make()
         };
         juce::String s;
         const bool whole = p.whole != nullptr, sends = l.out != nullptr;
-        if (whole) s = l.what.toUpperCase() + ".";
+        if (whole) s = (p.wholeSays.isEmpty() ? l.what : p.wholeSays).toUpperCase() + ".";
         else {
             if (! to.isEmpty()) s = names(to, 0) + (to.size() > 1 ? " GO." : " GOES.");
             if (! from.isEmpty()) s << (s.isEmpty() ? "" : " ") << names(from, 1) << (from.size() > 1 ? " COME HERE." : " COMES HERE.");
@@ -234,14 +238,16 @@ void Fm1Panel::Stage::paint(juce::Graphics& g)
             const juce::Rectangle<float> no_(x + 10.0f, 7.0f, 22.0f, 22.0f);
             g.setColour(col(over_ && s.done == 3 ? Role::good : ink));
             if (here || over_) g.fillEllipse(no_); else g.drawEllipse(no_.reduced(0.75f), 1.5f);
-            if (over_) icon(g, Icon::tick, no_, col(Role::panel));
+            if (over_) icon(g, Icon::tick, iconIn(Icon::tick, no_), col(Role::panel));
             else text(g, juce::String(i + 1), no_, 15.0f, Bold, here ? col(Role::panel) : col(ink), juce::Justification::centred);
             const float room = (float) xOf(i + 1) - x - 42.0f;
             text(g, fit({ s.t[i], s.t[i].replace(" ON IT", ""), s.t[i].replace("PRESS ", "") }, room, sm ? 14.0f : 15.0f, Bold), { x + 39.0f, 7.0f, room, 22.0f }, sm ? 14.0f : 15.0f, Bold, ink);
             int r = 0;
-            const int most = juce::jmax(1, ((int) H - 36 - (i == 0 ? 44 : 6)) / 19);
-            for (auto& q : s.say[i]) {
+            const int most = juce::jmax(1, ((int) H - 36 - (i == 0 && (box->isVisible() || no->isVisible() || s.percent >= 0) ? 44 : 4)) / 19);
+            for (auto q : s.say[i]) {
                 if (q.isEmpty()) continue;
+                // (no room for all of it: its last sentence goes first, never a line cut)
+                while (q.contains(". ") && win::lines(q, end - x - 12.0f, 14.0f, Semi, 99).size() > most - r) q = q.upToLastOccurrenceOf(". ", true, false).trimEnd();
                 const bool key = i == 1 && q.contains(":") && s.sel > 0;
                 for (auto& z : win::lines(q, end - x - 12.0f, 14.0f, key ? Bold : Semi, most - r)) if (r < most) text(g, z, { x + 12.0f, 36.0f + (float) r++ * 19.0f, end - x - 12.0f, 18.0f }, 14.0f, key ? Bold : Semi, q.startsWith("SEL") && (here || s.on < 0) ? Role::ink : here ? Role::mid : Role::dim);
             }
@@ -272,8 +278,10 @@ MenuAsk Fm1Panel::Copies::menu(int i)
 void Fm1Panel::Copies::tell()
 {
     const auto v = Desk::copies();
-    if (v == files && ! back.empty() == ! files.isEmpty()) return;
-    files = v;
+    if (v == files && ! back.empty() == ! files.isEmpty() && nowOf == p.both.there.get()) return;
+    files = v, nowOf = p.both.there.get();
+    juce::MemoryBlock b;
+    now = p.both.there != nullptr && ! files.isEmpty() && files[0].loadFileAsData(b) && b == *p.both.there;
     first = juce::jlimit(0, juce::jmax(0, files.size() - rowsSeen()), first);
     resized();
     repaint();
@@ -291,7 +299,7 @@ void Fm1Panel::Copies::resized()
         addAndMakeVisible(b);
     }
     for (int i = 0; i < (int) back.size(); ++i) {
-        back[(size_t) i]->setVisible(i < n);
+        back[(size_t) i]->setVisible(i < n && ! (now && first + i == 0));
         back[(size_t) i]->setBounds(getWidth() - 12 - (getWidth() < 200 ? 50 : 74), 34 + i * 27, getWidth() < 200 ? 50 : 74, 23);
     }
 }
@@ -299,7 +307,7 @@ void Fm1Panel::Copies::mouseWheelMove(const juce::MouseEvent&, const juce::Mouse
 {
     const int was = first;
     first = juce::jlimit(0, juce::jmax(0, files.size() - rowsSeen()), first - (d.deltaY > 0.0f ? 1 : d.deltaY < 0.0f ? -1 : 0));
-    if (first != was) repaint();
+    if (first != was) resized(), repaint();
 }
 void Fm1Panel::Copies::paint(juce::Graphics& g)
 {
@@ -317,6 +325,7 @@ void Fm1Panel::Copies::paint(juce::Graphics& g)
     for (int i = 0; i < rowsSeen() && first + i < files.size(); ++i) {
         const auto t = Desk::when(files[first + i]).replace(year, " ").toUpperCase().replace("   ", " ").replace("  ", " ");
         text(g, fit({ t, t.upToLastOccurrenceOf(" ", false, false) }, W - 40.0f - (W < 200.0f ? 50.0f : 74.0f), 14.0f, Bold), { 12.0f, 34.0f + (float) i * 27.0f, W - 90.0f, 24.0f }, 14.0f, Bold, first + i == 0 ? Role::ink : Role::mid);
+        if (now && first + i == 0) text(g, W < 200.0f ? "NOW" : "ON IT NOW", { W - 100.0f, 34.0f, 88.0f, 24.0f }, 13.0f, Semi, Role::dim, juce::Justification::centredRight);
     }
     Bar::draw(g, { 0, 32, getWidth() - 3, rowsSeen() * 27 }, (float) (first * 27), files.size() * 27);
 }
