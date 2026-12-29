@@ -907,8 +907,8 @@ void LoafBreakerProcessor::histSay(const juce::String& s)
     v.abSame = abSide[1 - abNow].empty();
     v.said = s;
     const juce::SpinLock::ScopedLockType sl(dataLock);
-    if (s.isEmpty() && histView.serial != 0 && histView.said.isEmpty() && v.undo == histView.undo && v.redo == histView.redo
-        && v.undoWhat == histView.undoWhat && v.redoWhat == histView.redoWhat && v.ab == histView.ab && v.abSame == histView.abSame) return;
+    // (always told: only a step calls this, and one named as the one before is a step too. PUNCH turned, sent to the FM-1, turned again: not told, it was said the
+    // same as here, not heard as on the FM-1, not followed by LIVE: 29 Dec 2026)
     v.serial = histView.serial + 1;
     std::swap(histView, v);
 }
