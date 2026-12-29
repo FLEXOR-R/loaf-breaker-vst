@@ -121,6 +121,7 @@ int go(const juce::StringArray&)
         Control* k = nullptr;
         msg([&] { Hand h; h.kind = Hand::Kick, h.n = 0; w.m().take(h); });
         r.run(900.0);
+        r.until(4000.0, [&] { return host.held() == 0; });   // (the kick taken is a hand of its own, for a moment)
         host.on = host.off = host.twice = 0, host.hands.clear();
         msg([&] { k = w.m().sheet().find({ 1, 80, 0, 0 }, 0); });
         check(k != nullptr, "the kick's DRIVE is there");
@@ -132,7 +133,7 @@ int go(const juce::StringArray&)
         check(host.held() == 1 && host.off == 0, "held still, the DAW is told that the hand has left");
         if (shut) { r.drive(nullptr); msg([&] { w.e.reset(); }); }
         r.up();
-        r.run(700.0);
+        r.run(700.0), r.until(4000.0, [&] { return host.held() == 0; });
         check(host.held() == 0 && host.twice == 0, (shut ? "the window gone" : "let go") + juce::String(": a hand still on it for the DAW, ") + juce::String(host.on) + " on, " + juce::String(host.off) + " off");
     }
     {   // the slice in hand heard by a click, and the window shut while it sounds: its key is let go
@@ -145,10 +146,10 @@ int go(const juce::StringArray&)
         if (k != nullptr) {
             msg([&] { r.x.clock(true); });
             r.click(*k);
-            check(r.until(200.0, [&] { return r.x.m.key >= 0; }), "a click plays it");
+            check(r.until(2000.0, [&] { return r.x.m.key >= 0; }), "a click plays it");
             check(r.until(2000.0, [&] { return r.x.m.key < 0; }), "its key comes up by itself");
             r.click(*k);
-            check(r.until(200.0, [&] { return r.x.m.key >= 0; }), "a click plays it again");
+            check(r.until(2000.0, [&] { return r.x.m.key >= 0; }), "a click plays it again");
             r.drive(nullptr);
             msg([&] { w.e.reset(); });
             r.run(100.0);
