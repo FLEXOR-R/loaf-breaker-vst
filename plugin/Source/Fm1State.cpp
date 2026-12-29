@@ -245,7 +245,8 @@ Fm1State::Now Fm1State::make()
             case Why::NotTaken: case Why::NotAsSent: return is(At::Failed, Tone::Wrong, "NOT AS SENT", why, Act::Again, "SEND AGAIN");
             case Why::NotBack: return is(At::Failed, Tone::Wrong, "NOT CHECKED", why, Act::Compare, "READ IT");
             case Why::WentAway: return is(At::Failed, Tone::Wrong, "IT WENT AWAY", why, isThere ? Act::Again : Act::Nothing, isThere ? "TRY AGAIN" : "");
-            case Why::Done: return is(At::Failed, Tone::Look, "LOOK FIRST", why, Act::Compare, "COMPARE");
+            case Why::Done: if (! desk.kept()) return is(At::Failed, Tone::Wrong, "NO COPY KEPT", why, Act::Again, "TRY AGAIN");
+                return is(At::Failed, Tone::Look, "LOOK FIRST", why, Act::Compare, "COMPARE");
             default: return is(At::Failed, Tone::Wrong, "IT DIDN'T WORK", why, Act::Again, "TRY AGAIN");
         }
     }

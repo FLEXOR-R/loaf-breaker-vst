@@ -109,7 +109,11 @@ public:
     static juce::File kicks() { return home().getChildFile("Kicks"); }
     static juce::File backups() { return home().getChildFile("Backups"); }
     static juce::File homeAt;                                // (the tests': another one)
-    static void keep(const juce::MemoryBlock& image);        // a dated copy, unless it is what the last one has
+    static bool keep(const juce::MemoryBlock& image);        // a dated copy, unless it is what the last one has; false: it could not be written
+    void readWas(const juce::MemoryBlock& image) { copied = keep(image); }   // (the link's: each FM-1 read whole, before anything is done with it)
+    bool kept() const { return copied; }                     // the FM-1 as last read has its dated copy: without it nothing goes to it (29 Dec 2026: a full disk, and
+                                                             // the send went on over what nobody had kept)
+    static juce::String notKept();                           // why, in words
     static juce::Array<juce::File> copies();                 // the dated copies, the newest first
     static juce::String when(const juce::File& copy);        // "28 Dec 2026  18:42"
     static juce::StringArray notThere(const juce::String& report);   // exportFm1's report: the breaks the FM-1 doesn't have, and what plays there instead
@@ -144,7 +148,7 @@ private:
     bool asided = false;                                     // (the manager's plan put by while one of the short ways goes)
     Image img;
     lb_list_t have1 {};
-    bool file = false, working = false, withFm1 = false, stopFirst = false;
+    bool file = false, working = false, withFm1 = false, stopFirst = false, copied = true;
     Image had;                                               // the FM-1 before the last send
     std::function<void()> order;
     std::shared_ptr<bool> alive = std::make_shared<bool>(true);

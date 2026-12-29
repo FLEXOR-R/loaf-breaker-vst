@@ -38,15 +38,17 @@ juce::String Fm1Desk::when(const juce::File& copy)
     return juce::String(n.substring(8, 10).getIntValue()) + " " + MON[m - 1] + " " + n.substring(0, 4) + "   " + n.substring(11, 13) + ":" + n.substring(14, 16);
 }
 
-void Fm1Desk::keep(const juce::MemoryBlock& image)
+bool Fm1Desk::keep(const juce::MemoryBlock& image)
 {
     const auto dir = backups();
-    if (image.getSize() == 0 || ! dir.createDirectory()) return;
+    if (image.getSize() == 0 || ! dir.createDirectory()) return false;
     const auto had = copies();
     juce::MemoryBlock b;
-    if (! had.isEmpty() && had[0].loadFileAsData(b) && b == image) return;
-    dir.getNonexistentChildFile("FM-1 " + juce::Time::getCurrentTime().formatted("%Y-%m-%d %H-%M-%S"), ".bak", false).replaceWithData(image.getData(), image.getSize());
+    if (! had.isEmpty() && had[0].loadFileAsData(b) && b == image) return true;
+    return dir.getNonexistentChildFile("FM-1 " + juce::Time::getCurrentTime().formatted("%Y-%m-%d %H-%M-%S"), ".bak", false).replaceWithData(image.getData(), image.getSize());
 }
+
+juce::String Fm1Desk::notKept() { return "No copy of what the FM-1 has could be written in " + backups().getFullPathName() + " (a full disk, a folder locked?). "; }
 
 // ------------------------------------------------------------------------------------------------ what is said ---
 void Fm1Desk::tell(const juce::String& t, int pct, bool bad)
@@ -105,12 +107,13 @@ void Fm1Desk::fetch(std::function<void()> then, bool toSend)
     const Fm1Link::Need need { toSend, toSend && stopFirst };
     stopFirst = false;
     proc.link.fetch([this, a](int pct, const juce::String& t) { if (*a) tell(t, pct); },
-                    [this, a, then](bool ok, const juce::String& t, const juce::MemoryBlock& i) {
+                    [this, a, then, toSend](bool ok, const juce::String& t, const juce::MemoryBlock& i) {
                         if (! *a) return;
                         if (! ok) { ended(t, true); return; }
                         took(i, false);
                         if (! have()) { ended("The FM-1 sent something that is not a LOAF BREAKER backup.", true); return; }
                         proc.fm1State->read(img);
+                        if (toSend && ! copied) { ended(notKept() + "Nothing was sent.", true); return; }
                         tell(t);
                         then();
                     }, need);
@@ -154,7 +157,7 @@ void Fm1Desk::read(std::function<void(bool)> then)
     if (! begin()) { if (then) then(false); return; }
     readThen = std::move(then);
     order = [this] { read(); };
-    fetch([this] { ended("FM-1 read, a dated copy kept. Listen to its kicks (>), drag what you want from one side to the other.", false); });
+    fetch([this] { ended((copied ? juce::String("FM-1 read, a dated copy kept.") : "FM-1 read. " + notKept().trimEnd()) + " Listen to its kicks (>), drag what you want from one side to the other.", false); });
 }
 
 bool Fm1Desk::open(const juce::File& bak)
