@@ -38,6 +38,7 @@ public:
     uint64_t seen = 0;
     void look()                          // painted again only if what it shows moved
     {
+        if (index >= all.count) return;  // (eight in sight: on the last page the other eight are no pattern's. 29 Dec 2026)
         uint64_t h = 1469598103934665603ull;
         auto add = [&](const uint8_t* q, int n) { for (int i = 0; i < n; ++i) h = (h ^ q[i]) * 1099511628211ull; };
         add(pic(), 40), add(c.x.owns[p()], 3);

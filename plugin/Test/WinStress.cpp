@@ -566,6 +566,16 @@ int leftovers(const juce::StringArray&)
             r.run(400.0);
         }
     }
+    // eight patterns in sight, their last page: P64 the last one read (heard where the reads are watched)
+    msg([&] {
+        h.e->setSize(800, 640);
+        auto* pg = dynamic_cast<Control*>(h.m()->patterns().named("PATTERNS IN SIGHT"));
+        check(pg != nullptr, "the patterns' pages");
+        if (pg == nullptr) return;
+        pg->v->set(7);
+        check(h.m()->patterns().inSight() == 8 && pg->v->text() == "57-64", "eight in sight: " + pg->v->text());
+        pg->v->set(0), h.e->setSize(1200, 750);
+    });
     // the FM-1 as the controller, none there: its ports are looked for, by the thread JUCE's list of them belongs to (heard where JUCE's assertions are on)
     msg([&] { r.p.setController(true); }), r.run(1500.0), msg([&] { r.p.setController(false); });
     {   // the white keys asked for KICK KEYS while the machine is taken elsewhere each time: it gives up, and says so
