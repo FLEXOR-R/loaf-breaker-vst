@@ -423,6 +423,25 @@ int leftovers(const juce::StringArray&)
     auto& r = h.r;
     auto& p = r.p;
     auto root = [&] { return h.m(); };
+    {   // PLAY on a chain, and the window shut at once: PLAY isn't left down (left down, it eats the next one)
+        msg([&] { auto& q = h.m()->patterns(); q.link(0, 0), q.link(1, 1); });
+        r.run(200.0);
+        for (int before = 0; before < 2; ++before) {
+            if (! before) msg([&] { h.m()->patterns().playChain(); });
+            else { msg([&] { h.e->before(true); }); r.run(300.0); msg([&] { if (auto* o = h.e->old()) o->tap(LB_PLAY); else check(false, "the window of before"); }); }
+            r.block();
+            h.shut();
+            r.run(500.0);
+            const bool on = h.playing();
+            check(on, "it plays, its window shut");
+            msg([&] { p.send(P::CmdButton, LB_PLAY, 1), p.send(P::CmdButton, LB_PLAY, 0); });
+            r.run(500.0);
+            check(! h.playing(), juce::String(before ? "the window of before" : "a chain") + ": PLAY stayed down when the window was shut");
+            h.still();
+            kept().setValue("oneBefore", false);
+            h.open(), r.run(400.0);
+        }
+    }
     {   // the window of before, and back: it isn't a dead one
         msg([&] { h.e->before(true); }), r.run(200.0), msg([&] { h.e->before(false); });
         juce::StringArray wrong;

@@ -1,5 +1,6 @@
 // Patterns.h says what this is
 #include "Patterns.h"
+#include "TopBar.h"
 #include "../Library.h"
 
 namespace win
@@ -429,8 +430,7 @@ void Patterns::playChain()
     if (on) { c.proc.hand("CHAIN STOPPED", [](Core& k) { return k.chainDo(4, 0, 0, 0) != 0; }); return; }
     if (! c.proc.hand("CHAIN PLAYED", [&](Core& k) { return k.chainDo(3, ch, 0, 0) != 0; })) { c.go.say("THE CHAIN CAN'T PLAY: IT NEEDS 4 OR 8 PATTERNS", Tone::Bad); return; }
     if (c.x.beat.playing) return;
-    c.proc.send(P::CmdButton, LB_PLAY, 1);
-    juce::Timer::callAfterDelay(40, [me = juce::Component::SafePointer<Patterns>(this)] { if (me != nullptr) me->c.proc.send(P::CmdButton, LB_PLAY, 0); });
+    press(c.proc, LB_PLAY);              // (let go at once: 40 ms later, the window could be shut and PLAY stayed down. 29 Dec 2026)
 }
 
 // ---- where things are ----
