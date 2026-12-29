@@ -87,7 +87,12 @@ void Fm1State::timerCallback()
     const double k = Fm1Link::patience, t = nowMs();
     const int ms = juce::jmax(5, juce::roundToInt((busy ? 100.0 : 250.0) * k));
     if (getTimerInterval() != (seen ? ms : 1000)) startTimer(seen ? ms : 1000);
-    if (! seen) return;                                      // (nobody looks at it)
+    if (! seen) {                                            // (nobody looks at it: only is it still the one that was read? Unplugged, changed and plugged in again
+        bool was;                                            // behind a shut window, it was said the same as here: 29 Dec 2026)
+        { const juce::ScopedLock sl(c); was = last != nullptr; }
+        if (was) cable();
+        return;
+    }
     if (t - listed >= 1000.0 * k) { listed = t; cable(); }
     if (nextLook > 0.0 && t >= nextLook && ! busy && isThere && ! proc.controller()) { nextLook = 0.0; look(); }
     LoafBreakerProcessor::HistView h;
