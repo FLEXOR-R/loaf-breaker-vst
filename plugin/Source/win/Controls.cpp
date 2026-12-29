@@ -27,7 +27,7 @@ struct Setting : Value
     bool wraps() override { const auto* l = x.list(a, k); return l != nullptr && l->wrap; }
     int state() override { return x.state(a, k); }
     juce::String why() override { return x.why(a, k); }
-    juce::String sentence() override { const auto s = x.valueSentence(a, k); return s.isNotEmpty() ? s : x.sentence(a); }
+    juce::String sentence() override { const auto s = x.valueSentence(a, k); if (s.isNotEmpty()) return s; const auto o = says(a, k, x.name(a, k)); return o.isNotEmpty() ? o : x.sentence(a); }
     juce::String start() override { return x.startVal(a, k); }
     void begin() override { x.begin(a, k); }
     void end() override { x.end(a, k); }

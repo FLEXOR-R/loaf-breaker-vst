@@ -35,6 +35,7 @@ struct Value
 };
 using ValueRef = std::shared_ptr<Value>;
 ValueRef knob(Ctx&, XModel::Ad, int k);              // a setting of the core
+juce::String says(const XModel::Ad&, int k, const juce::String& name);   // what it does, in a sentence of its own ("": Says.cpp has none)
 struct Own : Value                                   // anything else: its values, where it is, what a hand does
 {
     juce::String called, says;

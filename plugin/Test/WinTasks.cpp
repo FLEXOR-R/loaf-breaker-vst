@@ -189,10 +189,60 @@ void heardAnyway(Window& w)              // a kick, a snare taken while a patter
     msg([&] { w.m().take({ Hand::Kick, 5 }); }), w.r.run(300.0);
     w.r.key(juce::KeyPress(juce::KeyPress::spaceKey)), w.r.run(300.0);
 }
+void saysItself(Window& w)               // each setting of the sheets says what IT does
+{
+    std::vector<std::pair<XModel::Ad, int>> all;
+    juce::StringArray none, twice;
+    msg([&] {
+        for (auto [h, n] : { std::pair<Hand::Kind, int> { Hand::Kick, 0 }, { Hand::Drum, 1 }, { Hand::Drum, 2 }, { Hand::Drum, 3 }, { Hand::Break, 0 }, { Hand::Out, 0 } }) {
+            auto gs = groups(h, n);
+            gs.push_back({});
+            auto put = [&](const Set& s) { if (s.kind != Set::None && s.kind != Set::Door && s.kind != Set::Button && s.k < 4) all.push_back({ s.a, s.k }); };
+            for (auto& g : gs) for (auto& q : *table(h, n, g)) { put(q.head); for (auto& s : q.lines) if (! (s.a.kind == 3 && s.a.a == 2 && s.a.b < 4) && ! (s.a.kind == 1 && (s.a.a == 13 || s.a.a == 14))) put(s); }
+            for (auto& s : rowSets(h, n)) put(s);
+        }
+    });
+    int seen = 0;
+    std::map<juce::String, juce::String> by;
+    w.r.p.silent(false, [&](Core& q) {
+        auto look = [&] {
+            for (auto& [a, k] : all) {
+                if (a.kind == 0) continue;
+                lb_xknob_t v[4] {};
+                q.xRead(&a, 1, v);
+                const juce::String n(v[k].name);
+                if (n.isEmpty() || (a.kind == 1 && a.a >= 101 && a.a <= 104 && k > 1)) continue;   // (an effect's own setting, by its effect)
+                const auto s = says(a, k, n);
+                const auto at = juce::String(a.kind) + "," + juce::String(a.a) + "," + juce::String(a.b) + "," + juce::String(a.c) + " " + juce::String(k) + " " + n;
+                ++seen;
+                if (s.isEmpty()) none.addIfNotAlreadyThere(at);
+                else if (s.length() > 64 || ! s.endsWithChar('.')) twice.addIfNotAlreadyThere(at + ": " + s);
+            }
+        };
+        look();
+        lb_xknob_t k {};
+        for (const int kind : { 1, 2, 3 }) { for (int i = 0; i < 14; ++i) { q.xTurn(XModel::ad(1, 64), kind, i == 0 ? -20 : 1, &k); look(); } q.xTurn(XModel::ad(1, 64), kind, -20, &k); }   // (the names that move with a KIND, with the tail's MODE)
+        for (int i = 0; i < 8; ++i) { q.xTurn(XModel::ad(1, 76), 0, i == 0 ? -20 : 1, &k); look(); }
+    });
+    check(seen > 1000, "settings read: " + juce::String(seen));
+    check(none.isEmpty(), juce::String(none.size()) + " settings have no sentence of their own: " + none.joinIntoString("; "));
+    check(twice.isEmpty(), "too long, or no sentence: " + twice.joinIntoString("; "));
+    // under the hand
+    msg([&] { w.m().take({ Hand::Break }); }), w.r.run(400.0);
+    Control* k = nullptr;
+    msg([&] { k = w.m().sheet().find(XModel::ad(3, 0, 0), 0); });
+    check(k != nullptr, "the break's GATE is on its sheet");
+    if (k == nullptr) return;
+    w.r.move(*k, { 10.0f, 8.0f }), w.r.run(200.0);
+    juce::String s;
+    msg([&] { s = w.m().help().now().sentence; });
+    check(s == "Every slice of the break cut short.", "the break's GATE says what it does: " + s);
+}
 int tasks(const juce::StringArray& a)
 {
     Window w(a);
     heardAnyway(w);
+    saysItself(w);
     return 0;
 }
 }
