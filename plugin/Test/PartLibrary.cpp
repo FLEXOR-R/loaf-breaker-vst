@@ -140,8 +140,9 @@ void outAndIn(Rig& r, Home& h)                    // every kind kept, seen, take
     check(Library::find(*l, a).size() == 1, "found by its other name too");
     for (auto& f : dir.findChildFiles(juce::File::findFiles, false)) f.deleteFile();
     h.dir.getChildFile("Drums").getChildFile("CUT.lbdrum").deleteFile();
+    const auto both = again->also.size();                            // (`again` goes with its list)
     l = looked(p);
-    check(l->bad == 0 && again->also.size() > one(*l, KICK, odd)->also.size(), "files gone are gone at the next look");
+    check(l->bad == 0 && both > one(*l, KICK, odd)->also.size(), "files gone are gone at the next look");
     check(kept(p, [&](auto t) { p.library->openPreset(*one(*l, PRESET, "SET ONE"), t); }, said) && said == "SET ONE", "a preset opens: " + said);
     check(p.library->nameOf(LibSound::Pattern, 9).isEmpty() && p.library->nameOf(LibSound::Kick, 6) == odd, "with the names it was kept with");
 }
