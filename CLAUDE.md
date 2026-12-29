@@ -15,7 +15,7 @@ title in black boxes). Reply in French.
   fills the three places. A fixed line says what is under the mouse, never a bubble. The wheel scrolls, never turns a value. The two windows of before stay behind MENU until FLEXOR's yes; the TRACKS arranger has no place in
   the new one, its data stays in projects and transfers.
 - *Where*: plugin/Source/win/*.cpp, a part a file, each with its check in plugin/Test/Win*.cpp (`lbwin NAME DIR`: checks, and pictures in DIR); CMake takes both by itself. A part talks to the core through XModel alone. What stands behind
-  has its own checks (`lbparts serve|host|library|export|breaks`; `lblink BACKUP [live]`; core/wintest.c, piecetest.c, livetest.c with a seed): HostTable.h (the settings a DAW automates: **a name and a number in it are for ever once released**),
+  has its own checks (`lbparts serve|host|daw|library|export|breaks`; `lblink BACKUP [live]`; core/wintest.c, piecetest.c, livetest.c with a seed): HostTable.h (the settings a DAW automates: **a name and a number in it are for ever once released**),
   Library, OwnBreaks and BreakCut (a WAV made a break), Exporter (WAV and MIDI dragged out), Fm1State, Fm1Ear (as on the FM-1), Fm1Live (LIVE), About.
 - *A slice's name* is the one whose level acts on it, the snare first (`win::roleOf`); the FM-1's screen says K for a slice that is both.
 - *The whole* is win/Main (what is in hand is one state every zone shows; MainMenu, Editor), its checks Test/WinAll.cpp: `lbwin allhands|alljobs|allscenes|allsizes|allgestures|allload|allopen|allundos|allnocore`; `lbwin all` plays the
@@ -29,6 +29,11 @@ title in black boxes). Reply in French.
   only has one for a page. Read the engine (firmware/app/dsp) before writing one: two of four said the contrary of what it does. An unheard setting's reason stands in the help line, never in its column's title.
 - *A Mac and the checks' mouse*: JUCE asks the system which window is under a point, so a click below the Dock or off GitHub's small screen went nowhere (60 failures, none the window's): Test/WinMain.cpp `inFront` answers for the
   check's window, `ALONE` keeps the computer's own mouse out. Keys are written CMD there (`win::keyWords`); in a check use `commandModifier`. LBWIN_SLOW also stretches `Rig::run` from 40 ms up.
+  A Mac window in the checks is deaf to its own mouse, and JUCE, which asks now and then where the arrow is and gives it to what is held, is told the check's place (WinMain.cpp `mouseAt`). `Stranger` says any other.
+  LBWIN_SCALE=2: the pictures at double definition. `lbwin eyes [whole]`: every word and sign at every size, zoom and skin (CUT, CROSSED, PALE ...); `whole` takes 16 minutes.
+- *What is in hand isn't a change* (29 Dec 2026, lbitem.c it_load): the kick, the pattern, the chain on the wheel, and a BRK SEQ with LINK PATTERN aren't compared with the FM-1's (a click on P2 said TEMPO AND SETTINGS weren't
+  the same); they still go across with the settings. With LINK FREE the BRK SEQ is a choice, compared. A list read before a turn can hold a value that a knob no longer reaches (its steps depend on where it stands).
+- *Commits here*: never `git commit -a` in a worktree whose `firmware` is a link: it commits the link in place of the submodule. `git add plugin core ...`, then `git ls-tree HEAD firmware` = `160000 commit`.
 - *A check that turns the core behind the window's back* waits until the window shows it: asked for the value it still shows, XModel::set has nothing to do.
 - *Before a release, FLEXOR's to settle*: JUCE's licence (no LICENSE file here yet), the support address (About.h, empty: hidden), the lettering's font, the 60 names above.
 
