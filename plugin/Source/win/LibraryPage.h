@@ -50,6 +50,7 @@ class DropPage : public juce::Component
 {
 public:
     explicit DropPage(Ctx&, std::function<void(int number)> done);   // done: added (the break's number, played already), or left (-1)
+    ~DropPage() override;
     static constexpr int leastWidth = 560, leastHeight = 150;
     static int wantedHeight(int windowHeight) { return windowHeight >= 900 ? 300 : 230; }
     void show(int draft);

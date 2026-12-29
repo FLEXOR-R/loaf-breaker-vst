@@ -279,6 +279,7 @@ DropPage::DropPage(Ctx& cc, std::function<void(int)> f) : c(cc), done(std::move(
     add->face.main = true;
     made(leaveB, "LEAVE IT", "Nothing is added. The file stays where it is.", [this] { leave(); });
 }
+DropPage::~DropPage() { if (id == 0) return; if (heard) c.proc.ownBreaks->quiet(); c.proc.ownBreaks->close(id); }   // (29 Dec 2026: the window shut on it: its sound, the whole file, stayed)
 juce::Component* DropPage::part(const juce::String& n) const
 {
     return n == "name" ? (juce::Component*) name.get() : n == "bpm" ? bpm.get() : n == "half" ? half.get() : n == "twice" ? twice.get() : n == "bars" ? bars.get() : n == "hear" ? hearB.get() : n == "add" ? add.get() : n == "leave" ? leaveB.get() : n == "view" ? (juce::Component*) v.get() : nullptr;

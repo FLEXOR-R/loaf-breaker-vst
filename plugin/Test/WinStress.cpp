@@ -515,6 +515,15 @@ int leftovers(const juce::StringArray&)
         }
         check(bad.isEmpty(), "the window of before: hands left, or missing: " + bad.joinIntoString(", "));
     }
+    {   // a sound file shown before it is a break, and the window shut: its sound isn't kept (nobody can come back to it)
+        msg([&] { h.m()->filesDropped({ h.files[h.files.size() - 2] }, 600, 300); });
+        r.run(800.0);
+        const auto held = [&] { int n = 0; for (int id = 1; id < 40; ++id) { uint32_t s = 0; OwnBreaks::Draft d; n += p.ownBreaks->draftIfNew(id, s, d); } return n; };
+        const int a = held();
+        h.shut(), r.run(100.0);
+        check(a == 1 && held() == 0, "a file dropped in is kept by a window that is shut: " + juce::String(a) + ", " + juce::String(held()));
+        h.open(), r.run(400.0);
+    }
     return 0;
 }
 static wins::Test tLeft { "leftovers", leftovers };
