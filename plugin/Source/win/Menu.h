@@ -59,6 +59,7 @@ private:
     HelpLine* help = nullptr;
     juce::String letters;
     double lettersAt = 0.0;
+    bool moved = false;                  // the pointer, since it opened
     JUCE_DECLARE_NON_COPYABLE(Menu)
 };
 } // namespace win

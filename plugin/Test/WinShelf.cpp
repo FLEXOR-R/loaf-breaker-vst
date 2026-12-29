@@ -58,7 +58,8 @@ struct Bench
         msg([&] {
             if (on == 0) { on = m->size(); for (int i = m->size(); --i >= 0;) if (m->textOf(i).startsWith(text)) on = i; }
             q = m->line(on).toFloat().getCentre();
-            check(on < m->size(), "the list has " + text);
+            juce::String has; for (int i = 0; i < m->size(); ++i) has << m->textOf(i) << " / ";
+            check(on < m->size(), "the list has " + text + ": " + has);
         });
         r.click(*m, q);
         r.run(80.0);
@@ -96,6 +97,23 @@ void files(Bench& b)
     // out, and back
     const auto e = b.entry("SECOND");
     const auto file = e != nullptr ? e->file : juce::File();
+    {   // the pointer at rest where the click was: no branch opens by itself; moved on a line that has one, it does
+        const auto z = b.mid(b.at("SECOND"));
+        auto boxes = [] { int n = 0; msg([&] { if (auto* q = Menu::now()) n = q->getNumChildComponents(); }); return n; };
+        r.right(s, z);
+        r.until(2000.0, [] { return Menu::now() != nullptr; });
+        for (int i = 0; i < 3; ++i) r.move(s, z), r.run(20.0);
+        same(juce::String(boxes()), "1", "a list under the pointer at rest: no branch opens by itself");
+        Pt q;
+        Menu* m = nullptr;
+        msg([&] { m = Menu::now(); for (int i = 0; i < m->size(); ++i) if (m->textOf(i) == "TAGS") q = m->line(i).toFloat().getCentre(); });
+        r.move(*m, q);
+        r.run(40.0);
+        same(juce::String(boxes()), "2", "the pointer moved onto TAGS: its branch opens");
+        r.key(juce::KeyPress(juce::KeyPress::escapeKey));
+        r.key(juce::KeyPress(juce::KeyPress::escapeKey));
+        same(juce::String(boxes()), "0", "ESC twice: the branch, the list");
+    }
     b.act(b.at("SECOND"), "TAKE IT OUT");
     r.until(3000.0, [&] { return ! file.existsAsFile(); });   // (a slow Mac: the list's answer comes after the hand)
     b.whole();
