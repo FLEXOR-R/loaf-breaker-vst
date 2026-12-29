@@ -89,7 +89,7 @@ static bool second(Doing& d, const juce::String& n)
     if (n == "REPEAT") { d.hits = every(2.0f, 2.0f); say("The piece just played goes round."); }
     else if (n == "RUSH") { for (float t = 0.0f; t < 16.0f;) { const float st = t < 8.0f ? 2.0f : t < 12.0f ? 1.0f : 0.5f; put(t, st, 0); t += st; } say("Again, faster and faster up to the bar's end."); }
     else if (n == "ROLL UP") { for (int i = 0; i < 16; ++i) put((float) i, 1.0f, 0, std::exp2((float) i / 12.0f)); line(Doing::Climb, [](float u) { return 0.1f + 0.8f * std::floor(u) / 15.0f; }); say("A roll, each hit a step higher."); }
-    else if (n == "DOUBLE") { for (int i = 0; i < 16; ++i) put((float) i, 1.0f, i / 4 * 2 + i % 2); say("The break and the kick twice as many, their pitch kept."); }
+    else if (n == "DOUBLE") { for (int i = 0; i < 16; ++i) put((float) i, 1.0f, i / 4 * 2 + i % 2); say("Twice as many hits, their pitch kept."); }
     else if (n == "HALF ALL") { for (int i = 0; i < 2; ++i) { put((float) i * 8.0f, 4.0f, i * 4, 0.5f); put((float) i * 8.0f + 4.0f, 4.0f, i * 4 + 1, 0.5f); } say("Half as fast, the kick and the break."); }
     else if (n == "STRETCH") { for (int i = 0; i < 32; ++i) { auto& s = put((float) i * 0.5f, 0.5f, i / 8 * 2 + (i / 4) % 2); s.level = 1.0f - 0.2f * (float) (i % 4); } say("Its pieces stretched, grain by grain."); }
     else if (n == "SCRATCH") { for (int i = 0; i < 8; ++i) put((float) i * 2.0f, 2.0f, 0, 1.6f).back = i % 2 != 0; line(Doing::Climb, [](float u) { const float p = std::fmod(u, 4.0f) / 4.0f; return 0.15f + 0.7f * (p < 0.5f ? p * 2.0f : 2.0f - p * 2.0f); }); say("The record back and forth under the hand."); }

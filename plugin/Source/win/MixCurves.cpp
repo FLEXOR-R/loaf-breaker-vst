@@ -48,7 +48,7 @@ struct Duck::Veil : juce::Component
         if (o.now.empty()) return;
         o.line(g, (float) getWidth(), true);
         label(g, "KICK", { 2.0f, 3.0f, 100.0f, 17.0f }, Role::kick);
-        label(g, o.gives(), { 2.0f, o.bottom() - 20.0f, (float) getWidth(), 17.0f }, Role::ink);
+        label(g, o.gives(), { 2.0f, o.bottom() - 20.0f, (float) getWidth() - 6.0f, 17.0f }, Role::ink, juce::Justification::centredRight);   // (DUCK is pulled at the left)
         // (their names beside them, until a hand has one: its box says it then)
         for (auto [h, s] : { std::pair { o.deep, "DUCK" }, { o.back, "RELEASE" } }) if (! h->pulling()) {
             const auto p = h->where();
