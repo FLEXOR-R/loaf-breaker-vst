@@ -227,6 +227,7 @@ void drums(Bench& b)
     check(e != nullptr && b.drum(0, 7) == e->crc, "PISTON let go on KIT 8: it is its snare");
     r.undo();
     b.open(Shelf::OfBreak);
+    check(r.until(8000.0, [&] { return s.pictured(0) && s.pictured(1) && s.pictured(2) && s.pictured(3); }), "FROM A BREAK: its four snares are drawn");
     b.click(1);
     r.run(60.0);
     msg([&] { same(r.x.val(XModel::ad(2, 11, 1), 0), "BREAK 2", "FROM A BREAK: the second snare of it"); });
@@ -242,6 +243,20 @@ void others(Bench& b)
     b.look({ Hand::BrkSeq, -1, 0, {} });
     r.run(200.0);
     msg([&] { check(s.tab() == Shelf::Seqs && s.things() == 65, "BRK SEQ: " + juce::String(s.things()) + " places"); });
+    msg([&] { bool none = true; for (int i = 1; i < 25; ++i) none = none && s.thing(i)->empty; check(none && ! s.thing(0)->empty && ! s.thing(25)->empty, "a new FM-1: BP1 to BP16 and their chains are dim, there is nothing in them"); });
+    b.click(3);
+    msg([&] { r.p.editName("BP3"); r.p.bseqEdit(1, 0, 0); });
+    r.until(3000.0, [&] { return ! s.thing(3)->empty; });
+    msg([&] { check(! s.thing(3)->empty && s.thing(2)->empty, "a step put in BP3: it alone is not dim"); });
+    r.png("brkseq_bp3");
+    r.undo();
+    r.run(200.0);
+    msg([&] { check(s.thing(3)->empty, "UNDO: dim again"); });
+    {
+        double worst = 0.0;
+        msg([&] { const double t = juce::Time::getMillisecondCounterHiRes(); for (int i = 0; i < 10; ++i) s.open(Shelf::Seqs); worst = (juce::Time::getMillisecondCounterHiRes() - t) / 10.0; });
+        std::printf("  BRK SEQ's list made again: %.2f ms\n", worst);
+    }
     b.click(b.at("JUNGLE"));
     r.until(3000.0, [&] { return r.x.bseq.at == 3; });
     msg([&] { same(juce::String(r.x.bseq.at), "3", "a ready one taken"); });
