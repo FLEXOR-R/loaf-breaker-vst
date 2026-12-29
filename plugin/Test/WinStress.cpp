@@ -427,6 +427,49 @@ int leftovers(const juce::StringArray&)
 }
 static wins::Test tLeft { "leftovers", leftovers };
 
+// a hand that begins in the moment UNDO, A | B work: what it does is in a step all the same (29 Dec 2026)
+int between(const juce::StringArray& a)
+{
+    const int n = a.size() > 1 ? a[1].getIntValue() : 14;
+    Hands h({}, 9, "aside");
+    auto& r = h.r;
+    auto& p = r.p;
+    h.shut();
+    juce::Random rnd(4);
+    const auto steps = [&] { int k = 0; msg([&] { k = p.histNames(true, 1000).size(); }); return k; };
+    int lost = 0, was = steps();
+    for (int i = 0; i < n; ++i) {
+        msg([&] { p.history(P::HistCopy); });   // (it says nothing in the list, and cuts the hand's gesture as UNDO does)
+        const double t = wins::nowMs() + rnd.nextFloat() * 9.0;
+        while (wins::nowMs() < t) {}
+        p.xPut({ 1, 76, 0, 0 }, 0, i & 1 ? 0.2f : 0.7f, {});
+        if (! r.until(1500.0, [&] { return steps() > was; })) ++lost;
+        was = steps();
+    }
+    check(lost == 0, juce::String(lost) + " turns of " + juce::String(n) + ", made while A | B worked, are in no step");
+    // the same with UNDO itself: the hand's step, if it has one, begins where UNDO had put things, never where they were before
+    const auto undo = [&] { msg([&] { p.history(P::HistUndo); }); };
+    const auto s0 = [&] { r.run(700.0); was = steps(); return h.state(); }();
+    int wrong = 0;
+    for (int i = 0; i < n; ++i) {
+        p.xPut({ 1, 76, 0, 0 }, 0, i & 1 ? 0.5f : 0.9f, {});
+        r.until(1500.0, [&] { return steps() > was; });
+        undo();
+        const double t = wins::nowMs() + rnd.nextFloat() * 9.0;
+        while (wins::nowMs() < t) {}
+        p.xPut({ 1, 76, 0, 0 }, 1, i & 1 ? 0.3f : 0.8f, {});
+        r.run(900.0);
+        for (int k = steps(); k > was; --k) undo(), r.run(120.0);
+        const auto s1 = h.state();
+        uint32_t d = 0;
+        msg([&] { p.silent(false, [&](Core& k) { d = k.stateDiff(s0.data(), s1.data()); }); });
+        if (d != 0 || steps() != was) { ++wrong; msg([&] { p.silent(false, [&](Core&) {}); }); if (h.say) std::printf("   %d: 0x%x, %d steps for %d\n", i, (int) d, steps(), was); break; }
+    }
+    check(wrong == 0, "a hand that begins while UNDO works: its step isn't what it did");
+    return 0;
+}
+static wins::Test tBetween { "between", between };
+
 // ---- what a program holds: its memory (kB), its files, its threads (Linux only: -1 elsewhere)
 struct Has { double kb = -1.0; int files = -1, threads = -1; };
 int inside(const char* d) { int n = 0; for (const auto& i : juce::RangedDirectoryIterator(juce::File(d), false, "*", juce::File::findFilesAndDirectories)) { juce::ignoreUnused(i); ++n; } return n; }

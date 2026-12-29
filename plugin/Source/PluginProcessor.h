@@ -322,7 +322,7 @@ private:
     // The core that plays does nothing but play: a second copy of it, never heard, is made the same as it is (lbcore lb_twin_*: a plain copy
     // of its variables, tens of microseconds, taken by the audio thread between two of the core's milliseconds into a buffer made ready), and
     // every list, picture, kick to listen to, saved project and undone step is worked out there, by one worker thread or by who asks.
-    struct Clone { std::vector<uint8_t> b; uint32_t gen = 0, cmds = 0, ext = 0; uint64_t sound = 0; uint8_t tag = 0, hands = 0; double at = 0.0; };
+    struct Clone { std::vector<uint8_t> b; uint32_t gen = 0, cmds = 0, ext = 0, no = 0; uint64_t sound = 0; uint8_t tag = 0, hands = 0; double at = 0.0; };
     enum : uint8_t { TagBefore = 1, TagAfter = 2 };
     static constexpr int NCLONE = 5;
     Clone clones[NCLONE], askClone;      // (askClone: the one taken at once for who asks, freshTwin)
@@ -338,6 +338,8 @@ private:
     bool gestOpen = false;
     double gestLast = 0.0;
     uint32_t cmdsDone = 0, extDone = 0, heldOct = 0;
+    uint32_t cloneNo = 0, cutNo = 0;     // (29 Dec 2026) which was taken first; the last one before UNDO put its state
+    void gestCut();
     uint8_t gestHands = 0;               // 1 keys and PLAY, 2 anything else
     void gesture(uint8_t hands);
     void gestureTick();
@@ -413,7 +415,8 @@ private:
     void histNow();                      // the silent core's state, in stRaw and stPlain
     void histKeep(StateFull& s, const StateFull* like);
     void histDo(int what);
-    void histDrain();                    // the gestures' clones still waiting
+    bool histDrain(const Clone* until = nullptr);   // the gestures' clones still waiting (until: those taken before that one); false: none
+    void histDrop();                     // those taken before UNDO put its state: nothing any more
     void histSay(const juce::String& s);
     void histReset();
     juce::String histKinds(uint32_t d) const;

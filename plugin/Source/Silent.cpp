@@ -39,6 +39,7 @@ bool LoafBreakerProcessor::pushClone(uint8_t tag)
     c.sound = id;
     c.cmds = cmdsDone;
     c.ext = extDone;
+    c.no = ++cloneNo;
     c.tag = tag;
     c.hands = gestHands;
     c.at = nowMs();
@@ -155,6 +156,7 @@ bool LoafBreakerProcessor::freshTwin(bool image, bool* cut)
     auto take = [&](Core& c) {
         askClone.gen = coreGen.load();
         askClone.ext = extDone;
+        askClone.no = ++cloneNo;
         askClone.hands = gestHands;
         askClone.sound = (uint64_t) askClone.gen << 32 | c.twinSerial(LB_TWIN_SOUND);
         c.twinTake(LB_TWIN_STATE, askClone.b.data());
@@ -951,10 +953,34 @@ void LoafBreakerProcessor::history(Hist h)
     if (worker) worker->notify();
 }
 
-void LoafBreakerProcessor::histDrain()   // (twinLock held)
+bool LoafBreakerProcessor::histDrain(const Clone* until)   // (twinLock held)
 {
-    for (int i; popClone(i); freeClone(i))
+    bool any = false;
+    for (;;) {
+        {
+            int s1, n1, s2, n2;
+            readyQ.prepareToRead(1, s1, n1, s2, n2);
+            if (n1 + n2 == 0 || (until != nullptr && (int32_t) (clones[readyI[n1 > 0 ? s1 : s2]].no - until->no) > 0)) return any;
+        }
+        int i;
+        if (! popClone(i)) return any;
+        any = true;
         if (clones[i].tag && twinPut(clones[i])) histClone(clones[i]);
+        freeClone(i);
+    }
+}
+
+// (29 Dec 2026) a hand that began while UNDO worked: the state it began on is none any more, and what it had done in those few milliseconds went with it. Its
+// next command begins again; left as it was, its step was UNDO's own work the other way round, and REDO's list went
+void LoafBreakerProcessor::gestCut() { gestOpen = false; cutNo = ++cloneNo; }   // (with the state put, in the core that plays)
+void LoafBreakerProcessor::histDrop()    // (twinLock held)
+{
+    for (;;) {
+        int s1, n1, s2, n2, i;
+        readyQ.prepareToRead(1, s1, n1, s2, n2);
+        if (n1 + n2 == 0 || (int32_t) (clones[readyI[n1 > 0 ? s1 : s2]].no - cutNo) > 0 || ! popClone(i)) return;
+        freeClone(i);
+    }
 }
 
 static juce::MemoryBlock deflate(const juce::MemoryBlock& b)
@@ -979,14 +1005,17 @@ void LoafBreakerProcessor::histDo(int what)
     histDrain();
     bool open = false;
     if (! freshTwin(false, &open)) { histSay("NOT NOW: TRY AGAIN"); return; }
+    if (histDrain(&askClone)) twinPut(askClone);   // (29 Dec 2026: a hand that began meanwhile, its gesture cut by this: left in the queue, what it did was in no step)
     histNow();
     if (histOpen) histClose(askClone.ext, askClone.hands);   // (the hand still on it: its step ends here)
     else histEval(askClone.ext);
     histLate = false;
     auto put = [this](int how) {         // (stOut into the core that plays)
         int r = 0;
-        auto f = [&](Core& c) { r = c.statePut(stOut.data(), how); aheadRt++; };
-        return onCore(f) && r != 0;
+        auto f = [&](Core& c) { r = c.statePut(stOut.data(), how); aheadRt++; if (r != 0) gestCut(); };
+        if (! onCore(f) || r == 0) return false;
+        histDrop();
+        return true;
     };
     juce::String said;
     if (what == HistUndo || what == HistRedo) {
@@ -1062,6 +1091,7 @@ bool LoafBreakerProcessor::placeImage(const juce::MemoryBlock& image, int roles,
     const auto next = ownBreaks->wanted();   // (another project's own breaks; none: those there are)
     histDrain();
     if (freshTwin(true, &open)) {
+        if (histDrain(&askClone)) twinPut(askClone);   // (as histDo's)
         histNow();
         if (histOpen) histClose(askClone.ext, askClone.hands);
         else histEval(askClone.ext);
@@ -1091,8 +1121,9 @@ bool LoafBreakerProcessor::placeImage(const juce::MemoryBlock& image, int roles,
                 histNow();
                 twin.stateWhole(stOut.data(), stRaw.data(), stC.data(), keep ? 1 : 0);
                 int r = 0;
-                auto f = [&](Core& c) { r = c.statePut(stOut.data(), k < 5 ? 1 : 2); aheadRt++; };
+                auto f = [&](Core& c) { r = c.statePut(stOut.data(), k < 5 ? 1 : 2); aheadRt++; if (r != 0) gestCut(); };
                 placed = onCore(f) && r != 0;
+                if (placed) histDrop();
             }
             if (placed) rolesWant = roles;
         }
