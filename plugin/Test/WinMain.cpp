@@ -1,4 +1,8 @@
 // Win.h says what this is
+#if defined(__APPLE__)
+#include <objc/message.h>
+#include <objc/runtime.h>
+#endif
 #include "Loop.h"
 #include "Win.h"
 #if JUCE_LINUX
@@ -121,6 +125,27 @@ void Rig::show(juce::Component& part, int pw, int ph, float z)
     });
     run(60.0);
 }
+// (29 Dec 2026: a Mac's window has a point only where no other window covers it, the Dock and the menu's line too, and on the screen alone: GitHub's is smaller
+// than ours. The checks' own window is always the one there)
+#if JUCE_MAC
+static long frontNumber = 0;
+struct At2 { double x, y; };          // (a CGPoint)
+static long itsNumber(id, SEL, At2, long) { return frontNumber; }
+static void inFront(juce::Component& k)
+{
+    static const bool once = [] {
+        method_setImplementation(class_getClassMethod(objc_getClass("NSWindow"), sel_registerName("windowNumberAtPoint:belowWindowWithWindowNumber:")), (IMP) itsNumber);
+        return true;
+    }();
+    juce::ignoreUnused(once);
+    if (auto* peer = k.getPeer()) {
+        const id window = ((id (*)(id, SEL)) objc_msgSend)((id) peer->getNativeHandle(), sel_registerName("window"));
+        frontNumber = ((long (*)(id, SEL)) objc_msgSend)(window, sel_registerName("windowNumber"));
+    }
+}
+#else
+static void inFront(juce::Component&) {}
+#endif
 juce::Component& Rig::front() { return other != nullptr ? *other : *w; }
 void Rig::drive(juce::Component* o) { msg([&] { other = o; w->setVisible(o == nullptr); if (o != nullptr) x.clock(false); else x.clock(true); }); at = {}; held = 0; }
 void Rig::skin(int i) { msg([&] { ui::setSkin(i); win::skinChanged(front()); }); }
@@ -133,6 +158,7 @@ void Rig::mouse(juce::Point<float> q, int buttons, int mods)
         at = q;
         juce::ModifierKeys::currentModifiers = juce::ModifierKeys(mods | buttons);
         ours = true;
+        inFront(front());
         if (auto* peer = front().getPeer()) peer->handleMouseEvent(juce::MouseInputSource::InputSourceType::mouse, q, juce::ModifierKeys(mods | buttons), 0.0f, 0.0f, clock);
         ours = false;
     });
@@ -171,6 +197,7 @@ void Rig::wheel(juce::Component& k, juce::Point<float> q, float by)
     const auto z = place(k, q);
     mouse(z, 0, 0);
     msg([&] {
+        inFront(front());
         juce::MouseWheelDetails d { 0.0f, by, false, false, false };
         if (auto* peer = front().getPeer()) peer->handleMouseWheel(juce::MouseInputSource::InputSourceType::mouse, z, ++clock, d);
     });
