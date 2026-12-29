@@ -426,14 +426,16 @@ void Fm1State::hear(const juce::MemoryBlock& block)
 
 Fm1State::Image Fm1State::known(juce::String& asOf) const
 {
+    int k = -1;
     {
         const juce::ScopedLock sl(c);
         asOf = {};
         if (last != nullptr) return last;
         if (cur < 0) return {};
-        asOf = date(mem[(size_t) cur].when);
+        k = cur;                         // (29 Dec 2026: the ear asks from its own thread)
+        asOf = date(mem[(size_t) k].when);
     }
-    auto b = base(cur);
+    auto b = base(k);
     return b.isEmpty() ? Image() : std::make_shared<const juce::MemoryBlock>(std::move(b));
 }
 

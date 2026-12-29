@@ -295,7 +295,7 @@ public:
     int controllerState() const { return ctlState.load(); }
     uint32_t fm1Keys() const { return ctlKeys.load(); }
     uint32_t fm1Buttons() const { return ctlBtns.load(); }
-    double bufferMs() const { return blockSize.load() * 1000.0 / juce::jmax(8000.0, hostRate); }   // (the host's buffer, ms)
+    double bufferMs() const { return blockSize.load() * 1000.0 / juce::jmax(8000.0, hostRate.load()); }   // (the host's buffer, ms)
     int bufferSize() const { return blockSize.load(); }
 
 private:
@@ -475,7 +475,7 @@ public:
     std::atomic<bool> loudResetWanted { false };
 private:
     std::atomic<float> hostBpm { 0.0f };         // the DAW's tempo as the core has it (0: its own)
-    double hostRate = 44100.0;
+    std::atomic<double> hostRate { 44100.0 };   // (read by the message thread too)
     std::vector<float> tmpL, tmpR, chunk;
 
     // the host's transport
