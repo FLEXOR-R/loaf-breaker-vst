@@ -110,7 +110,7 @@ int go(const juce::StringArray&)
         r.up();
         r.run(60.0);
     }
-    for (int shut = 0; shut < 1; ++shut) {   // a knob turned, then held still: one hand for the DAW, until it leaves
+    for (int shut = 0; shut < 2; ++shut) {   // a knob turned, then held still: one hand for the DAW, until it leaves; .. the DAW shuts the window under it
         Open w(r);
         Control* k = nullptr;
         msg([&] { Hand h; h.kind = Hand::Kick, h.n = 0; w.m().take(h); });
