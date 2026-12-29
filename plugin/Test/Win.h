@@ -121,6 +121,7 @@ private:
             const auto q = e.getEventRelativeTo(&r.front()).position;
             const auto z = r.front().getScreenPosition();
             std::printf("  strange, a button held: %s on %s at %.0f %.0f (the check at %.0f %.0f), buttons %d, the window at %d %d\n", what, e.eventComponent->getName().toRawUTF8(), q.x, q.y, r.at.x, r.at.y, e.mods.getRawFlags(), z.x, z.y);
+            for (auto& l : juce::StringArray::fromLines(juce::SystemStats::getStackBacktrace())) if (l.trim().isNotEmpty()) std::printf("  strange by %s\n", l.trim().substring(0, 170).toRawUTF8());
         }
         void mouseMove(const juce::MouseEvent& e) override { any("move", e); }
         void mouseDrag(const juce::MouseEvent& e) override { any("drag", e); }
