@@ -1107,6 +1107,11 @@ void lb_patterns(uint8_t *out)
 /* ---- the pages as menus (lbcore.h lb_scan, lb_options): looked at ahead through the firmware's own code, the core
  * then put back exactly as it was (lbsnap.c) ---- */
 static uint8_t *lb_snapbuf;
+static void __attribute__((destructor)) lb_gone(void)   /* (29 Dec 2026: this library closed, its 4 MB go with it: each plugin taken out, each project opened left them) */
+{
+    free(lb_snapbuf);
+    lb_snapbuf = 0;
+}
 #include "lbtwin.c"
 #include "lbstate.c"
 #include "lbpiece.c"

@@ -524,6 +524,7 @@ int births(const juce::StringArray& a)
     std::printf("   %d plugins, the slowest to go %.0f ms (after %d ms of life); from the middle on: %+.0f kB, %+d files, %+d threads\n", n, slow, at, h1.kb - h0.kb, h1.files - h0.files, h1.threads - h0.threads);
     check(slow < 3500.0, "a plugin takes " + juce::String(slow, 0) + " ms to go");
     check(h1.files <= h0.files + 2 && h1.threads <= h0.threads, "files or threads kept by a plugin that is gone");
+    check(h1.kb - h0.kb < 1500.0 * (n - n / 2), "memory kept by the plugins that are gone: " + juce::String(h1.kb - h0.kb, 0) + " kB for " + juce::String(n - n / 2));
     return 0;
 }
 // six plugins with their windows, one shut and gone while the others play
