@@ -186,7 +186,7 @@ void Shelf::Cell::paint(juce::Graphics& g)
     else {
         box(g, r, in || aim ? Role::raised : over || held ? Role::field : (index & 1) != 0 ? Role::card : Role::panel, in ? Role::accent : aim || nx ? Role::value : Role::N, 3.0f, in ? 2.0f : 1.0f, (aim || nx) && ! in);
     }
-    auto named = [&](juce::Rectangle<float> q, float size) { text(g, fit({ t.name, t.name.replace(" + ", "+"), t.name.replace(" + ", "+").replace(" ", "") }, q.getWidth(), size, Bold), q, size, Bold, ink); };
+    auto named = [&](juce::Rectangle<float> q, float size) { text(g, cut(fit({ t.name, t.name.replace(" + ", "+"), t.name.replace(" + ", "+").replace(" ", "") }, q.getWidth(), size, Bold), q.getWidth(), size, Bold), q, size, Bold, ink); };
     auto starred = [&](float x, float y) { icon(g, t.star ? Icon::star : Icon::starOff, { x, y, 13.0f, 13.0f }, col(t.star ? Role::ink : Role::dim)); };
     const juce::String word = held ? "HEARD" : nx ? "NEXT" : juce::String();
     switch (style) {
@@ -196,7 +196,7 @@ void Shelf::Cell::paint(juce::Graphics& g)
         const bool thin = h < 34.0f;                 // (its number beside its name then)
         if (low) text(g, n, { w - 22.0f, h - (thin ? 19.0f : 17.0f), 18.0f, 16.0f }, 13.0f, Semi, Role::dim, juce::Justification::centredRight);
         else text(g, n, { 5.0f, 2.0f, 16.0f, 16.0f }, 13.0f, Semi, Role::dim, juce::Justification::centredRight);
-        if (low) text(g, fit({ t.name.replace(" + ", "+"), t.name.replace(" + ", "+").replace(" ", "") }, w - tx - (thin ? 22.0f : 3.0f), size, Bold), { tx, 1.0f, w - tx, 16.0f }, size, Bold, ink);
+        if (low) text(g, cut(fit({ t.name.replace(" + ", "+"), t.name.replace(" + ", "+").replace(" ", "") }, w - tx - (thin ? 22.0f : 1.0f), size, Bold), w - tx - (thin ? 22.0f : 1.0f), size, Bold), { tx, 1.0f, w - tx, 16.0f }, size, Bold, ink);
         else named({ tx, 2.0f, w - tx - 3.0f, 16.0f }, size);
         const bool mark = t.changed || t.fm1 != 0;
         if (h > 23.0f) sound(g, { 6.0f, thin ? 16.0f : 18.0f, w - 12.0f - (low ? 18.0f : mark ? 12.0f : 0.0f), h - (thin ? 18.0f : 21.0f) }, 0, in ? 1.0f : 0.85f);
@@ -221,7 +221,8 @@ void Shelf::Cell::paint(juce::Graphics& g)
         const bool has = t.kind == Thing::Break && tempo.containsOnly("0123456789") && tempo.isNotEmpty();
         const float bx = low ? 80.0f : 86.0f, wx = low ? 113.0f : 119.0f;
         const auto nm = has ? t.name.upToLastOccurrenceOf(" ", false, false) : t.name;
-        text(g, fit({ nm, nm.replace(" ", "") }, bx - 6.0f, 14.0f, Bold), { 12.0f, 0.0f, bx, h }, 14.0f, Bold, ink);
+        const float nr = (has || t.right.isNotEmpty() ? bx : wx) - 16.0f;
+        text(g, cut(fit({ nm, nm.replace(" ", "") }, nr, 14.0f, Bold), nr, 14.0f, Bold), { 12.0f, 0.0f, nr + 1.0f, h }, 14.0f, Bold, ink);
         text(g, has ? tempo : t.right, { bx, 0.0f, 28.0f, h }, 14.0f, Medium, Role::mid, juce::Justification::centredRight);
         if (word.isNotEmpty()) { const float tw = width(word, 13.0f, Bold) + 6.0f; text(g, word, { w - 28.0f - tw, 0.0f, tw, h }, 13.0f, Bold, Role::value, juce::Justification::centredRight); sound(g, { wx, 3.0f, w - wx - 30.0f - tw, h - 6.0f }, 0, 1.0f); }
         else if (t.kind == Thing::Break) sound(g, { wx, 3.0f, w - wx - (t.stars ? 24.0f : 6.0f), h - 6.0f }, 0, in ? 1.0f : 0.8f);
@@ -494,7 +495,7 @@ Shelf::Shelf(Ctx& cc) : c(cc), view(cc.x, [this](const XModel::Moved& m) { told(
     static const Tab FIRST[8] = { Kicks, Kits, Breaks, Seqs, Effects, Pats, Kicks, Kicks };
     std::copy(FIRST, FIRST + 8, lastOf);
     c.proc.library->addChangeListener(this);
-    c.proc.fm1State->addChangeListener(this);
+    c.proc.fm1State->addChangeListener(this), compared();
     hand.kind = Hand::Kick;
     head();
     watch();

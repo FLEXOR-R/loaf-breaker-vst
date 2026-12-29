@@ -52,7 +52,12 @@ struct Duck::Veil : juce::Component
         // (their names beside them, until a hand has one: its box says it then)
         for (auto [h, s] : { std::pair { o.deep, "DUCK" }, { o.back, "RELEASE" } }) if (! h->pulling()) {
             const auto p = h->where();
-            label(g, s, { p.x + 13.0f, juce::jlimit(2.0f, o.bottom() - 19.0f, h == o.deep ? p.y : p.y + 2.0f), 80.0f, 17.0f }, Role::kick);
+            // (29 Dec 2026: where RELEASE's handle would be over DUCK's name, a narrow window or a short release, the name goes to the other side)
+            if (const auto q = o.back->where(); h == o.deep && q.x - p.x < 26.0f + width(s, 14.0f, Bold) && std::abs(q.y - p.y) < 20.0f && p.x > 60.0f) {
+                label(g, s, { p.x - 93.0f, juce::jlimit(2.0f, o.bottom() - 19.0f, p.y), 80.0f, 17.0f }, Role::kick, juce::Justification::centredRight);
+                continue;
+            }
+            label(g, s, { p.x + 13.0f, juce::jlimit(2.0f, o.bottom() - 19.0f, h == o.deep || std::abs(o.deep->where().y - p.y) < 3.0f ? p.y : p.y + 2.0f), 80.0f, 17.0f }, Role::kick);
         }
     }
 };

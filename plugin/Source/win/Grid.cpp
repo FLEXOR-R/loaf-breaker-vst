@@ -278,7 +278,10 @@ public:
                 if (z.who == 1 && r == 0) { q.setColour(win::mix(col(Role::panel), wc, 0.75f)); q.drawRect(R(a, 0.0f, e - a - 1.0f, h), 1.0f); }
                 q.setColour(wc);
                 q.fillRect(a, 0.0f, e - a - 1.0f, z.who == 1 ? 1.0f : 2.0f);
-                if (h <= 34.0f || z.slice < 0 || a < room) continue;
+            }
+            for (auto& z : Z) {          // (the numbers once all that is there: the next slice's edge went through "16" and "8X2", 29 Dec 2026)
+                const float a = x((float) (z.a + 32 * r)), e = x((float) (z.e + 32 * r));
+                if (e <= 0.0f || a >= w || z.who == 0 || h <= 34.0f || z.slice < 0 || a < room) continue;
                 // (over its neighbours when it is narrow; the next number waits for room)
                 const auto num = juce::String(z.slice + 1), rep = z.reps > 1 ? "X" + juce::String(z.reps) : juce::String();
                 const float nw = width(num, 13.0f, Bold), xw = rep.isEmpty() ? 0.0f : width(rep, 13.0f, Bold) + 3.0f, all = nw + (z.rev ? 9.0f : 0.0f) + xw + 6.0f;
@@ -653,7 +656,10 @@ public:
         if (l < 4) n = n.fromFirstOccurrenceOf(" ", false, false);
         juce::String own(l == 0 ? c.x.m.kpre : l < 4 ? c.x.m.dpre[l - 1] : "");
         if (l == 0) if (const auto mine = c.proc.library->nameOf(LibSound::Kick, c.x.m.kslot - 1); mine.isNotEmpty()) own = mine;   // (the one its player gave it, as in the list and over the sheet)
-        if (own.isNotEmpty() && width(n + " " + own, 13.0f) <= room) n += " " + own;
+        if (own.isNotEmpty()) {
+            const float left = room - width(n + " ", 13.0f);
+            if (const auto s = cut(own, left, 13.0f); s == own || (s.length() >= 5 && left >= 40.0f)) n += " " + s;   // (29 Dec 2026: a name with no room for all of it was not there at all)
+        }
         if (width(n, 13.0f) <= room) text(q, n, R(x, 0.0f, room, h1), 13.0f, Semi, on ? ink : col(Role::mid));
         if (aim) box(q, r, Role::N, Role::value, 3.0f, 2.0f, true);
         if (ringed()) ring(q, r);
@@ -931,7 +937,7 @@ struct Grid::Tools
         auto back = [&](juce::Component& q, int w, int before = 2) { r -= w; q.setBounds(r, y, w, h); r -= before; };
         const int hw = 4 * 23 - 2;
         if (brk) { back(*loop, big ? 86 : 44), back(*rest, 42), back(*rev, big ? 66 : 36, gap), back(*times, 4 * 25), back(*pitch, 70), back(*slice, 80, 4); }
-        else { back(*nudge, 62), back(*chanceW, small ? 84 : 90); if (open->isVisible()) back(*open, 52, gap); else back(*note, 58, gap); back(*hits, hw, 4); }
+        else { back(*nudge, 62), back(*chanceW, 90); if (open->isVisible()) back(*open, 52, gap); else back(*note, 58, gap); back(*hits, hw, 4); }
         const juce::StringArray L = brk ? some ? juce::StringArray { "THESE STEPS" , "THESE" } : juce::StringArray { "THE NEXT ONES", "NEXT ONES", "NEXT" }
                                         : some ? juce::StringArray { "HITS IN THE STEP", "IN THE STEP", "HITS" } : juce::StringArray { "NEXT STEPS: HITS", "NEXT: HITS", "NEXT" };
         const auto t = fit(L, (float) (r - x), 13.0f, some ? Semi : Bold);
@@ -1006,12 +1012,12 @@ public:
     std::unique_ptr<Pick> kit;
     std::unique_ptr<Level> level;
     int of(int l) const { return juce::String(g.steps.q.snd[l]).getTrailingIntValue(); }
-    // "1 909" when the three have one name, else the number alone
+    // "1 909" when the three have one name, else "1 MIXED" (29 Dec 2026: the number alone read as a name cut)
     void told()
     {
         const int i = at();
         auto n = [&](int l) { return juce::String(g.c.x.m.dpre[l]).upToLastOccurrenceOf(" ", false, false); };
-        if (i < 10) k->values.set(i, juce::String(i + 1) + (n(0) == n(1) && n(0) == n(2) && n(0).isNotEmpty() ? " " + n(0) : juce::String()));
+        if (i < 10) k->values.set(i, juce::String(i + 1) + (n(0) == n(1) && n(0) == n(2) && n(0).isNotEmpty() ? " " + n(0) : juce::String(" MIXED")));
         kit->refresh();
     }
     int at() const { return of(1) >= 1 && of(1) <= 10 && of(1) == of(2) && of(1) == of(3) ? of(1) - 1 : 10; }

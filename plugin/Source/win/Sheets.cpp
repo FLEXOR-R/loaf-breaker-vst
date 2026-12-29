@@ -212,7 +212,7 @@ struct SheetView::Title : Touch
         if (pw > 0.0f && width(t, 13.0f, Bold) > r.getWidth() - pw - (room ? 12.0f : 0.0f) + 0.5f) { if (t == "PITCH DROP") t = "PITCH"; else pw = 0.0f; }
         if (pw > 0.0f) win::text(g, plus, r.removeFromRight(pw), 13.0f, Semi, Role::mid, juce::Justification::centredRight);
         if (room) r.removeFromLeft(12.0f);
-        win::text(g, t, r, width(t, size, Bold) <= r.getWidth() + 0.5f ? size : 13.0f, Bold, away ? col(role).withMultipliedAlpha(0.72f) : col(role));
+        win::text(g, t, r, width(t, size, Bold) <= r.getWidth() + 0.5f ? size : 13.0f, Bold, away ? onto(mix(col(role), col(Role::panel), 0.28f), col(Role::panel)) : open ? onto(col(role), col(Role::held)) : col(role));
         if (ringed()) ring(g, getLocalBounds().toFloat());
     }
 };
@@ -636,13 +636,14 @@ void SheetView::lay()
             y += headed || pic ? fold.dial + 4 : 2;
         } else {                         // a stage: its name over its value, beside its dial (under its name in a small window)
             const bool over = small || (H - top) < 84;
-            const int d = fold.dial == 36 ? 34 : fold.dial == 42 || W < 1100 ? 40 : 50, nh = over ? 17 : 0;
+            // (W < 900: nine stages in 860 pixels, HARM and WRECK were cut by the next one; 29 Dec 2026)
+            const int d = fold.dial == 36 || W < 900 ? 34 : fold.dial == 42 || W < 1100 ? 40 : 50, nh = over ? 17 : 0;
             y = top + nh;
             const bool harm = juce::String(q.pic) == "HARM";
             const bool square = pic && (headed || harm);   // (TABLE, HARM: a small picture in the dial's place, the value beside)
             const bool beside = (headed && q.head.kind == Set::Dial) || square;
             const int tx = over || ! beside ? x : x + d + 3;
-            k->title->setBounds(tx - 4, over ? top : y, x1 - tx + 2, over ? 18 : beside ? d / 2 : 18);
+            k->title->setBounds(tx - 4, over ? top : y, x1 - tx + (over ? 2 : 4), over ? 18 : beside ? d / 2 : 18);
             if (q.head.kind == Set::Dial) { static_cast<win::Dial*>(k->head)->named = ! over; k->head->setBounds(x - 2, y, w + 2, d); }
             else if (q.head.kind == Set::Pick) {
                 if (square) k->head->setBounds(x + d + 1, over ? y + (d - 22) / 2 : y + d / 2 - 1, x1 - x - d - 3, 22);
@@ -728,8 +729,8 @@ void SheetView::count()
             const int page = q.lines[0].a.c;
             if (e == "COMP") t = page == 1 ? "LOW BAND" : page == 2 ? "MID BAND" : "HIGH BAND";
             else if (page == 3 || e == "EMPTY") t = {};
-        }
             if (std::exchange(k->bare, e == "EMPTY" || e.isEmpty()) != (e == "EMPTY" || e.isEmpty())) repaint();
+        }
         if (juce::String(q.pic) == "HARM") {
             juce::String s = "OFF";
             double most = 0.0;
