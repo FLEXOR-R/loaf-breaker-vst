@@ -127,6 +127,10 @@ target_sources(lbwin PRIVATE ${WIN_TESTS})
 target_include_directories(lbwin PRIVATE ../core $<TARGET_PROPERTY:LoafBreaker,INCLUDE_DIRECTORIES>)
 target_compile_definitions(lbwin PRIVATE $<TARGET_PROPERTY:LoafBreaker,COMPILE_DEFINITIONS>)
 target_link_libraries(lbwin PRIVATE LoafBreaker)
+if(NOT MSVC)   # (WinFm1.cpp's pretended FM-1, as lblink's below)
+    target_sources(lbwin PRIVATE Test/Fm1Pretend.c)
+    target_compile_definitions(lbwin PRIVATE LB_FM1_PRETEND=1)
+endif()
 
 # the exchange with an FM-1, against a pretended one that runs the machine's own transfer code (Test/LinkTest.cpp, Fm1Pretend.c): lblink FM1.bak, the
 # core beside it (that code is for gcc and clang)

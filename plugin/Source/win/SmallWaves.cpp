@@ -203,6 +203,7 @@ void Thumb::brk(const juce::String& n) { set(Bank, {}, n, 0); }
 void Thumb::slice(int s) { set(Slice, {}, {}, s); }
 void Thumb::nothing() { set(Nothing, {}, {}, -1); }
 void Thumb::dim(bool b) { if (faint == b) return; faint = b; ++rev; repaint(); }
+void Thumb::grey(bool b) { if (plain == b) return; plain = b; ++rev; repaint(); }
 void Thumb::told(const XModel::Moved& m)
 {
     bool n = m.has(Pics::PcModel) && looks != wave::stamp();
@@ -215,6 +216,7 @@ void Thumb::wave(juce::Graphics& g, juce::Rectangle<float> r)
     wave::Canvas cv(g, r);
     wave::Ink k;
     k.alpha = faint ? 0.45f : 1.0f;
+    if (plain) k.flat = col(Role::faint);
     if (what == Sound && pic != nullptr) {
         k.gain = 0.98f / juce::jmax(0.02f, pic->peak), k.body = 0.3f, k.bodyMs = ask.of == Pics::PicAsk::Drum ? 6.0f : 20.0f, k.msPerPx = (float) pic->ms / r.getWidth();
         cv.wave(r, pic->c.data(), pic->n, wave::onset(*pic) * pic->n / pic->ms, pic->n, wave::style(wave::Sounds, c.x.m.wstyle), k);
