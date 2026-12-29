@@ -63,6 +63,7 @@ public:
     lb_seq_t seq {};
     lb_bseq_t bseq {};
     uint8_t pats[64][40] {}, owns[64][3] {};
+    P::Twenty twenty;                    // (there 0: not told yet)
     // anything put in that pattern, by its picture. (Its first four bytes are its drums' bars, 1 at least: none, its sixteen were never saved, all is zero.
     // P17 to P64 of a new project were lit as if written, 29 Dec 2026)
     static bool written(const uint8_t* b)

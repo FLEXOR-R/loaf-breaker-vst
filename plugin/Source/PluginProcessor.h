@@ -130,7 +130,7 @@ public:
                             PcBseq = 1u << 13, PcView = 1u << 14,                                       // (<< kind - 1: lb_view's 1..7; << 7 EFFECTS 2's)
                             PcWave = 1u << 22, PcKey = 1u << 23, PcLevels = 1u << 24, PcHist = 1u << 25,
                             PcParts = 1u << 26,                                                         // (<< what: the kick's parts, SN HH CP)
-                            PcShaper = 1u << 30 };
+                            PcShaper = 1u << 30, PcTwenty = 1u << 31 };
     std::atomic<uint32_t> want { 0 };
     // where the music is: -1 not playing, or not asked (a lane's place comes with its piece)
     struct Beat {
@@ -156,6 +156,10 @@ public:
     bool fnsIfNew(uint32_t& serial, Fns& out);                // the black keys' functions heard now, by BKF_* number
     bool pageIfNew(int kind, uint32_t& serial, lb_view_t& out);   // several lb_view kinds at once: 1..7, 8 EFFECTS 2's (their places: Beat)
     struct Shaper { float y[81] {}, hit[81] {}, each[9][41] {}; char table[32] {}, place[32] {}; int on = 0; };   // DISTO's curve, its curve at the hit (SCAN), its table's nine
+    // (29 Dec 2026) the twenty kicks' names and what each is (its number, 0 none). They were asked to the silent core by the window itself, twice after each
+    // step of a hand: it stood still 15 to 35 ms, more with a DAW's large blocks
+    struct Twenty { int there = 0; uint32_t crc[20] {}; char name[20][64] {}; };
+    bool twentyIfNew(uint32_t& serial, Twenty& out);
     bool shaperIfNew(uint32_t& serial, Shaper& out);
 
     // pictures, as many as asked for (28 Dec 2026): the first ones first, one drawn at a time by the worker, drawn again when the sound is another
@@ -550,6 +554,7 @@ private:
     WaveView waveBuf;
     juce::SpinLock trackLock;
     lb_track_t trackOut[8] {};
+    Told<Twenty> tTwenty;
     uint8_t trackPending = 0;            // (one bit a track: several written in a row, each kept)
     // the menus' service (on the audio thread, never waiting: try-locks)
     lb_part_t partsBuf[MAX_PARTS] {};

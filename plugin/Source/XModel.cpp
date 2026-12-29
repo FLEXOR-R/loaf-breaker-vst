@@ -107,6 +107,7 @@ void XModel::poll()
     if (w & P::PcLook) on(P::PcLook, proc.lookIfNew(S(P::PcLook), look));
     if (w & P::PcFns) on(P::PcFns, proc.fnsIfNew(S(P::PcFns), fns));
     if (w & P::PcShaper) on(P::PcShaper, proc.shaperIfNew(S(P::PcShaper), shaper));
+    if (w & P::PcTwenty) on(P::PcTwenty, proc.twentyIfNew(S(P::PcTwenty), twenty));
     if (w & P::PcWave) on(P::PcWave, proc.waveIfNew(S(P::PcWave), wave));
     if (heardBrk.isEmpty() || ! (w & P::PcWave) || heardWave != wave.serial || ! beat.playing) {
         heardWave = wave.serial;

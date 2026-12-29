@@ -949,6 +949,7 @@ bool LoafBreakerProcessor::ownsIfNew(uint32_t& serial, uint8_t* out)
 {
     const juce::SpinLock::ScopedLockType sl(dataLock);
     if (serial == tOwns.n) return false;
+bool LoafBreakerProcessor::twentyIfNew(uint32_t& serial, Twenty& out) { return toldGet(tTwenty, serial, out); }
     std::memcpy(out, tOwns.v.b, sizeof tOwns.v.b);
     serial = tOwns.n;
     return true;

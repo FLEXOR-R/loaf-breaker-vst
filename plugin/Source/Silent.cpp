@@ -440,6 +440,13 @@ void LoafBreakerProcessor::serveNew(Core& c, uint32_t w, bool pats, double at)
             const juce::SpinLock::ScopedLockType sl(dataLock);
             tEq[k].put(v.eq);
         }
+    if ((w & PcTwenty) && &c == &twin && c.kickName != nullptr && c.kickRead != nullptr) {   // (never where the sound is made: without a silent core the window asks, as before)
+        std::memset(&v.twenty, 0, sizeof v.twenty);
+        v.blob.resize(juce::jmax(v.blob.size(), (size_t) c.kickSize()));
+        for (int k = 0; k < 20; ++k)
+            if (c.kickRead(nullptr, 0, k, v.blob.data()) != 0) c.kickName(v.blob.data(), v.twenty.name[k], sizeof v.twenty.name[k]), v.twenty.crc[k] = c.pieceCrc(v.blob.data());
+        v.twenty.there = 1;
+    }
     const juce::SpinLock::ScopedLockType sl(dataLock);
     tModelStill.put(v.m);
     tSeqStill.put(v.q);
@@ -458,6 +465,7 @@ void LoafBreakerProcessor::serveNew(Core& c, uint32_t w, bool pats, double at)
 
 // the settings shown, by address; then the lists and the sentences asked for
 void LoafBreakerProcessor::serveX(Core& c, uint32_t cmds)
+    if ((w & PcTwenty) && v.twenty.there) tTwenty.put(v.twenty);
 {
     Served& v = *sv;
     const int pa = xPartsAsk.exchange(0);
