@@ -579,6 +579,25 @@ void fxPart(Rig& r)
         check(now != was, n + ": pulled by its handle");
     }
     check(seen == 14, "fourteen pictures: " + juce::String(seen));
+    // (29 Dec 2026) DELAY's TIME pulled past 5/16, where its picture shows twice as long: it goes as far as the hand went, however slowly
+    {
+        effect(r, slot, "DELAY");
+        juce::String from, to;
+        msg([&] { r.x.set(slot, 0, 2); });
+        settled(r, slot);
+        r.run(500.0);
+        msg([&] { if (const auto* l = r.x.list(slot, 0); l != nullptr && l->v.size() > 4) from = l->v[2], to = l->v[4]; });
+        same(val(r, slot, 0), from, "DELAY's TIME, three steps");
+        const Pt a = mid(*q->handles()[0]), b { a.x + 3.0f / 16.0f * ((float) q->getWidth() - 12.0f), a.y };
+        r.down(*q, a);
+        for (int i = 1; i <= 6; ++i) { r.drag(*q, a + (b - a) * ((float) i / 6.0f), 1); r.run(60.0); }
+        same(val(r, slot, 0), to, "pulled by three more, slowly");
+        r.up();
+        r.run(500.0);
+        same(val(r, slot, 0), to, "the hand off it");
+        const auto z = mid(*q->handles()[0]);
+        check(z.x < b.x - 10.0f, "then its picture shows twice as long, " + juce::String(z.x - b.x, 1) + " px");
+    }
     // under the hand all the way, both ways at once
     effect(r, slot, "FILTER");
     r.count();
