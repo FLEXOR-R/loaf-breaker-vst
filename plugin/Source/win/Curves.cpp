@@ -46,8 +46,13 @@ double Curve::num(XModel::Ad a, int k, double none) { const auto q = XModel::rea
 float Curve::at(XModel::Ad a, int k, float none) { const float g = c.x.norm(a, k); return g >= 0.0f ? g : none; }
 Handle& Curve::handle(ValueRef x, ValueRef y, Role r, const char* part, const juce::StringArray& names, Handle::Shape s)
 {
-    auto& h = board->add<Handle>(std::move(x), std::move(y), r, s);
+    auto& h = board->add<Handle>(x, y, r, s);
     h.part = part, h.names = names;
+    // (what the hand changes said beside it, both ways when there are two)
+    h.onPull = [this, &h, x, y](juce::Point<float>) {
+        h.words = x != nullptr && y != nullptr ? x->name() + " " + x->text() + "   " + y->name() + " " + y->text() : juce::String();
+        again();
+    };
     hooks.push_back(&h);
     return h;
 }
@@ -71,6 +76,58 @@ void Curve::paint(juce::Graphics& g)
     juce::Graphics::ScopedSaveState s(g);
     if (! full()) g.reduceClipRegion(getLocalBounds().reduced(1));
     draw(g, area());
+}
+
+void curve::path(juce::Graphics& g, const float* v, int n, const std::function<juce::Point<float>(int, float)>& at, juce::Colour k, float thick)
+{
+    juce::Path p;
+    p.preallocateSpace(n * 3 + 8);
+    for (int i = 0; i < n; ++i) { const auto q = at(i, v[i]); i ? p.lineTo(q) : p.startNewSubPath(q); }
+    g.setColour(k);
+    g.strokePath(p, juce::PathStrokeType(thick, juce::PathStrokeType::curved));
+}
+
+Picks::Picks(Ctx& cc, int many, std::function<void(juce::Graphics&, juce::Rectangle<float>, int, juce::Colour)> d, std::function<void(int)> p) : Touch(cc), n(many), draw(std::move(d)), pick(std::move(p))
+{
+    setName("picks");
+    help.key = { "CLICK", "TAKE IT" };
+}
+juce::Rectangle<float> Picks::cell(int i) const { const float w = (float) (getWidth() + 3) / (float) juce::jmax(1, n); return { (float) i * w, 0.0f, w - 3.0f, (float) getHeight() }; }
+void Picks::paint(juce::Graphics& g)
+{
+    painted(*this);
+    for (int i = 0; i < n; ++i) {
+        const auto r = cell(i).reduced(0.5f);
+        const bool on = i == at;
+        box(g, r, on ? Role::raised : i == under ? Role::held : Role::field, on ? Role::ink : Role::line);
+        const bool words = i < names.size() && r.getHeight() >= 34.0f && width(names[i], 12.0f, Semi) <= r.getWidth() - 2.0f;
+        draw(g, r.reduced(4.0f, 3.0f).withTrimmedBottom(words ? 13.0f : 0.0f), i, col(on ? Role::ink : Role::mid));
+        if (words) text(g, names[i], r.withTop(r.getBottom() - 16.0f), 12.0f, Semi, on ? Role::ink : Role::mid, juce::Justification::centred);
+    }
+    if (ringed()) ring(g, getLocalBounds().toFloat());
+}
+void Picks::mouseMove(const juce::MouseEvent& e)
+{
+    int u = -1;
+    for (int i = 0; i < n; ++i) if (cell(i).contains(e.position)) u = i;
+    if (u != under) { under = u; repaint(); tell(); }
+}
+void Picks::mouseExit(const juce::MouseEvent& e) { if (under != -1) { under = -1; repaint(); } Touch::mouseExit(e); }
+Help Picks::helpNow()
+{
+    auto h = help;
+    const int i = under >= 0 ? under : at;
+    if (i >= 0 && i < names.size()) h.value = names[i];
+    if (says && i >= 0) if (const auto s = says(i); s.isNotEmpty()) h.sentence = s;
+    return h;
+}
+void Picks::click(const juce::MouseEvent& e) { for (int i = 0; i < n; ++i) if (cell(i).contains(e.position)) pick(i); }
+bool Picks::keyPressed(const juce::KeyPress& k)
+{
+    const int d = k.isKeyCode(juce::KeyPress::rightKey) ? 1 : k.isKeyCode(juce::KeyPress::leftKey) ? -1 : 0;
+    if (d == 0) return Touch::keyPressed(k);
+    pick(juce::jlimit(0, n - 1, at + d));
+    return true;
 }
 
 // ---- the EQs ----
