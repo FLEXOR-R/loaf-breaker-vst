@@ -262,7 +262,9 @@ void apart()
     check(! r.p.checkBusesLayoutSupported(as(Set::mono(), no, no, no)) && ! r.p.checkBusesLayoutSupported(as(st, Set::mono(), no, no)) && ! r.p.checkBusesLayoutSupported(as(no, st, st, st)), "one channel, no main output: refused");
     double main[8] {};
     for (int m = 0; m < 8; ++m) {
-        P q;
+        std::unique_ptr<P> made;                 // (made and thrown away where a DAW does: beside its timers, never under them)
+        msg([&] { made = std::make_unique<P>(); });
+        P& q = *made;
         const auto l = as(st, m & 1 ? st : no, m & 2 ? st : no, m & 4 ? st : no);
         check(q.setBusesLayout(l), "outputs on or off, " + juce::String(m));
         q.setRateAndBufferSizeDetails(48000.0, 256);
@@ -282,6 +284,7 @@ void apart()
         }
         check(nch == 2 + 2 * ((m & 1) + (m >> 1 & 1) + (m >> 2)) && std::isfinite(rest) && (rest > 0.01) == ((m & 4) != 0), "outputs " + juce::String(m) + ": a slice on BREAK alone, " + juce::String(rest, 3));
         check(main[m] > 0.1 && std::abs(main[m] - main[0]) < 1e-9, "outputs " + juce::String(m) + ": the main one the same");
+        msg([&] { made = nullptr; });
     }
 }
 
