@@ -156,6 +156,7 @@ public:
     int (*stepAt)(uint32_t* step, int* ago) = nullptr;            // a 16th begun: to put two cores in step
     int (*xRuns)(lb_xrun_t* out, int max, int* lost) = nullptr;   // what its knobs were turned by: for a real FM-1 that follows
     uint32_t (*fm1Says)(const uint8_t* in, uint32_t n, uint8_t* out, uint32_t cap) = nullptr;   // (the tests': this core as the FM-1)
+    int (*reset)(int what) = nullptr;    // RESET: 0 THIS KICK, 1 ALL KICKS, 2 THE DRUMS, 3 FX AND MIX, 4 KEYS AND KNOBS, 6 EVERYTHING
     // the break bank beside the library (breaks.bank: every break, 44.1 kHz 16-bit), read once, shared by every instance
     static const juce::MemoryBlock& bankFile();
     // (28 Dec 2026, OwnBreaks.h) a core holds the bank it reads for as long as it reads it: the plugin's, or that one and the project's own breaks after it

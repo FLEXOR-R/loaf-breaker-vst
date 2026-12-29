@@ -133,6 +133,9 @@ if(NOT MSVC)                             # (the FM-1's own effects, to hold thei
     set_source_files_properties(Test/CurvesEngine.c PROPERTIES COMPILE_OPTIONS "-std=gnu99;-w"
         INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/../firmware/base/include;${CMAKE_CURRENT_SOURCE_DIR}/../firmware/app;${CMAKE_CURRENT_SOURCE_DIR}/../firmware/app/dsp"
         COMPILE_DEFINITIONS "PLAT_HOST;LB_BIG=1;LB_BIGX=0")
+    # .. and WinFm1.cpp's pretended FM-1, as lblink's below
+    target_sources(lbwin PRIVATE Test/Fm1Pretend.c)
+    target_compile_definitions(lbwin PRIVATE LB_FM1_PRETEND=1)
 endif()
 
 # the exchange with an FM-1, against a pretended one that runs the machine's own transfer code (Test/LinkTest.cpp, Fm1Pretend.c): lblink FM1.bak, the

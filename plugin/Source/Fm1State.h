@@ -33,6 +33,7 @@ public:
         juce::String version;                                // "1.0.1"
         int edition = 0, playing = -1;                       // 1 everybody's, 2 a CUSTOM; as last asked
         bool asking = false;                                 // (which FM-1 is it?)
+        bool sent = false;                                   // the last thing done: sent, read again, the same as what was sent (whatever else differs)
         bool operator==(const Now& o) const;
     };
     explicit Fm1State(LoafBreakerProcessor& p);

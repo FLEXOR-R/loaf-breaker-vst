@@ -257,6 +257,7 @@ public:
     void slice(int s);                   // of the break in hand
     void nothing();
     void dim(bool);                      // off, at half strength
+    void grey(bool);                     // no colours: the same as on the FM-1
     juce::Image picture(float scale = 2.0f);   // for what is carried
     int drawn() const { return still.made(); }
     void paint(juce::Graphics&) override;
@@ -276,7 +277,7 @@ private:
     BreakPics hand;
     uint64_t rev = 1;
     uint32_t looks = 0;
-    bool faint = false, waits = false;
+    bool faint = false, waits = false, plain = false;
 };
 
 // ---- what goes out, scrolling: the newest at the right; a kick, a drum, a break told by its colour; its loudness, its peak. It rests on what was heard last when all is silent ----
