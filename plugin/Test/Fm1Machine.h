@@ -27,7 +27,7 @@ struct Machine
     std::thread t;
     double last = 0.0, clock = 0.0, asked = 0.0;
     std::atomic<bool> deaf { false }, mute { false };        // nothing answered at all; the Studio's questions alone not (a CUSTOM without it)
-    std::atomic<int> late { 0 };                             // its Studio's answers: one in seven, about, comes so many ms after its time (more than the plugin waits)
+    std::atomic<int> late { 0 };                             // its Studio's answers: one in seven, about, never two running, comes so many ms after its time (more than the plugin waits)
     std::atomic<bool> custom { false };                      // it says it is a CUSTOM (INFO's last byte)
     std::atomic<bool> older { false };                       // an older firmware: its save is what it was given, nothing of today's answers nor saves
     std::map<int, int> keeps;                                // .. each part of its save as long as that firmware's own (its thread's)
@@ -166,7 +166,7 @@ static int mGet(uint8_t* dst, uint32_t max)
     }
     if (v.size() > max || M.deaf) return 0;
     if (as.isNotEmpty()) { if (frameIs(v, 0x11)) saysId(); if (! as.startsWith("FM-1_2623")) return 0; if (frameIs(v, 0x11)) return 0; }
-    if (v.size() > 3 && v[0] == 0x7D && v[1] == 0x43 && v[2] == 0x48) { if (B.on && ! M.mute && ! fp_taking()) { static juce::Random when(3); if (M.late > 0 && when.nextInt(7) == 0) juce::Thread::sleep(M.late); B.says(v); } return 0; }
+    if (v.size() > 3 && v[0] == 0x7D && v[1] == 0x43 && v[2] == 0x48) { if (B.on && ! M.mute && ! fp_taking()) { static juce::Random when(3); static bool was = false; was = M.late > 0 && ! was && when.nextInt(6) == 0; if (was) juce::Thread::sleep(M.late); B.says(v); } return 0; }
     if (frameIs(v, 0x42)) ++M.reads;
     if (frameIs(v, 0x42) && ! M.playing && B.on) B.saved();  // (a stopped one saves before it is read)
     if (frameIs(v, 0x42) && ! M.playing && M.older) {        // (an older one too: each part its own length)
