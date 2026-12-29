@@ -220,6 +220,7 @@ Eq::Eq(Ctx& cc, What w, Form f, XModel::Ad slot) : Curve(cc, w == Effect ? "eq f
             const auto& t = b[(size_t) i];
             h.words = c.x.val(t.db, t.kDb) + "  " + c.x.val(t.hz, t.kHz) + (t.hasQ ? "  Q " + c.x.val(t.q, t.kQ) : juce::String());
             again();
+            if (! h.pulling()) repaint();   // (its number back)
         };
         q.ring = &h;
         hooks.push_back(&h);
@@ -366,11 +367,12 @@ void Eq::draw(juce::Graphics& g, juce::Rectangle<float> r)
     line(now.data(), col(Role::ink), full() ? 2.0f : 1.75f);
     if (! full()) return;
     // the places: -12 0 +12, 50 HZ .. 5K
-    if (h >= 110.0f) for (int d : { 12, 0, -12 }) text(g, dbText(d), { 3.0f, yOf(d) - 9.0f, 26.0f, 18.0f }, 13.0f, Medium, Role::dim);
+    if (h >= 110.0f) for (int d : { 12, 0, -12 }) text(g, dbText(d), { 3.0f, yOf(d) - 17.0f, 26.0f, 16.0f }, 13.0f, Medium, Role::dim);
     if (h >= 80.0f) for (auto [f, t] : { std::pair { 50.0, "50 HZ" }, { 200.0, "200" }, { 1000.0, "1K" }, { 5000.0, "5K" } })
         text(g, t, { xOf(f) - 24.0f, h - 18.0f, 48.0f, 16.0f }, 13.0f, Medium, Role::dim, juce::Justification::centred);
     for (int i = 0; i < bands(); ++i) {
         const auto& t = b[(size_t) i];
+        if (t.ring->pulling()) continue;  // (its box says it)
         const double v = num(t.db, t.kDb);
         const auto p = t.ring->where();
         const float y = p.y < 32.0f ? p.y + 12.0f : p.y - 29.0f;

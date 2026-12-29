@@ -205,6 +205,7 @@ float backwards(const std::function<double(double)>& f, double want)   // the ga
 constexpr int N = 240;
 double hzAt(int i) { return 20.0 * std::pow(1000.0, (double) i / (N - 1)); }
 float side(juce::Rectangle<float> r) { return juce::jmin(r.getHeight() - 12.0f, r.getWidth() * 0.45f); }   // the square of a curve in and out, at the left
+constexpr double OUT = 0.4;             // (how high 1 stands in it: TAPE goes to 1.2)
 }
 
 Fx::Fx(Ctx& cc, XModel::Ad s, Form f) : Curve(cc, "fx", f, LoafBreakerProcessor::PcModel), slot(XModel::ad(s.kind & 0x7f, s.a, s.b, 0))
@@ -249,7 +250,7 @@ void Fx::build()
     auto W = [this] { return (double) getWidth(); };
     auto H = [this] { return (double) getHeight(); };
     auto sq = [this] { return side(area()); };
-    auto yOut = [this, sq](double v) { return getHeight() * 0.5 - v * sq() * 0.46; };
+    auto yOut = [this, sq](double v) { return getHeight() * 0.5 - v * sq() * OUT; };
     auto xIn = [sq](double v) { return 6.0 + (v + 1.0) * 0.5 * sq(); };
     auto xHz = [W](double f) { return std::log(f / 20.0) / std::log(1000.0) * W(); };
     switch (is) {
@@ -400,9 +401,9 @@ void Fx::draw(juce::Graphics& g, juce::Rectangle<float> r)
             const float sz = full() ? side(r) : juce::jmin(w, h) - 6.0f;
             const auto s = full() ? juce::Rectangle<float>(sz, sz).withPosition(6.0f, (h - sz) * 0.5f) : r.withSizeKeepingCentre(sz, sz);
             g.setColour(grey);
-            g.drawLine(s.getX(), s.getCentreY() + s.getHeight() * 0.46f, s.getRight(), s.getCentreY() - s.getHeight() * 0.46f, 1.0f);
+            g.drawLine(s.getX(), s.getCentreY() + s.getHeight() * (float) OUT, s.getRight(), s.getCentreY() - s.getHeight() * (float) OUT, 1.0f);
             if (full()) { g.setColour(grid); g.fillRect(std::round(s.getCentreX()), s.getY(), 1.0f, s.getHeight()); g.fillRect(s.getX(), std::round(s.getCentreY()), s.getWidth(), 1.0f); }
-            curve::path(g, now.data(), 81, [&](int i, float v) { return juce::Point<float>(s.getX() + (float) i / 80.0f * s.getWidth(), s.getCentreY() - v * s.getHeight() * 0.46f); }, k, thick);
+            curve::path(g, now.data(), 81, [&](int i, float v) { return juce::Point<float>(s.getX() + (float) i / 80.0f * s.getWidth(), s.getCentreY() - v * s.getHeight() * (float) OUT); }, k, thick);
             if (! full()) return;
             const auto q = juce::Rectangle<float>(s.getRight() + 14.0f, s.getY(), w - s.getRight() - 22.0f, s.getHeight());
             if (q.getWidth() < 50.0f) return;
@@ -561,13 +562,20 @@ Space::Space(Ctx& cc, Form f) : Curve(cc, "space", f, LoafBreakerProcessor::PcMo
     room->toY = [yv](juce::Point<float> p) { return backwards(yv, p.y); };
     room->where = [this, xt, yv] { return juce::Point<float>((float) xt(at(SP, 3)), (float) yv(at(SP, 2))); };
     rooms = std::make_unique<Picks>(c, 1, [this](juce::Graphics& g, juce::Rectangle<float> r, int i, juce::Colour k) {
-        if (const auto* l = c.x.effects(SP); l != nullptr && i < l->v.size()) if (const auto w = fit({ l->v[i], l->v[i].replace(" ROOM", "").replace(" HALL", "").replace(" DUB", "") + (l->v[i].contains(" DUB") ? " DUB" : ""), l->v[i].upToFirstOccurrenceOf(" ", false, false) }, r.getWidth() + 6.0f, 12.0f, Semi); w.isNotEmpty())
-            text(g, w, r.expanded(4.0f, 0.0f), 12.0f, Semi, k == col(Role::ink) ? Role::ink : Role::mid, juce::Justification::centred);
+        const auto* l = c.x.effects(SP);
+        if (l == nullptr || i >= l->v.size()) return;
+        const auto& w = l->v[i];
+        const auto ink = k == col(Role::ink) ? Role::ink : Role::mid;
+        r = r.expanded(3.0f, 3.0f);
+        // (on two lines when it has two words and no room: SNARE ROOM and SNARE DUB are two rooms)
+        if (! w.contains(" ") || width(w, 12.0f, Semi) <= r.getWidth()) { text(g, w, r, 12.0f, Semi, ink, juce::Justification::centred); return; }
+        text(g, w.upToFirstOccurrenceOf(" ", false, false), r.removeFromTop(r.getHeight() * 0.5f).translated(0.0f, 0.5f), 12.0f, Semi, ink, juce::Justification::centred);
+        text(g, w.fromFirstOccurrenceOf(" ", false, false), r.translated(0.0f, -0.5f), 12.0f, Semi, ink, juce::Justification::centred);
     }, [this](int i) { c.x.setEffect(SP, i); });
     rooms->help = { "SPACE", "A room taken whole: its echo, its reverb, what goes into it.", {}, { "CLICK", "TAKE IT" }, {} };
     addAndMakeVisible(*rooms);
 }
-void Space::resized() { if (rooms != nullptr) rooms->setBounds(6, getHeight() - 30, getWidth() - 12, 24); Curve::resized(); }
+void Space::resized() { if (rooms != nullptr) rooms->setBounds(6, getHeight() - 34, getWidth() - 12, 30); Curve::resized(); }
 void Space::read(std::vector<float>& d)
 {
     // (ui/fx.c spc_push: each level its square, the plate's 0.6 of it; the echo is the DUB key's line)

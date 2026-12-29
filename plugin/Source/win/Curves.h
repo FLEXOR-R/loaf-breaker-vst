@@ -197,29 +197,42 @@ protected:
     void read(std::vector<float>&) override;
     void draw(juce::Graphics&, juce::Rectangle<float>) override;
 private:
-    float yOf(double st) const { return (float) (getHeight() - 6.0 - st / 40.0 * (getHeight() - 14.0)); }
+    double floor() const { return getHeight() - (full() && getHeight() >= 80 ? 20.0 : 6.0); }   // (its note; the times under it)
+    float yOf(double st) const { return (float) (floor() - st / 40.0 * (floor() - 8.0)); }
     float xOf(double t) const { return 6.0f + (float) (t / ms) * ((float) getWidth() - 12.0f); }
     double ms = 150.0;
 };
 // ---- who gives way to whom, and what becomes of the break ----
-// DUCK (kind 3 a 5 b 3): what is left under a bar of kicks. data(): the level at 241 places over a bar with a kick a beat; the kick it is at its lowest; DUCK's gauge; TAKES
+// DUCK (kind 3 a 5 b 3): what is left under a bar of kicks; `lanes`: under the pattern's own, two bars of them, over the kick's lane and the break's as they play (the big
+// picture of OUT; then no TAKES of its own: the row of choices has it). data(): the level at 241 places over a bar with a kick a beat; the kick it is at its lowest; DUCK's gauge; TAKES
 class Duck : public Curve
 {
 public:
-    Duck(Ctx&, Form = Form::Full);
-    static constexpr int N = 241, leastWidth = 220, leastHeight = 84;
-    static void levels(float* out, int n, double span, double beat, double attack, double release, double depth);   // ms; the kicks at 0, beat, 2 beat ...
+    Duck(Ctx&, Form = Form::Full, bool lanes = false);
+    ~Duck() override;
+    static constexpr int N = 241, leastWidth = 220, leastHeight = 84;   // (lanes: 361 places; 480 x 100)
+    static void levels(float* out, int n, double span, const std::vector<double>& kicks, double attack, double release, double depth);   // ms
+    const std::vector<double>& kicks() const { return hits; }           // where they fall, ms
     void resized() override;
     double span() const;                         // ms
     Handle* deep = nullptr; Handle* back = nullptr;   // DUCK up and down, ATTACK sideways; RELEASE sideways
-    std::unique_ptr<Pick> takes;                 // ALL, BREAK, NO SNARE, LOW 400 ...
+    Pick* takes = nullptr;                       // ALL, BREAK, NO SNARE, LOW 400 ...
 protected:
     void read(std::vector<float>&) override;
     void draw(juce::Graphics&, juce::Rectangle<float>) override;
 private:
-    float top() const { return full() ? 34.0f : (float) getHeight() * 0.3f; }
-    float bottom() const { return (float) getHeight() - (takes != nullptr ? 28.0f : 3.0f); }
+    struct Veil;                                 // the line over the lanes
+    float top() const { return wide ? std::round((float) (getHeight() - 20) * 0.33f) + 3.0f : full() ? 34.0f : (float) getHeight() * 0.3f; }
+    float bottom() const { return (float) getHeight() - (wide ? 20.0f : takes != nullptr ? 28.0f : 3.0f); }
     juce::Point<float> peak(double attack);      // where a kick has the most away: its ms after the hit, how much of DUCK (0..1)
+    double kick(int i) const;                    // the i-th, ms (none: on its beat)
+    juce::String gives();                        // "THE BREAK, NO SNARE"
+    void line(juce::Graphics&, float w, bool under);
+    int places() const { return wide ? 361 : N; }
+    const bool wide;
+    std::vector<double> hits;
+    std::unique_ptr<LaneWave> kickLane, breakLane;
+    std::unique_ptr<Veil> veil;
 };
 // CROSS (kind 3 a 5 b 6): the kick makes room for the snare. data(): the kick's level at 241 places over 300 ms from a snare; AMOUNT's gauge
 class Cross : public Curve
@@ -368,7 +381,7 @@ protected:
     void read(std::vector<float>&) override;
     void draw(juce::Graphics&, juce::Rectangle<float>) override;
 private:
-    float high() const { return (float) getHeight() - (rooms != nullptr ? 34.0f : 0.0f); }
+    float high() const { return (float) getHeight() - (rooms != nullptr ? 38.0f : 0.0f); }
     double ms = 1600.0;
 };
 // ---- the black keys, ARP's effects: what one does to a bar of the break while it is held ----
@@ -384,9 +397,9 @@ struct Struck                                    // a hit of that bar, where it 
 };
 struct Doing                                     // a bar with the key held
 {
-    enum Over : uint8_t { Nothing, Level, Cut, Shape, Band };
+    enum Over : uint8_t { Nothing, Level, Cut, Shape, Band, Climb };
     std::vector<Struck> hits;
-    Over over = Nothing;                         // and what lies over it: Level its loudness (Cut: what is heard of its highs, Rise: of its lows), at 65 places over the bar
+    Over over = Nothing;                         // and what lies over it: Level its loudness (Cut: what is heard of its highs, Rise: of its lows), at 65 places over the bar (Climb: how high, its pitch or the hand's)
     std::vector<float> line, line2;              // (line2: the right side's, when it is another)
     int sign = 0;                                // Shape: fx::Kind, what it does to the wave
     juce::String says;                           // in words, short
@@ -438,6 +451,6 @@ private:
 };
 
 // a picture by its key in a table of settings (SheetView::pictures): "EQ" "EQ PRE" "EQ MID" "EQ KICK" "WAVE" "HARM" "ENV" "XSUB" "PITCH" "FX" (its slot) "ROOM" "BRK MIX" "SPLIT"
-// "FILL" "CHAOS" "DUCK" "CROSS" "DROP"; small: a tile; null: none of that name
+// "FILL" "CHAOS" "DUCK" "CROSS" "DROP", "OUT" (the big DUCK over the lanes); small: a tile; null: none of that name
 std::unique_ptr<juce::Component> picture(Ctx&, const juce::String& key, XModel::Ad, Form = Form::Tile);
 } // namespace win

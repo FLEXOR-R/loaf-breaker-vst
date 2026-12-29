@@ -281,22 +281,22 @@ void kickPart(Rig& r)
             near(f0, val(r, ad(1, 71), 1).getDoubleValue(), 1.0, "it is the one written");
         }
         auto periods = [&](const juce::String& nm) {
-            const P::PicAsk ask { .of = P::PicAsk::InHand, .i = 0, .ms = 45, .n = 1984, .block = nullptr, .part = 3 };
+            const P::PicAsk ask { .of = P::PicAsk::InHand, .i = 0, .ms = 90, .n = 1984, .block = nullptr, .part = 3 };
             std::shared_ptr<const P::Pic> was, p;
             XModel::View v(r.x, [](const XModel::Moved&) {});
             msg([&] { v.pictures({ ask }); });
-            r.run(500.0);
-            msg([&] { p = r.x.pic(ask); });
+            // (as it is once the change is in it: the same one twice, a while apart)
+            for (int i = 0; i < 12 && (p == nullptr || p != was); ++i) { was = p; r.run(300.0); msg([&] { p = r.x.pic(ask); }); }
             check(p != nullptr, nm + ": the SUB alone is drawn");
             const double T = num(r, a, 1), dr = num(r, a, 0);
             auto d = data(*q);
             int n = 0;
-            auto t = turnsOf(p.get(), 45.0);
-            // (each turn's place: the poles hold a turn back by their phase at its pitch)
+            auto t = turnsOf(p.get(), 90.0);
+            // (each turn's place: the poles hold a turn back by their phase at its pitch, the core all of it by its own delay)
             for (size_t i = 1; i < t.size(); ++i) {
                 if (t[i - 1] < 6.0) continue;
                 double hz = 1000.0 / (t[i] - t[i - 1]);
-                const double late = 2.0 * std::atan(hz / 60.0) / (juce::MathConstants<double>::twoPi * hz) * 1000.0, at2 = (t[i] + t[i - 1]) * 0.5 - late, x = at2 / q->span() * 96.0;
+                const double late = 2.0 * std::atan(hz / 60.0) / (juce::MathConstants<double>::twoPi * hz) * 1000.0, at2 = (t[i] + t[i - 1]) * 0.5 - late - wave::onset(*p), x = at2 / q->span() * 96.0;
                 const int j = juce::jlimit(0, 95, (int) x);
                 const double drawn = d[(size_t) j] + (d[(size_t) j + 1] - d[(size_t) j]) * (x - j);
                 near(drawn, 12.0 * std::log2(hz / f0), 1.5, nm + ", semitones over the note at " + juce::String(at2, 1) + " MS");
@@ -431,10 +431,6 @@ void against(Rig& r, Fx& q, const juce::String& nm, const juce::String& how)
             const double got = fx::ringHz(s, sd == 1), eng = n / (last - first) * 44100.0;
             near(got / eng, 1.0, 0.005, w + (sd ? ": the right's " : ": the left's ") + juce::String(got, 1) + " HZ");
         }
-        // what is drawn turns over as often
-        int n = 0;
-        for (int i = 1; i < 512; ++i) { const float a = std::abs(d[(size_t) i - 1]) > 0.02f ? d[(size_t) (511 + i)] / d[(size_t) i - 1] : 1.0f, b = std::abs(d[(size_t) i]) > 0.02f ? d[(size_t) (512 + i)] / d[(size_t) i] : 1.0f; n += (a < 0.0f) != (b < 0.0f); }
-        std::printf("  %s: its carrier crosses %d times in 25 ms\n", w.toRawUTF8(), n);
     }
     else if (k == fx::Tremolo) {
         const double ms = q.span();
@@ -576,6 +572,34 @@ void fxPart(Rig& r)
         write(tiles, all);
     });
     effect(r, slot, "EMPTY");
+    // the kick's own FX1: another list, the same pictures
+    {
+        const auto kf = ad(1, 13);
+        std::unique_ptr<Fx> k;
+        msg([&] { k = std::make_unique<Fx>(r.c, kf); });
+        r.show(*k, 400, 160);
+        int n = 0, seen2 = 0;
+        r.until(4000.0, [&] { return r.x.effects(kf) != nullptr && r.x.effects(kf)->v.size() > 1; });
+        msg([&] { if (const auto* l = r.x.effects(kf)) n = l->v.size(); });
+        for (int i = 0; i < n; ++i) {
+            msg([&] { r.x.setEffect(kf, i); });
+            r.run(120.0);
+            msg([&] { seen2 += k->kind() == fx::kindOf(r.x.effects(kf)->v[i]) && k->kind() != fx::Unknown; });
+        }
+        check(n > 5 && seen2 == n, "the kick's FX1: " + juce::String(seen2) + " of its " + juce::String(n) + " effects drawn");
+        effect(r, kf, "DRIVE");
+        if (k->kind() == fx::Drive && ! k->handles().empty()) {
+            r.run(600.0);                // (a step of its own)
+            const float g0 = gauge(r, kf, 0);
+            r.pull(*k, mid(*k->handles()[0]), { 0.0f, -14.0f });
+            r.run(60.0);
+            check(gauge(r, kf, 0) > g0, "the kick's DRIVE pulled up: " + val(r, kf, 0));
+            r.undo();
+            check(std::abs(gauge(r, kf, 0) - g0) < 0.001f, "one UNDO: as it was, " + val(r, kf, 0));
+        }
+        msg([&] { r.x.setEffect(kf, 0); k.reset(); });
+        r.run(60.0);
+    }
     // SPACE: a room taken by a click, its echo pulled
     std::unique_ptr<Space> sp;
     msg([&] { sp = std::make_unique<Space>(r.c); });
@@ -629,7 +653,7 @@ void mixPart(Rig& r)
         const double A = num(r, b, 3), R = num(r, a, 1);
         const float da = (float) (1.0 / (1.0 + A * 44.1)), dr = (float) (1.0 - 1.0 / (R * 44.1)), dep = (float) (num(r, a, 0) * 0.01);
         std::vector<float> g;
-        float t = 0.0f, e = 0.0f;
+        float t = 0.0f, e = 0.0f;        // (from silence: the first kick is one as the others)
         const int beat = (int) (60.0 / bpm * 44100.0);
         for (int i = 0; i < beat * 4 + 1; ++i) { if (i % beat == 0 && i < beat * 4) t = 1.0f; e += (t - e) * da; t *= dr; g.push_back(1.0f - dep * e); }
         double worst = 0.0;
@@ -645,7 +669,27 @@ void mixPart(Rig& r)
         r.pull(*q, mid(*q->deep), { 14.0f, 0.0f });
         r.run(60.0);
         check(num(r, b, 3) > A, "ATTACK slower: " + val(r, b, 3));
+        // SHIFT: a tenth; two clicks: as a new one has it
+        const float g0 = gauge(r, a, 0);
+        r.pull(*q, mid(*q->deep), { 0.0f, 40.0f }, juce::ModifierKeys::shiftModifier);
+        r.run(60.0);
+        const float g1 = gauge(r, a, 0);
+        check(g1 > g0 && g1 - g0 < 0.08f, "SHIFT: 40 pixels are 4, " + juce::String(g0, 3) + " to " + juce::String(g1, 3));
+        r.twice(*q, mid(*q->back));
+        r.run(100.0);
+        juce::String start;
+        r.until(3000.0, [&] { start = r.x.startVal(a, 1); return start.isNotEmpty(); });
+        same(val(r, a, 1), start, "two clicks on RELEASE: as it came");
         put(r, a, 2, "ALL");
+        juce::String seen;
+        msg([&] { seen = q->takes->v->text(); });
+        same(seen, "ALL", "what gives way is written");
+        // playing: nothing of it is painted, nothing in it moves
+        r.p.send(P::CmdButton, LB_PLAY, 1), r.run(40.0), r.p.send(P::CmdButton, LB_PLAY, 0), r.run(300.0);
+        r.count();
+        r.run(600.0);
+        check(r.paints("duck") == 0 && r.paints("handle") == 0, "DUCK while it plays: nothing painted, " + r.painted());
+        r.p.send(P::CmdButton, LB_PLAY, 1), r.run(40.0), r.p.send(P::CmdButton, LB_PLAY, 0), r.run(200.0);
         check(q->takes->isShowing(), "what gives way is there to pick");
         r.png("curves_duck", 2.0f);
         r.show(*q, 260, 110, 1.5f);
@@ -653,6 +697,52 @@ void mixPart(Rig& r)
         r.run(100.0);
         r.png("curves_duck_paper_150");
         r.skin(0);
+        // over the lanes, as OUT shows it: the pattern's own kicks, two bars of them
+        std::unique_ptr<Duck> o;
+        msg([&] { q.reset(); o = std::make_unique<Duck>(r.c, Form::Full, true); });
+        r.show(*o, 932, 122);
+        r.run(400.0);
+        r.png("curves_out_none", 1.0f);
+        to(r, a, 1, 0.36f), to(r, b, 3, 0.02f), to(r, a, 0, 0.4f);
+        msg([&] { r.p.hand("STEPS", [](Core& k) { for (int i : { 0, 4, 8, 12, 16, 20, 24, 28, 30, 31 }) k.step(1, 0, i, 0, 0); return true; }); });
+        r.run(700.0);
+        size_t nk = 0;
+        double k1 = 0.0, sp = 0.0;
+        msg([&] { nk = o->kicks().size(); k1 = nk > 1 ? o->kicks()[1] : 0.0; sp = o->span(); });
+        near((double) nk, 10, 0, "OUT: the pattern's ten kicks");
+        near(k1, sp / 8.0, 0.5, "OUT: the second a beat after the first");
+        {
+            const auto d2 = data(*o);
+            const double A2 = num(r, b, 3), R2 = num(r, a, 1), D2 = num(r, a, 0) * 0.01;
+            const float da2 = (float) (1.0 / (1.0 + A2 * 44.1)), dr2 = (float) (1.0 - 1.0 / (R2 * 44.1));
+            std::vector<double> at;
+            msg([&] { at = o->kicks(); });
+            std::vector<float> g2;
+            float t2 = 0.0f, e2 = 0.0f;
+            size_t n2 = 0;
+            for (int i = 0; i < (int) (sp * 44.1); ++i) { while (n2 < at.size() && i >= at[n2] * 44.1) t2 = 1.0f, ++n2; e2 += (t2 - e2) * da2; t2 *= dr2; g2.push_back((float) (1.0 - D2 * e2)); }
+            double off = 0.0;
+            for (int i : { 5, 40, 50, 100, 170, 300, 343, 355 }) off = juce::jmax(off, std::abs(20.0 * std::log10((double) d2[(size_t) i] / g2[(size_t) (i / 360.0 * (double) (g2.size() - 1))])));
+            check(off < 1.0, "OUT: its line at eight places as the engine's, " + juce::String(off, 2) + " dB");
+        }
+        r.move(*o, { 700.0f, 115.0f });
+        r.png("curves_out", 1.0f);
+        r.count();
+        pulled(r, *o, *o->deep, { 0.0f, 20.0f }, "OUT, DUCK");
+        r.png("curves_out_pull", 2.0f);
+        r.up();
+        r.run(100.0);
+        check(num(r, a, 0) > 45.0 && r.paints("handle") > 0, "OUT: DUCK pulled, " + val(r, a, 0) + "; " + r.painted());
+        const double r9 = num(r, a, 1);
+        r.pull(*o, mid(*o->back), { 30.0f, 0.0f });
+        r.run(100.0);
+        check(num(r, a, 1) > r9, "OUT: RELEASE pulled, " + val(r, a, 1));
+        r.show(*o, 932, 160, 1.5f);
+        r.skin(5);
+        r.run(200.0);
+        r.png("curves_out_paper_150");
+        r.skin(0);
+        msg([&] { o.reset(); });
         std::unique_ptr<Duck> s;
         msg([&] { q.reset(); s = std::make_unique<Duck>(r.c, Form::Tile); });
         r.show(*s, 90, 50);
@@ -823,8 +913,16 @@ void keysPart(Rig& r)
     near(holes(arpDoes("CHOP", 1.0f).line), 16, 0, "CHOP's holes");
     near(holes(arpDoes("GATE", 1.0f).line), 32, 0, "ARP's GATE");
     near(holes(arpDoes("DUCK", 1.0f).line), 4, 0, "DUCK's beats, the next bar's with them");
+    // EFFECTS 2 (FLEXOR's own edition has them): each its picture, whatever the edition
+    int two = 0;
+    for (auto [nm, n] : { std::pair { "REPEAT", 8 }, { "RUSH", 16 }, { "ROLL UP", 16 }, { "DOUBLE", 16 }, { "HALF ALL", 4 }, { "STRETCH", 32 }, { "SCRATCH", 8 }, { "BACKSPIN", 8 }, { "ECHO OUT", 4 }, { "FOLLOW", 8 }, { "SWAP", 6 }, { "DUB ALL", 8 }, { "REV TAIL", 8 }, { "TAIL CUT", 4 }, { "CLIMB", 4 }, { "SUB DROP", 4 } }) {
+        const auto d = arpDoes(nm, 1.0f);
+        two += d.known && (int) d.hits.size() == n && d.says.isNotEmpty();
+        if (! d.known || (int) d.hits.size() != n) std::printf("  %s: %d hits\n", nm, (int) d.hits.size());
+    }
+    near(two, 16, 0, "EFFECTS 2: each drawn, its hits counted");
     XModel::View v(r.x, [](const XModel::Moved&) {});
-    msg([&] { v.show({}, P::PcView | P::PcView << 1); });
+    msg([&] { v.show({}, P::PcView | P::PcView << 1 | P::PcView << 7); });
     check(r.until(5000.0, [&] { return r.x.page[0].nf > 40 && r.x.page[1].ar_name[0][0]; }), "the core's functions and effects are named");
     std::unique_ptr<Held> q;
     msg([&] { q = std::make_unique<Held>(r.c); });
@@ -833,7 +931,7 @@ void keysPart(Rig& r)
     juce::File f;
     int nf = 0, unknown = 0;
     msg([&] { nf = r.x.page[0].nf; });
-    for (int i = 0; i < nf + 16; ++i) {
+    for (int i = 0; i < nf + 32; ++i) {
         juce::String nm;
         msg([&] {
             if (i < nf) { nm = r.x.page[0].flong[i]; if (nm.isNotEmpty() && nm != "NONE") q->key(nm); }
@@ -921,8 +1019,8 @@ void dropPart(Rig& r)
     r.skin(0);
     // the pictures by their names
     int n = 0;
-    for (auto* k : { "EQ", "EQ PRE", "EQ MID", "EQ KICK", "WAVE", "HARM", "ENV", "XSUB", "PITCH", "FX", "ROOM", "BRK MIX", "SPLIT", "FILL", "CHAOS", "DUCK", "CROSS", "DROP" }) msg([&] { n += picture(r.c, k, ad(3, 2, 0)) != nullptr; });
-    near(n, 18, 0, "eighteen pictures by their names");
+    for (auto* k : { "EQ", "EQ PRE", "EQ MID", "EQ KICK", "WAVE", "HARM", "ENV", "XSUB", "PITCH", "FX", "ROOM", "BRK MIX", "SPLIT", "FILL", "CHAOS", "DUCK", "CROSS", "DROP", "OUT" }) msg([&] { n += picture(r.c, k, ad(3, 2, 0)) != nullptr; });
+    near(n, 19, 0, "nineteen pictures by their names");
     msg([&] { q.reset(); });
 }
 

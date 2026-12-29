@@ -53,7 +53,11 @@ void Shaper::place()
     if (shapes != nullptr) {
         const int p = juce::roundToInt(at(K(87), 0) * 80.0f);
         shapes->show(p % 10 == 0 ? p / 10 : -1);
-        if (const auto* l = c.x.list(K(87), 0); l != nullptr && l->v.size() == 81 && shapes->names.isEmpty()) { for (int i = 0; i < 9; ++i) shapes->names.add(l->v[i * 10]); shapes->repaint(); }
+        if (const auto* l = c.x.list(K(87), 0); l != nullptr && l->v.size() == 81) {   // (each TABLE has nine of its own)
+            juce::StringArray nm;
+            for (int i = 0; i < 9; ++i) nm.add(l->v[i * 10]);
+            shapes->names.swapWith(nm);
+        }
         shapes->repaint();
     }
     Curve::place();
@@ -226,8 +230,9 @@ void Env::draw(juce::Graphics& g, juce::Rectangle<float> r)
     if (on) { g.setColour(wash(Role::dirt, 0.3f)); g.fillPath(p); }
     curve::path(g, now.data(), 97, [&](int i, float v) { return juce::Point<float>(x0 + (float) i / 96.0f * w, y(v)); }, col(on ? full() ? Role::dirt : Role::ink : Role::mid), 2.0f);
     if (! full() || h < 80.0f) return;
-    text(g, "DRIVEN X4", { r.getWidth() - 84.0f, y(4.0) - 9.0f, 80.0f, 18.0f }, 13.0f, Medium, Role::dim, juce::Justification::centredRight);
-    text(g, "X1/4", { r.getWidth() - 84.0f, y(0.25) - 9.0f, 80.0f, 18.0f }, 13.0f, Medium, Role::dim, juce::Justification::centredRight);
+    // (beyond its two ends: the line never goes there)
+    text(g, "DRIVEN X4", { 6.0f, juce::jmax(0.0f, y(4.0) - 16.0f), r.getWidth() - 12.0f, 16.0f }, 13.0f, Medium, Role::dim, juce::Justification::centredRight);
+    text(g, "X1/4", { 6.0f, juce::jmin(h - 17.0f, y(0.25) + 1.0f), r.getWidth() - 12.0f, 16.0f }, 13.0f, Medium, Role::dim, juce::Justification::centredRight);
     text(g, juce::String(juce::roundToInt(ms * 0.5)) + " MS", { r.getWidth() * 0.5f - 30.0f, h - 17.0f, 60.0f, 16.0f }, 13.0f, Medium, Role::dim, juce::Justification::centred);
     if (! on) text(g, "ENV IS OFF", { x0 + 4.0f, 3.0f, 120.0f, 18.0f }, 13.0f, Bold, Role::ink);
 }
@@ -279,9 +284,10 @@ void SubSplit::draw(juce::Graphics& g, juce::Rectangle<float> r)
     if (! on) { text(g, "XSUB IS OFF: ALL OF IT INTO THE DIRT", { 8.0f, 4.0f, w - 16.0f, 18.0f }, 13.0f, Bold, Role::ink); return; }
     const float x = xOf(now[2 * N]);
     const auto low = now[2 * N + 2] > 0.0f ? "THE SUB, DRIVEN " + c.x.val(K(85), 2) : juce::String("THE SUB, CLEAN");
-    if (x > 110.0f) text(g, low, { 8.0f, h * 0.5f, x - 20.0f, 18.0f }, 14.0f, Bold, Role::ink);
+    const float ty = yOf(0.0) + 5.0f;    // (high: over the slope)
+    if (x > 110.0f) text(g, low, { 8.0f, ty, x - 20.0f, 18.0f }, 14.0f, Bold, Role::ink);
     else text(g, low, { 8.0f, 4.0f, 160.0f, 18.0f }, 14.0f, Bold, Role::ink);
-    text(g, fit({ "THE REST, INTO THE DIRT", "INTO THE DIRT", "" }, w - x - 30.0f, 14.0f, Bold), { x + 20.0f, h * 0.5f, w - x - 28.0f, 18.0f }, 14.0f, Bold, Role::ink, juce::Justification::centredRight);
+    text(g, fit({ "THE REST, INTO THE DIRT", "INTO THE DIRT", "" }, w - x - 30.0f, 14.0f, Bold), { x + 20.0f, ty, w - x - 28.0f, 18.0f }, 14.0f, Bold, Role::ink, juce::Justification::centredRight);
 }
 
 // ---- PITCH ----
@@ -299,7 +305,7 @@ Pitch::Pitch(Ctx& cc, Form f) : Curve(cc, "pitch", f)
     high = &handle(nullptr, knob(c, K(72), 0), Role::pitch, "PITCH", { "DROP" });
     high->help.sentence = "How high it begins over its note.";
     high->where = [this] { return juce::Point<float>(xOf(0.0) + 4.0f, yOf(now.empty() ? 19.0 : now[0])); };
-    high->toY = [this](juce::Point<float> p) { const double s = juce::jmax(0.0, (getHeight() - 6.0 - p.y) / (getHeight() - 14.0) * 40.0), r = (std::pow(2.0, s / 12.0) - 1.0) * 0.5; return gaugeAt(c.x, K(72), 0, r <= 0.0 ? -50.0 : juce::jlimit(-50.0, 50.0, std::log2(r) / 0.04)); };
+    high->toY = [this](juce::Point<float> p) { const double s = juce::jmax(0.0, (floor() - p.y) / (floor() - 8.0) * 40.0), r = (std::pow(2.0, s / 12.0) - 1.0) * 0.5; return gaugeAt(c.x, K(72), 0, r <= 0.0 ? -50.0 : juce::jlimit(-50.0, 50.0, std::log2(r) / 0.04)); };
     high->onPull = [this](juce::Point<float>) { high->words = "DROP " + c.x.val(K(72), 0); again(); };
     time = &handle(knob(c, K(72), 1), nullptr, Role::pitch, "PITCH", { "TIME" });
     time->help.sentence = "How long the fall takes.";
@@ -343,7 +349,8 @@ void Pitch::draw(juce::Graphics& g, juce::Rectangle<float> r)
     auto p = [&](int i, float v) { return juce::Point<float>(xOf(i / 96.0 * ms), yOf(v)); };
     curve::path(g, now.data(), 97, p, col(full() ? Role::pitch : Role::ink), 2.0f);
     if (! full() || h < 80.0f) return;
-    for (int s : { 12, 24, 36 }) if (yOf(s) > 6.0f) text(g, "+" + juce::String(s), { 26.0f, yOf(s) - 9.0f, 30.0f, 18.0f }, 13.0f, Medium, Role::dim);
-    text(g, juce::String(juce::roundToInt(ms * 0.5)) + " MS", { r.getWidth() * 0.5f - 30.0f, h - 24.0f, 60.0f, 16.0f }, 13.0f, Medium, Role::dim, juce::Justification::centred);
+    // (at the right, where the line is low; not under the curves to pick)
+    for (int s : { 12, 24, 36 }) if (const float y = yOf(s) - 17.0f; y > (curves != nullptr ? (float) curves->getBottom() - 1.0f : 0.0f)) text(g, "+" + juce::String(s), { r.getWidth() - 40.0f, y, 34.0f, 16.0f }, 13.0f, Medium, Role::dim, juce::Justification::centredRight);
+    for (int i : { 1, 2, 3 }) text(g, juce::String(juce::roundToInt(ms * i / 4.0)) + (i == 2 ? " MS" : ""), { xOf(ms * i / 4.0) - 30.0f, h - 17.0f, 60.0f, 16.0f }, 13.0f, Medium, Role::dim, juce::Justification::centred);
 }
 } // namespace win

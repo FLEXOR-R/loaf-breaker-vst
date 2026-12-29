@@ -78,6 +78,34 @@ Doing keyDoes(const juce::String& n)
     return d;
 }
 
+// EFFECTS 2, in FLEXOR's own edition (dsp/ovl2.h: each with the time it starts with)
+static bool second(Doing& d, const juce::String& n)
+{
+    auto say = [&](const char* s) { d.says = s; };
+    auto put = [&](float at, float len, int slice, float speed = 1.0f, L::Lane lane = L::Brk) -> Struck& { Struck s; s.at = at, s.len = len, s.slice = slice, s.speed = speed, s.lane = lane; d.hits.push_back(s); return d.hits.back(); };
+    auto line = [&](Doing::Over o, const std::function<float(float)>& f) { d.over = o, d.line = over(f); };
+    const auto was = d.hits;
+    d.hits.clear();
+    if (n == "REPEAT") { d.hits = every(2.0f, 2.0f); say("The piece just played goes round."); }
+    else if (n == "RUSH") { for (float t = 0.0f; t < 16.0f;) { const float st = t < 8.0f ? 2.0f : t < 12.0f ? 1.0f : 0.5f; put(t, st, 0); t += st; } say("Again, faster and faster up to the bar's end."); }
+    else if (n == "ROLL UP") { for (int i = 0; i < 16; ++i) put((float) i, 1.0f, 0, std::exp2((float) i / 12.0f)); line(Doing::Climb, [](float u) { return 0.1f + 0.8f * std::floor(u) / 15.0f; }); say("A roll, each hit a step higher."); }
+    else if (n == "DOUBLE") { for (int i = 0; i < 16; ++i) put((float) i, 1.0f, i / 4 * 2 + i % 2); say("The break and the kick twice as many, their pitch kept."); }
+    else if (n == "HALF ALL") { for (int i = 0; i < 2; ++i) { put((float) i * 8.0f, 4.0f, i * 4, 0.5f); put((float) i * 8.0f + 4.0f, 4.0f, i * 4 + 1, 0.5f); } say("Half as fast, the kick and the break."); }
+    else if (n == "STRETCH") { for (int i = 0; i < 32; ++i) { auto& s = put((float) i * 0.5f, 0.5f, i / 8 * 2 + (i / 4) % 2); s.level = 1.0f - 0.2f * (float) (i % 4); } say("Its pieces stretched, grain by grain."); }
+    else if (n == "SCRATCH") { for (int i = 0; i < 8; ++i) put((float) i * 2.0f, 2.0f, 0, 1.6f).back = i % 2 != 0; line(Doing::Climb, [](float u) { const float p = std::fmod(u, 4.0f) / 4.0f; return 0.15f + 0.7f * (p < 0.5f ? p * 2.0f : 2.0f - p * 2.0f); }); say("The record back and forth under the hand."); }
+    else if (n == "BACKSPIN") { for (int i = 0; i < 8; ++i) put((float) i, 1.0f, 7 - i, 1.8f).back = true; line(Doing::Level, [](float u) { return juce::jmax(0.0f, 1.0f - u / 9.0f); }); say("The record thrown backwards, once."); }
+    else if (n == "ECHO OUT") { put(0.0f, 2.0f, 0); for (int i = 1; i < 4; ++i) put((float) i * 4.0f, 3.0f, 0).level = std::pow(0.62f, (float) i); say("It stops: its echo goes on alone."); }
+    else if (n == "FOLLOW") { for (int i : { 0, 3, 5, 7 }) put((float) i * 2.0f, 2.0f, 0, 1.0f, L::Kick); for (int i : { 1, 2, 4, 6 }) put((float) i * 2.0f, 2.0f, i); say("The kick on the break's own kicks."); }
+    else if (n == "SWAP") { for (int i = 0; i < 4; ++i) if (i % 2) put((float) i * 4.0f, 2.0f, i * 2), put((float) i * 4.0f + 2.0f, 2.0f, i * 2 + 1); else put((float) i * 4.0f, 4.0f, 0, 1.0f, L::Kick); say("The kick and the break take turns."); }
+    else if (n == "DUB ALL") { put(0.0f, 1.0f, 0); for (int i = 1; i < 8; ++i) put((float) i * 2.0f, 1.0f, 0).level = std::pow(0.78f, (float) i); say("One hit thrown into the echo, again and again."); }
+    else if (n == "REV TAIL") { for (int i = 0; i < 4; ++i) { put((float) i * 4.0f, 2.0f, 0, 1.0f, L::Kick); put((float) i * 4.0f + 2.0f, 2.0f, 0, 1.0f, L::Kick).back = true; } say("The kick's tail pulled back into the next one."); }
+    else if (n == "TAIL CUT") { for (int i = 0; i < 4; ++i) put((float) i * 4.0f, 0.9f, 0, 1.0f, L::Kick); say("Short, dry kicks."); }
+    else if (n == "CLIMB") { for (int i = 0; i < 4; ++i) put((float) i * 4.0f, 4.0f, 0, std::exp2((float) i / 6.0f), L::Kick); line(Doing::Climb, [](float u) { return 0.2f + 0.2f * std::floor(juce::jmin(15.9f, u) / 4.0f); }); say("Each kick a step higher than the last."); }
+    else if (n == "SUB DROP") { for (int i = 0; i < 4; ++i) put((float) i * 4.0f, 4.0f, 0, 1.0f - 0.12f * (float) i, L::Kick); line(Doing::Climb, [](float u) { return 0.9f - 0.75f * u * u / 256.0f; }); say("The sub falls an octave, home on the 1."); }
+    else { d.hits = was; return false; }
+    return true;
+}
+
 Doing arpDoes(const juce::String& n, float a)
 {
     // (dsp/ovl.c, its RATE 1/16, its SWEEP a bar)
@@ -103,7 +131,7 @@ Doing arpDoes(const juce::String& n, float a)
     else if (n == "BOOM") shape(fx::Tape), say("Its low end up.");
     else if (n == "JET") shape(fx::Flanger), say("A jet goes over it.");
     else if (n == "SMASH") shape(fx::Comp), say("Squashed: all as loud.");
-    else d.known = false;
+    else if (! second(d, n)) d.known = false;
     return d;
 }
 
@@ -183,6 +211,13 @@ void Held::draw(juce::Graphics& g, juce::Rectangle<float> r)
                 g.setColour(col(Role::ink));
                 g.strokePath(p, juce::PathStrokeType(1.5f));
             }
+        }
+        if (d.over == Doing::Climb)      // (a pitch, a hand: its way over the bar, in steps where it steps)
+        {
+            juce::Path p;
+            for (int i = 0; i <= 64; ++i) { const juce::Point<float> q(b.getX() + (float) i / 64.0f * b.getWidth(), b.getBottom() - d.line[(size_t) i] * b.getHeight()); if (i == 0) p.startNewSubPath(q); else p.lineTo(q); }
+            g.setColour(col(Role::well).withAlpha(0.7f)); g.strokePath(p, juce::PathStrokeType(full() ? 4.5f : 3.5f));
+            g.setColour(col(Role::fx)); g.strokePath(p, juce::PathStrokeType(full() ? 2.0f : 1.5f));
         }
         if (d.over == Doing::Cut || d.over == Doing::Band) {   // what is taken away: shut over it, from above its highs, from below its lows
             for (int sd = 0; sd < 2; ++sd) {

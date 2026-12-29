@@ -27,7 +27,7 @@ void label(juce::Graphics& g, const juce::String& s, juce::Rectangle<float> r, R
     text(g, s, q.reduced(3.0f, 0.0f), 13.0f, Medium, role, j);
 }
 // a kick's outline, as a lane has it: its body falling away
-void kicks(juce::Graphics& g, juce::Rectangle<float> r, double span, double beat, juce::Colour c)
+void kickRow(juce::Graphics& g, juce::Rectangle<float> r, double span, double beat, juce::Colour c)
 {
     g.setColour(c);
     for (double t = 0.0; t < span - 0.01 * beat; t += beat) {
@@ -38,46 +38,80 @@ void kicks(juce::Graphics& g, juce::Rectangle<float> r, double span, double beat
 }
 
 // ---- DUCK ----
-void Duck::levels(float* out, int n, double span, double beat, double attack, double release, double depth)
+struct Duck::Veil : juce::Component
+{
+    Duck& o;
+    Veil(Duck& d) : o(d) { setName("duck line"); setInterceptsMouseClicks(false, false); }
+    void paint(juce::Graphics& g) override
+    {
+        painted(*this);
+        if (o.now.empty()) return;
+        o.line(g, (float) getWidth(), true);
+        label(g, "KICK", { 2.0f, 3.0f, 100.0f, 17.0f }, Role::kick);
+        label(g, o.gives(), { 2.0f, o.bottom() - 20.0f, (float) getWidth(), 17.0f }, Role::ink);
+        // (their names beside them, until a hand has one: its box says it then)
+        for (auto [h, s] : { std::pair { o.deep, "DUCK" }, { o.back, "RELEASE" } }) if (! h->pulling()) {
+            const auto p = h->where();
+            label(g, s, { p.x + 13.0f, juce::jlimit(2.0f, o.bottom() - 19.0f, h == o.deep ? p.y : p.y + 2.0f), 80.0f, 17.0f }, Role::kick);
+        }
+    }
+};
+void Duck::levels(float* out, int n, double span, const std::vector<double>& kicks, double attack, double release, double depth)
 {
     // (app/render_duck.inc, a step every 8 samples: the two poles taken to the 8th)
     const double st = 8.0 / 44.1, a = 1.0 - std::pow(1.0 - 1.0 / (1.0 + attack * 44.1), 8.0), r = std::pow(1.0 - 1.0 / (release * 44.1), 8.0);
-    double t = 1.0, e = 0.0, ms = 0.0, next = beat;
+    double t = 0.0, e = 0.0, ms = 0.0;
+    size_t k = 0;
     for (int i = 0; i < n; ++i) {
-        for (const double to = i * span / (n - 1); ms < to; ms += st) {
-            if (ms >= next) t = 1.0, next += beat;
+        for (const double to = i * span / (n - 1); ms <= to; ms += st) {
+            while (k < kicks.size() && ms >= kicks[k]) t = 1.0, ++k;
             e += (t - e) * a;
             t *= r;
         }
         out[i] = (float) (1.0 - depth * e);
     }
 }
-Duck::Duck(Ctx& cc, Form f) : Curve(cc, "duck", f, P::PcModel)
+Duck::Duck(Ctx& cc, Form f, bool lanes) : Curve(cc, "duck", f, lanes ? P::PcModel | P::PcSeq : P::PcModel), wide(lanes && f == Form::Full)
 {
     help = { "DUCK", "The break under a bar of kicks: how far each kick pushes it down, how fast it comes back.", {}, {}, {} };
     watch(DK), watch(RE);
     if (! full()) return;
-    auto kick = [this] { return 60000.0 / juce::jmax(20.0, (double) c.x.m.bpm); };
+    if (wide) {
+        help.sentence = "The kick over the break: how far each kick pushes it down, how fast it comes back.";
+        kickLane = std::make_unique<LaneWave>(c, LaneWave::Kick), breakLane = std::make_unique<LaneWave>(c, LaneWave::Break), veil = std::make_unique<Veil>(*this);
+        kickLane->bars(2), breakLane->bars(2);
+        addAndMakeVisible(*kickLane), addAndMakeVisible(*breakLane), addAndMakeVisible(*veil);
+    }
     auto xAt = [this](double ms) { return (float) (ms / span() * getWidth()); };
     deep = &handle(knob(c, RE, 3), knob(c, DK, 0), Role::kick, "DUCK", { "ATTACK, DUCK" });
     deep->help.sentence = "Down: the kick pushes further. Right: slower to give way.";
     // (at the bottom of the second kick's)
-    auto dip = [this, kick, xAt](double g) { return xAt(kick() + peak(attackMs(g)).x); };
+    auto dip = [this, xAt](double g) { return xAt(kick(1) + peak(attackMs(g)).x); };
     deep->toX = [dip](juce::Point<float> p) { return backwards(dip, p.x); };
     deep->toY = [this](juce::Point<float> p) { const auto k = peak(attackMs(at(RE, 3))); return juce::jlimit(0.0f, 1.0f, (p.y - top()) / juce::jmax(1.0f, (bottom() - top()) * k.y)); };
     deep->where = [this, dip] { const auto k = peak(attackMs(at(RE, 3))); return juce::Point<float>(dip(at(RE, 3)), top() + at(DK, 0) * (bottom() - top()) * k.y); };
-    // (where half of it has come back, after the third)
-    back = &handle(knob(c, DK, 1), nullptr, Role::ink, "DUCK", { "RELEASE" }, Handle::Diamond);
+    // (where half of it has come back, after the third; over the lanes, where all but a seventh has, after the same one: on the line as it is)
+    back = &handle(knob(c, DK, 1), nullptr, wide ? Role::kick : Role::ink, "DUCK", { "RELEASE" }, wide ? Handle::Ring : Handle::Diamond);
     back->help.sentence = "How long the break takes to come back.";
-    auto half = [this, kick, xAt](double g) { return xAt(2.0 * kick() + peak(attackMs(at(RE, 3))).x + releaseMs(g) * 0.6931); };
+    auto half = [this, xAt](double g) { return xAt(kick(wide ? 1 : 2) + peak(attackMs(at(RE, 3))).x + releaseMs(g) * (wide ? 1.9459 : 0.6931)); };
     back->toX = [half](juce::Point<float> p) { return backwards(half, p.x); };
-    back->where = [this, half] { return juce::Point<float>(half(at(DK, 1)), top() + 0.5f * at(DK, 0) * (bottom() - top()) * peak(attackMs(at(RE, 3))).y); };
-    takes = std::make_unique<Pick>(c, knob(c, DK, 2));
+    back->where = [this, half] {
+        const float x = half(at(DK, 1));
+        if (! wide || (int) now.size() < places()) return juce::Point<float>(x, top() + 0.5f * at(DK, 0) * (bottom() - top()) * peak(attackMs(at(RE, 3))).y);
+        const int i = juce::jlimit(0, places() - 1, juce::roundToInt(x / juce::jmax(1.0f, (float) getWidth()) * (float) (places() - 1)));
+        return juce::Point<float>(x, top() + 1.0f + (1.0f - now[(size_t) i]) * (bottom() - top() - 2.0f));
+    };
+    if (wide) {
+        for (auto* h : { deep, back }) h->onPull = [this, f = h->onPull](juce::Point<float> p) { f(p); veil->repaint(); };   // (its name goes and comes back)
+        return;
+    }
+    takes = &board->add<Pick>(knob(c, DK, 2));
     takes->names = { "TAKES" }, takes->part = "DUCK";
     takes->help.sentence = "What gives way to the kick: all, the break, the break but its snares, only what is under a frequency.";
-    addAndMakeVisible(*takes);
 }
-double Duck::span() const { return 240000.0 / juce::jmax(20.0, (double) c.x.m.bpm); }
+Duck::~Duck() = default;
+double Duck::span() const { return (wide ? 480000.0 : 240000.0) / juce::jmax(20.0, (double) c.x.m.bpm); }
+double Duck::kick(int i) const { return i < (int) hits.size() ? hits[(size_t) i] : hits.empty() ? i * 60000.0 / juce::jmax(20.0, (double) c.x.m.bpm) : hits.back(); }
 juce::Point<float> Duck::peak(double A)
 {
     double R = releaseMs(at(DK, 1)), a = A + 1.0 / 44.1;
@@ -85,22 +119,68 @@ juce::Point<float> Duck::peak(double A)
     const double t = a * R / (R - a) * std::log(R / a);
     return { (float) t, (float) ((std::exp(-t / R) - std::exp(-t / a)) * R / (R - a)) };
 }
-void Duck::resized() { if (takes != nullptr) takes->setBounds(6, getHeight() - 26, juce::jmin(getWidth() - 12, 190), 22); Curve::resized(); }
+void Duck::resized()
+{
+    if (takes != nullptr) takes->setBounds(6, getHeight() - 26, juce::jmin(getWidth() - 12, 190), 22);
+    if (wide) kickLane->setBounds(0, 0, getWidth(), (int) top() - 3), breakLane->setBounds(0, (int) top(), getWidth(), (int) (bottom() - top())), veil->setBounds(0, 0, getWidth(), (int) bottom());
+    Curve::resized();
+}
 void Duck::read(std::vector<float>& d)
 {
-    d.resize(N);
+    hits.clear();
+    if (! wide) for (int i = 0; i < 4; ++i) hits.push_back(i * span() / 4.0);
+    else {                               // (the pattern's kicks, a step's own hits with them)
+        const auto& q = c.x.seq;
+        const int own = 16 * juce::jlimit(1, 4, q.bars[0]);
+        for (int i = 0; i < 32; ++i) if (const int s = i % own; q.mask[0][s >> 4] >> (s & 15) & 1) for (int j = 0, n = 1 + (q.sb[0][s] & 3); j < n; ++j) hits.push_back((i + (double) j / n) * span() / 32.0);
+    }
+    const int n = places();
+    d.resize((size_t) n);
     const float dep = at(DK, 0);
-    levels(d.data(), N, span(), span() / 4.0, num(RE, 3, 0.3), num(DK, 1, 75.0), dep);
+    levels(d.data(), n, span(), hits, num(RE, 3, 0.3), num(DK, 1, 75.0), dep);
     const float w = (float) (c.x.val(DK, 2).hashCode() % 65521);
-    d.push_back(*std::min_element(d.begin(), d.begin() + N)), d.push_back(dep), d.push_back(w);
+    d.push_back(*std::min_element(d.begin(), d.begin() + n)), d.push_back(dep), d.push_back(w);
+}
+juce::String Duck::gives()
+{
+    const auto tk = c.x.val(DK, 2), who = tk.upToFirstOccurrenceOf(" +D", false, false);
+    if (at(DK, 0) <= 0.0f) return "DUCK IS OFF";
+    if (wide && hits.empty()) return "NO KICK IN THIS PATTERN: NOTHING GIVES WAY";
+    if (tk == "ALL") return "THE BREAK AND THE DRUMS";
+    return (who == "BREAK" || who.isEmpty() ? juce::String("THE BREAK") : who.startsWith("NO ") ? "THE BREAK, " + who : "THE BREAK UNDER " + who.fromFirstOccurrenceOf(" ", false, false)) + (tk.endsWith(" +D") ? " AND THE DRUMS" : "");
+}
+void Duck::line(juce::Graphics& g, float w, bool under)
+{
+    const float y0 = top(), H = bottom() - y0, dep = now[(size_t) places() + 1];
+    const int n = places();
+    const auto kc = col(Role::kick);
+    auto at2 = [&](int i, float v) { return juce::Point<float>((float) i / (float) (n - 1) * w, y0 + 1.0f + (1.0f - v) * (H - 2.0f)); };
+    if (dep > 0.0f) {
+        juce::Path p;
+        p.startNewSubPath(0.0f, y0);
+        for (int i = 0; i < n; ++i) p.lineTo(at2(i, now[(size_t) i]));
+        p.lineTo(w, y0);
+        p.closeSubPath();
+        g.setColour(under ? mix(col(Role::well), kc, 0.2f).withAlpha(0.72f) : wash(Role::kick, 0.2f).withAlpha(0.8f));
+        g.fillPath(p);
+    }
+    if (full()) curve::path(g, now.data(), n, at2, col(Role::well), 4.5f);
+    curve::path(g, now.data(), n, at2, dep > 0.0f ? kc : col(Role::mid), full() ? 2.0f : 1.5f);
 }
 void Duck::draw(juce::Graphics& g, juce::Rectangle<float> r)
 {
     const float w = r.getWidth(), y0 = top(), y1 = bottom(), H = y1 - y0;
+    if (wide) {                          // (the lanes and the line are over it: under them, where the bars are)
+        for (int i = 0; i < 8; ++i) {
+            const float x = (float) i / 8.0f * w, bw = w / 8.0f;
+            const auto s = i % 4 == 0 ? "BAR " + juce::String(i / 4 + 1) : juce::String(i * 4 + 1);
+            if (width(s, 13.0f, i % 4 ? Medium : Bold) + 6.0f < bw) text(g, s, { x + 4.0f, y1 + 2.0f, bw, 17.0f }, 13.0f, i % 4 ? Medium : Bold, i % 4 ? Role::dim : Role::ink);
+        }
+        return;
+    }
     const float dep = now[N + 1];
     const auto kc = col(Role::kick);
-    kicks(g, { 0.0f, 2.0f, w, y0 - 6.0f }, 4.0, 1.0, full() ? wash(Role::kick, 0.75f) : kc);
-    auto at2 = [&](int i, float v) { return juce::Point<float>((float) i / (N - 1) * w, y0 + 1.0f + (1.0f - v) * (H - 2.0f)); };
+    kickRow(g, { 0.0f, 2.0f, w, y0 - 6.0f }, 4.0, 1.0, full() ? wash(Role::kick, 0.75f) : kc);
     // the break: a hit an 8th, each as loud as what is left of it
     g.setColour(mix(col(Role::well), col(Role::brk), dep > 0.0f ? 0.5f : 0.3f));
     for (float x = 0.0f; x < w; x += full() ? 3.0f : 2.0f) {
@@ -108,23 +188,10 @@ void Duck::draw(juce::Graphics& g, juce::Rectangle<float> r)
         const float a = (0.2f + 0.8f * std::exp(-ph * 2.4f)) * (((int) (x / w * 8.0f) & 1) ? 1.0f : 0.8f) * lv * H;
         g.fillRect(x, y1 - a, full() ? 2.0f : 1.0f, a);
     }
-    if (dep > 0.0f) {
-        juce::Path p;
-        p.startNewSubPath(0.0f, y0);
-        for (int i = 0; i < N; ++i) p.lineTo(at2(i, now[(size_t) i]));
-        p.lineTo(w, y0);
-        p.closeSubPath();
-        g.setColour(wash(Role::kick, 0.2f).withAlpha(0.8f));
-        g.fillPath(p);
-    }
-    if (full()) curve::path(g, now.data(), N, at2, col(Role::well), 4.5f);
-    curve::path(g, now.data(), N, at2, dep > 0.0f ? kc : col(Role::mid), full() ? 2.0f : 1.5f);
+    line(g, w, false);
     if (! full()) return;
-    const auto tk = c.x.val(DK, 2), who = tk.upToFirstOccurrenceOf(" +D", false, false);
-    const juce::String drums = tk.endsWith(" +D") ? " AND THE DRUMS" : "";
     label(g, "THE KICKS", { 6.0f, 4.0f, w, 17.0f }, Role::kick);
-    const juce::String s = dep <= 0.0f ? "DUCK IS OFF" : tk == "ALL" ? "THE BREAK AND THE DRUMS" : (who == "BREAK" || who.isEmpty() ? juce::String("THE BREAK") : who.startsWith("NO ") ? "THE BREAK, " + who : "THE BREAK UNDER " + who.fromFirstOccurrenceOf(" ", false, false)) + drums;
-    label(g, s, { 6.0f, y1 - 19.0f, w - 12.0f, 17.0f }, dep > 0.0f ? Role::mid : Role::ink, juce::Justification::centredRight);
+    label(g, gives(), { 6.0f, y1 - 19.0f, w - 12.0f, 17.0f }, dep > 0.0f ? Role::mid : Role::ink, juce::Justification::centredRight);
 }
 
 // ---- CROSS ----

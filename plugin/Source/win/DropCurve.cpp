@@ -38,6 +38,7 @@ DropCurve::DropCurve(Ctx& cc, Form f) : Curve(cc, "drop", f, f == Form::Full ? (
     if (! full()) return;
     auto upIn = [this](int r) { return [this, r](juce::Point<float> p) { const auto q = row(r); return juce::jlimit(0.0f, 1.0f, (q.getBottom() - p.y) / q.getHeight()); }; };
     riser = &handle(nullptr, knob(c, SO, 1), Role::fx, "DROP", { "RISER" });
+    riser->before = true;                // (the drop and its crash are at its right)
     riser->help.sentence = "How loud the noise that climbs with the build is.";
     // (on its climb, where the gap begins)
     auto till = [this] { const auto& d = data(); return d.size() > 2 && d[0] > 0.0f ? (d[0] - d[1]) / d[0] : 1.0f; };
@@ -178,6 +179,7 @@ std::unique_ptr<juce::Component> picture(Ctx& c, const juce::String& k, XModel::
     if (k == "FILL") return std::make_unique<Fill>(c, f);
     if (k == "CHAOS") return std::make_unique<Chaos>(c, f);
     if (k == "DUCK") return std::make_unique<Duck>(c, f);
+    if (k == "OUT") return std::make_unique<Duck>(c, Form::Full, true);
     if (k == "CROSS") return std::make_unique<Cross>(c, f);
     if (k == "DROP") return std::make_unique<DropCurve>(c, f);
     return {};
