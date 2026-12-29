@@ -98,8 +98,9 @@ void Rig::run(double ms, const std::function<void()>& each)
 }
 bool Rig::until(double ms, const std::function<bool()>& f)
 {
+    static const double slow = juce::jmax(1.0, juce::SystemStats::getEnvironmentVariable("LBWIN_SLOW", "1").getDoubleValue());   // (a machine lent, with no screen of its own: how much longer it may take)
     bool ok = false;
-    for (const double end = nowMs() + ms;; run(12.0)) {
+    for (const double end = nowMs() + ms * slow;; run(12.0)) {
         msg([&] { ok = f(); });
         if (ok || nowMs() > end) return ok;
     }

@@ -31,7 +31,7 @@ void Fm1Live::on()
 {
     if (isOn()) return;
     if (proc.controller()) { refuse("CONTROLLER is on: the FM-1 plays this window and is silent itself. Turn CONTROLLER off, then LIVE."); return; }
-    if (proc.desk.busy() || proc.link.busy()) { refuse("The FM-1 is busy with an exchange: LIVE once it is over."); return; }
+    if (proc.desk.busy() || proc.link.taken()) { refuse("The FM-1 is busy with an exchange: LIVE once it is over."); return; }
     shown = {};
     shown.at = At::Starting, shown.word = "LIVE STARTS", shown.text = "Reading the FM-1, a dated copy kept...";
     reading = true;

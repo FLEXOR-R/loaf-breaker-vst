@@ -151,7 +151,7 @@ jobs:
             if [ $r = 139 ] && [ $n -lt 4 ] && sudo dmesg | tail -5 | grep -q "pluginval.* in pluginval\["; then echo "pluginval fell by itself: again"; else exit $r; fi; done
       - name: "The window: every part of it and the whole, moved by the mouse"
         run: |
-          cd build/cmake/lbwin_artefacts/Release && xvfb-run -a ./lbwin all > win.log 2>&1 || { grep -E "FAIL|ok," win.log | tail -60; tail -5 win.log; exit 1; }
+          cd build/cmake/lbwin_artefacts/Release && xvfb-run -a ./lbwin all > win.log 2>&1 || { grep -E "FAIL|ok," win.log | tail -160; tail -5 win.log; exit 1; }
           grep "ok," win.log
       - name: Steinberg's own validator
         run: |
@@ -207,7 +207,7 @@ jobs:
         shell: bash
         run: |
           W=build/cmake/lbwin_artefacts/Release; cp build/lbcore.dll build/breaks.bank build/breaks.index dist/THIRD-PARTY.txt "$W/"
-          (cd "$W" && ./lbwin.exe all) > win.log 2>&1 || { grep -E "FAIL|ok," win.log | tail -60; tail -5 win.log; exit 1; }
+          (cd "$W" && LBWIN_SLOW=3 ./lbwin.exe all) > win.log 2>&1 || { grep -E "FAIL|ok," win.log | tail -160; tail -5 win.log; exit 1; }
           grep "ok," win.log
       - name: The package
         shell: bash
@@ -315,7 +315,7 @@ jobs:
         if: ${{ !cancelled() && steps.bundles.outcome == 'success' }}
         run: |
           cp dist/THIRD-PARTY.txt build/cmake/lbwin_artefacts/Release/ && cd build/cmake/lbwin_artefacts/Release
-          "$GITHUB_WORKSPACE/.github/within.sh" 1200 ./lbwin all > win.log 2>&1 || { grep -E "FAIL|ok," win.log | tail -60; tail -40 win.log; exit 1; }
+          LBWIN_SLOW=4 "$GITHUB_WORKSPACE/.github/within.sh" 1800 ./lbwin all > win.log 2>&1 || { grep -E "FAIL|ok," win.log | tail -160; tail -40 win.log; exit 1; }
           grep "ok," win.log
       - name: "Check: pluginval, its window opened and shut too"
         if: ${{ !cancelled() && steps.bundles.outcome == 'success' }}

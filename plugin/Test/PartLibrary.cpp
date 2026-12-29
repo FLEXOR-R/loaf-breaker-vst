@@ -127,9 +127,11 @@ void outAndIn(Rig& r, Home& h)                    // every kind kept, seen, take
     dir.getChildFile("EMPTY.lbkick").create();
     dir.getChildFile("NOTES.txt").replaceWithText("a player's own notes");
     h.dir.getChildFile("Drums").getChildFile("CUT.lbdrum").replaceWithData(sn.getData(), sn.getSize() / 2);
+    const auto first = k != nullptr ? k->file : juce::File();        // (`k` goes with its list)
+    k = nullptr;
     l = looked(p);
     check(l->bad == 3, "three files that can't be read are said (" + juce::String(l->bad) + "): " + l->badNames.joinIntoString(", "));
-    if (k != nullptr) k->file.copyFileTo(dir.getChildFile("SAME SOUND.lbkick"));
+    if (first != juce::File()) first.copyFileTo(dir.getChildFile("SAME SOUND.lbkick"));
     l = looked(p);
     auto* again = one(*l, KICK, odd);
     check(again != nullptr && again->also.contains("SAME SOUND"), "the same sound in two files is one line");

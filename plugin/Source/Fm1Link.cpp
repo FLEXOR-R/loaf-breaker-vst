@@ -183,6 +183,14 @@ void Fm1Link::begin(Phase ph, Progress p, Done d)
     });
 }
 
+bool Fm1Link::behind(std::function<void()> f)
+{
+    if (phase != Looking || next) return false;
+    next = std::move(f);
+    nextStops = false;
+    return true;
+}
+
 Fm1Cable::Opened Fm1Link::plug()
 {
     { const juce::ScopedLock sl(qLock); queue.clear(); ask = {}; }
@@ -200,12 +208,14 @@ Fm1Cable::Opened Fm1Link::plug()
 void Fm1Link::look(Done d) { begin(Looking, {}, std::move(d)); }
 void Fm1Link::fetch(Progress p, Done d, Need n)
 {
+    if (behind([this, p, d, n] { fetch(p, d, n); })) return;
     if (! busy()) need = n;
     begin(Reading, std::move(p), std::move(d));
 }
 
 void Fm1Link::send(const juce::MemoryBlock& img, Progress p, Done d)
 {
+    if (behind([this, img, p, d] { send(img, p, d); })) return;
     if (! busy()) image = img;
     begin(Sending, std::move(p), std::move(d));
 }
@@ -214,6 +224,7 @@ bool Fm1Link::cancel()
 {
     const auto ph = phase.load();
     if (ph == Idle) return true;
+    if (ph == Looking && next) { nextStops = true; return true; }
     if (ph == Asking) return false;      // (the question is on the FM-1's screen: HOME there says no)
     if (ph == Restarting) { finish(Why::NotBack, "The FM-1 took it and restarts. Not read back: read it to see what it has."); return true; }
     stopped = true;
@@ -307,7 +318,13 @@ void Fm1Link::finish(Why w, const juce::String& t, const juce::MemoryBlock& img)
     phase = Idle;
     if (afterClose) afterClose();
     if (onEnd) onEnd();
+    auto a = alive;
     if (cb) cb(w == Why::Done, t, img);              // (it may start the next one at once)
+    if (! *a || ! next) return;
+    const auto f = std::move(next);
+    next = {};
+    f();
+    if (std::exchange(nextStops, false)) cancel();
 }
 
 // ---------------------------------------------------------------------------------------------- the link's thread ---

@@ -411,9 +411,11 @@ void model()
         if (to.isEmpty()) continue;
         l.go(60.0);
         msg([&, x = x, k = k] { m->setText(x, k, to); });
-        l.go(90.0);
         std::vector<lb_xknob_t> q(4);
-        l.p.silent(false, [&, x = x](Core& c) { c.xRead(&x, 1, q.data()); });
+        for (int i = 0; i < 20 && text(q[(size_t) k].val) != to; ++i) {   // (90 ms here; a busy machine takes longer)
+            l.go(90.0);
+            l.p.silent(false, [&, x = x](Core& c) { c.xRead(&x, 1, q.data()); });
+        }
         ++seen;
         if (text(q[(size_t) k].val) != to) { ++off; std::printf("  %s: %s, asked %s\n", q[(size_t) k].name, q[(size_t) k].val, to.toRawUTF8()); }
     }

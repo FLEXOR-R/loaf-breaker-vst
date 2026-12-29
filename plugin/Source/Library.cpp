@@ -255,7 +255,7 @@ void Library::scan()
         juce::FileInputStream in(fresh[i].second);
         if (in.openedOk()) {
             if (r.s.kind == LibSound::Preset) r.good = r.size > 16 && in.readInt() == 0x4C42524B && in.readInt() == 1;
-            else if (r.size >= 8 && r.size <= 4096 && in.readIntoMemoryBlock(r.s.block, (ssize_t) r.size) == (size_t) r.size) describe(bench, r);
+            else if (r.size >= 8 && r.size <= 4096 && in.readIntoMemoryBlock(r.s.block, (juce::pointer_sized_int) r.size) == (size_t) r.size) describe(bench, r);
             r.s.name = fresh[i].second.getFileNameWithoutExtension();
         }
         benchAt = nowMs();

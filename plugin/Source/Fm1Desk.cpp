@@ -60,7 +60,7 @@ void Fm1Desk::tell(const juce::String& t, int pct, bool bad)
 
 bool Fm1Desk::begin(bool fm1)
 {
-    if (working || proc.link.busy()) { tell("One transfer at a time: the last one is not over.", -1, true); return false; }
+    if (working || proc.link.taken()) { tell("One transfer at a time: the last one is not over.", -1, true); return false; }
     working = true;
     withFm1 = fm1;
     return true;
