@@ -173,11 +173,12 @@ const Library::Factory& Library::factory(Core& c)
     std::map<juce::String, uint32_t> fresh;
     juce::MemoryBlock b(c.kickSize());
     auto* q = static_cast<uint8_t*>(b.getData());
-    if (c.edition() == 0)
-        for (int k = 0; k < 20; ++k) {
-            char t[64] {};
-            if (c.kickRead(nullptr, 0, k, q) && c.kickName(q, t, sizeof t)) fresh[txt(t)] = c.pieceCrc(q);
-        }
+    for (int k = 0; k < 20; ++k) {
+        char t[64] {};
+        if (! c.kickRead(nullptr, 0, k, q)) continue;
+        f.born.insert(c.pieceCrc(q));
+        if (c.edition() == 0 && c.kickName(q, t, sizeof t)) fresh[txt(t)] = c.pieceCrc(q);
+    }
     c.xOptions(pre, 0, list.get());
     std::vector<Raw> v;
     auto kick = [&] { Raw r; if (c.kickRead(nullptr, 0, hand, q)) { r.s.block = b; v.push_back(r); } };
@@ -382,7 +383,7 @@ void Library::publish()
     std::sort(out->all.begin(), out->all.end(), [](const auto& a, const auto& b) {
         const int c = a->name.compareNatural(b->name);
         return c != 0 ? c < 0 : a->key.compare(b->key) < 0; });
-    out->whole = scanned;
+    out->whole = scanned, out->born = fac.born;
     if (sum == shownSum) return;
     shownSum = sum;
     out->serial = ++serials;

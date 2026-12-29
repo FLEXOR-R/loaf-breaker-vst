@@ -19,14 +19,15 @@ Fm1Panel::Tile::Tile(Ctx& cc, Fm1Panel& pp, int kd, int n) : Touch(cc), kind(kd)
     acts = [this] {
         MenuAsk a;
         if (p.both.there == nullptr) return a;
-        a.title = "ITS " + longName(kind, i);
+        a.title = (p.bak != nullptr ? "THE BACKUP'S " : "ITS ") + longName(kind, i);
         const juce::String same = "IT IS THE SAME HERE";
         const bool eq = (state & 7) == 0;
         auto it = [&](const juce::String& t, Desk::Side s, bool on) { a.items.push_back({ .text = t, .act = [this, s] { p.side(kind, i, s); }, .on = on, .dim = eq, .why = same }); };
-        it("GET IT INTO " + longName(kind, i) + " HERE", Desk::ToHere, (state & 16) != 0), it("SEND THE ONE HERE IN ITS PLACE", Desk::ToFm1, (state & 8) != 0), it("LEAVE IT", Desk::Leave, ! eq && (state & 24) == 0);
+        it("GET IT INTO " + longName(kind, i) + " HERE", Desk::ToHere, (state & 16) != 0), p.bak == nullptr ? it("SEND THE ONE HERE IN ITS PLACE", Desk::ToFm1, (state & 8) != 0) : void(), it("LEAVE IT", Desk::Leave, ! eq && (state & 24) == 0);
         Item to { .text = "GET IT INTO ..", .rule = true };
         for (int k = 0; k < (kind == 0 ? 20 : 64); ++k) to.sub.push_back({ .text = longName(kind, k), .act = [this, k] { p.move(kind, false, i, k); } });
         a.items.push_back(std::move(to));
+        a.items.push_back({ .text = "KEEP IT IN THE LIBRARY", .act = [this] { p.shelve(kind, i, kind == 0 ? name : longName(1, i)); }, .dim = kind == 1 && ! written, .why = "IT IS EMPTY" });
         return a;
     };
 }
@@ -81,7 +82,7 @@ Help Fm1Panel::Tile::helpNow()
     h.key = { "CLICK", "HEAR IT", "DRAG", "ONTO ONE OF YOURS" };
     return h;
 }
-bool Fm1Panel::Tile::takes(const Cargo& k, juce::Point<int>) { return p.both.there != nullptr && k.from == Cargo::Here && k.index >= 0 && k.kind == (kind == 0 ? Cargo::Kick : Cargo::Pattern); }
+bool Fm1Panel::Tile::takes(const Cargo& k, juce::Point<int>) { return p.both.there != nullptr && p.bak == nullptr && k.from == Cargo::Here && k.index >= 0 && k.kind == (kind == 0 ? Cargo::Kick : Cargo::Pattern); }
 juce::String Fm1Panel::Tile::would(const Cargo&, juce::Point<int>) { return "Let go: it goes to the FM-1's " + longName(kind, i) + (kind == 0 ? ", over " + name : juce::String()) + ", when you press SEND."; }
 void Fm1Panel::Tile::given(const Cargo& k, juce::Point<int>) { p.move(kind, true, k.index, i); }
 

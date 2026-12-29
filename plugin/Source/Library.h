@@ -40,7 +40,8 @@ struct LibEntry
     juce::StringArray also;                       // the other names it has (a second file ..)
     std::string hay;                              // what the words are looked for in
 };
-struct LibList { std::vector<std::shared_ptr<const LibEntry>> all; int bad = 0; juce::StringArray badNames; uint32_t serial = 0; bool whole = false; };   // (all: by name; whole: every file read)
+struct LibList { std::vector<std::shared_ptr<const LibEntry>> all; int bad = 0; juce::StringArray badNames; uint32_t serial = 0; bool whole = false;
+                 std::set<uint32_t> born; };         // (all: by name; whole: every file read; born: the twenty kicks of a new project, whatever the edition: not changed, only not listed)
 
 struct LibAsk
 {
@@ -155,7 +156,7 @@ private:
     struct Raw { LibSound s; uint32_t crc = 0; juce::String facts, folder; juce::StringArray autoTags; juce::int64 date = 0, size = 0; uint8_t look[40] {};
                  std::shared_ptr<const juce::MemoryBlock> block; bool good = false; };
     static bool describe(Core& c, Raw& r);
-    struct Factory { std::vector<Raw> all; std::map<uint32_t, uint32_t> same; };   // (same: a new project's kicks, which are those of the list set by another way)
+    struct Factory { std::vector<Raw> all; std::map<uint32_t, uint32_t> same; std::set<uint32_t> born; };   // (same: a new project's kicks, which are those of the list set by another way)
     static const Factory& factory(Core& c);
     Core bench;                                   // (its thread's: a core that only reads, let go of after a minute)
     bool benchUp();

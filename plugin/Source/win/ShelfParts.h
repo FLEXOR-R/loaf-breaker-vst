@@ -21,6 +21,7 @@ public:
     void again();                                    // in hand, NEXT, the ring: painted if that moved
     void fresh();                                    // its picture is another: painted again
     bool quiet() const;
+    bool seen() const { return drawn[0] != nullptr; }
     bool starAt(juce::Point<int>) const;
     juce::Image ghost(float scale);
     void paint(juce::Graphics&) override;

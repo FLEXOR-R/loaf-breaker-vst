@@ -90,6 +90,7 @@ public:
     struct Sides { juce::String why, asOf, when; Image here, last, there; std::vector<Row> rows; };   // (rows empty: why. asOf: the FM-1 not read since; when: the last exchange's date)
     enum class Of { Here, Last, There };
     void sides(bool readIt, std::function<void(const Sides&)> then);   // (readIt: the FM-1 read first; else what is known of it)
+    Sides beside(const Image& backup) { return table(backup, {}); }   // a backup in the FM-1's place, only to be got from (rows empty: not one)
     Lists chosen(const Sides& s);                            // what the rows' sides say, in lists, for go()
     void hear(const Sides& s, const Row& r, Of of);          // a kick alone, a pattern once through (with the kicks and drums of here)
 
