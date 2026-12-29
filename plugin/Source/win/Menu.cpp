@@ -137,7 +137,7 @@ struct Menu::Box : juce::Component
                 f = f.withTrimmedBottom(1.0f).reduced(9.0f, 0.0f);
                 text(g, q.text, f, 14.0f, q.on ? Bold : Semi, q.dim ? Role::faint : q.on ? Role::value : q.c);
                 if (branch(q)) { icon(g, Icon::more, iconIn(Icon::more, f.withLeft(f.getRight() - 8.0f)), col(Role::dim)); f.removeFromRight(14.0f); }
-                if (q.right.isNotEmpty()) text(g, q.right, f, 13.0f, Medium, Role::dim, juce::Justification::centredRight);
+                if (q.right.isNotEmpty()) text(g, q.right, f, 13.0f, Medium, q.on ? onto(col(Role::mid), col(Role::held)) : col(i == lit ? Role::mid : Role::dim), juce::Justification::centredRight);
             }
         }
         if (full > seen) {
@@ -200,7 +200,7 @@ Menu::Menu(juce::Component& in, juce::Rectangle<int> area, MenuAsk a, HelpLine* 
     b->head = std::move(ask.head);
     b->title = ask.title;
     b->from = fl.getLocalArea(&in, area);
-    b->least = juce::jmax(ask.least, area.getWidth() > 20 ? b->from.getWidth() : 0);
+    b->least = juce::jmax(ask.least, area.getWidth() > 20 ? juce::jmin(260, b->from.getWidth()) : 0);   // (260 at most: BASE's list was as wide as its row, 750 and thirteen words, 29 Dec 2026)
     b->asked = ask.columns;
     addAndMakeVisible(*b);
     b->lay();
@@ -249,6 +249,11 @@ void Menu::branch(Box& b, int i)
     while ((int) boxes.size() > b.depth + 1) boxes.pop_back();
     b.branchOf = i;
     if (i < 0) return;
+    if (from == nullptr) {               // (29 Dec 2026: whoever opened it is gone, and what makes the branch with it: the list goes too)
+        b.branchOf = -1;
+        juce::MessageManager::callAsync([s = juce::Component::SafePointer<Menu>(this)] { if (s != nullptr && s == open_.get()) shut(); });
+        return;
+    }
     auto& q = b.items[(size_t) i];
     if (q.sub.empty() && q.later) q.sub = q.later();
     if (q.sub.empty()) { b.branchOf = -1; return; }

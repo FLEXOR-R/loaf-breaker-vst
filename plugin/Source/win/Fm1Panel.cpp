@@ -442,7 +442,7 @@ void Fm1Panel::saveBackup()
         [me = juce::Component::SafePointer<Fm1Panel>(this), img, gone](const juce::FileChooser& fc) {
             const auto f = ui::savedAs(fc.getResult(), "bak");
             if (me == nullptr || f == juce::File()) return;
-            const bool ok = f.replaceWithData(img->getData(), img->getSize());
+            const bool ok = written(f, *img);
             me->c.go.say(ok ? "Saved: " + f.getFileName() + (gone.isEmpty() ? juce::String() : ". " + gone[0] + ".") : "It could not be written there.", ok ? Tone::Good : Tone::Bad);
         });
 }

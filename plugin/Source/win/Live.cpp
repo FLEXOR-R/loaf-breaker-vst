@@ -402,7 +402,7 @@ public:
                     g.fillRect(step(k, s));
                 }
             const auto t = tri(k).toFloat();
-            text(g, "T", t, 13.0f, Bold, tr ? Role::kick : k == underKey && underStep == 16 ? Role::ink : Role::dim, MID);
+            text(g, "T", t, 13.0f, Bold, tr ? onto(col(Role::kick), col(Role::held)) : col(k == underKey && underStep == 16 ? Role::ink : Role::dim), MID);
             const float nx = t.getRight() + 3.0f, nw = (float) r.getRight() - nx - 4.0f;
             auto nm = juce::String::fromUTF8(q.name[k]).trim();
             if (width(nm, 13.0f, Semi) > nw) nm = nm.contains("FILL") ? juce::String("4/4 FILL") : juce::String(juce::BigInteger((int) q.m[k]).countNumberOfSetBits()) + " KICKS";
@@ -714,7 +714,8 @@ void KeysPage::resized()
     const int w = getWidth(), h = getHeight();
     const bool tall = h >= 420;
     small = w < 800 || h < 300;
-    hh = tall ? 34 : 28, st = small ? 20 : tall ? 24 : 22, tt = tall ? 24 : 20, dl = small ? 36 : tall ? 56 : 42, lnh = tall ? 23 : 20;
+    // (a window high and narrow: a big dial left "HP 5.9KHZ" 30 pixels; 29 Dec 2026)
+    hh = tall ? 34 : 28, st = small ? 20 : tall ? 24 : 22, tt = tall ? 24 : 20, dl = small ? 36 : tall && w >= 1000 ? 56 : 42, lnh = tall ? 23 : 20;
     nl = tall ? juce::jlimit(4, 7, (h - hh - 180 - 2 * st - tt - dl - 14) / lnh) : small ? 1 : 4;
     const int sh = tt + dl + 4 + nl * lnh + 4;
     sheetY = h - sh;

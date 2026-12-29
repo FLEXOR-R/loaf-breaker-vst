@@ -123,7 +123,7 @@ juce::StringArray Exporter::take(const What& w, int ms)
             for (int n = 2; to.existsAsFile() && ! to.hasIdenticalContentTo(from) && n < 10000; ++n)
                 to = dir.getChildFile(from.getFileNameWithoutExtension() + " " + juce::String(n) + from.getFileExtension());
             const bool there = to.existsAsFile();  // (the same thing dragged before: a DAW may be playing it)
-            if (there || from.copyFileTo(to)) { out.add(to.getFullPathName()); if (! there) fresh.add(to.getFullPathName()); continue; }
+            if (there || copied(from, to)) { out.add(to.getFullPathName()); if (! there) fresh.add(to.getFullPathName()); continue; }
         }
         out.add(f);                                // (Documents can't be written: the plugin's own file, there as long as the plugin is)
     }

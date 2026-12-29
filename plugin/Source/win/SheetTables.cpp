@@ -200,18 +200,18 @@ Table breakSheet()
         { .title = "BREAK MIX", .w = 1.08f, .lines = { line(G(5, 5), 0), line(G(5, 5), 1), line(G(5, 5), 2), pick(G(5, 5), 3) }, .pic = "BRK MIX" },
         { .title = "SPLIT", .w = 1.2f, .lines = { pick(G(12, 1), 0), pick(G(12, 1), 1, "WITH"), pick(G(12, 1), 2), pick(G(12, 1), 3) }, .pic = "SPLIT" },
         { .title = "CHAOS", .w = 1.08f, .head = dial(G(13, 1), 0), .lines = { pick(G(13, 1), 1), line(G(13, 1), 2), line(G(13, 1), 3), pick(G(13, 2), 0), pick(G(13, 2), 1, "TAKES"), pick(G(13, 2), 2) } },
-        { .title = "FILL", .w = 0.95f, .lines = { pick(G(13, 3), 0), pick(G(13, 3), 1), pick(G(13, 3), 2), pick(G(13, 3), 3) }, .pic = "FILL" },
+        { .title = "FILL", .w = 0.95f, .lines = { pick(G(13, 3), 0), pick(G(13, 3), 1), pick(G(13, 3), 2), pick(G(13, 3), 3, "LANDS|AT") }, .pic = "FILL" },
     };
 }
 Table outSheet()
 {
     return {
-        { .title = "CROSS", .head = dial(G(5, 6), 0), .lines = { line(G(5, 6), 1), line(G(5, 6), 2), pick(G(5, 6), 3) } },
+        { .title = "CROSS", .head = dial(G(5, 6), 0), .lines = { line(G(5, 6), 1, "LENGTH|LEN"), line(G(5, 6), 2), pick(G(5, 6), 3) } },   // (a short name with its value whole, not LENGTH 30 of what, 29 Dec 2026)
         slotCol(G(2, 0), "1", "FX 1", 1.12f), slotCol(G(2, 1), "2", "FX 2", 1.12f), slotCol(G(2, 2), "3", "FX 3", 1.12f), slotCol(G(2, 3), "4", "FX 4", 1.12f),
         { .title = "ROOM, ECHO", .w = 1.1f, .lines = { line(G(2, 6), 0), pick(G(2, 6), 1), line(G(2, 6), 2), line(G(2, 6), 3) }, .pic = "ROOM" },
         { .title = "BUS COMP", .w = 1.04f, .head = dial(G(5, 2), 0), .lines = { line(O(0), 0), line(O(0), 1), line(O(0), 2) } },
-        { .title = "DUCK", .role = R::kick, .head = dial(G(5, 3), 0), .lines = { line(G(5, 3), 1), line(O(0), 3, "ATTACK") } },
-        { .title = "VOLUME", .w = 1.04f, .head = dial({}, 7), .lines = { line(G(5, 2), 1), line(G(0, 0), 2, "DRUM FILTER|DRUM FLT|DRUMS"), line(G(5, 2), 3) } },
+        { .title = "DUCK", .role = R::kick, .head = dial(G(5, 3), 0), .lines = { line(G(5, 3), 1, "RELEASE|REL"), line(O(0), 3, "ATTACK") } },
+        { .title = "VOLUME", .w = 1.04f, .head = dial({}, 7), .lines = { line(G(5, 2), 1, "MAX OUT|MAX"), line(G(0, 0), 2, "DRUM FILTER|DRUM FLT|DRUMS"), line(G(5, 2), 3) } },
     };
 }
 using All = std::map<juce::String, Table>;

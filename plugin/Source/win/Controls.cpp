@@ -95,6 +95,7 @@ void Touch::mouseDown(const juce::MouseEvent& e)
     if (auto* f = dynamic_cast<Touch*>(juce::Component::getCurrentlyFocusedComponent()); f != nullptr && f != this && f->keyboard) { f->keyboard = false; f->repaint(); f->giveAwayKeyboardFocus(); }
     moved = false;
     ++presses;
+    Carry::begun();
     if (e.mods.isPopupMenu()) { rightDown = true; right(e); return; }
     rightDown = false;
     down = true;
@@ -225,7 +226,7 @@ juce::String Control::called(float w, float size, int weight) const { return nam
 juce::String Control::said()
 {
     const auto n = names.isEmpty() ? now.name : names[0];
-    return part.isEmpty() ? n : n.isEmpty() ? part : part + ", " + n;
+    return part.isEmpty() ? n : n.isEmpty() || n == part ? part : part + ", " + n;   // ("SUB, SUB", 29 Dec 2026)
 }
 Help Control::helpNow()
 {
@@ -321,7 +322,7 @@ MenuAsk Control::values(Control& k, ValueRef q)
     juce::StringArray kicks;             // (a list of the twenty kicks by their number, ATTACK FROM's and MORPH's: each with its name)
     const juce::String kickN("KICK ");
     if (l != nullptr && l->contains("KICK 20")) kicks = kicksNamed(k.c.proc);
-    if (l != nullptr) for (int i = 0; i < l->size(); ++i) a.items.push_back({ .text = (*l)[i], .right = kicks.isEmpty() || ! (*l)[i].startsWith(kickN) ? juce::String() : kicks[(*l)[i].getTrailingIntValue() - 1], .act = [me, q, i]() mutable { if (me != nullptr) me->to(q, i); }, .on = i == now });
+    if (l != nullptr) for (int i = 0; i < l->size(); ++i) a.items.push_back({ .text = apart((*l)[i]), .right = kicks.isEmpty() || ! (*l)[i].startsWith(kickN) ? juce::String() : kicks[(*l)[i].getTrailingIntValue() - 1], .act = [me, q, i]() mutable { if (me != nullptr) me->to(q, i); }, .on = i == now });
     a.title = name;
     a.typed = [q](const juce::String& t) { return q->nearest(t); };
     return a;
@@ -486,12 +487,17 @@ void Dial::paint(juce::Graphics& g)
     const auto z = written().toFloat();
     const Role vc = dim ? Role::dim : Role::value;
     if (! isTyping()) {
-        const float w = z.getWidth() - 2.0f;
+        const float gap = named && where == Beside ? width(now.text, 14.0f, Bold) > z.getWidth() - 5.0f ? 1.0f : 3.0f : 0.0f, full = z.getWidth() - 2.0f - gap;
+        const bool tight = where == Beside && width(now.text, 14.0f, Bold) > full;                 // (nine to a row: the last two pixels, 29 Dec 2026)
+        const float w = tight ? full + 2.0f : full;
         const bool big = where == Beside && ! named;
         float s = where == Beside ? named ? d.getHeight() >= 48 ? 17.0f : 16.0f : d.getHeight() >= 48 ? 20.0f : 17.0f : where == Inside && d.getWidth() >= 64 ? 17.0f : 15.0f;
-        while (s > 15.0f && width(now.text, s, Bold) > w) s -= 1.0f;
-        const auto t = shortValue(now.text, w, s);
-        text(g, t, z.reduced(1.0f, 0.0f).withTrimmedLeft(named && where == Beside ? 3.0f : 0.0f).translated(0.0f, named && where == Beside ? -1.0f : 0.0f), s, Bold, vc, big || where != Beside ? juce::Justification::centred : juce::Justification::centredLeft);
+        while (s > (where == Beside ? 13.0f : 14.0f) && width(now.text, s, Bold) > w) s -= 1.0f;   // (14: "100%" ran into its dial in a narrow column, 29 Dec 2026)
+        auto t = shortValue(now.text, w, s);
+        // (29 Dec 2026: 449 alone, of what? Its unit against it and smaller letters come first)
+        if (t.isNotEmpty() && now.text.containsChar(' ') && juce::CharacterFunctions::isDigit(t.getLastCharacter()) && ! juce::CharacterFunctions::isDigit(now.text.getLastCharacter()))
+            for (const float q : { 14.0f, 13.0f }) if (const auto u = now.text.removeCharacters(" "); width(u, q, Bold) <= w) { t = u, s = q; break; }
+        text(g, t, z.reduced(tight ? 0.0f : 1.0f, 0.0f).withTrimmedLeft(gap).translated(0.0f, named && where == Beside ? -1.0f : 0.0f), s, Bold, vc, big || where != Beside ? juce::Justification::centred : juce::Justification::centredLeft);
     }
     if (named) {
         const auto nz = where == Beside ? z.withY(0.0f).withHeight((float) getHeight() * 0.5f).translated(1.0f, 1.0f).withTrimmedLeft(3.0f) : getLocalBounds().toFloat().withHeight(16.0f);
@@ -523,6 +529,7 @@ void Line::paint(juce::Graphics& g)
     const auto z = in.withTrimmedBottom(2.0f);
     float vw = width(now.text, 15.0f, Bold);
     juce::String t = now.text, n = called(in.getWidth() - vw - 4.0f, 13.0f, Medium);
+    if (const auto a = apart(t); width(n, 13.0f, Medium) + width(a, 15.0f, Bold) + 6.0f <= in.getWidth()) t = a, vw = width(a, 15.0f, Bold);
     if (width(n, 13.0f, Medium) + vw + 3.0f > in.getWidth()) { t = shortValue(t, in.getWidth() - width(n, 13.0f, Medium) - 3.0f, 15.0f); vw = width(t, 15.0f, Bold); n = called(in.getWidth() - vw - 3.0f, 13.0f, Medium); }
     if (width(n, 13.0f, Medium) + vw <= in.getWidth() + 0.5f) text(g, n, z, 13.0f, Medium, Role::mid);   // (no room for both: its name at the foot)
     if (! isTyping()) text(g, t, z, 15.0f, Bold, dim ? Role::dim : Role::value, juce::Justification::centredRight);
@@ -533,6 +540,8 @@ void Line::paint(juce::Graphics& g)
 // ---- a value picked in a list ----
 Pick::Pick(Ctx& cc, ValueRef q, Kind k, Role r) : Control(cc, std::move(q), r), kind(k) { setName("pick"); }
 void Pick::click(const juce::MouseEvent& e) { if (open && now.state < 2) open(*this); else Control::click(e); }
+// (another list in place of its own: the right click's too. KIT's gave the numbers without their names, a rhythm's one empty line, 29 Dec 2026)
+void Pick::right(const juce::MouseEvent& e) { if (open && now.state < 2) open(*this); else Control::right(e); }
 void Pick::paint(juce::Graphics& g)
 {
     painted(*this);
@@ -548,7 +557,9 @@ void Pick::paint(juce::Graphics& g)
     const float nw = n.isEmpty() ? 0.0f : width(n, 13.0f, kind == Boxed ? Semi : Medium) + 4.0f;
     const bool both = nw + vw <= in.getWidth() + 0.5f;   // (a short column: the value alone, its name at the foot)
     if (both) text(g, n, in, 13.0f, kind == Boxed ? Semi : Medium, Role::mid);
-    text(g, both ? now.text : shortValue(now.text, in.getWidth(), size), in, size, Bold, dim ? Role::dim : Role::value, n.isEmpty() || ! both ? juce::Justification::centredLeft : juce::Justification::centredRight);
+    float vs = size;                     // (its letters a little smaller before any of them goes)
+    if (! both) while (vs > 13.0f && width(shortValue(now.text, in.getWidth(), vs), vs, Bold) > in.getWidth()) vs = juce::jmax(13.0f, vs - 1.0f);
+    text(g, both ? shortValue(now.text, in.getWidth() - nw, size) : cut(shortValue(now.text, in.getWidth(), vs), in.getWidth(), vs, Bold), in, vs, Bold, dim ? Role::dim : Role::value, n.isEmpty() || ! both ? juce::Justification::centredLeft : juce::Justification::centredRight);
     if (ringed()) ring(g, r);
 }
 
@@ -698,10 +709,10 @@ Level::Level(Ctx& cc, ValueRef q, Role r, bool up) : Control(cc, std::move(q), r
     peak.draw = [this](juce::Graphics& g, juce::Rectangle<float> z) {
         const float w = z.getWidth(), h = z.getHeight(), at = juce::jlimit(0.0f, 1.0f, now.at);
         const bool lane = onFill != Role::N;
-        const auto full = lane ? mix(col(onFill), juce::Colours::black, 0.38f) : wash(colour, 0.4f), none = lane ? mix(col(onFill), juce::Colours::black, 0.16f) : col(Role::card);
+        const auto full = lane ? shade(col(onFill), 0.38f) : wash(colour, 0.4f), none = lane ? shade(col(onFill), 0.16f) : col(Role::card);
         g.fillAll(none);
         g.setColour(full);
-        if (upright) g.fillRect(0.0f, std::round(h * (1.0f - at)), w, h); else g.fillRect(0.0f, 0.0f, std::round((w + 4.0f) * at) - 2.0f, h);
+        if (upright) g.fillRect(0.0f, std::round(h * (1.0f - at)), w, h); else g.fillRect(0.0f, 0.0f, juce::jmax(0.0f, std::round((w + 4.0f) * at) - 2.0f), h);
         g.setColour(lane ? win::over(col(onFill)) : mix(col(colour), col(Role::value), 0.35f));
         if (upright) g.fillRect(0.0f, std::round(h * (1.0f - hv)), w, h); else g.fillRect(0.0f, 0.0f, std::round(w * hv), h);
     };
@@ -764,6 +775,8 @@ Handle::Handle(Ctx& cc, ValueRef x, ValueRef y, Role r, Shape s) : Control(cc, x
 {
     setName("handle");
 }
+// (29 Dec 2026: the window shut on a hand that pulls: its second setting is let go too, else UNDO waits for the hand for ever and all that follows is one step)
+Handle::~Handle() { if (pulled && up != nullptr) up->end(); }
 Control::Shown Handle::read()
 {
     auto s = Control::read();
@@ -886,7 +899,7 @@ void Handle::right(const juce::MouseEvent& e)
     if (up == nullptr) { Control::right(e); return; }
     MenuAsk a;
     a.title = said();
-    for (auto q : { v, up }) a.items.push_back({ .text = q->name(), .right = q->text(), .later = [this, q] { return values(*this, q).items; } });
+    for (auto q : { v, up }) a.items.push_back({ .text = q->name(), .right = apart(q->text()), .later = [this, q] { return values(*this, q).items; } });
     v->list(), up->list();
     a.items.push_back({ .text = "AS IT CAME", .act = [this, e] { twice(e); }, .rule = true });
     const auto m = middle().toInt();

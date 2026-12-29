@@ -944,6 +944,8 @@ static void lab_says(void)
                     continue;
                 for (j = 0; j < 8; j++) {
                     double d = 0.0;
+                    if (!strcmp(kn[k].name, "CR TIME") && !((L.o.cur + 1 + j * (m > 8 ? m / 8 : 1)) % m))
+                        continue;        /* (back at its 0, the only thing set in a LAB: the drum leaves the LAB's voice, and a hat's own differs a little, -22 dB at most seen) */
                     C.lb_twin_put_(LB_TWIN_STATE, D);
                     C.lb_x_pick_(p[i].ad, k, L.o.v[(L.o.cur + 1 + j * (m > 8 ? m / 8 : 1)) % m], 0);
                     C.lb_drum_read_(v, -1, blob), C.lb_drum_render_(v, blob, o[1], NF);

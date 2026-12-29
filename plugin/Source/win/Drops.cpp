@@ -220,17 +220,20 @@ public:
         card(g, r, s.hand, over, aim);
         const float w = r.getWidth(), h = r.getHeight();
         const auto t = fx ? s.name : rollName(s.l.roll);
-        const float up = h < 38.0f ? 0.0f : 2.0f;
+        const bool low = ! fx && h < 30.0f;   // (a window wide and low: one line, its bars beside its name, not over it; 29 Dec 2026)
+        const float up = low ? std::round((h - 16.0f) * 0.5f) : h < 38.0f ? 0.0f : 2.0f;
         const auto num = juce::String(number() + 1);
         const float nw = width(num, 13.0f) + 4.0f;
         text(g, num, bx(6.0f, up, w - 11.0f, 16.0f), 13.0f, Semi, Role::dim, RIGHT);
-        text(g, fit({ t, t.replace(" + ", "+"), t.replace("KICK + SNARE", "KICK+SN") }, w - 12.0f - nw, 14.0f, Bold), bx(6.0f, up, w - 8.0f, 16.0f), 14.0f, Bold, s.hand ? Role::accent : Role::ink);
+        text(g, fit({ t, t.replace(" + ", "+"), t.replace("KICK + SNARE", "KICK+SN") }, w - 12.0f - nw, 14.0f, Bold), bx(6.0f, up, w - 8.0f, 16.0f), 14.0f, Bold, s.hand ? onto(col(Role::accent), col(Role::raised)) : col(Role::ink));
         if (fx) {
             if (h > 28.0f) level(g, bx(6.0f, h - 9.0f, w - 12.0f, 4.0f), (float) s.amt / 100.0f, s.on ? Role::accent : Role::fx);
             if (s.on) box(g, r, Role::N, Role::accent, 3.0f, 2.0f);
         } else {
             const int b = s.l.bars.getIntValue();
-            text(g, b == 0 ? juce::String("NOW") : juce::String(b) + (b == 1 ? " BAR" : " BARS"), bx(6.0f, h - (up > 0.0f ? 20.0f : 17.0f), 44.0f, 16.0f), 13.0f, Semi, s.hand ? Role::accent : Role::mid);
+            const auto bars = b == 0 ? juce::String("NOW") : juce::String(b) + (b == 1 ? " BAR" : " BARS");
+            const float bw = width(bars, 13.0f, Semi) + 1.0f, bx0 = w - 11.0f - nw - bw;
+            if (! low || width(t, 14.0f, Bold) + 12.0f <= bx0) text(g, bars, low ? bx(bx0, up, bw, 16.0f) : bx(6.0f, h - (h < 38.0f ? 17.0f : 20.0f), 44.0f, 16.0f), 13.0f, Semi, s.hand ? onto(col(Role::accent), col(Role::raised)) : col(Role::mid));
             if (pic().getHeight() >= 6.0f) buildPicture(g, pic(), s.l);
         }
         if (ringed()) ring(g, r);

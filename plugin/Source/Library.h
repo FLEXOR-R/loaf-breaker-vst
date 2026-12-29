@@ -204,12 +204,13 @@ private:
 
     // the project (dataLock)
     static constexpr int NK = 20, NP = 64;
-    struct Named { juce::String name, call; uint32_t crc = 0; bool fresh = false; juce::MemoryBlock last; };   // (call: the core's own name for it;
+    struct Named { juce::String name, call; uint32_t crc = 0; bool fresh = false; juce::MemoryBlock last; uint32_t since = 0; };   // (call: the core's own name for it;
                                                   // fresh: just read from a project whose sounds are not in place yet)
     Named names[NK + NP];
     double loadedAt = 0.0;
     std::map<uint32_t, juce::String> known;       // every sound seen: the name it had
-    struct Held { LibSound s; uint32_t crc = 0; int at = -1; juce::String call; };   // (at: its memory, -1 a drum in hand)
+    struct Held { LibSound s; uint32_t crc = 0; int at = -1; juce::String call; uint32_t since = 0; };   // (at: its memory, -1 a drum in hand; since: how many were taken when it was read)
+    std::atomic<uint32_t> taken { 0 };
     std::vector<Held> inProject;
     std::map<uint32_t, Raw> told;                 // (its thread's: what the project's sounds say, by sound)
     bool readProject(std::vector<Held>& v);       // from the silent core; no lock held

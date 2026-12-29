@@ -55,6 +55,8 @@ juce::Colour col(Role);
 juce::Colour over(juce::Colour fill);            // letters on a colour: black or white, the one that reads
 float contrast(juce::Colour a, juce::Colour b);  // 1 to 21
 juce::Colour mix(juce::Colour a, juce::Colour b, float t);
+juce::Colour onto(juce::Colour, juce::Colour ground, float least = 4.5f);                            // the same, taken towards the ink until its words read on that ground (a key, a cell in hand)
+juce::Colour shade(juce::Colour, float);                                                                       // a mark on a filled lane: darker, lighter where the fill is nearly black (PAPER: its faders were not there)
 juce::Colour wash(Role, float amount);           // a sound's colour laid thin on a hole: a level's fill (0.4), a lane's (0.48)
 uint32_t skinStamp();                            // moves when a colour of the skin in use did
 void skinChanged(juce::Component& root);         // the whole tree painted again, the fields' letters too
@@ -72,6 +74,8 @@ inline void text(juce::Graphics& g, const juce::String& s, juce::Rectangle<float
 struct Run { juce::String s; float size = 14.0f; int weight = Semi; Role c = Role::ink; float gap = 6.0f; };
 float run(juce::Graphics&, juce::Rectangle<float>, std::initializer_list<Run>);   // one after the other from the left; where it ended
 juce::String fit(const juce::StringArray& longestFirst, float width, float size, int weight = Semi);   // the first that goes in; else the last
+juce::String cut(const juce::String& s, float width, float size, int weight = Semi);                     // a player's own name: whole letters, then ".."
+juce::String apart(const juce::String& v);                                       // "2.0MS" as "2.0 MS", "100 HZ" as "100HZ": one way to write a value, the drawing's
 juce::String shortValue(const juce::String& v, float width, float size, int weight = Bold);            // "1.28 S", "110HZ": without its spaces, then without its unit, when the room is short
 juce::StringArray lines(const juce::String&, float width, float size, int weight = Medium, int most = 3);   // a sentence cut at its spaces
 
@@ -86,6 +90,7 @@ void rule(juce::Graphics&, float x, float y, float w, float h);             // a
 void diff(juce::Graphics&, juce::Point<float> middle, bool there = false);  // differs from the FM-1: changed here a dot, changed there a ring
 enum class Icon : uint8_t { undo, redo, play, stop, record, dice, search, star, starOff, close, menu, folder, fm1, down, up, left, right, more, grip, tick, plus, minus, pencil, dot, circle };
 void icon(juce::Graphics&, Icon, juce::Rectangle<float>, juce::Colour);
+void mark(juce::Graphics&, juce::Rectangle<float>, juce::Colour);                                               // a sign that is a plain square: the checks see it, as an icon
 juce::Rectangle<float> iconIn(Icon, juce::Rectangle<float>);                // its own size (the drawings'), in the middle of a box
 void dial(juce::Graphics&, juce::Rectangle<float> square, float at, juce::Colour arc, bool twoSided, bool off = false);
 void level(juce::Graphics&, juce::Rectangle<float> bar, float at, Role, const juce::String& name = {}, juce::Colour onFill = {});   // (onFill: the lane it is on is filled)
@@ -143,6 +148,17 @@ float autoFor(int w, int h);             // AUTO: as drawn up to 1920 x 1080, th
 float now(int w, int h);                 // what is used in a window of w x h
 void lay(juce::Component& root, juce::Rectangle<int> window);   // the root filling it: its scale, its size in its own units
 }
+
+// ---- what is written, where, on what (29 Dec 2026: the eyes of the checks, Test/WinEyes.cpp; costs a comparison otherwise) ----
+struct Lettered
+{
+    juce::String s;                      // the words ("" a sign)
+    juce::Rectangle<float> ink, box, clip;   // the letters themselves (capitals); the place they were given; what is left of it to paint in: the component's own coordinates
+    float size = 0.0f;
+    juce::Colour c;
+};
+struct Eyes { std::vector<Lettered> seen; juce::Point<float> at; bool blank = false; };   // (blank: all is painted but the letters and the signs)
+extern Eyes* eyes;
 
 // ---- how often each part was painted (the tests count; costs a comparison otherwise) ----
 extern std::map<juce::String, int>* paintCount;

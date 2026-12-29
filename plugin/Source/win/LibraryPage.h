@@ -27,6 +27,7 @@ private:
     class Place;
     void told(const XModel::Moved&);
     void ask();
+    std::shared_ptr<const LibEntry> mine() const;    // the kick in hand, if the list has it
     void refresh();                      // the buttons, from what is shown
     juce::String saying() const;
     Ctx& c;
@@ -42,6 +43,8 @@ private:
     float beat = 0.0f;
     uint32_t looks = 0, seen = 0;
     bool drawnSeen = false;
+    int from = 0;                                    // the kick in hand when it was last open
+    bool sure = false;                               // what it shows was found or clicked: else it is the list's first, until the kick in hand is in the list
     juce::String state;
 };
 
@@ -50,6 +53,7 @@ class DropPage : public juce::Component
 {
 public:
     explicit DropPage(Ctx&, std::function<void(int number)> done);   // done: added (the break's number, played already), or left (-1)
+    ~DropPage() override;
     static constexpr int leastWidth = 560, leastHeight = 150;
     static int wantedHeight(int windowHeight) { return windowHeight >= 900 ? 300 : 230; }
     void show(int draft);

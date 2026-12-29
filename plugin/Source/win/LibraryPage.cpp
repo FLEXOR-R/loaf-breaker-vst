@@ -32,8 +32,8 @@ public:
         const auto a = n.upToFirstOccurrenceOf(" + ", false, false), b = n.fromFirstOccurrenceOf(" + ", false, false);
         const float x = low ? 5.0f : 24.0f, y = low ? 17.0f : 2.0f;
         text(g, juce::String(k + 1), { 5.0f, y, 18.0f, 15.0f }, 13.0f, Semi, Role::dim);
-        text(g, fit({ a, a.replace(" ", "") }, w - x - 1.0f, 13.0f, Bold), { x, 2.0f, w - x - 1.0f, 15.0f }, 13.0f, Bold, aim ? Role::value : Role::ink);
-        if (b.isNotEmpty() && h > 34.0f) text(g, fit({ "+ " + b, b }, w - 25.0f, 13.0f, Semi), { 24.0f, 17.0f, w - 25.0f, 15.0f }, 13.0f, Semi, Role::mid);
+        text(g, cut(fit({ a, a.replace(" ", "") }, w - x - 1.0f, 13.0f, Bold), w - x - 3.0f, 13.0f, Bold), { x, 2.0f, w - x - 1.0f, 15.0f }, 13.0f, Bold, aim ? Role::value : Role::ink);
+        if (b.isNotEmpty() && h > 34.0f) text(g, cut(fit({ "+ " + b, b }, w - 25.0f, 13.0f, Semi), w - 27.0f, 13.0f, Semi), { 24.0f, 17.0f, w - 25.0f, 15.0f }, 13.0f, Semi, Role::mid);
         if (h > 44.0f) if (const auto q = p.c.x.pic({ .of = P::PicAsk::Memory, .i = k, .ms = 500, .n = 240 }))
             still.draw(g, { 6, 33, (int) w - 12, (int) h - 37 }, (uint64_t) (uintptr_t) q.get() ^ ((uint64_t) wave::stamp() << 48), [&](juce::Graphics& gg) { paintSmall(gg, { 0.0f, 0.0f, w - 12.0f, h - 37.0f }, *q, p.c, 0.9f); });
     }
@@ -96,10 +96,28 @@ void LibraryPage::ask()
     view.show({}, P::PcModel | P::PcHist);
     view.pictures(p);
 }
-void LibraryPage::visibilityChanged() { if (isShowing()) { s.readKicks(); if (e == nullptr) show(nullptr); refresh(); } }
+void LibraryPage::visibilityChanged()
+{
+    if (! isShowing()) return;
+    s.readKicks();
+    // (another kick taken since: it opens on that one, the one its list frames; it kept the one looked at before, 29 Dec 2026)
+    if (e == nullptr || from != c.x.m.kslot) show(nullptr);
+    from = c.x.m.kslot;
+    refresh();
+}
+std::shared_ptr<const LibEntry> LibraryPage::mine() const
+{
+    const int k = juce::jmax(0, c.x.m.kslot - 1);
+    const auto is = [k](const std::shared_ptr<const LibEntry>& q) { return q != nullptr && q->kind == LibSound::Kick && (q->mems >> k & 1u) != 0; };
+    for (int i = 0; i < s.things(); ++i) if (const auto* t = s.thing(i)) if (is(t->e)) return t->e;
+    const auto l = c.proc.library->list();        // (a kick of this project alone is not in the wall: it is the one in hand all the same)
+    for (const auto& q : l->all) if (is(q)) return q;
+    return nullptr;
+}
 void LibraryPage::show(std::shared_ptr<const LibEntry> q)
 {
-    if (q == nullptr) for (int i = 0; i < s.things() && q == nullptr; ++i) if (const auto* t = s.thing(i)) if (t->e != nullptr && (t->e->mems >> juce::jmax(0, c.x.m.kslot - 1) & 1u) != 0) q = t->e;
+    if (q == nullptr) q = mine();
+    sure = q != nullptr;
     if (q == nullptr) for (int i = 0; i < s.things() && q == nullptr; ++i) if (const auto* t = s.thing(i)) q = t->e;
     if (q == nullptr) return;
     const bool other = e == nullptr || e->crc != q->crc || e->kind != q->kind;
@@ -136,6 +154,8 @@ void LibraryPage::told(const XModel::Moved& m)
     if (looks != wave::stamp()) { looks = wave::stamp(); repaint(); }
     // the same sound, its line made again (a star, a name)
     const auto l = c.proc.library->list();
+    // (opened before its list was made: the first of it stood there for good, 29 Dec 2026)
+    if (! sure) if (auto q = mine()) show(std::move(q));
     if (l->serial != seen) { seen = l->serial; if (e != nullptr) for (auto& q : l->all) if (q->kind == e->kind && q->sub == e->sub && q->crc == e->crc) { e = q; break; } refresh(); }
     if (m.has(P::PcHist)) s.readKicks();
     if (st != state || m.has(P::PcHist) || m.pics) { state = st; for (auto& p : places) p->repaint(); play->on(s.heard); repaint(headR); }
@@ -279,6 +299,7 @@ DropPage::DropPage(Ctx& cc, std::function<void(int)> f) : c(cc), done(std::move(
     add->face.main = true;
     made(leaveB, "LEAVE IT", "Nothing is added. The file stays where it is.", [this] { leave(); });
 }
+DropPage::~DropPage() { if (id == 0) return; if (heard) c.proc.ownBreaks->quiet(); c.proc.ownBreaks->close(id); }   // (29 Dec 2026: the window shut on it: its sound, the whole file, stayed)
 juce::Component* DropPage::part(const juce::String& n) const
 {
     return n == "name" ? (juce::Component*) name.get() : n == "bpm" ? bpm.get() : n == "half" ? half.get() : n == "twice" ? twice.get() : n == "bars" ? bars.get() : n == "hear" ? hearB.get() : n == "add" ? add.get() : n == "leave" ? leaveB.get() : n == "view" ? (juce::Component*) v.get() : nullptr;

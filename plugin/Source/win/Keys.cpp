@@ -54,6 +54,11 @@ void WhiteJob::go(Job j)
     timerCallback();
     if (want != Other) startTimer(30);
 }
+void WhiteJob::give()                    // (it won't: what is lit is what is, and it is said: 29 Dec 2026)
+{
+    stopTimer();
+    if (const auto j = std::exchange(want, Other); lost) lost(j);
+}
 void WhiteJob::timerCallback()
 {
     auto& p = x.proc;
@@ -63,7 +68,7 @@ void WhiteJob::timerCallback()
     // (asked again only when it moved, or when nothing came for half a second)
     if (const juce::String is = juce::String(x.m.dom) + juce::String(x.m.tab_on); is != last) last = is, wait = 0;
     if (--wait > 0) return;
-    if (++tries > 12) { want = Other; stopTimer(); return; }   // (it won't: what is lit is what is)
+    if (++tries > 12) { give(); return; }
     const bool live = std::strcmp(x.m.dom, "LIVE") == 0, arp = std::strcmp(x.m.dom, "ARP") == 0;
     if (want == Effects ? ! arp : ! live) {
         const int b = want == Effects ? LB_ARP : LB_HOME;
@@ -72,7 +77,7 @@ void WhiteJob::timerCallback()
         return;
     }
     const int to = tab(want == Effects ? "EFFECTS" : want == KickKeys ? "KICKS" : want == MyKeys ? "MY KEYS" : "PERFORM");
-    if (to < 0) { want = Other; stopTimer(); return; }
+    if (to < 0) { give(); return; }
     if (to != x.m.tab_on) { p.send(P::CmdTurn, LB_SELECT, to - x.m.tab_on); wait = 18; return; }
     // (HOME, KICKS, its MODE on OFF: the slices still)
     if (std::exchange(replace, false)) p.hand("KICK KEYS: REPLACE", [](Core& k) { return k.kkeysDo(4, 1, 0) != 0; });
@@ -270,9 +275,10 @@ public:
     }
     void resized() override
     {
-        const int h = getHeight(), tq = h >= 80 ? 24 : 18, bh = (h - tq - 8) / 2, x0 = 8, w = getWidth() - 12, a = juce::roundToInt((float) w * 0.46f);
-        const bool m = k.job->hasMine();
-        for (auto& q : b) q->size = h >= 80 ? 14.0f : 13.0f;
+        const int h = getHeight(), tq = h >= 80 ? 24 : 18, bh = (h - tq - 8) / 2;
+        const bool m = k.job->hasMine(), tight = m && getWidth() < 116;   // (KICK KEYS and MY KEYS side by side in a small window: 29 Dec 2026)
+        const int x0 = tight ? 5 : 8, w = getWidth() - x0 - (tight ? 2 : 4), a = juce::roundToInt((float) w * 0.46f);
+        for (auto& q : b) q->size = h >= 80 && ! tight ? 14.0f : 13.0f;
         b[0]->setBounds(x0, tq + 2, a - 2, bh), b[2]->setBounds(x0 + a, tq + 2, w - a, bh);
         const int c2 = juce::roundToInt((float) w * 0.55f);
         b[1]->setBounds(x0, tq + 4 + bh, m ? c2 - 2 : w, bh), b[3]->setBounds(x0 + c2, tq + 4 + bh, w - c2, bh);
@@ -286,7 +292,7 @@ public:
         const int tq = getHeight() >= 80 ? 24 : 18;
         box(g, r, on ? Role::accent : Role::panel, Role::N, 4.0f);
         if (! on) { g.setColour(col(Role::rail)); g.fillRect(0.0f, 0.0f, 3.0f, r.getHeight()); }
-        const float s = getHeight() >= 80 ? 15.0f : 13.0f, w = r.getWidth() - 12.0f;
+        const float w = r.getWidth() - 12.0f, s = getHeight() < 80 ? 13.0f : width("WHITE KEYS PLAY", 15.0f, Bold) <= w ? 15.0f : 14.0f;
         text(g, fit({ "THE WHITE KEYS PLAY", "WHITE KEYS PLAY" }, w, s, Bold), at(9.0f, 1.0f, w, (float) tq), s, Bold, on ? Role::onAccent : Role::ink);
     }
 };
@@ -361,7 +367,7 @@ public:
         text(g, "DROP", at(0.0f, y, w, s + 4.0f), s, Bold, Role::ink, mid);
         const float b = r.getHeight() - (tl ? 26.0f : 22.0f) + (two ? 3.0f : 0.0f), lh = tl ? 18.0f : 15.0f;
         text(g, two ? l1 : l1, at(2.0f, two ? b - lh : b, w - 4.0f, 17.0f), 14.0f, Bold, Role::mid, mid);
-        if (two) text(g, l2, at(2.0f, b, w - 4.0f, 17.0f), 14.0f, Bold, empty ? Role::bad : Role::mid, mid);
+        if (two) text(g, l2, at(2.0f, b, w - 4.0f, 17.0f), 14.0f, Bold, empty ? onto(col(Role::bad), col(f.fill)) : col(Role::mid), mid);
         if (on && c.x.drop.state == 2) { g.setColour(col(Role::rail)); g.fillRect(6.0f, r.getHeight() - 6.0f, w - 12.0f, 3.0f); }
     }
 };
@@ -435,18 +441,21 @@ public:
         const bool sm = h < 30.0f, tl = h > 32.0f;
         const auto ground = over && ! s.lit ? Role::raised : s.lit ? Role::accent : s.pick || s.aim ? Role::held : Role::card;
         box(g, r, ground, s.pick || s.aim || s.lit ? Role::accent : Role::line, 3.0f, s.pick || s.aim ? 2.0f : 1.0f, s.aim);
-        const auto ink = s.lit ? Role::onAccent : s.own ? Role::dim : Role::ink, low = s.lit ? Role::onAccent : Role::dim;
-        const float pd = sm ? 2.0f : 6.0f, half = h * 0.5f;
+        const auto ink = s.lit ? Role::onAccent : s.own && ground != Role::held ? Role::dim : s.own ? Role::mid : Role::ink, low = s.lit ? Role::onAccent : ground == Role::held ? Role::mid : Role::dim;
         float z = sm ? 13.0f : tl ? 15.0f : 14.0f;
         const float ck = s.says.isEmpty() ? 0.0f : 12.0f;
-        const auto top = at(pd, tl ? 3.0f : 1.0f, w - pd - 1.0f, half - 1.0f), bot = at(pd, std::round(half) + 1.0f - (tl ? 2.0f : 0.0f), w - pd - 1.0f, half - 1.0f);
         const int cut = s.name.indexOfChar(' ');
         const bool two = cut > 0 && width(s.name, 14.0f, Bold) + 24.0f > w;
         const auto l1 = two ? s.name.substring(0, cut) : s.name, l2 = two ? s.name.substring(cut + 1) : juce::String();
+        // (a small key's words keep off its frame, two pixels thick in hand: 29 Dec 2026)
+        const float half = h * 0.5f, pd = ! sm ? 6.0f : width(l1, 13.0f, Bold) <= w - 5.0f && width(l2, 13.0f, Bold) + ck <= w - 5.0f ? 3.0f : 2.0f;
+        const auto top = at(pd, tl ? 3.0f : 1.0f, w - pd - 1.0f, half - 1.0f), bot = at(pd, std::round(half) + 1.0f - (tl ? 2.0f : sm ? 1.0f : 0.0f), w - pd - 1.0f, half - 1.0f);
         if (juce::jmax(width(l1, z, Bold), l2.isEmpty() ? 0.0f : width(l2, z, Bold) + ck) > w - pd - 1.0f) z = 13.0f;
-        text(g, fit({ l1, l1.replace("TRIPLETS", "TRIPL.") }, top.getWidth(), z, Bold), top, z, Bold, ink);
+        if (width(l1, z, Bold) > w - pd - 1.0f) z = 12.5f;       // (REVERSE on the narrowest key)
+        const auto n1 = fit({ l1, l1.replace("TRIPLETS", "TRIPL.") }, top.getWidth(), z, Bold);
+        text(g, n1, top, z, Bold, ink);
         if (two) text(g, l2, bot, z, Bold, ink);
-        text(g, s.says, at(w - (sm ? 11.0f : 14.0f), std::round(half) - 1.0f, sm ? 9.0f : 10.0f, half - 1.0f), 13.0f, Medium, low, juce::Justification::centredRight);
+        text(g, s.says, at(w - (sm ? 12.0f : 14.0f), std::round(half) - 1.0f, sm ? 9.0f : 10.0f, half - 1.0f), 13.0f, Medium, low, juce::Justification::centredRight);
     }
     void white(juce::Graphics& g)
     {
@@ -466,7 +475,7 @@ public:
         else if (slices) slicePicture(g, at(23.0f, 2.0f, w - 38.0f, (low ? h - 15.0f : h) - 4.0f), c.x, a.i, s.lit ? &dark : nullptr);
         if (low && s.name.isNotEmpty()) {
             const auto t = s.name;
-            text(g, t, at(2.0f, h - 16.0f, w - 4.0f, 15.0f), 13.0f, Bold, s.lit ? Role::onAccent : slices ? s.role : Role::ink, juce::Justification::centred);
+            text(g, t, at(2.0f, h - 16.0f, w - 4.0f, 15.0f), 13.0f, Bold, s.lit ? col(Role::onAccent) : slices ? onto(col(s.role), ground) : col(Role::ink), juce::Justification::centred);
         }
         if (s.here) { g.setColour(col(s.lit ? Role::onAccent : Role::accent)); g.fillRect(3.0f, h - 2.0f, w - 6.0f, 2.0f); }
     }
@@ -483,9 +492,14 @@ Keys::Keys(Ctx& cc) : c(cc), job(WhiteJob::of(cc.x)), play(cc), board(cc, *this,
     addAndMakeVisible(*dropB);
     for (int i = 0; i < 27; ++i) keys.push_back(std::make_unique<Key>(*this, i)), addAndMakeVisible(*keys.back());
     board.told = [this](const XModel::Moved& m) { told(m); };
+    job->lost = [this](WhiteJob::Job j) {
+        static const char* const N[4] = { "SLICES", "KICK KEYS", "EFFECTS", "MY KEYS" };
+        if (j >= 0) c.go.say(juce::String("THE WHITE KEYS COULDN'T GO TO ") + N[j] + ": TRY AGAIN", Tone::Bad);
+        which->show(), look();
+    };
     look();
 }
-Keys::~Keys() = default;
+Keys::~Keys() { job->lost = {}; }
 juce::Component& Keys::key(int n) const { return *keys[(size_t) juce::jlimit(0, 26, n)]; }
 juce::Component& Keys::named(const juce::String& n) const
 {

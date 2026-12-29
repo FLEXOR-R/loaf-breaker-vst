@@ -778,12 +778,13 @@ juce::String OwnBreaks::keep(const juce::File& f, const OwnBreak& b)
     for (auto& k : kept()) if (to == juce::File() && k.hash == b.hash && k.file.getSize() == f.getSize()) to = k.file;
     if (to == juce::File()) {
         to = dir.getChildFile(f.getFileName()).getNonexistentSibling();
-        if (dir.createDirectory().failed() || ! f.copyFileTo(to)) return "Its file could not be copied to " + dir.getFullPathName() + ".";
+        if (dir.createDirectory().failed() || ! copied(f, to)) return "Its file could not be copied to " + dir.getFullPathName() + ".";
     }
     auto* o = new juce::DynamicObject();
     const juce::var j(o);
     o->setProperty("name", b.name);
     o->setProperty("bpm", b.bpm), o->setProperty("start", b.start), o->setProperty("bars", b.bars);
     o->setProperty("hash", juce::String::toHexString((juce::int64) b.hash));
-    return numbersOf(to).replaceWithText(juce::JSON::toString(j)) ? juce::String() : "Its numbers could not be written to " + dir.getFullPathName() + ".";
+    const auto s = juce::JSON::toString(j).toStdString();
+    return written(numbersOf(to), s.data(), s.size()) ? juce::String() : "Its numbers could not be written to " + dir.getFullPathName() + ".";
 }

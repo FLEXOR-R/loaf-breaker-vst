@@ -93,7 +93,9 @@ void Rig::block()
 {
     juce::MidiBuffer m;
     buf.clear();
+    if (ear) ear(buf, m, false);
     p.processBlock(buf, m);
+    if (ear) ear(buf, m, true);
 }
 // a machine lent, with no screen of its own (GitHub's): how much longer it may take, LBWIN_SLOW
 static double slowness()
@@ -106,7 +108,7 @@ void Rig::run(double ms, const std::function<void()>& each)
     if (ms >= 40.0 && slowness() > 1.0) ms *= 2.5;   // (a wait for what was asked to be read back)
     for (double end = nowMs() + ms, next = nowMs(); nowMs() < end; next += 5.8) {
         if (each) each();
-        block();
+        if (! aside) block();
         if (const double d = next + 5.8 - nowMs(); d > 1.0) juce::Thread::sleep((int) d); else if (d < -50.0) next = nowMs();
     }
 }
@@ -165,7 +167,12 @@ static void inFront(juce::Component& k, juce::Point<float> q)
     }
 }
 #else
-static void inFront(juce::Component&, juce::Point<float>) {}
+// LBWIN_POINTER=1: the X server's own arrow goes where the check's mouse is, so what JUCE asks by itself when a part comes, goes or moves (its fake move) lands there too
+static void inFront(juce::Component& k, juce::Point<float> q)
+{
+    static const bool wanted = std::getenv("LBWIN_POINTER") != nullptr;
+    if (wanted) juce::Desktop::setMousePosition(k.localPointToGlobal(q).roundToInt());
+}
 #endif
 juce::Component& Rig::front() { return other != nullptr ? *other : *w; }
 void Rig::drive(juce::Component* o) { msg([&] { other = o; w->setVisible(o == nullptr); if (o != nullptr) x.clock(false); else x.clock(true); }); at = {}; held = 0; }
@@ -258,6 +265,7 @@ double Rig::cpu() const
    #endif
     return -1.0;
 }
+static bool looksAtAll() { static const bool on = juce::SystemStats::getEnvironmentVariable("LBWIN_EYES", {}).isNotEmpty(); return on; }
 juce::File Rig::png(const juce::String& name, float scale)
 {
     if (const char* e = std::getenv("LBWIN_SCALE")) scale *= juce::jlimit(1.0f, 4.0f, (float) std::atof(e));   // (pictures a person looks at: 2)
@@ -268,6 +276,7 @@ juce::File Rig::png(const juce::String& name, float scale)
         win::paintCount = nullptr;
         const auto i = front().createComponentSnapshot(front().getLocalBounds(), true, scale);
         win::paintCount = keep;
+        if (looksAtAll()) look(front(), name);
         f.deleteFile();
         if (juce::FileOutputStream o(f); o.openedOk()) juce::PNGImageFormat().writeImageToStream(i, o);
     });
@@ -275,9 +284,23 @@ juce::File Rig::png(const juce::String& name, float scale)
 }
 }
 
+// (29 Dec 2026) built with JUCE's own assertions (-DCMAKE_BUILD_TYPE=Debug, JUCE_LOG_ASSERTIONS=1), each one is a failure, and where it came from
+struct Asserts : juce::Logger
+{
+    Asserts() { setCurrentLogger(this); }
+    ~Asserts() override { setCurrentLogger(nullptr); }
+    void logMessage(const juce::String& m) override
+    {
+        if (! m.contains("Assertion") && ! m.contains("Leaked")) { std::printf("  (%s)\n", m.toRawUTF8()); return; }
+        if (m.contains("juce_Midi_linux")) return;   // (a computer without a MIDI driver)
+        wins::check(false, m + "\n" + juce::SystemStats::getStackBacktrace());
+    }
+};
 int main(int argc, char** argv)
 {
     using namespace wins;
+    std::setvbuf(stdout, nullptr, _IOLBF, 4096);   // (one that falls: what it had said is there)
+    Asserts asserts;
     juce::StringArray args;
     for (int i = 2; i < argc; ++i) args.add(argv[i]);
     const juce::String which = argc > 1 ? argv[1] : "all";
@@ -294,6 +317,7 @@ int main(int argc, char** argv)
                 std::printf("%s: %d ok, %d FAIL, %.1f s\n", t->name, oks - o0, fails - f0, (nowMs() - t0) / 1000.0);
                 out |= r != 0 || fails > f0 ? 1 : 0;
             }
+        if (looksAtAll()) for (auto& [k, q] : faults()) std::printf("EYES: %s, at %s, %d times\n", q.what.toRawUTF8(), q.where.toRawUTF8(), q.n);
         std::printf("lbwin: %d ok, %d FAIL\n", oks, fails);
         return out;
     });

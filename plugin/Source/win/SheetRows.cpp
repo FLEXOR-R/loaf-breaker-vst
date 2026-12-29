@@ -423,7 +423,7 @@ struct SeqSheet::Rows : Touch
             if (! band.intersects(clip)) continue;
             if (r == s.row) box(g, band.toFloat(), Role::field, Role::N, 2.0f);
             const auto role = laneRole(r);
-            text(g, LANE[r], band.toFloat().withX(6.0f), lh() >= 16 ? 14.0f : 13.0f, Bold, r < 3 ? role : r == s.row ? Role::ink : Role::mid);
+            text(g, LANE[r], band.toFloat().withX(6.0f), lh() >= 16 ? 14.0f : 13.0f, Bold, r < 3 ? onto(col(role), col(Role::raised)) : col(r == s.row ? Role::ink : Role::mid));
             for (int i = 0; i < n; ++i) {
                 const auto z = cell(r, i);
                 if (! z.intersects(clip)) continue;

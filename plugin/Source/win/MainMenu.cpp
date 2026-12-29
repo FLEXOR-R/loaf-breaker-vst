@@ -81,28 +81,54 @@ protected:
     std::vector<Button*> links;
     std::vector<std::pair<juce::Rectangle<float>, juce::String>> laid;
     std::vector<size_t> of;
-    int columns;
+    int columns, off = 0, tall = 0;
+    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails& w) override
+    {
+        const int h = getHeight() - TOP - 6, o = juce::jlimit(0, juce::jmax(0, tall - h), off - juce::roundToInt(w.deltaY * 160.0f));
+        if (o != off) off = o, resized(), repaint();
+    }
+    // (29 Dec 2026: in a small window the last of it was under the edge, and nothing said so: its lines closer, then the wheel and a bar)
     void lay(juce::Rectangle<int> r) override
     {
-        laid.clear(), of.clear();
+        for (less = 0.0f; less < 2.5f; less += 1.0f) { put(r); if (tall <= r.getHeight()) break; }
+        less = juce::jmin(less, 2.0f);
+        if (tall <= r.getHeight()) { off = 0; return; }
+        off = juce::jlimit(0, tall - r.getHeight(), off);
+        for (auto& q : laid) q.first.translate(0.0f, (float) -off);
+        for (auto* b : links) if (b != nullptr) { b->setTopLeftPosition(b->getX(), b->getY() - off); b->setVisible(b->getY() >= r.getY() - 2 && b->getBottom() <= r.getBottom() + 2); }
+    }
+    float less = 0.0f;
+    float sizeOf(size_t i) const { return juce::jmax(13.0f, all[i].size - less); }
+    void put(juce::Rectangle<int> r)
+    {
+        laid.clear(), of.clear(), tall = 0;
         const int n = columns;
-        const float cw = (float) (r.getWidth() - 24 * (n - 1)) / (float) n;
+        const float cw = (float) (r.getWidth() - 24 * (n - 1)) / (float) n, more = 5.0f - less;
         // (their heights first, so that the columns end about together)
         float whole = 0.0f;
         std::vector<juce::StringArray> cut;
-        for (size_t i = 0; i < all.size(); ++i) { cut.push_back(lines(all[i].text, cw, all[i].size, all[i].weight, 4)); whole += all[i].gap + (links[i] != nullptr ? 28.0f : (float) cut[i].size() * (all[i].size + 5.0f)); }
+        auto tallOf = [&](size_t i) { return links[i] != nullptr ? 28.0f : (float) cut[i].size() * (sizeOf(i) + more); };
+        for (size_t i = 0; i < all.size(); ++i) { cut.push_back(lines(all[i].text, cw, sizeOf(i), all[i].weight, 5)); whole += all[i].gap + tallOf(i); }
         float x = (float) r.getX(), y = (float) r.getY();
-        const float turn = (float) r.getY() + juce::jmin((float) r.getHeight(), whole / (float) n + 20.0f);
+        const float turn = (float) r.getY() + juce::jmax(whole / (float) n + 20.0f, juce::jmin((float) r.getHeight(), whole / (float) n + 60.0f));
         int at = 0;
         for (size_t i = 0; i < all.size(); ++i) {
-            const float h = links[i] != nullptr ? 28.0f : (float) cut[i].size() * (all[i].size + 5.0f);
-            if (y + h > turn && at < n - 1 && y > (float) r.getY()) { ++at; x += cw + 24.0f; y = (float) r.getY(); }
+            const float h = tallOf(i), after = all[i].weight == Bold && i > 0 && i + 1 < all.size() ? tallOf(i + 1) : 0.0f;   // (a title goes with what it is the title of)
+            if (y + h + after > turn && at < n - 1 && y > (float) r.getY()) { ++at; x += cw + 24.0f; y = (float) r.getY(); }
             if (y > (float) r.getY()) y += all[i].gap;
-            if (links[i] != nullptr) { links[i]->setBounds(juce::roundToInt(x), juce::roundToInt(y) + 1, juce::jmin((int) cw, links[i]->wantedWidth() + 6), 24); y += 28.0f; continue; }
-            for (auto& s : cut[i]) { laid.push_back({ { x, y, cw, all[i].size + 5.0f }, s }); of.push_back(i); y += all[i].size + 5.0f; }
+            if (links[i] != nullptr) { links[i]->setBounds(juce::roundToInt(x), juce::roundToInt(y) + 1, juce::jmin((int) cw, links[i]->wantedWidth() + 6), 24); links[i]->setVisible(true); y += 28.0f; }
+            else for (auto& s : cut[i]) { laid.push_back({ { x, y, cw, sizeOf(i) + more }, s }); of.push_back(i); y += sizeOf(i) + more; }
+            tall = juce::jmax(tall, juce::roundToInt(std::ceil(y)) - r.getY());
         }
     }
-    void body(juce::Graphics& g, juce::Rectangle<int>) override { for (size_t i = 0; i < laid.size(); ++i) text(g, laid[i].second, laid[i].first, all[of[i]].size, all[of[i]].weight, all[of[i]].c); }
+    void body(juce::Graphics& g, juce::Rectangle<int> r) override
+    {
+        for (size_t i = 0; i < laid.size(); ++i) if (const auto& q = laid[i].first; q.getY() >= (float) r.getY() - 2.0f && q.getBottom() <= (float) r.getBottom() + 4.0f) text(g, laid[i].second, q, sizeOf(of[i]), all[of[i]].weight, all[of[i]].c);
+        if (tall <= r.getHeight()) return;
+        const float H = (float) r.getHeight(), h = juce::jmax(20.0f, H * H / (float) tall);
+        g.setColour(col(Role::dim));
+        g.fillRoundedRectangle((float) getWidth() - 8.0f, (float) r.getY() + (H - h) * (float) off / (float) (tall - r.getHeight()), 4.0f, h, 2.0f);
+    }
 };
 
 juce::String MainMenu::report(Main& m)
@@ -251,7 +277,7 @@ protected:
     int col = 200;
     void lay(juce::Rectangle<int> r) override
     {
-        col = juce::jlimit(190, 260, r.getWidth() / 5);
+        col = juce::jlimit(170, 260, r.getWidth() / 5);
         const int h = juce::jlimit(20, 26, (r.getHeight() - 24) / 9);
         for (int i = 0; i < P::NMACRO; ++i) macros[i]->setBounds(r.getX(), r.getY() + 24 + i * h, col, h - 1);
         const int x2 = r.getX() + col + 24;
@@ -273,6 +299,13 @@ protected:
             for (auto& l : lines("1 all of it, 2 the kick, 3 the drums, 4 the break. The last three are switched on in the DAW.", (float) col, 14.0f, Medium, o.getHeight() / 18)) text(g, l, o.removeFromTop(18).toFloat(), 14.0f, Medium, Role::mid);
         }
         const int all = (int) std::size(host::TABLE), room = juce::jmax(1, (r.getHeight() - 24) / 15), n = juce::jlimit(1, juce::jmax(1, names.getWidth() / 112), juce::jmax(names.getWidth() / 160, (all + room - 1) / room)), per = (all + n - 1) / n, h = juce::jlimit(15, 20, (r.getHeight() - 24) / juce::jmax(1, per));
+        if (per > room) {                    // (a small window: one after the other, so that all are read; 29 Dec 2026: half of them were under the edge)
+            juce::StringArray a;
+            for (auto& t : host::TABLE) a.add(shortened(t.name, 0.0f).replaceCharacter(' ', '_'));
+            float y = (float) r.getY() + 23.0f;
+            for (auto& l : lines(a.joinIntoString(", "), (float) names.getWidth(), 13.0f, Medium, 99)) text(g, l.replaceCharacter('_', ' '), { (float) names.getX(), y, (float) names.getWidth(), 15.0f }, 13.0f, Medium, Role::mid), y += 15.0f;
+            return;
+        }
         for (int i = 0; i < all; ++i)
             text(g, shortened(host::TABLE[i].name, (float) (names.getWidth() / n) - 8.0f), { (float) (names.getX() + i / per * names.getWidth() / n), (float) (r.getY() + 24 + i % per * h), (float) (names.getWidth() / n) - 8.0f, (float) h }, 13.0f, Medium, Role::mid);
     }
@@ -303,12 +336,16 @@ public:
     explicit OldPage(Main& mm) : Page(mm, "OLD SAVES")
     {
         setName("old saves");
-        say = { "What this project keeps from an older version. AS IT CAME, by a double click, puts one out.", "" };
-        for (auto& [a, k] : oldOnes()) if (c.x.state(a, k) != 3) ds.push_back(&board.add<Dial>(knob(c, a, k)));
+        say = { "What this project keeps from an older version. A double click puts one back as it comes.", "" };
+        for (auto& [a, k] : oldOnes()) if (c.x.state(a, k) != 3) {
+            const bool turn = &k == &oldOnes()[1].second;        // (the KICK SWITCH: a longer name than a dial has beside it)
+            ds.push_back(&board.add<Dial>(knob(c, a, k))), ds.back()->named = true;   // (29 Dec 2026: six dials and no word for them)
+            if (turn) ds.back()->names = { "KICK SWITCH", "SWITCH" };
+        }
     }
 protected:
     std::vector<Dial*> ds;
-    void lay(juce::Rectangle<int> r) override { for (size_t i = 0; i < ds.size(); ++i) ds[i]->setBounds(r.getX() + (int) i * 150, r.getY() + 8, 140, 64); }
+    void lay(juce::Rectangle<int> r) override { const int w = juce::jmin(150, r.getWidth() / juce::jmax(1, (int) ds.size())); for (size_t i = 0; i < ds.size(); ++i) ds[i]->setBounds(r.getX() + (int) i * w, r.getY() + 8, w - 10, w < 150 ? 46 : 64); }
 };
 void MainMenu::oldSaves(Main& m) { m.page(std::make_unique<OldPage>(m)); }
 
@@ -335,7 +372,7 @@ MenuAsk MainMenu::items(Main& m)
               if (q == nullptr) return;
               f = ui::savedAs(f, "lbpreset");
               q->proc.getStateInformation(b);
-              const bool ok = f.replaceWithData(b.getData(), b.getSize());
+              const bool ok = written(f, b);
               q->say(ok ? "SAVED: " + f.getFileNameWithoutExtension() : "THE DISK REFUSED IT: NOTHING IS SAVED", ok ? Tone::Good : Tone::Bad); }); }) },
         { .text = "SAVE AS AN FM-1'S .BAK ..", .act = at([](Main& w) {
               juce::MemoryBlock b;
@@ -343,7 +380,7 @@ MenuAsk MainMenu::items(Main& m)
               if (! w.proc.exportFm1(b, said)) { w.say(said.isNotEmpty() ? said : "IT COULDN'T BE MADE", Tone::Bad); return; }
               w.choose("SAVE FOR THE FM-1", "*.bak", true, [q = juce::Component::SafePointer<Main>(&w), b](juce::File f) {
                   f = ui::savedAs(f, "bak");
-                  const bool ok = f.replaceWithData(b.getData(), b.getSize());
+                  const bool ok = written(f, b);
                   if (q != nullptr) q->say(ok ? "SAVED: " + f.getFileName() : "THE DISK REFUSED IT: NOTHING IS SAVED", ok ? Tone::Good : Tone::Bad); }); }), .rule = true },
         { .text = "OPEN AN FM-1'S .BAK ..", .act = at([](Main& w) { w.choose("AN FM-1'S COPY", "*.bak", false, [q = juce::Component::SafePointer<Main>(&w)](juce::File f) { if (q != nullptr) q->backupIn(f); }); }) } }));
     v.push_back(sub("PRESETS", {
@@ -376,7 +413,7 @@ MenuAsk MainMenu::items(Main& m)
     }
     v.push_back(sub("WAVES", waves));
     std::vector<Item> zooms;
-    for (int s : zoom::steps()) zooms.push_back({ .text = s == 0 ? juce::String("AUTO") : juce::String(s) + " %", .right = s == 0 ? "WITH THE WINDOW" : "", .act = at([s](Main& w) { zoom::set(s); if (w.outside.zoomed) w.outside.zoomed(); }), .on = zoom::get() == s });
+    for (int s : zoom::steps()) zooms.push_back({ .text = s == 0 ? juce::String("AUTO") : juce::String(s) + "%", .right = s == 0 ? "WITH THE WINDOW" : "", .act = at([s](Main& w) { zoom::set(s); if (w.outside.zoomed) w.outside.zoomed(); }), .on = zoom::get() == s });
     v.push_back(sub("ZOOM", zooms));
     if (m.outside.screen) v.push_back({ .text = m.outside.whole() ? "THE WINDOW AS IT WAS" : p.wrapperType == juce::AudioProcessor::wrapperType_Standalone ? "THE WHOLE SCREEN" : "AS LARGE AS THE SCREEN", .right = "F11", .act = at([](Main& w) { w.outside.screen(! w.outside.whole()); }) });
     v.push_back({ .text = "THE HELP AT THE FOOT", .right = HelpLine::isOn() ? "F1  ON" : "F1  OFF", .act = at([](Main& w) { w.help().on(! HelpLine::isOn()); }), .on = HelpLine::isOn() });
