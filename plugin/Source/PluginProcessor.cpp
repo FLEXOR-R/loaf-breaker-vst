@@ -1172,7 +1172,7 @@ void LoafBreakerProcessor::drainX()
     static constexpr int MOST = 32;      // (turned at once: 60 us)
     const auto until = juce::Time::getHighResolutionTicks() + juce::Time::secondsToHighResolutionTicks(0.00015);
     int done = 0;
-    while (done < xRun.n && juce::Time::getHighResolutionTicks() < until) {
+    for (bool first = true; done < xRun.n && (first || juce::Time::getHighResolutionTicks() < until); first = false) {   // (one at the least, whatever the block has cost)
         XOp& o = xRun.o[(size_t) done];
         if (o.abs == 1) {
             lb_xknob_t at {};
