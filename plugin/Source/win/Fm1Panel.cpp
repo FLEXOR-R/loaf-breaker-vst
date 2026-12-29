@@ -231,7 +231,7 @@ void Fm1Panel::tell()
     const bool busy = c.proc.desk.busy();
     const bool absent = n.at == At::None || n.at == At::Held || n.at == At::Other || n.at == At::Old;
     const bool of = bak != nullptr;
-    bRead->words = of ? juce::StringArray { "CLOSE THE BACKUP", "CLOSE IT" } : juce::StringArray { "READ AGAIN" };
+    bRead->words = of ? juce::StringArray { "CLOSE THE BACKUP", "CLOSE IT" } : n.at == At::There ? juce::StringArray { "READ IT" } : juce::StringArray { "READ AGAIN" };
     bRead->help = of ? Help { "CLOSE THE BACKUP", "The FM-1 itself again, beside this project.", {}, {}, {} } : Help { "READ AGAIN", "What the FM-1 has now, over USB: ten seconds, and nothing changes on it. A copy of it is kept, dated.", {}, {}, {} };
     bRead->nothing(busy ? "WAIT FOR THE END OF IT" : of ? juce::String() : absent ? n.word : n.at == At::Live ? "LIVE IS ON: OFF FIRST" : n.at == At::Controller ? "IT PLAYS THIS WINDOW: STOP THAT FIRST" : juce::String());
     stage->tell();
