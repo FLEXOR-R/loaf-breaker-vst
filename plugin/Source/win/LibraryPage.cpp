@@ -60,7 +60,7 @@ LibraryPage::LibraryPage(Ctx& cc, Shelf& ss) : c(cc), s(ss), view(cc.x, [this](c
     all->help = { "EVERY STYLE", "No tag chosen.", {}, {}, {} };
     static const char* const BY[3] = { "NAME", "LENGTH", "LAST USED" };
     static const Shelf::Order OF[3] = { Shelf::ByName, Shelf::ByLength, Shelf::ByUse };
-    for (int i = 0; i < 3; ++i) { orderB.push_back(made(BY[i], [this, i] { s.order(OF[i]); refresh(); })); orderB.back()->help = { "IN ORDER OF " + juce::String(BY[i]), {}, {}, {}, {} }; }
+    for (int i = 0; i < 3; ++i) { orderB.push_back(made(BY[i], [this, i] { s.order(OF[i]); refresh(); })); orderB.back()->help = { "IN ORDER OF " + juce::String(BY[i]), "A click sorts the list so.", {}, {}, {} }; }
     for (int i = 0; i < 9; ++i) tagB.push_back(made({}, [this, i] { auto t = s.tags; const auto w = tagB[(size_t) i]->words[0]; if (t.contains(w)) t.removeString(w); else t.add(w); s.tagged(t); refresh(); }));
     auto thing = [this] { Shelf::Thing t; t.kind = Shelf::Thing::Kept, t.e = e, t.name = e != nullptr ? e->name : juce::String(); return t; };
     starB = made("STAR", [this, thing] { if (e != nullptr) s.star(thing()); });

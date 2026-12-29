@@ -515,7 +515,7 @@ public:
             return h;
         }
         h.value = stepSaid(l, st);
-        if (st >= s.len(l)) h.sentence = "The lane starts again: this is its step " + juce::String(s.in(l, st) + 1) + "."; else h.sentence = (s.sel[l] >> st & 1) ? "What the line over it turns is given to every step framed; pulled, the frame moves." : "A click puts it or takes it.";
+        if (st >= s.len(l)) h.sentence = "The lane starts again: this is its step " + juce::String(s.in(l, st) + 1) + "."; else h.sentence = (s.sel[l] >> st & 1) ? "It is framed: the settings in the line above go to all the framed steps." : "A click puts it or takes it.";
         if (s.sel[l] >> st & 1) h.key = { "PULL", "MOVES THEM", "CTRL + PULL", "COPIES THEM", "ESC", "NONE" };
         return h;
     }

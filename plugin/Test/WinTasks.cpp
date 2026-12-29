@@ -489,6 +489,15 @@ void diceSaid(Window& w)                 // DICE throws the BASE and the DIRT to
     check(! s.contains("this BASE"), "and it says so: " + s);
     for (int i = 0; i < 3; ++i) w.r.undo();
 }
+void smallWords(Window& w)                // what had no words, or the wrong ones
+{
+    check(! arpSays("JET").containsIgnoreCase("plane"), "JET, one of ARP's: " + arpSays("JET"));
+    juce::StringArray none;
+    auto look = [&] { msg([&] { std::vector<juce::Component*> v; Window::deep(w.m(), v); for (auto* q : v) if (auto* t = dynamic_cast<Touch*>(q); t != nullptr && q->isShowing()) { const auto h = t->helpNow(); if (h.name.isNotEmpty() && h.sentence.isEmpty() && h.why.isEmpty()) none.addIfNotAlreadyThere(h.name); } }); };
+    for (auto h : { Hand { Hand::Kick, 1, 0, {} }, Hand { Hand::Drum, 1, 0, {} }, Hand { Hand::Drum, 3, 0, {} }, Hand { Hand::Break, 0, 0, {} }, Hand { Hand::Out, 0, 0, {} }, Hand { Hand::Keys, 1, 0, {} }, Hand { Hand::Drops, 0, 0, {} } })
+        msg([&] { w.m().take(h); }), w.r.run(900.0), look();
+    check(none.isEmpty(), "under the hand and without a sentence: " + none.joinIntoString(", "));
+}
 void whitesLate(Window& w)               // the same choice while the sound comes late (a DAW's big buffers, a busy machine): it goes there, and stays there
 {
     auto job = WhiteJob::of(w.x());
@@ -524,6 +533,7 @@ int tasks(const juce::StringArray& a)
     aHit(w);
     dropSaid(w);
     diceSaid(w);
+    smallWords(w);
     return 0;
 }
 }
