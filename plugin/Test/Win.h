@@ -40,6 +40,12 @@ struct Said : win::Actions
     void rename(juce::Component& o, const juce::String& n, std::function<void(juce::String)> f) override { asked.add("NAME"); win::Ask::name(o, "NAME", n, 24, std::move(f)); }
 };
 
+// A window of the checks: the computer's own mouse says nothing to it (a Mac tells a window that opens under its arrow, and the button a check holds is let go)
+#if JUCE_MAC
+constexpr int ALONE = juce::ComponentPeer::windowIgnoresMouseClicks;
+#else
+constexpr int ALONE = 0;
+#endif
 // a plugin without a DAW, its sound card (a block every 5.8 ms), and a window on the screen with one part in it
 struct Rig
 {
@@ -92,6 +98,19 @@ private:
     juce::File dir;
     std::map<juce::String, int> counted;
     juce::AudioBuffer<float> buf;
+    struct Stranger : juce::MouseListener   // (a word of the mouse that the check didn't give)
+    {
+        Rig& r;
+        int n = 0, pressed = 0;
+        explicit Stranger(Rig& x) : r(x) {}
+        void any() { if (! r.ours) { ++n; if (r.held != 0) ++pressed; } }
+        void mouseMove(const juce::MouseEvent&) override { any(); }
+        void mouseDrag(const juce::MouseEvent&) override { any(); }
+        void mouseUp(const juce::MouseEvent&) override { any(); }
+        void mouseEnter(const juce::MouseEvent&) override { any(); }
+        void mouseExit(const juce::MouseEvent&) override { any(); }
+    } stranger { *this };
+    bool ours = false;                   // (an event of the mouse being given by the check itself)
     juce::Point<float> at;
     int held = 0, shift = 0, skin0 = 0;
     juce::int64 clock;
