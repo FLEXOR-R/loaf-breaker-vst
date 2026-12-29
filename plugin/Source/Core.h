@@ -55,6 +55,7 @@ public:
     int (*get)(int what) = nullptr;
     void (*model)(lb_model_t* m) = nullptr;
     void (*bseq)(lb_bseq_t* o) = nullptr;            // (ABI 22: HOME › BRK SEQ)
+    int (*bseqNames)(char* out, int max) = nullptr;  // (ABI 38: what BRK SEQ goes through, 16 bytes each)
     int (*bseqEdit)(int op, int a, int b) = nullptr;
     void (*view)(int kind, lb_view_t* o) = nullptr;   // (ABI 23: the pages' own views)
     int (*viewEdit)(int kind, int op, int a, int b, int c) = nullptr;
@@ -69,6 +70,7 @@ public:
     int (*fm1Import)(const uint8_t* img, uint32_t n, char* report, uint32_t rcap) = nullptr;
     int (*fm1List)(const uint8_t* img, uint32_t n, lb_list_t* o) = nullptr;
     int (*fm1Diff)(const uint8_t* a, uint32_t na, const uint8_t* b, uint32_t nb, lb_diff_t* o) = nullptr;   // what differs between two backups
+    uint32_t (*fm1Mix)(const uint8_t* a, uint32_t na, const uint8_t* b, uint32_t nb, uint32_t mask, uint8_t* out, uint32_t cap) = nullptr;
     uint32_t (*fm1Put)(const uint8_t* fm1, uint32_t n, const lb_pick_t* p, int np, uint8_t* out, uint32_t cap, char* rep, uint32_t rcap) = nullptr;
     uint32_t (*kickSize)() = nullptr;
     int (*kickRead)(const uint8_t* img, uint32_t n, int k, uint8_t* blob) = nullptr;
@@ -103,6 +105,7 @@ public:
     uint32_t (*stateSize)() = nullptr;
     void (*stateGet)(uint8_t* raw, uint8_t* plain) = nullptr;
     uint32_t (*stateDiff)(const uint8_t* a, const uint8_t* b) = nullptr;
+    void (*stateAt)(const uint8_t* b, int32_t* kick, int32_t* brk, int32_t* pat) = nullptr;
     void (*stateStep)(uint8_t* out, const uint8_t* nowRaw, const uint8_t* nowPlain, const uint8_t* fromRaw, const uint8_t* fromPlain,
                       const uint8_t* toRaw, const uint8_t* toPlain) = nullptr;
     void (*stateWhole)(uint8_t* out, const uint8_t* nowRaw, const uint8_t* toRaw, int keep) = nullptr;
@@ -110,11 +113,64 @@ public:
     void (*roles)(int asFm1) = nullptr;
     int (*rolesNow)() = nullptr;
     int (*fm1Take)(const uint8_t* fm1, uint32_t n, const lb_pick_t* p, int np, char* rep, uint32_t rcap) = nullptr;
+    // (ABI 37, 28 Dec 2026) what the one window asks: lbcore.h says which only read (the silent core's) and which are the hand's
+    int (*xSay)(const lb_xaddr_t* ad, int n, lb_xsay_t* out) = nullptr;
+    int (*xVsay)(lb_xaddr_t ad, int knob, char* out, int cap) = nullptr;
+    int (*xList)(lb_xaddr_t ad, int knob, lb_xlist_t* l) = nullptr;
+    int (*xPut)(lb_xaddr_t ad, int knob, float to, int most, lb_xknob_t* after) = nullptr;
+    int (*xPick)(lb_xaddr_t ad, int knob, const char* val, lb_xknob_t* after) = nullptr;
+    int (*xFxList)(lb_xaddr_t ad, char (*names)[16], int max, int* cur) = nullptr;
+    int (*xCurve)(int what, float* db, int n) = nullptr;
+    int (*wtShapes)(float* y, int n) = nullptr;   // (its table's nine curves)
+    int (*look)(lb_look_t* o) = nullptr;
+    int (*lookKeep)() = nullptr;
+    void (*drop)(lb_drop_t* o) = nullptr;
+    int (*fn)(int f, int down) = nullptr;
+    int (*fnOn)(uint8_t* on, int max) = nullptr;
+    uint32_t (*patSize)() = nullptr;
+    int (*patRead)(const uint8_t* img, uint32_t n, int p, uint8_t* blob) = nullptr;
+    int (*patInfo)(const uint8_t* blob, lb_patinfo_t* o) = nullptr;
+    int (*patPut)(int p, const uint8_t* blob) = nullptr;
+    uint32_t (*fm1PutPats)(const uint8_t* fm1, uint32_t n, const uint8_t* blobs, const uint8_t* to, int np, uint8_t* out, uint32_t cap) = nullptr;
+    uint32_t (*patRender)(const uint8_t* blob, float* lr, uint32_t frames) = nullptr;
+    void (*patOwns)(uint8_t* out) = nullptr;
+    int (*patOwn)(int p, int what, int v) = nullptr;
+    void (*chains)(lb_chains_t* o) = nullptr;
+    int (*chainDo)(int op, int a, int b, int c) = nullptr;
+    void (*kkeys)(lb_kkeys_t* o) = nullptr;
+    int (*kkeysDo)(int op, int a, int b) = nullptr;
+    uint32_t (*drumSize)() = nullptr;
+    int (*drumRead)(int v, int k, uint8_t* blob) = nullptr;
+    int (*drumPut)(int v, int k, const uint8_t* blob) = nullptr;
+    int (*drumName)(const uint8_t* blob, char* out, int cap) = nullptr;
+    uint32_t (*pieceCrc)(const uint8_t* blob) = nullptr;   // the same sound or pattern, the same number
+    uint32_t (*drumRender)(int v, const uint8_t* blob, float* lr, uint32_t frames) = nullptr;
+    int (*kickPicOf)(const uint8_t* blob, int n, int ms, float* out) = nullptr;
+    int (*kickName)(const uint8_t* blob, char* out, int cap) = nullptr;
+    int (*kickPut)(int k, const uint8_t* blob) = nullptr;
+    int (*kickMix)(const uint8_t* from, const uint8_t* keep, uint32_t parts, uint8_t* out) = nullptr;
+    int (*bankSwap)(const uint8_t* p, uint32_t n) = nullptr;
+    void (*heard)(int on) = nullptr;     // what is played, hit by hit (core/lbheard.c), and the loop's length: a core of the asker's own
+    int (*heardOut)(lb_hit_t* o, int max) = nullptr;
+    int (*loop16)(float* bpm) = nullptr;
+    void (*heardPlay)(int on) = nullptr;
+    int (*stepAt)(uint32_t* step, int* ago) = nullptr;            // a 16th begun: to put two cores in step
+    int (*xRuns)(lb_xrun_t* out, int max, int* lost) = nullptr;   // what its knobs were turned by: for a real FM-1 that follows
+    uint32_t (*fm1Says)(const uint8_t* in, uint32_t n, uint8_t* out, uint32_t cap) = nullptr;   // (the tests': this core as the FM-1)
+    int (*reset)(int what) = nullptr;    // RESET: 0 THIS KICK, 1 ALL KICKS, 2 THE DRUMS, 3 FX AND MIX, 4 KEYS AND KNOBS, 6 EVERYTHING
     // the break bank beside the library (breaks.bank: every break, 44.1 kHz 16-bit), read once, shared by every instance
     static const juce::MemoryBlock& bankFile();
+    // (28 Dec 2026, OwnBreaks.h) a core holds the bank it reads for as long as it reads it: the plugin's, or that one and the project's own breaks after it
+    using Bank = std::shared_ptr<const juce::MemoryBlock>;
+    static Bank plugins() { return { Bank(), &bankFile() }; }   // (the file's: nobody's to let go of)
+    void give(Bank b);                   // before init, or to a core whose whole state comes next (twinPut)
+    bool swapTo(Bank& b);                // to the one that plays (bankSwap); done: b is the one of before, its asker's to let go of
+    const Bank& held() const { return bankHeld; }
+    static int slots(const Bank& b) { return b == nullptr || b->getSize() < 16 ? 0 : (int) juce::ByteOrder::littleEndianShort(static_cast<const char*>(b->getData()) + 6); }
     static const std::map<juce::String, std::pair<juce::String, juce::String>>& breakIndex();
 
 private:
     std::unique_ptr<juce::DynamicLibrary> lib;
     juce::File copy;
+    Bank bankHeld;
 };

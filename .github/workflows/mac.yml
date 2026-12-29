@@ -1,5 +1,4 @@
-# A Mac to try things on (28 Dec 2026): the branch mac-lab alone, no draft made. The core, the breaks and the firmware's generated headers come from a build
-# of `next` that is done (RUN).
+# A Mac to try things on: the branch mac-lab alone, no draft made. The core, the breaks and the firmware's generated headers come from a build that is done (RUN).
 name: Mac lab
 on:
   push:
@@ -8,11 +7,11 @@ permissions:
   contents: read
   actions: read
 env:
-  RUN: 52382974582
+  RUN: 52441492121
 jobs:
   mac:
     runs-on: macos-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -26,13 +25,17 @@ jobs:
       - run: |
           core/build_core.sh build/liblbcore.dylib clang
           command -v ninja > /dev/null || brew install ninja
-          cmake -S plugin -B build/cmake -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLB_OWN=OFF -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
-          cmake --build build/cmake --target lblink -j4
-          D=$(dirname "$(find build/cmake/lblink_artefacts -name lblink -type f)"); cp build/liblbcore.dylib build/breaks.bank build/breaks.index "$D/"; echo "D=$PWD/$D" >> "$GITHUB_ENV"
-      - name: "lblink, twice by itself, once under lldb"
+          cmake -S plugin -B build/cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DLB_OWN=OFF -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 > /dev/null
+          cmake --build build/cmake --target lbwin lbparts lblink -j4 | tail -3
+          for t in lbwin lbparts lblink; do D=build/cmake/${t}_artefacts/Release; cp build/liblbcore.dylib build/breaks.bank build/breaks.index dist/THIRD-PARTY.txt "$D/"; done
+      - name: The tests one by one
         run: |
-          cd "$D"
-          for i in 1 2; do "$GITHUB_WORKSPACE/.github/within.sh" 300 ./lblink "$GITHUB_WORKSPACE/core/fm1_full.bak" || echo "RESULT $?"; done
-          sudo DevToolsSecurity -enable || true
-          "$GITHUB_WORKSPACE/.github/within.sh" 400 lldb -b -o run -k "thread info" -k "bt all" -k "register read" -k quit -- ./lblink "$GITHUB_WORKSPACE/core/fm1_full.bak" || true
-          sleep 5; ls -t ~/Library/Logs/DiagnosticReports | head; exit 0
+          mkdir -p out; O=$PWD/out
+          cd build/cmake/lbparts_artefacts/Release; for i in 1 2; do ./lbparts serve > $O/serve$i.txt 2>&1 || true; done
+          cd ../../lblink_artefacts/Release; "$GITHUB_WORKSPACE/.github/within.sh" 300 ./lblink "$GITHUB_WORKSPACE/core/fm1_full.bak" live > $O/live.txt 2>&1 || true
+          cd ../../lbwin_artefacts/Release
+          for t in grid sheets allhands alljobs allnocore curves live patterns shelf waves; do mkdir -p $O/$t; LBWIN_SLOW=4 "$GITHUB_WORKSPACE/.github/within.sh" 400 ./lbwin $t $O/$t > $O/$t.txt 2>&1 || true; done
+          cd $O; grep -aE "FAIL|ok," *.txt | cut -c1-240; exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: lab, path: out }

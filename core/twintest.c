@@ -2,97 +2,12 @@
  * Random gestures on the first; its state handed over (lbtwin.c); every list, picture and saved project of the second must be the first's
  * to the byte. Then a step undone and done again in the first while it plays (lbstate.c): nothing of what a SAVE keeps may differ from before.
  * Linux, Windows (MinGW), Mac: the CI runs it on the three. */
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <math.h>
-#include <time.h>
-#ifdef _WIN32
-#include <windows.h>
-#define SO_OPEN(p) ((void *)LoadLibraryA(p))
-#define SO_SYM(h, n) ((void *)(uintptr_t)GetProcAddress((HMODULE)(h), n))
-#define PID() ((int)GetCurrentProcessId())
-#else
-#include <dlfcn.h>
-#include <unistd.h>
-#define SO_OPEN(p) dlopen(p, RTLD_NOW | RTLD_LOCAL)
-#define SO_SYM(h, n) dlsym(h, n)
-#define PID() ((int)getpid())
-#endif
-#include "lbcore.h"
 #define ALL(X) X(lb_bank) X(lb_init) X(lb_ms) X(lb_audio_ex) X(lb_key) X(lb_button) X(lb_turn) X(lb_step) X(lb_set) X(lb_tempo) X(lb_x_step) \
     X(lb_x_parts) X(lb_x_read) X(lb_x_options) X(lb_break_go) X(lb_breaks) X(lb_bseq_edit) X(lb_sk_n) X(lb_sk_set) X(lb_scan) X(lb_options) \
     X(lb_fx_list) X(lb_pic) X(lb_wave) X(lb_model) X(lb_seq) X(lb_patterns) X(lb_save) X(lb_flash_get) X(lb_fm1_export) \
     X(lb_view) X(lb_twin_size) X(lb_twin_serial) X(lb_twin_take) X(lb_twin_put) X(lb_twin_scratch) X(lb_state_size) X(lb_state_get) X(lb_state_at) X(lb_state_diff) \
     X(lb_state_step) X(lb_state_whole) X(lb_state_put) X(lb_roles) X(lb_roles_now) X(lb_edition)
-typedef struct {
-#define F(n) __typeof__(&n) n##_;
-    ALL(F)
-#undef F
-    uint32_t ms;
-    uint64_t fr;
-} core_t;
-static int bad, checks;
-static void ok(int good, const char *what, const char *after)
-{
-    checks++;
-    if (!good && bad++ < 20)
-        printf("FAIL %s (after %s)\n", what, after);
-}
-static int load(core_t *c, const char *so)
-{
-    static int n;
-    static char z[1 << 16];
-    char t[1024];
-    void *h;
-    size_t k;
-    FILE *a = fopen(so, "rb"), *b;
-    snprintf(t, sizeof t, "%s.%d.%d.%s", so, PID(), n++, strstr(so, ".dll") ? "dll" : strstr(so, ".dylib") ? "dylib" : "so");
-    b = fopen(t, "wb");
-    if (!a || !b)
-        return 0;
-    while ((k = fread(z, 1, sizeof z, a)) > 0)
-        fwrite(z, 1, k, b);
-    fclose(a);
-    fclose(b);
-    memset(c, 0, sizeof *c);
-    h = SO_OPEN(t);
-#ifndef _WIN32
-    if (!h)
-        puts(dlerror());
-#endif
-    remove(t);
-    if (!h)
-        return 0;
-#define G(n) if (!(c->n##_ = (__typeof__(&n))SO_SYM(h, #n))) { printf("no %s\n", #n); return 0; }
-    ALL(G)
-#undef G
-    return 1;
-}
-static float lr[2 * 8192], st[3 * 8192];
-static void run(core_t *c, int frames)    /* (as the plugin: a millisecond at its frame, the audio between) */
-{
-    while (frames > 0) {
-        uint64_t nx = (uint64_t)(c->ms + 1u) * 441u / 10u;
-        int m;
-        if (c->fr >= nx) {
-            c->lb_ms_(c->ms % 15u == 0u);
-            c->ms++;
-            continue;
-        }
-        m = (int)(nx - c->fr);
-        m = m > frames ? frames : m;
-        c->lb_audio_ex_(lr, st, (uint32_t)m);
-        c->fr += (uint64_t)m;
-        frames -= m;
-    }
-}
-static uint32_t rs = 1;
-static int R(int n)
-{
-    rs ^= rs << 13, rs ^= rs >> 17, rs ^= rs << 5;
-    return (int)(rs % (uint32_t)n);
-}
+#include "testcore.h"
 static lb_xpart_t xp[4][128];
 static int xn[4];
 static const char *hand(core_t *c)         /* one thing a hand does */

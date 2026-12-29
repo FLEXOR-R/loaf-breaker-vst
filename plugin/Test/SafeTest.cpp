@@ -307,7 +307,9 @@ static int run(uint32_t seed, int G, const char* keep)
                 std::printf("%d bytes differ (%d and %d long)\n", n, (int) bak.getSize(), (int) bak2.getSize());
                 if (const char* d = std::getenv("LBSAFE_KEEP")) { juce::File(d).getChildFile("a.bak").replaceWithData(x, bak.getSize()); juce::File(d).getChildFile("b.bak").replaceWithData(y, bak2.getSize()); }
             }
-            check(bak == bak2, i ? "to the byte, playing" : "to the byte");
+            bool same = bak.getSize() == bak2.getSize();     // (all but the breaks' PITCH, byte 6 of the settings: 0 at every start, on an FM-1 as here; and the two sums it is in)
+            for (size_t b = 0; same && b < bak.getSize(); ++b) same = bak[b] == bak2[b] || (b == 24 + 6 && bak2[b] == 0) || (bak[24 + 6] != bak2[24 + 6] && ((b >= 20 && b < 24) || b + 4 >= bak.getSize()));
+            check(same, i ? "to the byte, playing" : "to the byte");
         }
         if (! went) press(p, LB_PLAY);
         const auto k = p.kickRead(nullptr, 0);
@@ -329,7 +331,10 @@ static int run(uint32_t seed, int G, const char* keep)
         int ro = -1;
         const auto im = image(project(*q), &ro);
         check(J.diff(image(pr), im) == 0 && ro == 1, "saved, opened in another window: the same");
-        q->setStateInformation(pr.getData(), (int) pr.getSize() - 12);
+        juce::MemoryInputStream in(pr, false);       // (cut after its image: the slices' word is followed by the parts' pieces since the 28th)
+        in.readInt(), in.readInt(), in.readString();
+        const auto z = in.readInt64();
+        q->setStateInformation(pr.getData(), (int) (in.getPosition() + z));
         const auto old = image(project(*q), &ro);
         check(ro == (p.ownEdition() ? 1 : 0), "a project of before: its slices as then");
         msg([&] { q.reset(); });

@@ -1,5 +1,5 @@
 #define PLAT_HOST 1
-#define FELUCCA_ID "FM-1_2623010001"
+#define FELUCCA_ID "FM-1_2623022000"     /* (1.0.0: firmware/scripts/loaf_version.sh) */
 #include "app.h"
 #undef APP_BACKUP_BUF                    /* (app.c's 3,840 bytes: its own here) */
 #include <setjmp.h>
@@ -8,7 +8,7 @@
 
 static fp_world_t fw;
 static uint8_t nor[0x100000], kept[0x100000];
-static int lose;
+static int lose, taking;
 static jmp_buf again;
 
 static int st_read(uint32_t off, void *dst, uint32_t n) { memcpy(dst, nor + off, n); return 0; }
@@ -112,7 +112,9 @@ static void usb_cmd(uint32_t d)          /* main_fm1.c's */
             bu_stop();
         ota_try_ms = 300u;
         ota_deadline = ota_now_ms() + 3000u;
+        taking = 1;
         restore_rx(len, crc, &begun);
+        taking = 0;
         ota_try_ms = 5000u;
         ota_deadline = 0;
     }
@@ -124,6 +126,29 @@ void fp_new(void)
     lose = 0;
 }
 void fp_lose(int on) { lose = on; }
+int fp_taking(void) { return taking; }
+static void w32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v, p[1] = (uint8_t)(v >> 8), p[2] = (uint8_t)(v >> 16), p[3] = (uint8_t)(v >> 24); }
+uint32_t fp_image(uint8_t *out, uint32_t cap)
+{
+    static const uint16_t objs[] = APP_BACKUP_OBJS;
+    const uint32_t cnt = sizeof objs / sizeof objs[0];
+    uint32_t i, at = 16;
+    if (cap < 16u + cnt * (8u + ST_PAYLOAD_MAX) + 4u)
+        return 0;
+    memset(out, 0, 16);
+    w32(out, BU_MAGIC), out[4] = APP_BACKUP_VERSION, out[6] = (uint8_t)cnt;
+    w32(out + 12, bu_crc(0, out, 12));
+    for (i = 0; i < cnt; i++) {
+        const int n = st_load(objs[i], out + at + 8, ST_PAYLOAD_MAX);
+        const uint32_t k = n > 0 ? (uint32_t)n : 0u;
+        out[at] = (uint8_t)objs[i], out[at + 1] = (uint8_t)(objs[i] >> 8);
+        out[at + 2] = (uint8_t)k, out[at + 3] = (uint8_t)(k >> 8);
+        w32(out + at + 4, bu_crc(0, out + at + 8, k));
+        at += 8u + k;
+    }
+    w32(out + at, bu_crc(0, out, at));
+    return at + 4u;
+}
 int fp_save(const uint8_t *img, uint32_t n)
 {
     uint32_t i, at = 16, cnt;
@@ -163,6 +188,7 @@ int fp_run(const fp_world_t *w)
     if ((r = setjmp(again)) != 0)
         return r == 1;
     bu.on = 0;
+    taking = 0;
     ota_try_ms = 5000u;
     ota_deadline = 0;
     rs_boot();

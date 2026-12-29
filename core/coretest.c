@@ -79,7 +79,7 @@ static void addresses(void)
     check(!strcmp(a.dom, b.dom) && a.tab_on == b.tab_on && !strcmp(a.part, b.part) && !memcmp(a.kname, b.kname, sizeof a.kname),
           "the page shown as it was after them all");
     {
-        static const char *const W[2][4] = {{"RATIO", "ATTACK", "RELEASE", "DUCK ATT"}, {"DRUMS", "SWING", "KICK SWITCH", ""}};
+        static const char *const W[2][4] = {{"RATIO", "ATTACK", "RELEASE", "DUCK ATT"}, {"DRUMS", "SWING", "KICK SWITCH", "PITCH"}};
         int ok = 1;
         for (i = 0; i < 2; i++) {
             lb_xaddr_t x = {4, (uint8_t)i, 0, 0};
@@ -88,7 +88,7 @@ static void addresses(void)
             for (k = 0; k < 4; k++)
                 ok &= !strcmp(q[k].name, W[i][k]);
         }
-        check(ok, "the seven settings no FM-1 page turns, at their address");
+        check(ok, "the eight settings no FM-1 page turns, at their address");
         {
             lb_xaddr_t x = {3, 2, 6, 0};     /* (PG_FX's sixth: SPACE, not the first slot's effect) */
             lb_xknob_t q[4], r;
@@ -98,6 +98,68 @@ static void addresses(void)
             lb_x_turn(x, 0, -3, &r);
         }
     }
+}
+/* (28 Dec 2026) the rest of a save by its pieces: each across alone, all of them everything; here and there, whichever way */
+static uint32_t rest_of(const uint8_t *a, uint32_t n, const uint8_t *b, uint32_t m)
+{
+    lb_diff_t d;
+    return lb_fm1_diff(a, n, b, m, &d) || d.kick || d.pat[0] || d.pat[1] ? 0xDEADu : d.rest;
+}
+static void boot_from(uint8_t *flash)     /* (0: as it is; as the plugin: a core booted again) */
+{
+    static uint8_t *own;
+    int i;
+    if (!own)
+        own = malloc(lb_flash_size());
+    if (!flash)
+        lb_flash_get(own, lb_flash_size());
+    lb_flash_set(flash ? flash : own, lb_flash_size());
+    lb_init(0);
+    for (i = 0; i < 1500; i++)
+        lb_ms(i % 15u == 0u);
+}
+static void across(const uint8_t *fm1, uint32_t n)   /* an FM-1's save (its own numbers), against what is here */
+{
+    static uint8_t here[90000], out[90000], was[90000], back[90000];
+    uint8_t *flash = malloc(lb_flash_size());
+    static const char *const NAME[LB_PIECES] = {"settings", "mix", "drums", "break", "BRK SEQ", "chains", "drops", "keys"};
+    char rep[600], t[96];
+    lb_diff_t d;
+    lb_pick_t p[84];
+    uint32_t m, k, all, got = 0;
+    int i, np = 0;
+    m = lb_fm1_export_for(fm1, n, here, sizeof here, rep, sizeof rep);
+    check(m && !lb_fm1_diff(fm1, n, here, m, &d), "pieces: the two sides");
+    all = d.rest;
+    printf("     apart: %02X\n", all);
+    for (i = 0; i < LB_PIECES; i++) {
+        lb_pick_t q = {LB_PICK_PIECE, (uint8_t)i, (uint8_t)i, 0};
+        k = lb_fm1_put(fm1, n, &q, 1, out, sizeof out, rep, sizeof rep);
+        got = k ? rest_of(fm1, n, out, k) : 0xBADu;
+        snprintf(t, sizeof t, "pieces: %s across alone (%X)", NAME[i], got);
+        check(got == (all & 1u << i), t);
+        p[np++] = q;
+    }
+    k = lb_fm1_put(fm1, n, p, np, out, sizeof out, rep, sizeof rep);
+    check(k && rest_of(fm1, n, out, k) == all && !lb_fm1_diff(out, k, here, m, &d) && !d.rest, "pieces: all of them, its kicks and patterns its own");
+    k = lb_fm1_mix(fm1, n, here, m, all, out, sizeof out);
+    check(k && !lb_fm1_diff(out, k, here, m, &d) && !d.rest, "pieces: between two saves");
+    /* the other way: into the VST's store, read back as the FM-1 would have it */
+    boot_from(0);
+    k = lb_fm1_export_for(fm1, n, was, sizeof was, rep, sizeof rep);
+    lb_flash_get(flash, lb_flash_size());
+    for (i = 0; i <= LB_PIECES; i++) {
+        lb_pick_t q = {LB_PICK_PIECE, (uint8_t)i, (uint8_t)i, 0};
+        uint32_t b;
+        check(lb_fm1_take(fm1, n, i < LB_PIECES ? &q : p, i < LB_PIECES ? 1 : 8, rep, sizeof rep) == (i < LB_PIECES ? 1 : 8), "pieces: taken");
+        boot_from(0);
+        b = lb_fm1_export_for(fm1, n, back, sizeof back, rep, sizeof rep);
+        got = b ? rest_of(was, k, back, b) : 0xBADu;
+        snprintf(t, sizeof t, "pieces: %s taken from the FM-1 (%X)", i < LB_PIECES ? NAME[i] : "all of them", got);
+        check(got == (i < LB_PIECES ? all & 1u << i : all), t);
+        boot_from(flash);
+    }
+    free(flash);
 }
 /* an FM-1's backup (made in the firmware's simulator: every kind of setting used, five patterns with a KICK and a BREAK of their own,
  * KICK KEYS' banks, SPACE, WAVE, MID EQ and GLUE, MOTEUR 2's kicks; FM1_OWN the same on an FM-1 with two breaks of its own, the
@@ -116,6 +178,8 @@ static int trip(const char *file)
     if (f) fclose(f);
     if (g) fclose(g);
     lb_init(0);
+    if (n)
+        across(in, n);
     r = n ? lb_fm1_import(in, n, rep, sizeof rep) : -1;
     check(r == 0, "an FM-1's backup in");
     printf("     %s\n", rep);

@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "Exporter.h"
 #include "HistBar.h"
 #include "MsgBar.h"
 #include "Ui.h"
@@ -359,11 +360,13 @@ struct Header : Part
     }
     void meters(float l, float r)
     {
+        const float was = vl + vr + hl + hr;
         auto toV = [](float x) { return juce::jlimit(0.0f, 1.0f, (juce::Decibels::gainToDecibels(x, -48.0f) + 48.0f) / 48.0f); };
         vl = juce::jmax(toV(l), vl * 0.85f);
         vr = juce::jmax(toV(r), vr * 0.85f);
         hl = juce::jmax(vl, hl - 0.01f);
         hr = juce::jmax(vr, hr - 0.01f);
+        if (vl + vr + hl + hr != was) repaint(1212 + getWidth() - W, 10, 30, 64);
     }
 };
 
@@ -1951,50 +1954,14 @@ static juce::Colour headOver(const ui::Skin& sk, juce::Colour under)
     return under.getPerceivedBrightness() > 0.5f ? under.darker(1.2f) : under.brighter(1.0f);
 }
 
-// (3 Dec 2026, FLEXOR: "met tout") the pattern as a MIDI clip for the DAW: the drums on channel 10 (36 KICK, 38 SNARE, 42 /
-// 46 HAT closed / open, 39 CLAP, each step's HITS as its ratchet), the break's steps as the slices' notes (48.., the white
-// keys, as the VST plays them from MIDI), over the longest lane (2 or 4 bars), at the tempo shown
-static juce::File patternMidi(const lb_seq_t& q, double bpm)
+// (3 Dec 2026, FLEXOR: "met tout") the pattern as a MIDI clip for the DAW: the drums on channel 10 (36 KICK, 38 SNARE, 42 / 46 HAT closed / open, 39 CLAP), the
+// break's slices as notes (48.., the white keys). (28 Dec 2026) What it really plays, CHANCE, NUDGE and rolls included (Exporter.h), begun as the handle is pressed;
+// empty while it isn't ready
+static juce::StringArray patternMidi(LoafBreakerProcessor& p, int ms)
 {
-    const int ppq = 96, s16 = ppq / 4;
-    int bars = 2;
-    for (int d = 0; d < 4; ++d) bars = juce::jmax(bars, juce::jlimit(1, 4, q.bars[d]));
-    const int steps = bars * 16;
-    juce::MidiMessageSequence mt;
-    mt.addEvent(juce::MidiMessage::tempoMetaEvent((int) std::lround(60000000.0 / juce::jlimit(40.0, 300.0, bpm))), 0.0);
-    mt.addEvent(juce::MidiMessage::timeSignatureMetaEvent(4, 4), 0.0);
-    static const int DRUM[4] = { 36, 38, 42, 39 };
-    for (int d = 0; d < 4; ++d) {
-        const int len = 16 * juce::jlimit(1, 4, q.bars[d]);
-        for (int st = 0; st < steps; ++st) {
-            const int i = st % len;
-            if (! ((q.mask[d][(i >> 4) & 3] >> (i & 15)) & 1)) continue;
-            const int hits = (q.sb[d][i & 63] & 3) + 1;
-            const int note = d == 2 && q.hopen[i & 31] ? 46 : DRUM[d];
-            for (int h = 0; h < hits; ++h) {
-                const int t = st * s16 + h * s16 / hits;
-                mt.addEvent(juce::MidiMessage::noteOn(10, note, (juce::uint8) 110), t);
-                mt.addEvent(juce::MidiMessage::noteOff(10, note), t + s16 / hits - 1);
-            }
-        }
-    }
-    const int bl = juce::jmax(1, q.blen);
-    for (int st = 0; st < steps; ++st) {
-        const int i = st % bl, sl = q.brk[i][0];
-        if (sl == 0) continue;
-        const int slice = sl == 1 ? i * juce::jmax(1, q.slices) / bl : sl - 2;
-        if (slice < 0 || slice > 15) continue;
-        mt.addEvent(juce::MidiMessage::noteOn(1, 48 + slice, (juce::uint8) 100), st * s16);
-        mt.addEvent(juce::MidiMessage::noteOff(1, 48 + slice), st * s16 + s16 - 1);
-    }
-    mt.updateMatchedPairs();
-    juce::MidiFile mf;
-    mf.setTicksPerQuarterNote(ppq);
-    mf.addTrack(mt);
-    auto f = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("LOAF BREAKER P" + juce::String(q.pat + 1) + ".mid");
-    f.deleteFile();
-    if (auto os = f.createOutputStream()) mf.writeTo(*os);
-    return f;
+    Exporter::What w;
+    w.kind = Exporter::Notes;
+    return p.exporter->take(w, ms);
 }
 
 struct SeqPanel : Part
@@ -2327,7 +2294,7 @@ struct SeqPanel : Part
         const auto p = e.position;
         downAt = p;
         midiDrag = midiChip().contains(p);   // (the MIDI clip: dragged out, below)
-        if (midiDrag) { repaint(); return; }
+        if (midiDrag) { Exporter::What w; w.kind = Exporter::Notes; ed.proc.exporter->ready(w); repaint(); return; }
         // bank, tools
         for (int n = 0; n < 64; ++n) if (patBtn(n).contains(p)) { ed.proc.step(5, n, 0, 0, 0); return; }
         for (int i = 0; i < 3; ++i)
@@ -2404,11 +2371,11 @@ struct SeqPanel : Part
     {
         if (midiDrag) {                  // the pattern as a .mid, dropped where the DAW takes it
             if (e.getDistanceFromDragStart() < 6) return;
+            const auto f = patternMidi(ed.proc, 300);
+            if (f.isEmpty()) return;     // (not ready yet: at the hand's next move)
             midiDrag = false;
             repaint();
-            const auto f = patternMidi(ed.seq, (double) ed.m.bpm);
-            if (f.existsAsFile())
-                juce::DragAndDropContainer::performExternalDragDropOfFiles({ f.getFullPathName() }, false, this);
+            juce::DragAndDropContainer::performExternalDragDropOfFiles(f, false, this);
             return;
         }
         if (sliderCtl >= 0 && sliderCtl < (int) ctls.size()) {
@@ -2873,7 +2840,7 @@ struct SongPanel : Part
         case 6: {
             const auto all = ed.proc.breaks();
             juce::StringArray names { "THE BREAK PLAYING" };
-            for (auto& b : all) names.add(b.name);
+            for (auto& b : all) names.add(b.name.isEmpty() ? "-" : b.name);   // (its place is its number, a break taken out too)
             listMenu(names, k.tb[i], [self, t, i, k](int c) mutable { if (! self) return; k.tb[i] = (uint8_t) c; self->tr[(size_t) t] = k; self->write(k); });
             break;
         }
@@ -4461,8 +4428,22 @@ void LoafBreakerEditor::setXMode(bool on)
         proc.bseqWanted.store(false);
         modelSerial = 0;                 // (everything read again)
     }
+    xMachine = false;
+    machineShow();
     resized();
     grabKeyboardFocus();
+}
+
+void LoafBreakerEditor::skinned()
+{
+    root->repaint();
+    if (masterWin != nullptr) masterWin->repaint();
+    if (xview == nullptr) return;        // (28 Dec 2026: mode X keeps the colours it was made with: made again, its panels open as they were)
+    const auto open = xPanels(*xview);
+    xview = makeXMain(*this, [self = juce::Component::SafePointer<LoafBreakerEditor>(this)] { if (self) self->setXMode(false); });
+    addAndMakeVisible(*xview);
+    resized();
+    xPanels(*xview, open);
 }
 
 void LoafBreakerEditor::masterFloat(bool on)
@@ -4510,7 +4491,6 @@ void LoafBreakerEditor::timerCallback()
     }
     root->cats.hist.tick();
     msg->tick();
-    if (xview != nullptr) { xTick(*xview); return; }   // (mode X: its own window, nothing of root's)
     {                                    // the FM-1 as the controller: its state said, its hands on the pads
         const int cs = proc.controllerState();
         if (cs != ctlShown) {
@@ -4535,10 +4515,15 @@ void LoafBreakerEditor::timerCallback()
             }
         }
     }
+    if (masterWin != nullptr) masterWin->view.repaint();
+    if (xview != nullptr) {              // (mode X: its own window, nothing of root's but the FM-1's screen in a window of its own)
+        if (machineWin) { root->machine.update(); machineWin->view.repaint(); }
+        xTick(*xview);
+        return;
+    }
     if (keySel >= 0 && proc.keyKnobsIfNew(kkSerial, kk)) root->keys.repaint();
     root->header.master.repaint();               // (the Master's waveform: 30 a second, wherever it is)
     if (masterBig) root->masterBig.repaint();
-    if (masterWin != nullptr) masterWin->view.repaint();
     root->knobs.update();                        // (4 Dec 2026: always, the FM-1's foot as it is)
     {                                            // (the glows and the FM-1's banner fading)
         const double t = juce::Time::getMillisecondCounterHiRes();
@@ -4551,24 +4536,31 @@ void LoafBreakerEditor::timerCallback()
     if (root->viewKind != 0 && proc.viewIfNew(root->view.serial, root->view.v)) root->view.repaint();
     const double nowMs = juce::Time::getMillisecondCounterHiRes();
     const lb_model_t before = m;
+    const bool firstModel = modelSerial == 0;
     if (proc.modelIfNew(modelSerial, m)) {
         {                                        // where a move landed: the domain, the tab, the part (any hand)
             if (juce::String(before.dom) != m.dom) navAt[0] = nowMs;
             if (before.tab_on != m.tab_on || juce::String(before.dom) != m.dom) navAt[1] = nowMs;
             if (juce::String(before.part) != m.part) navAt[2] = nowMs;
         }
-        root->header.repaint();
-        root->cats.repaint();
-        root->tabs.repaint();
-        root->pads.repaint();
-        root->wave.repaint();
-        root->hero.repaint();
-        if (ui::fm1SkinIs(m.skin)) root->repaint();   // (the VST follows the FM-1's skin: it changed)
-        if (juce::String(m.dom) != lastDom) { lastDom = m.dom; opts.clear(); asked.clear(); }   // (another domain: its lists looked at again)
-        {
-            const juce::String lk = juce::String(m.dom) + "|" + (m.tab_on >= 0 && m.tab_on < m.ntabs ? juce::String(m.tabs[m.tab_on]) : juce::String());
-            if (seqView() != root->seqShown || songView() != root->songShown || heroKind() != root->heroShown || lk != layoutKey) { layoutKey = lk; root->resized(); }
+        lb_model_t was = before;                 // (28 Dec 2026: the music's place alone moved: the break's wave and the pads, not the whole window)
+        was.step = m.step, was.bar16 = m.bar16, was.slice = m.slice, was.pos = m.pos, was.ch_at = m.ch_at;
+        if (before.step != m.step || before.slice != m.slice || before.ch_at != m.ch_at) root->wave.repaint();
+        if (before.slice != m.slice) root->pads.repaint();
+        if (firstModel || std::memcmp(&was, &m, sizeof m) != 0) {
+            root->header.repaint();
+            root->cats.repaint();
+            root->tabs.repaint();
+            root->pads.repaint();
+            root->wave.repaint();
+            root->hero.repaint();
+            if (ui::fm1SkinIs(m.skin)) root->repaint();   // (the VST follows the FM-1's skin: it changed)
+            if (juce::String(m.dom) != lastDom) { lastDom = m.dom; opts.clear(); asked.clear(); }   // (another domain: its lists looked at again)
         }
+    }
+    if (modelSerial != 0) {              // (looked at each time: a view may be another by a click here)
+        const juce::String lk = juce::String(m.dom) + "|" + (m.tab_on >= 0 && m.tab_on < m.ntabs ? juce::String(m.tabs[m.tab_on]) : juce::String());
+        if (seqView() != root->seqShown || songView() != root->songShown || heroKind() != root->heroShown || lk != layoutKey) { layoutKey = lk; root->resized(); }
     }
     // a source asked for (SOUNDS: KICK, DRUMS, BREAK): EDIT (again: KICK > DRUMS > BREAK > KICK) until it is the one, a
     // press every 250 ms (27 Nov 2026, FLEXOR: "sur drum je clique sur kick, ça va sur break": DRUMS to KICK takes two)
@@ -4640,6 +4632,11 @@ void LoafBreakerEditor::timerCallback()
     float l, r;
     proc.meters(l, r);
     root->header.meters(l, r);
+    {                                    // (28 Dec 2026: what the header shows besides the settings, for they are told only when they change)
+        const int say = proc.dawState() * 2 + (juce::Time::getMillisecondCounterHiRes() < toastUntil ? 1 : 0);
+        if (say != headerSaid) { headerSaid = say; root->header.repaint(); }
+        if (m.ch_n > 0 && m.ch_drop >= 0 && lastDom == "LIVE") root->wave.repaint();   // (where a drop goes, blinking)
+    }
     if (showMachine) {
         root->machine.update();
         if (machineSep && ! machineWin) machineShow();
@@ -4746,7 +4743,11 @@ void LoafBreakerEditor::persoEditor()
 {
     juce::Component::SafePointer<LoafBreakerEditor> self(this);
     juce::DialogWindow::LaunchOptions o;
-    o.content.setOwned(new PersoEditor([self] { if (self) self->root->repaint(); }));
+    o.content.setOwned(new PersoEditor([self, n = std::make_shared<int>(0)] {
+        if (! self) return;
+        self->root->repaint();
+        if (self->xview != nullptr) juce::Timer::callAfterDelay(250, [self, n, k = ++*n] { if (self && k == *n) self->skinned(); });   // (made again once the colour stands still)
+    }));
     o.dialogTitle = "LOAF BREAKER - CUSTOM SKIN";
     o.dialogBackgroundColour = ui::cur().bg;
     o.escapeKeyTriggersCloseButton = true;
@@ -4963,6 +4964,11 @@ void LoafBreakerEditor::screenMode(int mode)
 
 void LoafBreakerEditor::toggleMachine()
 {
+    if (xview != nullptr && ! (showMachine && machineSep)) {   // (28 Dec 2026: mode X has no place for it, the key did nothing: in a window of its own)
+        xMachine = ! xMachine;
+        machineShow();
+        return;
+    }
     showMachine = ! showMachine;
     ui::settings().getUserSettings()->setValue("machine", showMachine);
     machineShow();
@@ -4998,7 +5004,7 @@ void LoafBreakerEditor::machineSeparate(bool sep)
 
 void LoafBreakerEditor::machineShow()
 {
-    if (showMachine && machineSep) {
+    if ((showMachine && machineSep) || (xview != nullptr && xMachine)) {
         if (! machineWin) machineWin = std::make_unique<MachineWindow>(*this, root->machine.screen);
     } else
         machineWin.reset();
@@ -5177,8 +5183,8 @@ void LoafBreakerEditor::menu()
             return;
         }
         if (r == 153) { self->screenMode(3); return; }   // (before the skins' numbers: it changed the skin until 28 Dec 2026)
-        if (r >= 100 && r < 200) { ui::setSkin(r - 100); self->root->repaint(); return; }
-        if (r == 99) { ui::setSkin(ui::FOLLOW_FM1); self->root->repaint(); return; }
+        if (r >= 100 && r < 200) { ui::setSkin(r - 100); self->skinned(); return; }
+        if (r == 99) { ui::setSkin(ui::FOLLOW_FM1); self->skinned(); return; }
         if (r == 98) { self->persoEditor(); return; }
         if (r == 1) { self->keysEditor(); return; }
         if (r == 2) { self->toggleMachine(); return; }
@@ -5265,6 +5271,13 @@ bool LoafBreakerEditor::keyPressed(const juce::KeyPress& k)
     const int a = KeyMap::get().actionOf(k, ctx);
     if (a < 0) return false;
     const auto& act = KeyMap::get().actions()[(size_t) a];
+    if (xview != nullptr) {              // (28 Dec 2026: mode X shows none of the FM-1's pages: a key never turns what isn't seen)
+        const bool page = act.kind == KeyAction::Seq || act.kind == KeyAction::Menu
+                          || (act.kind == KeyAction::Turn && act.index != KeyAction::Tempo && act.index != KeyAction::BreakStep)
+                          || (act.kind == KeyAction::Button && act.index != LB_PLAY && act.index != LB_SAVE && act.index != LB_OCTDN && act.index != LB_OCTUP)
+                          || (act.kind == KeyAction::Nav && (act.index < KeyAction::NavDomain0 + NDOMS || act.index == KeyAction::NavTabNext || act.index == KeyAction::NavTabPrev));
+        if (page) return false;
+    }
     switch (act.kind) {
     case KeyAction::Turn:
         if (act.index == KeyAction::Tempo) proc.send(LoafBreakerProcessor::CmdTempo, 0, act.dir);

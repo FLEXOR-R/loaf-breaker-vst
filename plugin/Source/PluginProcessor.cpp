@@ -1,8 +1,17 @@
 #include "Served.h"
 #include "Ui.h"
 #include "PluginEditor.h"
+#include "win/Editor.h"
+#include "Exporter.h"
+#include "Fm1State.h"
+#include "Fm1Ear.h"
+#include "Fm1Live.h"
+#include "HostSide.h"
+#include "Library.h"
+#include "OwnBreaks.h"
 
 static constexpr double CORE_RATE = 44100.0;
+static constexpr uint32_t BOOT_MS = 5000, CORE_BLOCK = 256;   // (the core works its sound out by blocks of 256 samples)
 static uint32_t pktRT(uint8_t b) { return 0x0Fu | (uint32_t) b << 8; }
 
 static juce::AudioProcessorValueTreeState::ParameterLayout layout()
@@ -18,8 +27,8 @@ static juce::AudioProcessorValueTreeState::ParameterLayout layout()
     // (3 Dec 2026, FLEXOR: "met tout") eight macros the DAW automates, each given a knob function of the firmware (MENU ›
     // Macros): the setting moved as SEL + K or a motion moves it, nothing else of the sound changed
     for (int i = 0; i < LoafBreakerProcessor::NMACRO; ++i)
-        l.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID { "macro" + juce::String(i + 1), 1 },
-                                                          "MACRO " + juce::String(i + 1), juce::NormalisableRange<float>(0.0f, 1.0f), 0.0f));
+        l.add(std::make_unique<MacroParam>(juce::ParameterID { "macro" + juce::String(i + 1), 1 }, "MACRO " + juce::String(i + 1),
+                                           juce::NormalisableRange<float>(0.0f, 1.0f), 0.0f));
     return l;
 }
 
@@ -40,6 +49,13 @@ LoafBreakerProcessor::LoafBreakerProcessor()
     chunk.assign(2 * 256, 0.0f);
     events.ensureSize(8192);
     perfMidi.ensureSize(4096);
+    hostSide = std::make_unique<HostSide>(*this);
+    ownBreaks = std::make_unique<OwnBreaks>(*this);
+    library = std::make_unique<Library>(*this);
+    exporter = std::make_unique<Exporter>(*this);
+    fm1State = std::make_unique<Fm1State>(*this);
+    fm1Ear = std::make_unique<Fm1Ear>(*this);
+    fm1Live = std::make_unique<Fm1Live>(*this);
     boot();
     startWorker();
     ctl.paused = [this] { return link.busy(); };
@@ -47,6 +63,7 @@ LoafBreakerProcessor::LoafBreakerProcessor()
     link.afterClose = [this] { if (ctlWant.load()) ctl.start(); };
     link.onRead = [](const juce::MemoryBlock& i) { Fm1Desk::keep(i); };
     link.missing = [this](const juce::MemoryBlock& sent, const juce::MemoryBlock& back) { return desk.differs(sent, back); };
+    fm1State->start();
     if (ui::settings().getUserSettings()->getBoolValue("fm1ctl", false))
         setController(true);
 }
@@ -62,6 +79,7 @@ bool LoafBreakerProcessor::picIfNew(uint32_t& serial, PicView& out)
 
 bool LoafBreakerProcessor::boot()
 {
+    const juce::ScopedLock tl(twinLock);  // (the bank's: before the core's own)
     const juce::ScopedLock sl(lock);
     ready = false;
     ++coreGen;                           // (what was taken from the core of before is nothing any more)
@@ -71,34 +89,22 @@ bool LoafBreakerProcessor::boot()
         return false;
     if (pendingFlash.getSize() > 0)
         core.flashSet(static_cast<const uint8_t*>(pendingFlash.getData()), (uint32_t) pendingFlash.getSize());
-    const auto& bank = Core::bankFile();     // (every break, HD: the FM-1's eight compressed ones without it)
-    core.bank(static_cast<const uint8_t*>(bank.getData()), (uint32_t) bank.getSize());
+    bankNow = ownBreaks->bankAtStart();  // (every break, HD, and the project's own: the FM-1's eight compressed ones without it)
+    core.give(bankNow);
+    if (twin.loaded()) twin.give(bankNow);
     core.roles(rolesWant);
-    core.init(5000);                     // the start screen run through silently (5 s of the core's time)
+    core.init(BOOT_MS);                  // the start screen run through silently (5 s of the core's time)
     core.master(1023);
-    nBreaks = core.breaks();
     own = core.edition() != 0;
     brkNow = core.get(0);
-    {                                    // the breaks there are: their list, read once
-        std::vector<BreakInfo> v;
-        const auto& idx = Core::breakIndex();
-        for (int i = 0; i < nBreaks.load(); ++i) {
-            char t[32] = {};
-            core.breakName(i, t, sizeof t);
-            BreakInfo b { juce::String(t).trim(), "MY BREAKS", {} };   // (not in the index: the player's own)
-            auto it = idx.find(b.name);
-            if (it != idx.end()) { b.cat = it->second.first; b.title = it->second.second; }
-            v.push_back(b);
-        }
-        const juce::ScopedLock bl(brkLock);
-        brkList.swap(v);
-    }
+    readBreaks(core);
     for (int i = 0; i < 16; ++i) whiteKey[i] = core.keyIndex(0, i);
     for (int i = 0; i < 11; ++i) blackKey[i] = core.keyIndex(1, i);
     core.sync(1);
     coreFrames = 0;
     coreMsDone = 0;
     fifoN = 0;
+    tailN = tailAt = 0;
     clockRunning = false;
     hostWasPlaying = false;
     coreScreenWrites = 0xFFFFFFFFu;
@@ -108,6 +114,7 @@ bool LoafBreakerProcessor::boot()
             skNames.add(core.skName(f, nm, (int) sizeof nm) ? juce::String(nm) : juce::String());
     }
     parseMacros();
+    hostSide->opened(core);
     error.clear();
     ready = true;
     return true;
@@ -187,25 +194,8 @@ void LoafBreakerProcessor::viewEdit(int kind, int op, int a, int b, int c)
     else if (scope.blockSize2 > 0) cmdBuf[scope.startIndex2] = it;
 }
 
-bool LoafBreakerProcessor::viewIfNew(uint32_t& serial, lb_view_t& out)
-{
-    const juce::SpinLock::ScopedLockType sl(dataLock);
-    if (serial == viewSerial)
-        return false;
-    out = viewBuf;
-    serial = viewSerial;
-    return true;
-}
-
-bool LoafBreakerProcessor::bseqIfNew(uint32_t& serial, lb_bseq_t& out)
-{
-    const juce::SpinLock::ScopedLockType sl(dataLock);
-    if (serial == bseqSerial)
-        return false;
-    out = bseqBuf;
-    serial = bseqSerial;
-    return true;
-}
+bool LoafBreakerProcessor::viewIfNew(uint32_t& serial, lb_view_t& out) { return toldGet(tView, serial, out); }
+bool LoafBreakerProcessor::bseqIfNew(uint32_t& serial, lb_bseq_t& out, bool still) { return toldGet(still ? tBseqStill : tBseq, serial, out); }
 
 void LoafBreakerProcessor::step(int op, int a, int b, int c, int d)
 {
@@ -229,11 +219,13 @@ void LoafBreakerProcessor::drainCommands()
         }
     }
     drainX();
+    turnsOut();
     const auto scope = cmdFifo.read(cmdFifo.getNumReady());
     auto run = [this](const CmdItem& it) {
         gesture(it.cmd == CmdKey || (it.cmd == CmdButton && it.a == LB_PLAY) ? 1 : 2);
         if (it.cmd == CmdButton && (it.a == LB_OCTDN || it.a == LB_OCTUP))   // (held, it repeats: one gesture until it is let go)
             heldOct = it.b ? heldOct | 1u << it.a : heldOct & ~(1u << it.a);
+        if (it.cmd == CmdButton && it.a == LB_PLAY && it.b && hostSide->playPressed(core, params.getRawParameterValue("sync")->load() > 0.5f)) return;
         if (it.cmd == CmdButton) core.button(it.a, it.b);
         else if (it.cmd == CmdKey && it.a < 0) core.drumHit(-1 - it.a);   // (a sound heard alone: drumHit)
         else if (it.cmd == CmdKey) core.key(it.a, it.b != 0, it.b > 0 ? it.b : 100);
@@ -269,11 +261,12 @@ void LoafBreakerProcessor::coreMs()
             }
         }
         playingNow = core.playing();
+        if (! playingNow.load()) ahead.stop();
         brkNow = core.get(0);
         if ((coreMsDone / 15u) % 2u == 0u && windows.load() > 0) {   // (30 a second while the window is open: all it shows, worked out elsewhere)
             if (twinState.load() == 1) pushClone(0);
             else if (twinState.load() == 2) {   // (no silent core on this machine: here, as until 0.9.138)
-                serveWindow(core, cmdsDone, true);
+                serveWindow(core, cmdsDone, true, juce::Time::getMillisecondCounterHiRes());
                 if (! playingNow.load()) servePictures(core);
             }
         }
@@ -290,15 +283,75 @@ void LoafBreakerProcessor::produceCore(int n)
         }
         const int m = (int) std::min<uint64_t>((uint64_t) std::min(n, 256), nextMs - coreFrames);
         core.audioEx(chunk.data(), schunk.data(), (uint32_t) m);
+        fm1Ear->mix(core, chunk.data(), schunk.data(), m, coreFrames, isNonRealtime());
+        ahead.mix(coreGen.load(), (int64_t) coreFrames, chunk.data(), schunk.data(), m);
+        float pk[3] = {};                // (KICK, DRUMS, BREAK for the window's levels: the largest since it last looked)
+        for (int i = 0; i < m; ++i)
+            for (int c = 0; c < 3; ++c) pk[c] = juce::jmax(pk[c], std::abs(schunk[(size_t) (3 * i + c)]));
+        for (int c = 0; c < 3; ++c)
+            if (float was = peakStem[c].load(); pk[c] > was && ! peakStem[c].compare_exchange_strong(was, pk[c])) peakStem[c] = pk[c];   // (it looked just now)
+        mwWho[(size_t) (coreFrames / 44u) & 255u] = { pk[0], pk[1], pk[2] };
         std::copy(chunk.begin(), chunk.begin() + 2 * m, fifo.begin() + 2 * fifoN);
         std::copy(schunk.begin(), schunk.begin() + 3 * m, sfifo.begin() + 3 * fifoN);
+        for (int i = 0; tailAt < tailN && i < m; ++i, ++tailAt) {   // (startHere)
+            const float g = 1.0f - (float) (tailAt + 1) / (float) tailN;
+            for (int c = 0; c < 2; ++c) fifo[(size_t) (2 * (fifoN + i) + c)] += g * tail[(size_t) (2 * tailAt + c)];
+            for (int c = 0; c < 3; ++c) sfifo[(size_t) (3 * (fifoN + i) + c)] += g * stail[(size_t) (3 * tailAt + c)];
+        }
         fifoN += m;
         coreFrames += (uint64_t) m;
         n -= m;
     }
 }
 
-void LoafBreakerProcessor::sendMidi(uint32_t pkt) { core.midiIn(pkt); }
+void LoafBreakerProcessor::sendMidi(uint32_t pkt)
+{
+    const uint32_t b = pkt >> 8 & 0xFFu;
+    if (b == 0xF8u) ahead.tick = (uint64_t) ++tickN << 44 | (coreFrames & 0xFFFFFFFFFFFull);
+    else if (b >= 0xFAu) { aheadRt++; ahead.stop(); }   // (it starts again, elsewhere: the loop that plays, until the next beat)
+    core.midiIn(pkt);
+}
+
+void LoafBreakerProcessor::aheadWatch()
+{
+    ahead.live = ! isNonRealtime();
+    ahead.epoch = aheadEpoch();
+    if (! ahead.wanted.load()) { aheadBpm = 0.0f; return; }
+    if (auto* ph = getPlayHead())        // (the DAW's tempo turned while the plugin plays by itself: no tick says it)
+        if (auto pos = ph->getPosition())
+            if (const auto b = pos->getBpm(); b.hasValue() && std::abs((float) *b - aheadBpm) > 0.0f) { if (aheadBpm > 0.0f) aheadRt++; aheadBpm = (float) *b; }
+}
+
+// a sound heard alone from the library or a backup, over the output (a DAW mode's silence too)
+void LoafBreakerProcessor::heardOver(float* l, float* r, int n, float gain)
+{
+    const juce::SpinLock::ScopedTryLockType pl(previewLock);
+    if (! pl.isLocked() || (previewN == 0 && std::abs(previewEase[0]) + std::abs(previewEase[1]) <= 0.0f)) return;
+    const double step = CORE_RATE / hostRate;
+    for (int i = 0; i < n; ++i, previewAt += step) {
+        const auto k = (size_t) previewAt;
+        const auto w = (float) (previewAt - (double) k);
+        for (int c = 0; c < 2; ++c) {
+            const float a = k < previewN ? preview[2 * k + (size_t) c] : 0.0f, b = k + 1 < previewN ? preview[2 * k + 2 + (size_t) c] : 0.0f;
+            previewWas[c] = a + (b - a) * w;
+            if (float* o = c == 0 ? l : r) o[i] += (previewWas[c] + previewEase[c]) * gain;
+            previewEase[c] = std::abs(previewEase[c]) < 1.0e-5f ? 0.0f : previewEase[c] * 0.975f;
+        }
+    }
+    if (previewAt >= (double) previewN) previewN = 0;
+}
+
+// (28 Dec 2026) The core hears a START when its next block of 256 begins, up to 7 ms after it, and takes some beats to catch up. So that its bar 1 is on the
+// DAW's line, the block it is in ends here: the rest of it, worked out already, fades out over the new one
+void LoafBreakerProcessor::startHere()
+{
+    const auto gone = (uint32_t) (((uint64_t) BOOT_MS * 441u / 10u + coreFrames) % CORE_BLOCK);
+    tailN = tailAt = 0;
+    if (gone == 0) return;
+    core.audioEx(tail.data(), stail.data(), CORE_BLOCK - gone);
+    coreFrames += CORE_BLOCK - gone;
+    tailN = (int) (CORE_BLOCK - gone);
+}
 
 // (9 Dec 2026) the host's slice and drum notes going into the core: marked, so the core's own report of them (lb_perf_out)
 // is not sent back to the DAW (a clip recorded from the VST's output and played into it would come out twice)
@@ -344,6 +397,7 @@ void LoafBreakerProcessor::perfDrain(int from, int until, double ratio)
 // ---- the FM-1 as the controller (Fm1Ctl.h says the messages) ----
 void LoafBreakerProcessor::setController(bool on)
 {
+    if (on && fm1Live && fm1Live->isOn()) fm1Live->off();   // (one or the other: it silences the FM-1)
     ctlWant = on;
     ui::settings().getUserSettings()->setValue("fm1ctl", on);
     if (on)
@@ -363,7 +417,7 @@ void LoafBreakerProcessor::ctlApply(uint32_t msg)
         if (a < 14) {                    // a button (LB_* = B_*)
             gesture(a == LB_PLAY ? 1 : 2);
             if (a == LB_OCTDN || a == LB_OCTUP) heldOct = down ? heldOct | 1u << a : heldOct & ~(1u << a);
-            core.button(a, down ? 1 : 0);
+            if (! (a == LB_PLAY && down && hostSide->playPressed(core, params.getRawParameterValue("sync")->load() > 0.5f))) core.button(a, down ? 1 : 0);
             if (down) { fm1EvKind = 1; fm1EvIdx = a; fm1EvD = 0; fm1EvN++; }
             ctlBtns = down ? ctlBtns.load() | 1u << a : ctlBtns.load() & ~(1u << a);
         } else if (a >= 16 && a < 43) {  // a key, F3 .. G5
@@ -460,7 +514,7 @@ void LoafBreakerProcessor::hostClock(int numSamples, juce::MidiBuffer& out)
     // (3 Dec 2026, FLEXOR: "sur ableton mac le bpm ne se synchronise pas et ne s'actualise pas correctement"): the
     // host's tempo itself, every block, playing or stopped; the core no longer measures it from the clock's ticks
     if (pos->getBpm().hasValue() && core.hostTempo != nullptr)
-        core.hostTempo((float) bpm);
+        core.hostTempo((float) bpm), hostBpm = (float) bpm;
     const auto ppqOpt = pos->getPpqPosition();
     if (! playing || ! ppqOpt.hasValue()) {
         if (clockRunning || hostWasPlaying)
@@ -493,11 +547,13 @@ void LoafBreakerProcessor::hostClock(int numSamples, juce::MidiBuffer& out)
     }
 }
 
-void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+void LoafBreakerProcessor::block(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, bool bypassed)
 {
     juce::ScopedNoDenormals noDenormals;
     const int n = buffer.getNumSamples();
     buffer.clear();
+    std::optional<juce::ScopedLock> whole;   // (a render: nobody listens, and no block may be missing from the file)
+    if (isNonRealtime()) whole.emplace(lock);
     const juce::ScopedTryLock sl(lock);
     if (! sl.isLocked() || ! ready || ! core.loaded()) {
         midi.clear();                    // (9 Dec 2026: the VST gives MIDI out now: the host's own never handed back)
@@ -506,11 +562,17 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     lastAudioMs = juce::Time::getMillisecondCounterHiRes();
     drainCommands();
     events.clear();
-    if (params.getRawParameterValue("sync")->load() > 0.5f)
-        hostClock(n, events);
-    else if (core.hostTempo != nullptr)
-        core.hostTempo(0.0f);            // (SYNC off: the VST's own tempo)
-    core.sync(params.getRawParameterValue("sync")->load() > 0.5f);
+    const bool synced = params.getRawParameterValue("sync")->load() > 0.5f, asBefore = hostSide->asBefore();
+    const bool pressed = hostSide->look(n, hostRate, getPlayHead());   // (where the DAW is in this block)
+    if (! asBefore) {
+        if (pressed) loudResetWanted = true;
+        hostSide->clock(core, synced, events);
+    } else {
+        if (synced) hostClock(n, events);
+        else core.hostTempo(0.0f), hostBpm = 0.0f;       // (SYNC off: the VST's own tempo)
+        hostSide->sayDoing(synced, hostWasPlaying, clockRunning);
+    }
+    core.sync(synced);
     if (core.skSet != nullptr)           // (3 Dec 2026) the macros: a host value moved, its function moved there
         for (int i = 0; i < NMACRO; ++i) {
             const int fn = macroFn[i].load();
@@ -529,6 +591,7 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
                 extDone++;
             }
         }
+    hostSide->settings(core, n * 1000.0 / hostRate);
     const bool ctlOn = ctlWant.load();
     float dawTo = 1.0f;                  // (DAW mode: the gate, worked out before the host's MIDI is taken)
     if (params.getRawParameterValue("daw")->load() > 0.5f) {
@@ -540,6 +603,7 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
                 if (auto q = pos->getPpqPosition()) ppq = *q;
             }
         bool note = false;
+        if (! asBefore) dawLines += hostSide->barLines();
         for (const auto m : midi) {
             const auto& msg = m.getMessage();
             if (msg.isNoteOn() && ! (ctlOn && msg.getChannel() == 16)) note = true;
@@ -551,10 +615,13 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
                 dawGate = true;
                 dawLastPpq = ppq;
                 dawSince = 0;
+                dawLines = 0;
             } else if (dawGate) {
                 dawSince += n;
                 // off at the bar line once a whole bar has passed without a note (no position: two seconds)
-                if (ppq >= 0.0 && dawLastPpq >= 0.0 ? ppq >= (std::floor(dawLastPpq / 4.0) + 2.0) * 4.0 : dawSince > (int64_t) (2.0 * hostRate))
+                // (28 Dec 2026: its own bars, 3/4 and the others, counted: the DAW's loop going back is on its way too)
+                if (! asBefore && ppq >= 0.0 ? dawLines >= 2
+                    : ppq >= 0.0 && dawLastPpq >= 0.0 ? ppq >= (std::floor(dawLastPpq / 4.0) + 2.0) * 4.0 : dawSince > (int64_t) (2.0 * hostRate))
                     dawGate = false;
             }
             dawTo = dawGate ? 1.0f : 0.0f;
@@ -572,9 +639,11 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             continue;                    // (channel 16 is the FM-1's while it plays the VST: never notes)
         }
         events.addEvent(m.getMessage(), m.samplePosition);
+        if (! asBefore) hostSide->note(d, m.getMessage().getRawDataSize(), m.samplePosition, events);
     }
     midi.clear();
     ctlServe();
+    aheadWatch();
 
     const double ratio = CORE_RATE / hostRate;
     float* outL = buffer.getWritePointer(0);
@@ -595,12 +664,15 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     while (done < n) {
         // the events due now, to the core; then the samples up to the next one
         int until = n;
+        bool begins = false;
         while (it != events.cend() && (*it).samplePosition <= done) {
             const auto msg = (*it).getMessage();
             const auto* d = msg.getRawData();
             const int len = msg.getRawDataSize();
-            if (len >= 1 && d[0] >= 0xF8)
+            if (len >= 1 && d[0] >= 0xF8) {
+                if ((d[0] == 0xFA || d[0] == 0xFC) && ! asBefore) { begins = true; startHere(); }
                 sendMidi(pktRT(d[0]));
+            }
             else if (len >= 2 && d[0] >= 0x80 && d[0] < 0xF0) {
                 if (len > 2 && (d[0] & 0xE0) == 0x80) echoNote(d[0], d[1], d[2]);
                 extDone++;
@@ -609,6 +681,7 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             }
             ++it;
         }
+        if (begins) coreMs();            // (its START, its STOP heard now, before its next block)
         if (it != events.cend())
             until = juce::jmax(done + 1, (*it).samplePosition);
         // (26 Nov 2026, FLEXOR: "compatible avec Ableton et FL Studio": FL Studio, among others, may hand a block longer
@@ -670,21 +743,18 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
                 b.copyFrom(1, 0, b, 0, 0, n);
             }
         }
-    {                                    // a kick heard from the library or a backup, over it
-        const juce::SpinLock::ScopedTryLockType pl(previewLock);
-        if (pl.isLocked() && previewN > 0) {
-            const double step = CORE_RATE / hostRate;
-            for (int i = 0; i < n && previewAt < (double) previewN; ++i, previewAt += step) {
-                const size_t k = (size_t) previewAt;
-                outL[i] += preview[2 * k] * gain;
-                if (outR) outR[i] += preview[2 * k + 1] * gain;
-            }
-            if (previewAt >= (double) previewN) previewN = 0;
+    heardOver(outL, outR, n, gain);
+    if (bypassed || bypGain != 1.0f) {
+        const float to = bypassed ? 0.0f : 1.0f, st = (float) (1.0 / (0.005 * hostRate));
+        for (int i = 0; i < n; ++i) {
+            bypGain += juce::jlimit(-st, st, to - bypGain);
+            for (int c = 0; c < buffer.getNumChannels(); ++c) buffer.getWritePointer(c)[i] *= bypGain;
         }
     }
     {                                    // the meters and the scope
         float pl = 0.0f, pr = 0.0f;
         int at = scopeAt.load();
+        mwStep = CORE_RATE / hostRate, mwPos = (double) coreFrames - mwStep * n;
         for (int i = 0; i < n; ++i) {
             const float a = outL[i], b = outR ? outR[i] : a;
             pl = juce::jmax(pl, std::abs(a));
@@ -707,7 +777,7 @@ void LoafBreakerProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     while (core.midiOut(&pkt))           // (the core's MIDI out: not passed on yet)
         ;
     // (9 Dec 2026) what the player played, out to the DAW: Ableton records it on a MIDI track whose MIDI From is this one
-    midi.addEvents(perfMidi, 0, n, 0);
+    if (! bypassed) midi.addEvents(perfMidi, 0, n, 0);
     perfMidi.clear();
     hostSamples += n;
     gestureTick();
@@ -736,14 +806,17 @@ void LoafBreakerProcessor::idlePump()
         fifoN = 0;
     }
     drainCommands();
+    ahead.epoch = aheadEpoch();
     ctlServe();
     const int frames = juce::jlimit(0, 44100 / 4, (int) ((now - idleFrom) * CORE_RATE / 1000.0));
     idleFrom += frames * 1000.0 / CORE_RATE;
+    hostSide->settings(core, frames * 1000.0 / CORE_RATE);
     int left = frames;
     while (left > 0) {                   // (the sound drawn and dropped, in pieces the FIFO holds)
         const int m = juce::jmin(left, 256);
         produceCore(m);
         const float g = params.getRawParameterValue("volume")->load();
+        mwStep = 1.0, mwPos = (double) coreFrames - m;
         for (int i = 0; i < m; ++i)      // (no audio running: the Master's waveform all the same, as the core plays)
             mwFeed(0.5f * (fifo[(size_t) (2 * i)] + fifo[(size_t) (2 * i + 1)]) * g);
         fifoN = 0;
@@ -756,25 +829,9 @@ void LoafBreakerProcessor::idlePump()
     runJob();
 }
 
-bool LoafBreakerProcessor::modelIfNew(uint32_t& serial, lb_model_t& out)
-{
-    const juce::SpinLock::ScopedLockType sl(dataLock);
-    if (serial == modelSerial)
-        return false;
-    out = modelBuf;
-    serial = modelSerial;
-    return true;
-}
+bool LoafBreakerProcessor::modelIfNew(uint32_t& serial, lb_model_t& out, bool still) { return toldGet(still ? tModelStill : tModel, serial, out); }
 
-bool LoafBreakerProcessor::keyKnobsIfNew(uint32_t& serial, lb_keyknobs_t& out)
-{
-    const juce::SpinLock::ScopedLockType sl(dataLock);
-    if (serial == kkSerial)
-        return false;
-    out = kkBuf;
-    serial = kkSerial;
-    return true;
-}
+bool LoafBreakerProcessor::keyKnobsIfNew(uint32_t& serial, lb_keyknobs_t& out) { return toldGet(tKey, serial, out); }
 
 void LoafBreakerProcessor::keyKnobTurn(int black, int i, int k, int d)
 {
@@ -834,9 +891,9 @@ bool LoafBreakerProcessor::takeOptions(int id, lb_opts_t& out)
 bool LoafBreakerProcessor::tracksIfNew(uint32_t& serial, std::vector<lb_track_t>& out)
 {
     const juce::SpinLock::ScopedLockType sl(dataLock);
-    if (serial == tracksSerial) return false;
-    out.assign(tracksBuf, tracksBuf + 8);
-    serial = tracksSerial;
+    if (serial == tTracks.n) return false;
+    out.assign(tTracks.v.t, tTracks.v.t + 8);
+    serial = tTracks.n;
     return true;
 }
 
@@ -848,23 +905,32 @@ void LoafBreakerProcessor::trackWrite(const lb_track_t& t)
     trackPending = (uint8_t) (trackPending | 1 << i);
 }
 
-bool LoafBreakerProcessor::seqIfNew(uint32_t& serial, lb_seq_t& out)
+bool LoafBreakerProcessor::seqIfNew(uint32_t& serial, lb_seq_t& out, bool still) { return toldGet(still ? tSeqStill : tSeq, serial, out); }
+bool LoafBreakerProcessor::beatIfNew(uint32_t& serial, Beat& out) { return toldGet(tBeat, serial, out); }
+bool LoafBreakerProcessor::chainsIfNew(uint32_t& serial, lb_chains_t& out) { return toldGet(tChains, serial, out); }
+bool LoafBreakerProcessor::dropIfNew(uint32_t& serial, lb_drop_t& out) { return toldGet(tDrop, serial, out); }
+bool LoafBreakerProcessor::kkeysIfNew(uint32_t& serial, lb_kkeys_t& out) { return toldGet(tKKeys, serial, out); }
+bool LoafBreakerProcessor::lookIfNew(uint32_t& serial, lb_look_t& out) { return toldGet(tLook, serial, out); }
+bool LoafBreakerProcessor::eqIfNew(int what, uint32_t& serial, EqCurve& out) { return toldGet(tEq[juce::jlimit(0, 2, what)], serial, out); }
+bool LoafBreakerProcessor::fnsIfNew(uint32_t& serial, Fns& out) { return toldGet(tFns, serial, out); }
+bool LoafBreakerProcessor::pageIfNew(int kind, uint32_t& serial, lb_view_t& out) { return toldGet(tPage[juce::jlimit(1, 8, kind) - 1], serial, out); }
+bool LoafBreakerProcessor::shaperIfNew(uint32_t& serial, Shaper& out) { return toldGet(tShaper, serial, out); }
+bool LoafBreakerProcessor::ownsIfNew(uint32_t& serial, uint8_t* out)
 {
     const juce::SpinLock::ScopedLockType sl(dataLock);
-    if (serial == seqSerial)
-        return false;
-    out = seqBuf;
-    serial = seqSerial;
+    if (serial == tOwns.n) return false;
+    std::memcpy(out, tOwns.v.b, sizeof tOwns.v.b);
+    serial = tOwns.n;
     return true;
 }
 
 bool LoafBreakerProcessor::patternsIfNew(uint32_t& serial, uint8_t* out)
 {
     const juce::SpinLock::ScopedLockType sl(dataLock);
-    if (serial == patsSerial)
+    if (serial == tPats.n)
         return false;
-    std::memcpy(out, patsBuf, sizeof patsBuf);
-    serial = patsSerial;
+    std::memcpy(out, tPats.v.b, sizeof tPats.v.b);
+    serial = tPats.n;
     return true;
 }
 
@@ -884,6 +950,8 @@ void LoafBreakerProcessor::meters(float& l, float& r)
     r = peakR.exchange(0.0f);
 }
 
+void LoafBreakerProcessor::stemMeters(float* kdb) { for (int c = 0; c < 3; ++c) kdb[c] = peakStem[c].exchange(0.0f); }
+
 void LoafBreakerProcessor::mwFeed(float x)   // (a column every mwLen samples: its extremes, its three bands' energy)
 {
     mwLp1 += (x - mwLp1) * 0.026f;       // (~200 Hz at 48 kHz)
@@ -894,7 +962,11 @@ void LoafBreakerProcessor::mwFeed(float x)   // (a column every mwLen samples: i
     mwAcc.lo += mwLp1 * mwLp1;
     mwAcc.mi += (mwLp2 - mwLp1) * (mwLp2 - mwLp1);
     mwAcc.hi += (x - mwLp2) * (x - mwLp2);
+    mwPos += mwStep;
     if (++mwN >= mwLen) {
+        for (int64_t q = (int64_t) (juce::jmax(mwFrom, mwPos - 44.0 * 200.0) / 44.0), e = (int64_t) (mwPos / 44.0); q <= e; ++q)   // (what sounded in it: a few milliseconds)
+            for (int c = 0; q >= 0 && c < 3; ++c) mwAcc.who[c] = juce::jmax(mwAcc.who[c], mwWho[(size_t) q & 255u][(size_t) c]);
+        mwFrom = mwPos;
         const float k = 1.0f / (float) mwN;
         MwCol c = mwAcc;
         c.lo = std::sqrt(c.lo * k), c.mi = std::sqrt(c.mi * k), c.hi = std::sqrt(c.hi * k);
@@ -952,9 +1024,28 @@ std::vector<LoafBreakerProcessor::BreakInfo> LoafBreakerProcessor::breaks()
     return brkList;
 }
 
+void LoafBreakerProcessor::readBreaks(Core& c)
+{
+    std::vector<BreakInfo> v;
+    const auto& idx = Core::breakIndex();
+    const int n = c.breaks();
+    for (int i = 0; i < n; ++i) {
+        char t[32] = {};
+        c.breakName(i, t, sizeof t);
+        BreakInfo b { juce::String(t).trim(), "MY BREAKS", {} };   // (not in the index: the player's own)
+        auto it = idx.find(b.name);
+        if (it != idx.end()) { b.cat = it->second.first; b.title = it->second.second; }
+        ownBreaks->tell(i, b.name, b.cat, b.title);
+        v.push_back(b);
+    }
+    nBreaks = n;
+    const juce::ScopedLock bl(brkLock);
+    brkList.swap(v);
+}
+
 int LoafBreakerProcessor::breakNow() { return ready ? brkNow.load() : -1; }
 
-void LoafBreakerProcessor::breakGo(int i) { send(CmdBreak, 0, i); }
+void LoafBreakerProcessor::breakGo(int i) { if (i != breakNow()) askedAt.store(juce::Time::getMillisecondCounterHiRes()), askedBreak.store(i); send(CmdBreak, 0, i); }
 
 juce::StringArray LoafBreakerProcessor::playlist()
 {
@@ -977,7 +1068,8 @@ void LoafBreakerProcessor::breakStep(int dir)
         for (int i = 0; i < (int) all.size(); ++i)
             if (all[(size_t) i].name == n) { order.push_back(i); break; }
     if (order.empty())
-        for (int i = 0; i < (int) all.size(); ++i) order.push_back(i);
+        for (int i = 0; i < (int) all.size(); ++i) if (all[(size_t) i].name.isNotEmpty()) order.push_back(i);
+    if (order.empty()) return;
     int at = -1;
     for (int k = 0; k < (int) order.size(); ++k) if (order[(size_t) k] == now) at = k;
     const int m = (int) order.size();
@@ -985,7 +1077,7 @@ void LoafBreakerProcessor::breakStep(int dir)
     breakGo(order[(size_t) next]);
 }
 
-juce::AudioProcessorEditor* LoafBreakerProcessor::createEditor() { return new LoafBreakerEditor(*this); }
+juce::AudioProcessorEditor* LoafBreakerProcessor::createEditor() { return new win::Editor(*this); }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new LoafBreakerProcessor(); }
 
@@ -1019,76 +1111,185 @@ void LoafBreakerProcessor::macroPoll()   // (message thread) a read value handed
         }
 }
 
-// ---- mode X (8 Dec 2026): any setting by its address: turned in the core that plays, read in the silent one (serveWindow) ----
-void LoafBreakerProcessor::drainX()
+// ---- any setting by its address (8 Dec 2026): turned in the core that plays, read in the silent one (serveWindow) ----
+static bool sameAd(const lb_xaddr_t& a, const lb_xaddr_t& b) { return std::memcmp(&a, &b, sizeof a) == 0; }
+
+bool LoafBreakerProcessor::XOrders::add(const XOp& x)
 {
-    const juce::SpinLock::ScopedTryLockType tl(xLock);
-    if (! tl.isLocked() || xNops == 0) return;
-    gesture(2);
-    for (int i = 0; i < xNops; ++i) {
-        const XOp& o = xOps[i];
-        if (o.detents) core.xTurn(o.a, o.knob, o.n, nullptr);
-        else core.xStep(o.a, o.knob, o.n, nullptr);
+    for (int i = n; --i >= 0;) {
+        XOp& w = o[(size_t) i];
+        if (w.knob == x.knob && sameAd(w.a, x.a)) {
+            if (x.abs) {
+                const int32_t late = x.abs == 2 ? w.steps : 0;   // (picks in a row: the values between the first and the last)
+                w = x;
+                w.steps += late;
+            }
+            else {
+                w.steps = juce::jlimit(-2000, 2000, w.steps + x.steps);
+                w.dets = juce::jlimit(-2000, 2000, w.dets + x.dets);
+            }
+            return true;
+        }
+        if (w.knob >= 4 || x.knob >= 4) break;   // (another effect, another memory: what the knobs after it are for isn't what those before it were)
     }
-    xNops = 0;
+    if (n >= XMAX) return false;
+    o[(size_t) n++] = x;
+    return true;
 }
 
-void LoafBreakerProcessor::xWant(const std::vector<lb_xaddr_t>& ads)
+void LoafBreakerProcessor::XOrders::drop(int k)
+{
+    n -= k;
+    if (k > 0 && n > 0) std::memmove(static_cast<void*>(o.data()), o.data() + k, sizeof(XOp) * (size_t) n);
+}
+
+// (28 Dec 2026) the audio thread's: what the window asked, taken in a moment, then done for at most about 0.15 ms a block, the rest at the next ones:
+// a knob sent from end to end is a hundred turns of the firmware's own code, 2 us each
+void LoafBreakerProcessor::drainX()
+{
+    {
+        const juce::SpinLock::ScopedTryLockType tl(xLock);
+        if (tl.isLocked() && xWait.n > 0) {
+            int k = 0;
+            while (k < xWait.n && k < 64 && xRun.add(xWait.o[(size_t) k])) ++k;
+            xWait.drop(k);
+        }
+    }
+    if (xRun.n == 0) return;
+    gesture(2);
+    static constexpr int MOST = 32;      // (turned at once: 60 us)
+    const auto until = juce::Time::getHighResolutionTicks() + juce::Time::secondsToHighResolutionTicks(0.00015);
+    int done = 0;
+    while (done < xRun.n && juce::Time::getHighResolutionTicks() < until) {
+        XOp& o = xRun.o[(size_t) done];
+        if (o.abs == 1) {
+            lb_xknob_t at {};
+            const int r = core.xPut(o.a, o.knob, o.to, MOST, &at);
+            // (28 Dec 2026: LEVEL goes by 2 %: from 15 its gauge comes to 65, never to the 66 asked in its list, reached from its other end: looked for then)
+            if (r == 1 && o.val[0] != 0 && std::strcmp(at.val, o.val) != 0) o.abs = 2;
+            else if (r != 0 || ++o.turns > 60) o.abs = 0;   // (0: not there yet; never there: the others' turn)
+        } else if (o.abs == 2) {
+            if (core.xPick(o.a, o.knob, o.val, nullptr) == 1) o.steps = 0;
+            o.abs = 0;
+        } else if (o.steps != 0) {
+            const int m = juce::jlimit(-MOST / 2, MOST / 2, o.steps);
+            o.steps = core.xStep(o.a, o.knob, m, nullptr) == std::abs(m) ? o.steps - m : 0;   // (less: the end of its list)
+        } else {
+            const int m = juce::jlimit(-MOST, MOST, o.dets);
+            if (m != 0) core.xTurn(o.a, o.knob, m, nullptr);
+            o.dets -= m;
+        }
+        if (o.abs == 0 && o.steps == 0 && o.dets == 0) ++done;
+    }
+    xRun.drop(done);
+}
+
+// (28 Dec 2026) LIVE's: what the core has noted of its knobs' turns since the last block, handed over (nothing waited for)
+void LoafBreakerProcessor::turnsOut()
+{
+    const bool w = turnsWanted.load(std::memory_order_relaxed);
+    if (! w && ! turnsOn) return;
+    lb_xrun_t r[64];
+    int lost = 0;
+    const int n = core.xRuns(r, 64, &lost);
+    if (w && turnsOn) {                  // (those of before it was wanted: not its own)
+        const auto s = turnFifo.write(n);
+        for (int i = 0; i < s.blockSize1; ++i) turnBuf[(size_t) (s.startIndex1 + i)] = r[i];
+        for (int i = 0; i < s.blockSize2; ++i) turnBuf[(size_t) (s.startIndex2 + i)] = r[s.blockSize1 + i];
+        if (lost || s.blockSize1 + s.blockSize2 < n) turnsGone = true;
+    }
+    turnsOn = w;
+}
+int LoafBreakerProcessor::turnsRead(lb_xrun_t* out, int max, bool& gone)
+{
+    gone = turnsGone.exchange(false);
+    const auto s = turnFifo.read(juce::jmin(max, turnFifo.getNumReady()));
+    for (int i = 0; i < s.blockSize1; ++i) out[i] = turnBuf[(size_t) (s.startIndex1 + i)];
+    for (int i = 0; i < s.blockSize2; ++i) out[s.blockSize1 + i] = turnBuf[(size_t) (s.startIndex2 + i)];
+    return s.blockSize1 + s.blockSize2;
+}
+
+void LoafBreakerProcessor::xOrder(const XOp& x)
+{
+    const juce::SpinLock::ScopedLockType sl(xLock);
+    xWait.add(x);
+}
+void LoafBreakerProcessor::xStep(lb_xaddr_t a, int knob, int steps) { if (steps != 0) xOrder({ a, (int8_t) knob, 0, 0.0f, {}, steps, 0 }); }
+void LoafBreakerProcessor::xTurn(lb_xaddr_t a, int knob, int detents) { if (detents != 0) xOrder({ a, (int8_t) knob, 0, 0.0f, {}, 0, detents }); }
+void LoafBreakerProcessor::xPut(lb_xaddr_t a, int knob, float to, const juce::String& val)
+{
+    XOp o { a, (int8_t) knob, 1, juce::jlimit(0.0f, 1.0f, to), {}, 0, 0 };
+    val.copyToUTF8(o.val, sizeof o.val);
+    xOrder(o);
+}
+void LoafBreakerProcessor::xPick(lb_xaddr_t a, int knob, const juce::String& val, int steps)
+{
+    XOp o { a, (int8_t) knob, 2, 0.0f, {}, steps, 0 };
+    val.copyToUTF8(o.val, sizeof o.val);
+    xOrder(o);
+}
+
+void LoafBreakerProcessor::xWant(const std::vector<lb_xaddr_t>& ads, bool says)
 {
     const juce::SpinLock::ScopedLockType sl(xLock);
     xN = juce::jmin((int) ads.size(), XMAX);
     for (int i = 0; i < xN; ++i) xAds[i] = ads[(size_t) i];
+    xSayOn = says;
+    xNew = xSayNew = true;
 }
 
 bool LoafBreakerProcessor::xIfNew(uint32_t& serial, std::vector<lb_xknob_t>& out)
 {
     const juce::SpinLock::ScopedLockType sl(xLock);
-    if (serial == xSerial) return false;
+    if (serial == xSerial || xNew) return false;
     out.assign(xVals, xVals + xN * 4);
     serial = xSerial;
     return true;
 }
 
-void LoafBreakerProcessor::xStep(lb_xaddr_t a, int knob, int steps)
+bool LoafBreakerProcessor::xSaysIfNew(uint32_t& serial, std::vector<lb_xsay_t>& out)
 {
     const juce::SpinLock::ScopedLockType sl(xLock);
-    if (steps == 0) return;
-    if (xNops > 0 && ! xOps[xNops - 1].detents && std::memcmp(&xOps[xNops - 1].a, &a, sizeof a) == 0
-        && xOps[xNops - 1].knob == knob) {   // (a drag's steps merged)
-        xOps[xNops - 1].n = (int16_t) juce::jlimit(-400, 400, xOps[xNops - 1].n + steps);
-        return;
-    }
-    if (xNops >= 64) return;
-    xOps[xNops++] = { a, (int8_t) knob, (int16_t) juce::jlimit(-400, 400, steps), 0 };
+    if (serial == xSaySerial || xSayNew) return false;
+    out.assign(xSays, xSays + xN);
+    serial = xSaySerial;
+    return true;
 }
 
-void LoafBreakerProcessor::xTurn(lb_xaddr_t a, int knob, int detents)
+int LoafBreakerProcessor::xAsk(lb_xaddr_t a, int knob, uint8_t what)
 {
     const juce::SpinLock::ScopedLockType sl(xLock);
-    if (detents == 0 || xNops >= 64) return;
-    xOps[xNops++] = { a, (int8_t) knob, (int16_t) juce::jlimit(-400, 400, detents), 1 };
-}
-
-int LoafBreakerProcessor::xAskOptions(lb_xaddr_t a, int knob)
-{
-    const juce::SpinLock::ScopedLockType sl(xLock);
-    if (xNasks >= 8) return -1;
+    if (xNasks >= XASKS) return -1;
     XAsk& q = xAsks[xNasks++];
-    q.id = xNextAsk++;
-    q.a = a;
-    q.knob = knob;
-    xAnswers[q.id % 8].id = -1;
+    q = { xNextAsk++, a, knob, what };
+    xAnswers[q.id % XASKS].id = -1;
     return q.id;
 }
+int LoafBreakerProcessor::xAskList(lb_xaddr_t a, int knob) { return xAsk(a, knob, AskList); }
+int LoafBreakerProcessor::xAskSay(lb_xaddr_t a, int knob) { return xAsk(a, knob, AskSay); }
+int LoafBreakerProcessor::xAskEffects(lb_xaddr_t a) { return xAsk(a, 4, AskEffects); }
 
-bool LoafBreakerProcessor::xTakeOptions(int id, lb_opts_t& out)
+bool LoafBreakerProcessor::xTakeList(int id, lb_xlist_t& out)
 {
     const juce::SpinLock::ScopedLockType sl(xLock);
-    auto& r = xAnswers[id % 8];
+    auto& r = xAnswers[id % XASKS];
     if (r.id != id) return false;
     r.id = -1;
-    if (! r.ok) { out.n = 0; return true; }
-    out = r.o;
+    if (r.ok) out = r.l; else out.o.n = 0;
+    return true;
+}
+
+bool LoafBreakerProcessor::xTakeSay(int id, juce::String& out)
+{
+    char t[sizeof XAnswer::say] {};
+    {
+        const juce::SpinLock::ScopedLockType sl(xLock);
+        auto& r = xAnswers[id % XASKS];
+        if (r.id != id) return false;
+        r.id = -1;
+        if (r.ok) std::memcpy(t, r.say, sizeof t);
+    }
+    out = juce::String::fromUTF8(t);
     return true;
 }
 
@@ -1101,14 +1302,5 @@ bool LoafBreakerProcessor::xParts(int what, std::vector<lb_xpart_t>& out)
         return false;
     }
     out.assign(xPartBuf[what], xPartBuf[what] + xPartN[what]);
-    return true;
-}
-
-bool LoafBreakerProcessor::xRolesIfNew(uint32_t& serial, lb_view_t& out)
-{
-    const juce::SpinLock::ScopedLockType sl(xLock);
-    if (serial == xRoleSerial) return false;
-    out = xRoleBuf;
-    serial = xRoleSerial;
     return true;
 }

@@ -101,16 +101,26 @@ Each tab of the FM-1's KICK menu as one page: PRESET, ATTACK, BODY, TAIL, DIST, 
 
 ## Install
 
-1. **Download** the latest `LOAF-BREAKER-VST-…-Windows.zip` or `…-Mac.zip` from [Releases](../../releases/latest). The
-   plugin has numbers of its own; each release's title says which of the FM-1's firmwares is inside.
-2. **Windows**: copy `VST3\LOAF BREAKER.vst3` (the whole folder) into `C:\Program Files\Common Files\VST3\`, then
-   rescan your plugins. The Standalone `.exe` runs on its own (not signed: *More info › Run anyway*).
-3. **Mac**: unzip, run `xattr -cr` on the unzipped folder once (not notarized by Apple), then copy the `.vst3` into
-   `~/Library/Audio/Plug-Ins/VST3/` and the `.component` (AU) into `~/Library/Audio/Plug-Ins/Components/`. Details in
-   the zip's README.txt.
-4. Load **LOAF BREAKER** (by FLEXOR) on a MIDI track and press play in your DAW.
+From [Releases](../../releases/latest); the plugin has numbers of its own, each release's title says which of the FM-1's
+firmwares is inside.
+
+- **Windows 10 and 11**: `LOAF-BREAKER-VST-…-Windows-Setup.exe`. The plugin (VST3), and the program that runs without a
+  DAW if you want it; for everybody on the PC, or only for you without an administrator (some DAWs don't look there).
+- **Mac**, macOS 11 or later, Apple Silicon and Intel: `LOAF-BREAKER-VST-…-Mac.pkg`. VST3, AU and the program without a
+  DAW, for everybody on the Mac or only for you.
+- Then scan your plugins again and load **LOAF BREAKER** (by FLEXOR) on a MIDI track.
+
+An update takes the older one's place, one copied by hand too. To take it off: Windows' list of apps, or the uninstaller in
+Applications › LOAF BREAKER on a Mac. Your kicks, presets, projects and settings are never touched.
+
+**It is free and not signed**, so your system asks the first time. Windows: *More info*, then *Run anyway* (Smart App
+Control, on some Windows 11 PCs, doesn't let it through). macOS: it refuses; open *System Settings › Privacy & Security*,
+scroll down, *Open Anyway*. `SHA256SUMS.txt` is there to check a file.
+
+By hand: the `.zip` files, their README.txt says where each thing goes.
 
 ## Credits
 
 LOAF BREAKER by FLEXOR, after [CHOPPAH](https://github.com/profikid/fm1-break-choppah) (Laurens Profittlich), on
-fm1-base (Charles Vestal), MPL-2.0. The plugin uses [JUCE](https://juce.com). Barlow Condensed (OFL).
+fm1-base (Charles Vestal), MPL-2.0. The plugin uses [JUCE](https://juce.com). Barlow Condensed (OFL). Every
+licence in full: [dist/THIRD-PARTY.txt](dist/THIRD-PARTY.txt), in every package too.

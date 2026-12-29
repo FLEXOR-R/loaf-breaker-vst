@@ -1,0 +1,8 @@
+// made by plugin/CMakeLists.txt: what this build is (About.h says it)
+#pragma once
+#define LB_NAME "@LB_NAME@"
+#define LB_NUMBER "@LB_NUMBER@"
+#define LB_TEST "@LB_TEST@"
+#define LB_BUILD "@LB_BUILD@"
+#define LB_FIRMWARE "@LB_FIRMWARE@"
+#define LB_SOURCE "@LB_SOURCE@"

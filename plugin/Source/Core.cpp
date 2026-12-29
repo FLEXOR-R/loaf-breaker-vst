@@ -59,9 +59,23 @@ const std::map<juce::String, std::pair<juce::String, juce::String>>& Core::break
     return idx;
 }
 
+void Core::give(Bank b)
+{
+    bank(static_cast<const uint8_t*>(b->getData()), (uint32_t) b->getSize());
+    bankHeld = std::move(b);
+}
+
+bool Core::swapTo(Bank& b)
+{
+    if (! bankSwap(static_cast<const uint8_t*>(b->getData()), (uint32_t) b->getSize())) return false;
+    std::swap(bankHeld, b);
+    return true;
+}
+
 void Core::unload()
 {
     lib.reset();
+    bankHeld.reset();
     if (copy.existsAsFile())
         copy.deleteFile();
     copy = juce::File();
@@ -102,11 +116,20 @@ bool Core::load(juce::String& error)
     LB_FN(flashSet, "lb_flash_set") LB_FN(save, "lb_save") LB_FN(sync, "lb_sync") LB_FN(hostTempo, "lb_host_tempo") LB_FN(skN, "lb_sk_n") LB_FN(skName, "lb_sk_name") LB_FN(skGet, "lb_sk_get") LB_FN(skSet, "lb_sk_set") LB_FN(bank, "lb_bank")
     LB_FN(breaks, "lb_breaks") LB_FN(fm1Export, "lb_fm1_export") LB_FN(fm1ExportFor, "lb_fm1_export_for") LB_FN(fm1Edition, "lb_fm1_edition") LB_FN(edition, "lb_edition")
     LB_FN(model, "lb_model") LB_FN(wave, "lb_wave") LB_FN(keyIndex, "lb_key_index") LB_FN(fm1Import, "lb_fm1_import") LB_FN(fm1List, "lb_fm1_list") LB_FN(fm1Diff, "lb_fm1_diff") LB_FN(fm1Put, "lb_fm1_put") LB_FN(fm1Take, "lb_fm1_take") LB_FN(breakName, "lb_break_name") LB_FN(get, "lb_get") LB_FN(breakGo, "lb_break_go") LB_FN(track, "lb_track") LB_FN(trackWrite, "lb_track_write") LB_FN(trackPlay, "lb_track_play") LB_FN(kickSize, "lb_kick_size") LB_FN(kickRead, "lb_kick_read") LB_FN(kickRender, "lb_kick_render") LB_FN(fm1PutKicks, "lb_fm1_put_kicks") LB_FN(vstPutKicks, "lb_vst_put_kicks")
-    LB_FN(bseq, "lb_bseq") LB_FN(bseqEdit, "lb_bseq_edit") LB_FN(view, "lb_view") LB_FN(viewEdit, "lb_view_edit") LB_FN(picSig, "lb_pic_sig") LB_FN(pic, "lb_pic") LB_FN(eyes, "lb_eyes") LB_FN(wt, "lb_wt") LB_FN(waveMM, "lb_wave_mm") LB_FN(fxList, "lb_fx_list") LB_FN(drumHit, "lb_drum_hit")
+    LB_FN(bseq, "lb_bseq") LB_FN(bseqEdit, "lb_bseq_edit") LB_FN(bseqNames, "lb_bseq_names") LB_FN(view, "lb_view") LB_FN(viewEdit, "lb_view_edit") LB_FN(picSig, "lb_pic_sig") LB_FN(pic, "lb_pic") LB_FN(eyes, "lb_eyes") LB_FN(wt, "lb_wt") LB_FN(waveMM, "lb_wave_mm") LB_FN(fxList, "lb_fx_list") LB_FN(drumHit, "lb_drum_hit")
+    LB_FN(fm1Mix, "lb_fm1_mix")
     LB_FN(flashStore, "lb_flash_store") LB_FN(twinSize, "lb_twin_size") LB_FN(twinSerial, "lb_twin_serial") LB_FN(twinTake, "lb_twin_take") LB_FN(twinPut, "lb_twin_put")
-    LB_FN(stateSize, "lb_state_size") LB_FN(stateGet, "lb_state_get") LB_FN(stateDiff, "lb_state_diff") LB_FN(stateStep, "lb_state_step") LB_FN(stateWhole, "lb_state_whole")
+    LB_FN(stateSize, "lb_state_size") LB_FN(stateGet, "lb_state_get") LB_FN(stateDiff, "lb_state_diff") LB_FN(stateAt, "lb_state_at") LB_FN(stateStep, "lb_state_step") LB_FN(stateWhole, "lb_state_whole")
     LB_FN(statePut, "lb_state_put") LB_FN(roles, "lb_roles") LB_FN(rolesNow, "lb_roles_now")
     LB_FN(xRead, "lb_x_read") LB_FN(xTurn, "lb_x_turn") LB_FN(xStep, "lb_x_step") LB_FN(xOptions, "lb_x_options") LB_FN(xParts, "lb_x_parts")
+    LB_FN(xSay, "lb_x_say") LB_FN(xVsay, "lb_x_vsay") LB_FN(xList, "lb_x_list") LB_FN(xPut, "lb_x_put") LB_FN(xPick, "lb_x_pick") LB_FN(xFxList, "lb_x_fx_list") LB_FN(xCurve, "lb_x_curve") LB_FN(wtShapes, "lb_wt_shapes")
+    LB_FN(look, "lb_look") LB_FN(lookKeep, "lb_look_keep") LB_FN(drop, "lb_drop") LB_FN(fn, "lb_fn") LB_FN(fnOn, "lb_fn_on")
+    LB_FN(patSize, "lb_pat_size") LB_FN(patRead, "lb_pat_read") LB_FN(patInfo, "lb_pat_info") LB_FN(patPut, "lb_pat_put") LB_FN(fm1PutPats, "lb_fm1_put_pats") LB_FN(patRender, "lb_pat_render")
+    LB_FN(patOwns, "lb_pat_owns") LB_FN(patOwn, "lb_pat_own") LB_FN(chains, "lb_chains") LB_FN(chainDo, "lb_chain_do") LB_FN(kkeys, "lb_kkeys") LB_FN(kkeysDo, "lb_kkeys_do")
+    LB_FN(drumSize, "lb_drum_size") LB_FN(drumRead, "lb_drum_read") LB_FN(drumPut, "lb_drum_put") LB_FN(drumRender, "lb_drum_render") LB_FN(drumName, "lb_drum_name") LB_FN(pieceCrc, "lb_piece_crc")
+    LB_FN(kickPicOf, "lb_kick_pic_of") LB_FN(kickName, "lb_kick_name") LB_FN(kickPut, "lb_kick_put") LB_FN(kickMix, "lb_kick_mix") LB_FN(bankSwap, "lb_bank_swap")
+    LB_FN(heard, "lb_heard") LB_FN(heardOut, "lb_heard_out") LB_FN(loop16, "lb_loop16") LB_FN(heardPlay, "lb_heard_play")
+    LB_FN(xRuns, "lb_x_runs") LB_FN(stepAt, "lb_step_at") LB_FN(fm1Says, "lb_fm1_says") LB_FN(reset, "lb_reset")
 #undef LB_FN
     if (abi() != LB_ABI) {
         error = "LOAF BREAKER: the core's version does not match the plugin's";

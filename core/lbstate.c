@@ -309,13 +309,14 @@ void lb_state_step(uint8_t *out, const uint8_t *now_raw, const uint8_t *now_plai
                    const uint8_t *to_raw, const uint8_t *to_plain)
 {
     st_head_t n, f, t;
-    int32_t k, b, q;
+    int32_t k, b, q, follows;
     memcpy(&n, now_raw, sizeof n);
     memcpy(&f, from_raw, sizeof f);
     memcpy(&t, to_raw, sizeof t);
     k = f.pat == t.pat && f.kick != t.kick ? t.kick : n.kick;   /* (the kick, the break the step picked; else the one there is) */
     b = f.pat == t.pat && f.brk != t.brk ? t.brk : n.brk;
     q = f.pat == t.pat && f.bsq != t.bsq && f.bsq >= 0 && t.bsq >= 0 && n.bsq >= 0 && (n.pat == f.pat || pl_free) ? t.bsq : n.bsq;
+    follows = f.pat == t.pat && f.bsq != t.bsq && t.bsq >= 0 && n.bsq == f.bsq && n.pat != f.pat ? t.bsq : -1;
     if (n.kick == f.kick && n.brk == f.brk && n.pat == f.pat && f.pat == t.pat && !lb_state_diff(now_plain, from_plain)) {
         st_vars(to_raw);                 /* (nothing else has moved: the state itself, to the last bit) */
         if (n.sync)
@@ -330,6 +331,8 @@ void lb_state_step(uint8_t *out, const uint8_t *now_raw, const uint8_t *now_plai
         st_vars(out);
         st_nav(k, b, n.pat);
     }
+    if (follows >= 0 && pl_own_get((uint32_t)n.pat) == PL_SAME)
+        q = follows;                     /* (29 Dec 2026: picked on one pattern, still playing on another with none of its own: taken back there too) */
     if (q >= 0 && q != (int32_t)pl_in())
         pl_set((uint32_t)q);
     st_out(out, &n);

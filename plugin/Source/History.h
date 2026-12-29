@@ -35,9 +35,11 @@ struct StateBlob
 
 struct StateFull { StateBlob raw, plain; };
 
+struct OwnSet;                           // (OwnBreaks.h) the project's own breaks
 struct HistoryStep
 {
     StateFull from, to;
+    std::shared_ptr<const OwnSet> ownFrom, ownTo;   // another project: its own breaks and those of the one before (none: not touched)
     juce::String what;                   // what it changed, as the window says it ("KICK: DRIVE")
     // a project or an FM-1 whose own breaks came with it: the whole image, the core started again on it
     bool whole = false;
@@ -62,6 +64,12 @@ public:
         steps.push_back(std::move(s));
         if (steps.size() > MAX_STEPS) steps.erase(steps.begin());
         at = steps.size();
+    }
+    juce::StringArray names(bool undo, int most) const   // (the next one first)
+    {
+        juce::StringArray a;
+        for (size_t i = 0; (int) i < most && (undo ? i < at : at + i < steps.size()); ++i) a.add(steps[undo ? at - 1 - i : at + i]->what);
+        return a;
     }
     void undone() { --at; }
     void redone() { ++at; }

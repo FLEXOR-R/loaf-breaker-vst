@@ -213,7 +213,7 @@ juce::String KeyMap::keyName(const juce::KeyPress& k)
     else base = K(c).getTextDescription().toUpperCase();
     const auto m = k.getModifiers();
     juce::String s;
-    if (m.isCommandDown() || m.isCtrlDown()) s << "CTRL+";
+    if (m.isCommandDown() || m.isCtrlDown()) s << (juce::SystemStats::getOperatingSystemType() & juce::SystemStats::MacOSX ? "CMD+" : "CTRL+");
     if (m.isAltDown()) s << "ALT+";
     if (m.isShiftDown()) s << "SHIFT+";
     return s + base;

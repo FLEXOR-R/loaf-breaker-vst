@@ -22,6 +22,10 @@ void lb_tap_perc_hit(uint32_t voice);
 #define perc_pic_step lb_tap_perc_pic_step
 int lb_tap_kick_pic_step(uint32_t ticks);
 int lb_tap_perc_pic_step(uint32_t ticks);
+#define kick_render lb_tap_kick_render   /* (28 Dec 2026: all that is played, for the MIDI clip dragged out: lbheard.c) */
+#define kick_pitches lb_tap_kick_pitches
+#define perc_render lb_tap_perc_render
+#define brk_render lb_tap_brk_render
 #ifdef _WIN32                            /* (26 Dec 2026: the simulator's scan of every setting, ui/studio.c `edxscan`, a scenario's and never the
                                           * plugin's, tries each in a copy of the process: Windows has no fork, and the library didn't link) */
 #define fork lb_no_fork
@@ -41,6 +45,14 @@ int lb_no_waitpid(int p, int *st, int o) { (void)p; (void)o; *st = 0; return -1;
 #undef perc_pic_step
 int kick_pic_step(uint32_t ticks);
 int perc_pic_step(uint32_t ticks);
+#undef kick_render
+#undef kick_pitches
+#undef perc_render
+#undef brk_render
+void kick_render(float *out, uint32_t n, const uint16_t *at, uint32_t nat);
+void kick_pitches(const float *pm);
+void perc_render(float *out, uint32_t n, const uint16_t *at, const uint8_t *who, uint32_t nat);
+void brk_render(float *out, uint32_t n);
 static uint8_t lb_blind;                 /* (the FM-1's screen not shown: lb_eyes) */
 /* (28 Dec 2026) a page's picture of its sound, 3 to 4 ms of the kick or of a drum heard: the FM-1 works out a slice a frame, by the
  * clock, which stands still during a frame here: the whole of it in one, on the audio thread. Its page's own slices (256 ticks; the
@@ -117,6 +129,8 @@ void lb_eyes(int on)
 void lb_bank(const uint8_t *p, uint32_t n) { lb_bank_ptr = n >= 16u ? p : 0; lb_bank_len = n; }
 int lb_abi(void) { return LB_ABI; }
 static uint32_t lb_now;
+static int lb_snap_ready(void);
+static void lb_fn_in(void), lb_fn_out(void);   /* (lbwin.c lb_fn: a function pressed by itself) */
 static int32_t lb_nav[3];                /* SELECT, ALGORITHM, PRESET: detents still to hand over, one at a time (the
                                           * pages move a tab a reading, whatever its count) */
 void lb_ms(int frame)
@@ -133,6 +147,7 @@ void lb_ms(int frame)
             rf_panel.enc[rf_panel.enc_id[r]] += s * rf_panel.enc_dir[r];
         }
     rf_tick(++lb_now);
+    lb_fn_in();
     if (rf_store_seen != store_writes)   /* (a SAVE: the flash image, its repacking and its checksum, 0.4 ms, waits until it is asked for,
                                           * lb_flash_get: never on the audio thread) */
         tw_stale = 1u, rf_store_seen = store_writes;
@@ -148,6 +163,7 @@ void lb_ms(int frame)
                 ;
         }
     }
+    lb_fn_out();
 }
 void lb_init(uint32_t ms)
 {
@@ -169,6 +185,7 @@ void lb_init(uint32_t ms)
         set2.ltok[0] = (uint8_t)(0x10u + r % 0xF0u);
         set2.ltok[1] = (uint8_t)(r >> 8);
     }
+    (void)lb_snap_ready();               /* (28 Dec 2026: the room lb_x_pick looks ahead with, on the audio thread: never asked for there) */
 }
 void lb_roles(int as_fm1) { brk_roles_half = (uint8_t)(LB_BIGX || as_fm1); }
 int lb_roles_now(void) { return brk_roles_half != 0u; }
@@ -245,6 +262,7 @@ int lb_midi_out(uint32_t *pkt) { return rf_midi_out_take(pkt); }
  * MIDI in's own notes, so a clip recorded from them plays the VST the same way); each with the frame it came at */
 static struct { uint64_t f; uint32_t m; } lb_pf[256];
 static uint32_t lb_pf_w, lb_pf_r, lb_sl_on;
+static void hd_hand(uint32_t what);      /* (lbheard.c) */
 static void lb_pf_put(uint32_t st, uint32_t note, uint32_t vel)
 {
     if (lb_pf_w - lb_pf_r >= 256u)       /* (nobody reading: the oldest dropped) */
@@ -273,6 +291,7 @@ void lb_tap_kick_hit(void)
 {
     lb_pf_put(0x99u, 36u, 110u);
     lb_pf_put(0x89u, 36u, 0u);
+    hd_hand(LB_HIT_KICK);
     kick_hit();
 }
 void lb_tap_perc_hit(uint32_t voice)
@@ -280,6 +299,7 @@ void lb_tap_perc_hit(uint32_t voice)
     static const uint8_t N[4] = { 38u, 42u, 39u, 46u };   /* PV_SNARE PV_HAT PV_CLAP, PV_STAB the hat open */
     lb_pf_put(0x99u, N[voice & 3u], 110u);
     lb_pf_put(0x89u, N[voice & 3u], 0u);
+    hd_hand(LB_HIT_SNARE + (voice & 3u));
     perc_hit(voice);
 }
 int lb_perf_out(uint32_t *msg, uint32_t *ago)
@@ -432,7 +452,8 @@ void lb_save(void) { store_all(); }   /* the FM-1's SAVE, without its screen: in
 void lb_sync(int on) { set.clk_in = (uint8_t)(on != 0); }   /* follow the MIDI clock in (the host's) */
 LB_API uint32_t lb_debug(void) { return (uint32_t)set.tut | (uint32_t)set.novice << 8 | (uint32_t)ui.page << 16 | (uint32_t)(ui.lobo_t != 0) << 24; }
 /* a few of the firmware's values, for the tests and the window: 0 the break playing, 1 the breaks, 2 the per-break data
- * saved (bytes), 3 the break's length (samples), 4 its rate */
+ * saved (bytes), 3 the break's length (samples), 4 its rate, 5 CHAOS; 6 the kick in hand (0..19), 7 the pattern playing, or the next one
+ * (0..63), 8 the drop: 0 none, 1 asked, 2 building, 9 BRK SEQ: 1 heard, 0 off, 2 nothing written in it, 10 a bit each: KICKS OFF, KILL BREAK, ROLL 1/8 1/16 1/32, CHAOS FILL */
 LB_API int lb_get(int what)
 {
     const brk_break_t *b = brk_get_break();
@@ -443,6 +464,18 @@ LB_API int lb_get(int what)
     case 3: return b ? (int)b->len : 0;
     case 4: return b ? (int)b->rate : 0;
     case 5: return kx2.chaos[0];
+    case 6: return (int)ks_now();        /* (28 Dec 2026: what the DAW's automation follows, read many times a second) */
+    case 7: return pat_next >= 0 ? pat_next : (int)pat_cur();
+    case 8: return build_p >= 0.0f ? 2 : build_wait ? 1 : 0;
+    case 9: return poly_heard() ? 1 : !pl_bare && pl_empty(poly_now, polyx_now) ? 2 : 0;
+    case 10: {
+        brk_status_t st;
+        int i, m = (kick_hold != 0u) | (kbrk_hold != 0u) << 1 | (brk_bcore_moving() != 0u) << 5;
+        brk_status(&st);
+        for (i = 0; i < 3; i++)
+            m |= bkf_lit(PAD_ROLL8 + (uint32_t)i, &st) << (2 + i);
+        return m;
+    }
     }
     return -1;
 }
@@ -638,7 +671,7 @@ void lb_model(lb_model_t *m)
             m->klev[i] = set.kick.l[i].level;
         m->klev[4] = (float)kx2_at(set.kslot)->tok * 0.01f;
         for (i = 0; i < 3u; i++) {
-            lb_copy(m->dpre[i], pp_name(i, perc_x(i)[PX_PRE]), sizeof m->dpre[i]);
+            lb_copy(m->dpre[i], pp_now(i), sizeof m->dpre[i]);   /* (29 Dec 2026: a 909 was called BREAK 1, the four hits of the break counted twice) */
             m->dlev[i] = perc_voice(i)->level;
         }
     }
@@ -738,13 +771,41 @@ int lb_wt(float *y, float *ya, int n, char *table, char *place, int cap)
     }
     return KICK_TERROR(k) != 0u;
 }
+/* moves whenever lb_pic's picture would (28 Dec 2026: the whole of what the voice reads, as the FM-1's own, ui/kick.c kv_sig_now; it knew the layers,
+ * the LAB and SCREAM alone: a DIRT, an EQ, a TAIL, a SUB of MOTEUR 2 turned and the picture stayed). Nothing written, 25 times a second */
 uint32_t lb_pic_sig(int what)
 {
     if (what <= 0) {
-        uint32_t s = sig_of(&set.kick, sizeof set.kick) ^ sig_of(set.ksyn, sizeof set.ksyn) * 3u;
-        return s ^ (sig_of(&klab.cur, sizeof klab.cur) ^ sig_of(kx2_at(set.kslot), sizeof(kick_x2_t)) * 5u) * 7u;
+        const uint32_t m = ks_now();
+        kick_ps_t ps = set2.kps[m];
+        kick_t k;
+        int8_t sy[KS_N];
+        uint32_t h = (uint32_t)set.csub ^ (uint32_t)set.tempo_x10 / 10u << 8;   /* (a SUB, a GATE in the tempo; a clock's wobble is none) */
+#if LB_AG
+        memset(&ps.old[3], 0, 3u);       /* (AUTO GAIN's reading, measured by itself) */
+#endif
+#define SIG(p) (h = h * 33u ^ sig_of((p), sizeof *(p)))
+        kick_now(&k, sy);
+        SIG(&k), SIG(&set.kick), SIG(&sy), SIG(&klab.cur), SIG(kx2_at(m)), SIG(kpx_at(m)), SIG(&set2.kwr[m]), SIG(&ps), SIG(kwv_at(m)), SIG(kme_at(m));
+#if LB_KM2
+        SIG(k2_at(m));
+        if (k2_mode(2u) >= KHM_BKICK)     /* (its HIT the break's own) */
+            h = h * 33u ^ ((uint32_t)set.brk + 1u);
+#endif
+        if (klab.cur.src)                /* (STACK: the other kick's attack) */
+            SIG(kmem_at(klab.cur.src - 1u)), SIG(ksmem_at(klab.cur.src - 1u));
+        return h;
     }
-    return sig_of(perc_voice((uint32_t)(what - 1) % 3u), sizeof(perc_voice_t)) * 11u + (uint32_t)what;
+    {
+        const uint32_t v = (uint32_t)(what - 1) % 3u;
+        static const drum_t D0;
+        drum_t d = D0;                   /* (its own padding too) */
+        uint32_t h = v | kit_has << 2 | (uint32_t)set.brk << 8;
+        drum_get(v, &d);
+        SIG(&d), SIG(perc_voice(v));
+#undef SIG
+        return h;
+    }
 }
 int lb_pic(int what, int n, int ms, float *out)
 {
@@ -1048,6 +1109,7 @@ void lb_patterns(uint8_t *out)
 static uint8_t *lb_snapbuf;
 #include "lbtwin.c"
 #include "lbstate.c"
+#include "lbpiece.c"
 static void lb_tick1(void)               /* one millisecond, its input read, no frame */
 {
     rf_tick(++lb_now);
@@ -1348,6 +1410,7 @@ int lb_set(int part, int knob, int steps)   /* (4 Dec 2026: the firmware's back-
 
 /* ---- (4 Dec 2026, FLEXOR: "un séquenceur de break bien visuel qui fonctionne de la même façon que le séquenceur")
  * HOME › BRK SEQ for the VST's grid, read and edited through the firmware's own code (global.c pl_* / poly_*) */
+#define LB_BQ_CH (!MS_NOCHAIN && !MS_NOBCH)
 void lb_bseq(lb_bseq_t *o)
 {
     brk_status_t st;
@@ -1386,6 +1449,32 @@ void lb_bseq(lb_bseq_t *o)
         pl_name(pl_next, t);
         lb_copy(o->mix[3][1], t, sizeof o->mix[3][1]);
     }
+    o->nplace = 1 + (int)PL_WHEEL + (LB_BQ_CH ? 8 : 0);
+    o->at = LB_BQ_CH && bch_run >= 0 ? 1 + (int)PL_WHEEL + bch_run : (int)pl_place(pl_in());
+    o->next = LB_BQ_CH && bch_pend >= 0 ? 1 + (int)PL_WHEEL + bch_pend : pl_next != PL_SAME ? (int)pl_place(pl_next) : -1;
+    for (l = 0; l < 5u; l++)
+        for (k = 0; k < (uint32_t)o->n[l]; k++)
+            o->hits[l] += o->st[l][k] != 0u;
+    for (l = 0; l < 4u; l++)
+        o->rate[l] = *pl_ratep(l) % BRK_PL_RATES;
+    o->nrate = BRK_PL_RATES;
+    for (k = 0; k < BRK_PL_RATES && k < 8u; k++)
+        lb_copy(o->ratename[k], PL_RATE_NAME[k], sizeof o->ratename[k]);
+    o->link = !pl_free;
+}
+int lb_bseq_names(char *out, int max)
+{
+    int i, n = 1 + (int)PL_WHEEL + (LB_BQ_CH ? 8 : 0);
+    char t[24];
+    for (i = 0; i < n && i < max; i++) {
+        t[0] = 0;
+        if (i <= (int)PL_WHEEL)
+            pl_name(pl_at((uint32_t)i), t);
+        else
+            t[0] = 'B', t[1] = (char)('0' + i - (int)PL_WHEEL), t[2] = 0;
+        lb_copy(out + i * 16, t, 16u);
+    }
+    return n;
 }
 int lb_bseq_edit(int op, int a, int b)
 {
@@ -1410,6 +1499,56 @@ int lb_bseq_edit(int op, int a, int b)
     }
     if (op == 5) {
         pl_key();
+        return 1;
+    }
+    if (op == 6 && a >= 0 && a < 24 && b) {   /* (what can't turn doesn't, as on its page: nothing on THE BREAK but the FX row's effect and LINK, no ROTATE of a
+                                          * row without a step) */
+        const int r = a / 4, k = a % 4;
+        if ((r == 4 && k == 3) || (pl_in() == PL_THEBREAK && !(r == 4 && k == 1) && !(r == 5 && k == 3)) || (r < 5 && k == 2 && !pl_hits((uint32_t)r)))
+            return 0;
+        ui.plane = (uint8_t)(r < 5 ? r * 4 : (int)PL_MIX);
+        for (op = b > 0 ? b : -b; op > 0; op--)
+            poly_turn(k, b > 0 ? 1 : -1);
+        ui.plane = (uint8_t)pl;
+        return 1;
+    }
+    if (op == 7 && a >= 0 && a <= (int)PL_WHEEL + (LB_BQ_CH ? 8 : 0)) {   /* (poly_preset_turn's own, at that place) */
+        uint32_t n;
+        if (a > (int)PL_WHEEL) {
+            bchain_pick((uint32_t)a - 1u - PL_WHEEL);
+            return 1;
+        }
+        n = pl_at((uint32_t)a);
+        bch_run = bch_pend = -1;
+        if (playing_now() && n != pl_in())
+            pl_next = (uint8_t)n;
+        else {
+            pl_next = PL_SAME;
+            pl_take(n);
+        }
+        return 1;
+    }
+    if (op == 8 || op == 9) {            /* COPY, PASTE (two buttons): the firmware's one key, SEL + ARP, without its turns */
+        const uint32_t c = pl_in();
+        const int8_t had = clip_bp;
+        if (op == 9 && (had < 0 || (uint32_t)had == c || c >= PL_PATS)) {
+            app_say("PASTE", had < 0 ? "COPY A BP FIRST" : "PICK ANOTHER BP");
+            return 0;
+        }
+        if (op == 8)
+            clip_bp = -1;                /* (a ready one, or THE BREAK's own hits: into the first empty BP) */
+        pl_copy();
+        if (op == 9)
+            clip_bp = had;               /* (again on the next) */
+        return 1;
+    }
+    if (op == 10) {                      /* a BP empty; a ready one as it comes */
+        const uint32_t c = pl_in();
+        if (!pl_is_pre && (c >= PL_PATS || pl_empty(&set2.pl[c], &set2.plx[c])))
+            return 0;
+        ui.plane = (uint8_t)PL_MIX;
+        pl_clear();
+        ui.plane = (uint8_t)pl;
         return 1;
     }
     return 0;
@@ -1751,10 +1890,11 @@ static uint8_t lb_xnov;
 static const struct { const char *name; uint8_t *v; uint8_t lo, hi, st; } XREST[2][4] = {
     {{"RATIO", &set.comp_ratio, 0u, 7u, 1u}, {"ATTACK", &set.comp_att, 0u, 100u, 2u}, {"RELEASE", &set.comp_rel, 0u, 100u, 2u},
      {"DUCK ATT", &set.duck_att, 0u, 100u, 2u}},
-    {{"DRUMS", &set.drums_chain, 0u, 1u, 1u}, {"SWING", &set.swing, 50u, 75u, 1u}, {"KICK SWITCH", &set.rsv, 0u, KSW_N - 1u, 1u}, {0, 0, 0u, 0u, 0u}}};
+    {{"DRUMS", &set.drums_chain, 0u, 1u, 1u}, {"SWING", &set.swing, 50u, 75u, 1u}, {"KICK SWITCH", &set.rsv, 0u, KSW_N - 1u, 1u},
+     {"PITCH", (uint8_t *)&set.pitch, 0u, 48u, 1u}}};   /* (28 Dec 2026: the breaks', OCT- and OCT+ on the FM-1: -24 .. +24, kept here from 0) */
 static uint32_t x_rest_v(int k)          /* (KICK SWITCH's byte holds its tag too: app.c ksw_mode; SWING under 50: none) */
 {
-    uint32_t v = XREST[x_rest][k].v == &set.rsv ? ksw_mode() : *XREST[x_rest][k].v;
+    uint32_t v = XREST[x_rest][k].v == &set.rsv ? ksw_mode() : XREST[x_rest][k].v == (uint8_t *)&set.pitch ? (uint32_t)(set.pitch + 24) : *XREST[x_rest][k].v;
     return v < XREST[x_rest][k].lo ? XREST[x_rest][k].lo : v > XREST[x_rest][k].hi ? XREST[x_rest][k].hi : v;
 }
 static void x_rest_text(int k, char *t, size_t n)
@@ -1764,6 +1904,8 @@ static void x_rest_text(int k, char *t, size_t n)
     const float ms = x_rest || !k ? 0.0f : k == 2 ? 20.0f * exp2f(0.0532f * (float)v) : 0.1f * exp2f(0.0825f * (float)v);
     if (!x_rest && k)
         snprintf(t, n, ms < 9.95f ? "%.1fMS" : "%.0fMS", (double)ms);
+    else if (x_rest && k == 3)
+        snprintf(t, n, v == 24u ? "0 ST" : "%+d ST", (int)v - 24);
     else if (x_rest && k == 1 && v > 50u)
         snprintf(t, n, "%u%%", (unsigned)v);
     else
@@ -1779,13 +1921,37 @@ static void x_rest_turn(int k, int d)
     v = d > 0 ? v + st > hi ? hi : v + st : v < lo + st ? lo : v - st;
     if (v == was)
         return;
-    *XREST[x_rest][k].v = (uint8_t)(XREST[x_rest][k].v == &set.rsv ? 0x50u | v : v);
+    *XREST[x_rest][k].v = (uint8_t)(XREST[x_rest][k].v == &set.rsv ? 0x50u | v : x_rest && k == 3 ? v - 24u : v);
     changed();
 }
+/* (28 Dec 2026) c on the KICK's PRE EQ, MID EQ, MID TYPE and KICK EQ: 1 + the band asked, whichever the player has in hand (kq_b, me_band:
+ * the screen's, put back). 0: the one in hand, as before */
+static uint8_t x_band, x_bk[3];
+static uint8_t x_fix;                    /* (the knobs, a bit each, that only say which one the address is: BAND, MORE's SETTING, KEYS' KEY: they stay) */
+static uint32_t x_bands(lb_xaddr_t x)    /* (how many that page has; 0: no such page) */
+{
+    return x.kind != 1u ? 0u : x.a == ED_PG + KD_PRE ? 3u : x.a == ED_PG + KD_MID || x.a == ED_PG + KD_EQ
+#if LB_KEQ_TY
+        || x.a == ED_PG + KD_MTY
+#endif
+        ? 4u : 0u;
+}
+static int x_mty(void)                   /* (MID TYPE's band asked: its four cards are four bands, this one's is the only one) */
+{
+#if LB_KEQ_TY
+    return x_band && pg_part() == KD_MTY;
+#else
+    return 0;
+#endif
+}
+static lb_xaddr_t x_ad_now;              /* (the address entered: lb_x_runs) */
 static int lb_x_enter(lb_xaddr_t x)
 {
     pos_t pos;
     uint32_t e;
+    x_ad_now = x;
+    x_band = 0u;
+    x_fix = x.kind == 1u ? (x.a >= ED_MR ? 1u : x.c && x_bands(x) ? 8u : 0u) : 0u;
     memcpy(&lb_xui, &ui, sizeof ui);
     x_mr = mr_at;
     lb_xnov = set.novice;
@@ -1797,6 +1963,16 @@ static int lb_x_enter(lb_xaddr_t x)
                                           * effect's page */
         x_door = x.a >= ED_PG;
         ed_fxpage = x.c;
+        if (x.c && x_bands(x)) {
+            if (x.c > x_bands(x))
+                return 0;
+            x_band = x.c;
+            x_bk[0] = kq_b[0], x_bk[1] = kq_b[1], x_bk[2] = me_band;
+            if (x.a == ED_PG + KD_PRE || x.a == ED_PG + KD_EQ)
+                kq_b[x.a != ED_PG + KD_PRE] = x_band - 1u;
+            else
+                me_band = x_band - 1u;
+        }
         return ed_enter(&pos, 0u, x.a);
     }
     if (x.kind == 2u && x.a == DR_NUM + 2u && (x.b == 1u || x.b == 2u)) {   /* (28 Dec 2026) the snare's, the hat's BREAK: 13, the VST's own number */
@@ -1820,14 +1996,23 @@ static int lb_x_enter(lb_xaddr_t x)
     if (ui.page == PG_FX && x.b < BRK_FX_ALL)
         ui.fx_page = (uint8_t)(x.c < fx_npages(fx_sl(fx_foc())->type) ? x.c : 0u);
     else if (ui.page == PG_OVL)
-        ui.bk_sel = (uint8_t)(x.c % 13u);
+        ui.bk_sel = (uint8_t)(x.c % 13u), x_fix = EDX_DOOR[e - 1u].row == R_KY ? 2u : 0u;
     return 1;
 }
 static void lb_x_leave(void)
 {
     uint32_t rd = ui.redraw;
     const uint8_t cc = ui.chn_c, cr = ui.chn_r;
+#if LAY_CPU
+    const uint8_t mtr = ui.meter_on;     /* (MORE's METER: the machine's own, on every page) */
     memcpy(&ui, &lb_xui, sizeof ui);
+    ui.meter_on = mtr;
+#else
+    memcpy(&ui, &lb_xui, sizeof ui);
+#endif
+    if (x_band)
+        kq_b[0] = x_bk[0], kq_b[1] = x_bk[1], me_band = x_bk[2];
+    x_band = 0u;
     ui.chn_c = cc;                       /* (CHAIN's place in hand, its own knobs move it) */
     ui.chn_r = cr;
     ui.redraw |= rd;
@@ -1841,13 +2026,37 @@ static int x_fx(void)                    /* an effect's slot in hand (SPACE, on 
     uint32_t p;
     return ui.page == PG_FX && pg_at(&p) != R_SP;
 }
+/* (28 Dec 2026) the gauges the FM-1's cards have wrong, so that each value has its place, in order: STACK's ATTACK (a tenth a kick, there are
+ * twenty: past the end from KICK 11), and a drum LAB's count at the drum's own (a 0 kept, read as that drum's 4 or 6: its bar at nothing) */
+static float x_true(int i, float f, const char *t)
+{
+    uint32_t p, r = pg_at(&p), v = 0u;
+    const char *c;
+    if (x_kind_now == 1u)
+        return (x_door ? kp_addr(p, (uint32_t)i & 3u) : ui.page == PG_KICK ? kick_part() * 4u + ((uint32_t)i & 3u) : 0u) == 30u * 4u ?
+               (float)klab.cur.src * (1.0f / (float)KICK_MEMS) : f;
+    if (x_kind_now != 2u || f != 0.0f || !DR_ISLAB(p) || r < R_SN || r > R_CP)
+        return f;
+    for (c = t; *c >= '0' && *c <= '9'; c++)
+        v = v * 10u + (uint32_t)(*c - '0');
+    if (c == t || *c || !v)
+        return f;
+    r = DR_Q(p) - 3u;                    /* (its LAB's page: ui/perclab.c lab_norm) */
+    p /= DR_PN;
+    r = p == PV_SNARE ? (uint32_t)SNL_HI[SNL_AT[r % (SNL_PAGES - 1u)][i & 3]] : (uint32_t)XL_HI[xl_of(p)][(r % XL_MAKE) * 4u + ((uint32_t)i & 3u)];
+    return v <= r ? (float)v / (float)r : f;
+}
 static void lb_x_knob(int i, lb_xknob_t *o)   /* (inside a visit; as the Studio's ed_knob, ui/studio.c) */
 {
     char t[24];
     const char *nm;
     float f;
     t[0] = 0;
-    if (x_kind_now == 4u) {
+    if (x_mty()) {                       /* (a band of MID TYPE: K1 alone, its TYPE) */
+        nm = i ? "" : "TYPE", f = i ? -1.0f : foot_norm(x_band - 1);
+        if (!i)
+            knob_value(x_band - 1, t);
+    } else if (x_kind_now == 4u) {
         nm = XREST[x_rest][i & 3].name;
         f = -1.0f;
         if (nm) {
@@ -1863,7 +2072,7 @@ static void lb_x_knob(int i, lb_xknob_t *o)   /* (inside a visit; as the Studio'
     } else if (x_door) {                 /* (its door: ui/page.h) */
         nm = knob_name(i);
         knob_value(i, t);
-        f = foot_norm(i);
+        f = x_true(i, foot_norm(i), t);
     } else if (ui.page == PG_KEQ) {
         nm = KEQ_NAME[ui.keq_part & 1u][i & 3];
         keq_value(i, t);
@@ -1871,7 +2080,7 @@ static void lb_x_knob(int i, lb_xknob_t *o)   /* (inside a visit; as the Studio'
     } else {
         nm = kick_knob_name(i);
         kick_value(i, t);
-        f = kick_knob_f(i);
+        f = x_true(i, kick_knob_f(i), t);
     }
     lb_copy(o->name, nm ? nm : "", sizeof o->name);
     lb_copy(o->val, t, sizeof o->val);
@@ -1883,7 +2092,7 @@ int lb_x_read(const lb_xaddr_t *ad, int n, lb_xknob_t *out)
     for (i = 0; i < n; i++) {
         lb_xaddr_t a = ad[i];
         int fx = (a.kind & 0x80u) != 0u;   /* (kind | 0x80: an effect's slot, knob 0 the effect, 1 on / off) */
-        a.kind &= 0x7Fu;
+        a.kind &= 0x7Fu, fx &= a.kind != 4u;
         memset(&out[i * 4], 0, 4 * sizeof *out);
         if (lb_x_enter(a)) {
             if (fx && x_fx()) {
@@ -1894,6 +2103,13 @@ int lb_x_read(const lb_xaddr_t *ad, int n, lb_xknob_t *out)
                 lb_copy(out[i * 4 + 1].name, "ON", sizeof out->name);
                 lb_copy(out[i * 4 + 1].val, sl->type == FXT_EMPTY ? "-" : sl->on ? "ON" : "OFF", sizeof out->val);
                 out[i * 4 + 1].norm = sl->on ? 1.0f : 0.0f;
+            } else if (fx && ui.page == PG_FX) {   /* (28 Dec 2026: SPACE's, the same way) */
+                lb_copy(out[i * 4].name, "EFFECT", sizeof out->name);
+                lb_copy(out[i * 4].val, SP_NAME[spc_room()], sizeof out->val);
+                out[i * 4].norm = -1.0f;
+                lb_copy(out[i * 4 + 1].name, "ON", sizeof out->name);
+                lb_copy(out[i * 4 + 1].val, spc_room() ? "ON" : "OFF", sizeof out->val);
+                out[i * 4 + 1].norm = spc_room() ? 1.0f : 0.0f;
             } else if (!fx)
                 for (k = 0; k < 4; k++)
                     lb_x_knob(k, &out[i * 4 + k]);
@@ -1903,12 +2119,24 @@ int lb_x_read(const lb_xaddr_t *ad, int n, lb_xknob_t *out)
     }
     return ok;
 }
+static void x_ran(int knob, int d);      /* (lbfm1.c: written down for a real FM-1 that follows) */
 static void lb_x_turn1(int knob, int d)
 {
     const int fx = x_kind_now != 4u && x_fx();
-    if (x_kind_now == 4u) {
+    x_ran(knob, d);
+    if (x_mty() && knob >= 0 && knob < 4) {
+        if (!knob)
+            page_turn(x_band - 1u, d);
+    } else if (knob >= 0 && knob < 4 && x_fix >> knob & 1)
+        return;
+    else if (x_kind_now == 4u) {
         if (knob >= 0 && knob < 4)
             x_rest_turn(knob, d);
+    } else if (!fx && knob == 4 && ui.page == PG_FX) {   /* (28 Dec 2026: SPACE's wheel, OFF ROOM HALL .., as an effect's) */
+        (void)spd_presets(d);
+    } else if (!fx && knob == 5 && ui.page == PG_FX) {
+        if ((spc_room() != 0u) != (d > 0))
+            (void)spd_onoff();
     } else if (fx && knob == 4) {
         fx_type_turn(d);
         ui.fx_page = 0u;
@@ -1943,57 +2171,38 @@ int lb_x_turn(lb_xaddr_t ad, int knob, int detents, lb_xknob_t *after)
     lb_x_leave();
     return r;
 }
-static int lb_x_walk(lb_xaddr_t ad, int knob, int d, char (*v)[LB_OPT_LEN], int max, int *wrap, const char *start)
+/* (28 Dec 2026) the pauses the FM-1 waits for before a knob goes past its last value (X FREQ at 40 HZ, a band's Q at its widest bell, THIS KICK at
+ * 0: 0.3 s, against a turn too quick): a value asked for by name or by its place gets there without them */
+static void x_rested(void)
 {
-    char last[24];
-    int n = 0, still = 0;
-    lb_copy(last, start, sizeof last);
-    while (n < max) {
-        lb_xknob_t k;
-        lb_x_turn(ad, knob, d, &k);
-        if (!strcmp(k.val, last)) {
-            if (++still >= 3)
-                break;
-            continue;
-        }
-        still = 0;
-        if (!strcmp(k.val, start)) {
-            *wrap = 1;
-            break;
-        }
-        lb_copy(v[n++], k.val, LB_OPT_LEN);
-        lb_copy(last, k.val, sizeof last);
-    }
-    return n;
+    lock_brk.dir = lock_drum.dir = 0;    /* (the filters at OFF and BRK MIX at 0 dB: half a second before their other side) */
+    BMX_LK = 0u;
+    xo_last = plat_ms() - XO_GUARD_MS;
+#if LB_AG
+    ag.zt = plat_ms() - OFF_GUARD_MS;
+#endif
+#if LB_KEQ
+    now_ms -= 300u;                      /* (its time is kq_step's own: a step that goes nowhere, 0.3 s ago) */
+    (void)kq_step(0, 1, 1);
+    now_ms += 300u;
+#endif
 }
-int lb_x_options(lb_xaddr_t ad, int knob, lb_opts_t *o)
+/* a detent of that knob, and what it reads then; 1: its text or its gauge moved */
+#define X_STILL 30                       /* (so many without either: its end. HIT DECAY has nine at 1 MS, MID EQ's FREQ eight at 20 HZ) */
+static int x_det(int knob, int d, lb_xknob_t *k)
 {
-    static char up[LB_OPT_MAX][LB_OPT_LEN], dn[LB_OPT_MAX][LB_OPT_LEN];
-    char keep[LB_OPT_MAX / 2][LB_OPT_LEN], keepd[LB_OPT_MAX / 2][LB_OPT_LEN];
-    lb_xknob_t k0[4];
-    int i, nu, nd = 0, wrap = 0, half = LB_OPT_MAX / 2 - 1;
-    memset(o, 0, sizeof *o);
-    if (knob < 0 || knob > 3 || !lb_snap_ready() || !lb_x_read(&ad, 1, k0))
-        return 0;
-    snap_take(lb_snapbuf);
-    nu = lb_x_walk(ad, knob, 1, up, half, &wrap, k0[knob].val);
-    memcpy(keep, up, (size_t)nu * LB_OPT_LEN);
-    snap_put(lb_snapbuf);
-    if (!wrap) {
-        nd = lb_x_walk(ad, knob, -1, dn, half, &wrap, k0[knob].val);
-        memcpy(keepd, dn, (size_t)nd * LB_OPT_LEN);
-        snap_put(lb_snapbuf);
-        for (i = 0; i < nd; i++)
-            memcpy(o->v[i], keepd[nd - 1 - i], LB_OPT_LEN);
-    }
-    o->cur = nd;
-    lb_copy(o->v[nd], k0[knob].val, LB_OPT_LEN);
-    for (i = 0; i < nu; i++)
-        memcpy(o->v[nd + 1 + i], keep[i], LB_OPT_LEN);
-    o->n = nd + 1 + nu;
-    o->wrap = wrap;
-    o->more = nu >= half || nd >= half;
-    return o->n;
+    lb_xknob_t was = *k;
+    x_rested();
+    lb_x_turn1(knob, d);
+    lb_x_knob(knob, k);
+    return k->norm != was.norm || strcmp(k->val, was.val);
+}
+int lb_x_options(lb_xaddr_t ad, int knob, lb_opts_t *o)   /* (lb_x_list's, without the gauges) */
+{
+    lb_xlist_t l;
+    int n = lb_x_list(ad, knob, &l);
+    memcpy(o, &l.o, sizeof *o);
+    return n;
 }
 static void lb_x_part(lb_xpart_t *o, const char *sect, const char *part, lb_xaddr_t a)
 {
@@ -2049,15 +2258,11 @@ int lb_x_step(lb_xaddr_t ad, int knob, int steps, lb_xknob_t *after)
     lb_x_knob(knob, &k);
     while (done < n && done < 400) {
         char last[20];
-        int tries = 0, moved = 0;
+        int still = 0, moved = 0;
         lb_copy(last, k.val, sizeof last);
-        while (tries++ < 4) {
-            lb_x_turn1(knob, d);
-            lb_x_knob(knob, &k);
-            if (strcmp(k.val, last)) {
-                moved = 1;
-                break;
-            }
+        while (still < X_STILL && !moved) {   /* (28 Dec 2026: to the next text, however long this one stays: it gave up after four) */
+            still = x_det(knob, d, &k) ? 0 : still + 1;
+            moved = strcmp(k.val, last) != 0;
         }
         if (!moved)
             break;
@@ -2068,3 +2273,6 @@ int lb_x_step(lb_xaddr_t ad, int knob, int steps, lb_xknob_t *after)
     lb_x_leave();
     return done;
 }
+#include "lbwin.c"
+#include "lbheard.c"
+#include "lbfm1.c"
