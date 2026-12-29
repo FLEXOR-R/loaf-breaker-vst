@@ -423,6 +423,29 @@ int leftovers(const juce::StringArray&)
     auto& r = h.r;
     auto& p = r.p;
     auto root = [&] { return h.m(); };
+    {   // a kick pulled out of the window into the DAW, which keeps the button's release: the next click is a click
+        r.until(4000.0, [&] { return h.m()->shelf().isShowing(); });
+        std::vector<juce::Component*> v;
+        Touch* k = nullptr;
+        msg([&] { Hands::deep(*h.m(), v); for (auto* q : v) if (auto* t = dynamic_cast<Touch*>(q); t != nullptr && t->cargo && t->isShowing()) { const auto z = t->cargo(); if (z.files) { k = t; break; } } });
+        check(k != nullptr, "something can be pulled out of the window");
+        if (k != nullptr) {
+            const auto c = k->getLocalBounds().toFloat().getCentre();
+            int n0 = 0, n1 = 0;
+            const auto ev = [&](juce::Point<float> at, bool far) { const auto t = juce::Time::getCurrentTime(); return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys::leftButtonModifier, 0, 0, 0, 0, 0, k, k, t, c, t, 1, far); };
+            msg([&] { k->mouseDown(ev(c, false)); k->mouseDrag(ev(c.translated(0.0f, 8.0f), true)); k->mouseDrag(ev({ c.x, -2000.0f }, true)); });
+            r.run(60.0);                  // (no release: the DAW has it)
+            msg([&] {
+                check(h.taken > 0, "it went out");
+                juce::Component::SafePointer<Touch> s(k);
+                k->mouseDown(ev(c, false));
+                n0 = Carry::now() != nullptr;
+                n1 = Carry::drop(ev(c, false));
+                if (s != nullptr) k->mouseUp(ev({ -50.0f, -50.0f }, false));
+            });
+            check(n0 == 0 && n1 == 0, "the click after a file pulled out into the DAW is eaten");
+        }
+    }
     {   // PLAY on a chain, and the window shut at once: PLAY isn't left down (left down, it eats the next one)
         msg([&] { auto& q = h.m()->patterns(); q.link(0, 0), q.link(1, 1); });
         r.run(200.0);

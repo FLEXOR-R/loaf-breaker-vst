@@ -65,6 +65,7 @@ std::function<bool(const juce::StringArray&, juce::Component&)> Carry::out = [](
 };
 
 const Cargo* Carry::now() { return held != nullptr ? &held->cargo : nullptr; }
+void Carry::begun() { refused = false; }   // (29 Dec 2026: a file pulled out into the DAW keeps the button's release for itself; the next click was eaten)
 void Carry::letGo() { if (held != nullptr) { held.reset(); refused = true; } }
 // the source goes with the thing in the hand: when it is over that very source, whose Target half is gone already, nothing is said to it any more
 void Carry::gone(juce::Component& s)

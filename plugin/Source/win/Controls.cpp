@@ -95,6 +95,7 @@ void Touch::mouseDown(const juce::MouseEvent& e)
     if (auto* f = dynamic_cast<Touch*>(juce::Component::getCurrentlyFocusedComponent()); f != nullptr && f != this && f->keyboard) { f->keyboard = false; f->repaint(); f->giveAwayKeyboardFocus(); }
     moved = false;
     ++presses;
+    Carry::begun();
     if (e.mods.isPopupMenu()) { rightDown = true; right(e); return; }
     rightDown = false;
     down = true;
