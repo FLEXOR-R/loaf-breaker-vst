@@ -271,3 +271,16 @@ uint32_t lb_fm1_mix(const uint8_t *a, uint32_t na, const uint8_t *b, uint32_t nb
         return 0;
     return sy_build(out, cap);
 }
+
+/* ---- RESET (28 Dec 2026): the page's own code (ui/reset.c), without the page: no five detents, the window has asked ---- */
+LB_API int lb_reset(int what)
+{
+    if (what < 0 || what >= (int)NRST || what == (int)RST_WIPE || !rst_has((uint32_t)what))
+        return 0;
+    if (what == (int)RST_ALL)
+        reset_all();
+    else
+        reset_do((uint32_t)what);
+    pg_load();                           /* (as rst_confirm: every page told) */
+    return 1;
+}

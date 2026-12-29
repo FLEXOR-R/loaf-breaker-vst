@@ -558,6 +558,9 @@ LB_API int lb_x_runs(lb_xrun_t *out, int max, int *lost);
 LB_API int lb_step_at(uint32_t *step, int *ago);
 /* a test: this core as the FM-1 at the other end of the cable: a SysEx to it (F0 and F7 off), what it sends back, whole messages one after another; their length */
 LB_API uint32_t lb_fm1_says(const uint8_t *in, uint32_t n, uint8_t *out, uint32_t cap);
+/* HAND: the FM-1's RESET (GLO's last tab), here: 0 THIS KICK, 1 ALL KICKS, 2 THE DRUMS, 3 FX AND MIX, 4 KEYS AND KNOBS, 6 EVERYTHING; 1 done. 5, WIPE MEMORY, is
+ * for another firmware's install: 0, as whatever this library hasn't */
+LB_API int lb_reset(int what);
 #ifdef __cplusplus
 }
 #endif
