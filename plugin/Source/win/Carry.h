@@ -33,6 +33,7 @@ public:
     static bool drag(Ctx&, juce::Component& source, const juce::MouseEvent&, const std::function<Cargo()>& what);
     static bool drop(const juce::MouseEvent&);   // true: something was carried, it isn't a click
     static void letGo();                 // ESC
+    static void gone(juce::Component& source);   // (from its destructor: 29 Dec 2026)
     static const Cargo* now();           // what is carried, or null (the targets that show where it could go)
     static std::function<bool(const juce::StringArray&, juce::Component&)> out;   // how files leave the window (JUCE's own; a test's)
 };

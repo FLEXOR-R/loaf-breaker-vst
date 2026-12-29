@@ -414,7 +414,12 @@ void model()
         l.p.silent(false, [&, x = x](Core& c) { c.xRead(&x, 1, q.data()); });
         const auto stood = text(q[(size_t) k].val);
         juce::String thought;
-        msg([&, x = x, k = k] { thought = m->val(x, k); m->setText(x, k, to); });
+        for (int i = 0; i < 20; ++i) {   // (the window told of it first: asked for what it still shows, it has nothing to do. GitHub's Mac, 29 Dec 2026: 60 ms weren't enough)
+            msg([&, x = x, k = k] { thought = m->val(x, k); });
+            if (thought == stood) break;
+            l.go(90.0);
+        }
+        msg([&, x = x, k = k] { m->setText(x, k, to); });
         for (int i = 0; i < 20 && text(q[(size_t) k].val) != to; ++i) {   // (90 ms here; a busy machine takes longer)
             l.go(90.0);
             l.p.silent(false, [&, x = x](Core& c) { c.xRead(&x, 1, q.data()); });

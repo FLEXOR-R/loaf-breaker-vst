@@ -50,26 +50,30 @@ void WhiteJob::seen()
 void WhiteJob::go(Job j)
 {
     if (j == Other || (j == now() && want == Other)) return;
-    want = j, tries = 0, wait = 0, replace = j == KickKeys;
+    want = j, tries = 0, wait = 0, stays = 0, replace = j == KickKeys;
     timerCallback();
     if (want != Other) startTimer(30);
 }
 void WhiteJob::timerCallback()
 {
     auto& p = x.proc;
-    if (now() == want) { want = Other; stopTimer(); return; }
+    // (kept for a quarter of a second more: a turn asked twice, the first answer late, went one page too far)
+    if (now() == want) { if (++stays > 8) want = Other, stopTimer(); return; }
+    stays = 0;
+    // (asked again only when it moved, or when nothing came for half a second)
+    if (const juce::String is = juce::String(x.m.dom) + juce::String(x.m.tab_on); is != last) last = is, wait = 0;
     if (--wait > 0) return;
     if (++tries > 12) { want = Other; stopTimer(); return; }   // (it won't: what is lit is what is)
     const bool live = std::strcmp(x.m.dom, "LIVE") == 0, arp = std::strcmp(x.m.dom, "ARP") == 0;
     if (want == Effects ? ! arp : ! live) {
         const int b = want == Effects ? LB_ARP : LB_HOME;
         p.send(P::CmdButton, b, 1), p.send(P::CmdButton, b, 0);
-        wait = 6;
+        wait = 18;
         return;
     }
     const int to = tab(want == Effects ? "EFFECTS" : want == KickKeys ? "KICKS" : want == MyKeys ? "MY KEYS" : "PERFORM");
     if (to < 0) { want = Other; stopTimer(); return; }
-    if (to != x.m.tab_on) { p.send(P::CmdTurn, LB_SELECT, to - x.m.tab_on); wait = 4; return; }
+    if (to != x.m.tab_on) { p.send(P::CmdTurn, LB_SELECT, to - x.m.tab_on); wait = 18; return; }
     // (HOME, KICKS, its MODE on OFF: the slices still)
     if (std::exchange(replace, false)) p.hand("KICK KEYS: REPLACE", [](Core& k) { return k.kkeysDo(4, 1, 0) != 0; });
     wait = 4;
@@ -97,10 +101,10 @@ juce::String fnSentence(const juce::String& n)
         { "RANDOM", "Slices at random." },
         { "FILTER", "Sweeps the filter over the break. Let go: it opens again." },
         { "DUB", "Throws the break into an echo that rings on." },
-        { "ARP", "One of ARP's sixteen effects, over what it takes. Each ARP key has its own." },
+        { "ARP", "One of ARP's effects, over what it takes. Each ARP key has its own." },
         { "KICKS OFF", "The pattern's kicks out. One more press: they are back." },
         { "DISTO", "The kick's DISTO, off and on." },
-        { "SUB FX", "The kick's SUB, off and on." },
+        { "SUB FX", "The effect on the kick's SUB, off and on." },
         { "DRIVE", "The kick's DRIVE, off and on." },
         { "KICKS X2", "A kick on every other step of a bar that has kicks." },
         { "KICKS X4", "A kick on every step of a bar that has kicks." },
@@ -335,7 +339,8 @@ public:
         const auto& d = c.x.drop;
         Help h { "DROP " + juce::String(d.sel + 1), {}, {}, { "RIGHT CLICK", "THE EIGHT DROPS" }, {} };
         const auto n = d.bars == 0 ? juce::String("The next bar drops") : "The music builds for " + juce::String(d.bars) + (d.bars == 1 ? " bar, then drops" : " bars, then drops");
-        h.sentence = d.state != 0 ? "One more press: it is called off." : n + " into P" + juce::String(d.to + 1) + ".";
+        const bool chained = c.x.m.ch_n > 0 && c.x.m.ch_drop >= 0 && juce::String(c.x.m.pat).startsWithChar('C');   // (a chain's drop waits for its place: one more press changes nothing)
+        h.sentence = d.state == 2 && ! chained ? "One more press: sooner, at the loop's end. STOP: no drop." : d.state != 0 ? "It is coming. STOP: no drop." : n + " into P" + juce::String(d.to + 1) + ".";
         if (d.empty && d.state == 0) h.why = "P" + juce::String(d.to + 1) + " IS EMPTY";
         return h;
     }
@@ -468,7 +473,7 @@ public:
 };
 
 // ================ the row
-Keys::Keys(Ctx& cc) : c(cc), job(WhiteJob::of(cc.x)), play(cc), board(cc, *this, P::PcDrop | P::PcKKeys | P::PcWave | P::PcView | P::PcView << 1 | P::PcView << 6)
+Keys::Keys(Ctx& cc) : c(cc), job(WhiteJob::of(cc.x)), play(cc), board(cc, *this, P::PcModel | P::PcBeat | P::PcDrop | P::PcKKeys | P::PcWave | P::PcView | P::PcView << 1 | P::PcView << 6)
 {
     setName("keys");
     job->seen();

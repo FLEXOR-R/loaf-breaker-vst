@@ -280,6 +280,8 @@ static void sy_keys_now(const settings_t *st)
 /* (28 Dec 2026) the FM-1 a whole save goes to, as it was read just before: what it has for a break of its own that the VST hasn't */
 static uint8_t sy_was[2][PLAT_STORE_MAX];   /* (its OBJ_KX2, its OBJ_KFXM) */
 static int32_t sy_wasn[2];
+static int32_t sy_itsn[2];               /* (their lengths, its breaks known or not) */
+static int sy_its_kkb(void) { return sy_itsn[0] >= (int32_t)sizeof(kx2_fm1_t) && ((const kx2_fm1_t *)(const void *)sy_was[0])->kkb_tag == KKB_TAG; }   /* (it has banks of KICK KEYS) */
 static void sy_kx2_to_fm1(kx2_fm1_t *o)
 {
     const kx2_fm1_t *w = sy_wasn[0] >= (int32_t)FM1_KX2_OLD ? (const kx2_fm1_t *)(const void *)sy_was[0] : 0;
@@ -318,6 +320,11 @@ static void sy_kx2_to_fm1(kx2_fm1_t *o)
     o->kkb_sel = kx2.kkb_sel;
     memcpy(o->kkb_rsv, kx2.kkb_rsv, sizeof o->kkb_rsv);
     memcpy(o->kkb, kx2.kkb, sizeof o->kkb);
+    if (sy_its_kkb() && o->kkb_tag != KKB_TAG) {   /* (none made here yet: as BASE, which is what is played) */
+        for (f = 0; f < KKB_N; f++)
+            kkb_base(&o->kkb[f]);
+        o->kkb_tag = KKB_TAG, o->kkb_sel = 0u;
+    }
 }
 static int sy_kkb_any(void)              /* (a bank of KICK KEYS played, or not as BASE: only then the object with them) */
 {
@@ -446,13 +453,11 @@ static uint32_t sy_kfxm_to_fm1(uint8_t *o)   /* the VST's kfxm (as saved) as the
         b4 |= kfxm.bk4[v] | kfxm.o2k[v];
     if (b4)
         return FM1_KFXM_BLK;
-    if (my)
-        return FM1_KFXM_MYSIZE;
-    if (sc)
-        return FM1_KFXM_SIZE;
-    if (me)
-        return FM1_KFXM_MESIZE;
-    return any ? FM1_KFXM_WVSIZE : FM1_KFXM_OLD;   /* (no kick on a wavetable: the length an FM-1 on 0.9.128 knows) */
+    f = my ? FM1_KFXM_MYSIZE : sc ? FM1_KFXM_SIZE : me ? FM1_KFXM_MESIZE :
+        any ? FM1_KFXM_WVSIZE : FM1_KFXM_OLD;   /* (no kick on a wavetable: the length an FM-1 on 0.9.128 knows) */
+    v = (uint32_t)sy_itsn[1];            /* (29 Dec 2026) as long as the FM-1's own: what it has and the VST hasn't (a pattern's own KICK, MY KEYS) is there, off: */
+    v = v > FM1_KFXM_MYSIZE ? FM1_KFXM_MYSIZE : v;   /* left out, it was compared with nothing and said the same, then gone at a SEND ALL without a word */
+    return v > f ? v : f;
 }
 static void sy_kfxm_from_fm1(const uint8_t *b, uint32_t n)   /* the FM-1's object into the VST's store */
 {
@@ -522,15 +527,17 @@ uint32_t lb_fm1_export_for(const uint8_t *fm1, uint32_t fn, uint8_t *out, uint32
     known = fm1 != 0;
     if (known) {                         /* (an FM-1 whose save says nothing of its breaks: as none known) */
         i = (uint32_t)sy_at(OBJ_KLAB);
-        known = sy_len[i] >= (int32_t)(sizeof(klab_obj_t) + sizeof set2) && ((const set2_t *)(sy_buf[i] + sizeof(klab_obj_t)))->magic == S2_MAGIC &&
+        known = sy_len[i] >= (int32_t)(sizeof(klab_obj_t) + offsetof(set2_t, uname) + sizeof set2.uname) &&   /* (as sy_who: 0.9.137's save is shorter than today's) */
+                ((const set2_t *)(sy_buf[i] + sizeof(klab_obj_t)))->magic == S2_MAGIC &&
                 ((const set2_t *)(sy_buf[i] + sizeof(klab_obj_t)))->un_tag == UN_TAG;
     }
     sy_who(known);
     for (i = 0; i < 2u; i++) {
         int k = sy_at(i ? OBJ_KFXM : OBJ_KX2);
         sy_wasn[i] = known ? sy_len[k] : 0;
-        if (sy_wasn[i] > 0)
-            memcpy(sy_was[i], sy_buf[k], (uint32_t)sy_wasn[i]);
+        sy_itsn[i] = fm1 ? sy_len[k] : 0;
+        if (sy_itsn[i] > 0)
+            memcpy(sy_was[i], sy_buf[k], (uint32_t)sy_itsn[i]);
     }
     sy_heard(fm1 != 0, 0);
     sy_marks(fm1 != 0, 0);
@@ -547,7 +554,7 @@ uint32_t lb_fm1_export_for(const uint8_t *fm1, uint32_t fn, uint8_t *out, uint32
         sy_steps(sy_buf[st], (uint32_t)sy_len[st], sy_buf[ps], (uint32_t)sy_len[ps], 0);
     i = (uint32_t)sy_at(OBJ_KX2);
     sy_kx2_to_fm1((kx2_fm1_t *)sy_buf[i]);
-    sy_len[i] = (int32_t)(sy_kkb_any() ? sizeof(kx2_fm1_t) :
+    sy_len[i] = (int32_t)(sy_kkb_any() || sy_its_kkb() ? sizeof(kx2_fm1_t) :
                           sy_px_any(kx2.px, KICK_MEMS) || kx2.px_rsv[0] ? FM1_KX2_PX : FM1_KX2_OLD);
     i = (uint32_t)sy_at(OBJ_KFXM);
     if (sy_len[i] > 0)

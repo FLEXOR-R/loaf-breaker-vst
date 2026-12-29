@@ -321,6 +321,11 @@ Guess guess(const float* x, size_t n, double rate, double hint, const std::atomi
         if (given(stop)) return g;
     }
     std::sort(tries.begin(), tries.end(), [](const Try& a, const Try& b) { return a.score > b.score; });
+    if (tries.empty()) {                 // (29 Dec 2026: three hits in a tenth of a second, less than a second in all: the slower the better, and no length that says a tempo)
+        g.what = Guess::TooShort, g.bars = 1;
+        g.start = hits.front().t;
+        return g;
+    }
     const Try best = tries.front();
     double next = 0.0;
     for (auto& t : tries) if (std::abs(t.bpm / best.bpm - 1.0) > 0.03) { next = t.score; break; }

@@ -449,7 +449,7 @@ Shelf::Shelf(Ctx& cc) : c(cc), view(cc.x, [this](const XModel::Moved& m) { told(
     list = std::make_unique<List>(*this);
     addAndMakeVisible(*list);
     tabs = std::make_unique<Tabs>(c, juce::StringArray { "KICKS", "LIBRARY" }, [this](int i) { open(tabsOf(family(hand.kind))[(size_t) i]); });
-    tabs->help = { "WHAT TO CHOOSE FROM", {}, {}, {}, {} };
+    tabs->help = { "WHAT TO CHOOSE FROM", "What the list under it shows. What plays doesn't change.", {}, {}, {} };
     addAndMakeVisible(*tabs);
     search = std::make_unique<Search>(c, "FIND", [this](juce::String) { fill(false); });
     search->onEnter = [this] { if (list->count() > 0) { if (list->cursor < 0) list->cursor = 0; enter(); } };

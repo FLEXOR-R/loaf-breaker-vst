@@ -35,6 +35,8 @@ struct Value
 };
 using ValueRef = std::shared_ptr<Value>;
 ValueRef knob(Ctx&, XModel::Ad, int k);              // a setting of the core
+juce::String says(const XModel::Ad&, int k, const juce::String& name);   // the same without the effects' own ("": it has none)
+juce::String settingSays(const XModel::Ad&, int k, const juce::String& name, const juce::String& effect);   // what a setting does, in a sentence (its name now; the effect in its slot): Says.cpp
 struct Own : Value                                   // anything else: its values, where it is, what a hand does
 {
     juce::String called, says;
@@ -294,6 +296,7 @@ private:
     bool side = false;                                       // it has a sideways
     juce::Point<float> hand, lastAt;                         // where it would be without catching on a value, the mouse's last place
     bool pulled = false;
+    juce::Component::SafePointer<juce::Component> above;      // what stood over it before the pull: while it is pulled nothing covers its words
 };
 
 // ---- things that act ----

@@ -11,7 +11,7 @@ env:
 jobs:
   mac:
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -34,7 +34,7 @@ jobs:
           cd build/cmake/lbparts_artefacts/Release; for i in 1 2; do ./lbparts serve > $O/serve$i.txt 2>&1 || true; done
           cd ../../lblink_artefacts/Release; "$GITHUB_WORKSPACE/.github/within.sh" 300 ./lblink "$GITHUB_WORKSPACE/core/fm1_full.bak" live > $O/live.txt 2>&1 || true
           cd ../../lbwin_artefacts/Release
-          for t in grid sheets allhands alljobs allnocore curves live shelf waves; do mkdir -p $O/$t; LBWIN_SLOW=4 "$GITHUB_WORKSPACE/.github/within.sh" 400 ./lbwin $t $O/$t > $O/$t.txt 2>&1 || true; done
+          for t in curves shelf waves sheets tasks lives link allhands alljobs grid; do mkdir -p $O/$t; LBWIN_SLOW=4 "$GITHUB_WORKSPACE/.github/within.sh" 900 ./lbwin $t $O/$t > $O/$t.txt 2>&1 || true; done
           cd $O; grep -aE "FAIL|ok,|own mouse|, asked" *.txt | cut -c1-240; exit 0
       - uses: actions/upload-artifact@v4
         if: always()

@@ -61,8 +61,8 @@ LoafBreakerProcessor::LoafBreakerProcessor()
     ctl.paused = [this] { return link.busy(); };
     link.beforeOpen = [this] { if (ctl.running()) ctl.stop(); };   // (the controller's ports closed first, here)
     link.afterClose = [this] { if (ctlWant.load()) ctl.start(); };
-    link.onRead = [](const juce::MemoryBlock& i) { Fm1Desk::keep(i); };
-    link.missing = [this](const juce::MemoryBlock& sent, const juce::MemoryBlock& back) { return desk.differs(sent, back); };
+    link.onRead = [this](const juce::MemoryBlock& i) { desk.readWas(i); };
+    link.missing = [this](const juce::MemoryBlock& sent, const juce::MemoryBlock& back) { return desk.differs(Fm1Desk::asItKeeps(sent, back), back); };
     fm1State->start();
     if (ui::settings().getUserSettings()->getBoolValue("fm1ctl", false))
         setController(true);
@@ -632,14 +632,14 @@ void LoafBreakerProcessor::block(juce::AudioBuffer<float>& buffer, juce::MidiBuf
         dawShown = 0;
     }
     for (const auto m : midi) {
-        const auto* d = m.getMessage().getRawData();
-        if (ctlOn && m.getMessage().getRawDataSize() >= 3 && d[0] >= 0x80 && d[0] < 0xF0 && (d[0] & 0x0F) == 0x0F) {
+        const auto* d = m.data;          // (29 Dec 2026: not a message made of it: its bytes went with it, before the last line here)
+        if (ctlOn && m.numBytes >= 3 && d[0] >= 0x80 && d[0] < 0xF0 && (d[0] & 0x0F) == 0x0F) {
             if (! ctl.inOpen.load())     // (the FM-1 through the DAW: its port is the DAW's; else its own port has it)
                 ctlApply((uint32_t) d[0] | (uint32_t) d[1] << 8 | (uint32_t) d[2] << 16);
             continue;                    // (channel 16 is the FM-1's while it plays the VST: never notes)
         }
-        events.addEvent(m.getMessage(), m.samplePosition);
-        if (! asBefore) hostSide->note(d, m.getMessage().getRawDataSize(), m.samplePosition, events);
+        events.addEvent(d, m.numBytes, m.samplePosition);
+        if (! asBefore) hostSide->note(d, m.numBytes, m.samplePosition, events);
     }
     midi.clear();
     ctlServe();

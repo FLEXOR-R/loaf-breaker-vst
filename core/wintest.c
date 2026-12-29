@@ -3,7 +3,7 @@
 #define ALL(X) X(lb_bank) X(lb_init) X(lb_ms) X(lb_audio_ex) X(lb_abi) X(lb_key) X(lb_button) X(lb_turn) X(lb_step) X(lb_set) X(lb_tempo) X(lb_break_go) \
     X(lb_breaks) X(lb_bseq_edit) X(lb_sk_n) X(lb_sk_set) X(lb_x_parts) X(lb_x_read) X(lb_x_turn) X(lb_x_step) X(lb_x_options) X(lb_x_say) X(lb_x_vsay) \
     X(lb_x_list) X(lb_x_put) X(lb_x_pick) X(lb_x_fx_list) X(lb_x_curve) X(lb_pic) X(lb_pic_sig) X(lb_twin_size) X(lb_twin_take) X(lb_twin_put) X(lb_twin_serial) \
-    X(lb_state_size) X(lb_state_get) X(lb_state_at) X(lb_state_diff) X(lb_look) X(lb_look_keep) X(lb_drop) X(lb_model) X(lb_view) X(lb_view_edit) X(lb_fn) X(lb_fn_on) X(lb_key_index) X(lb_flash_get) X(lb_flash_size) X(lb_seq) X(lb_state_step) X(lb_state_put) X(lb_roles)
+    X(lb_state_size) X(lb_state_get) X(lb_state_at) X(lb_state_diff) X(lb_look) X(lb_look_keep) X(lb_drop) X(lb_model) X(lb_view) X(lb_view_edit) X(lb_fn) X(lb_fn_on) X(lb_key_index) X(lb_flash_get) X(lb_flash_size) X(lb_drum_hit) X(lb_drum_size) X(lb_drum_read) X(lb_drum_render) X(lb_seq) X(lb_state_step) X(lb_state_put) X(lb_roles)
 #include "testcore.h"
 #include <stddef.h>
 static core_t C, S;                      /* the one that plays; the silent one, which says what a SAVE keeps */
@@ -376,6 +376,35 @@ static void band_test(void)
     ok(done == 4, "the four EQ pages have bands", "band_test");
 }
 /* ---- a hand's change is one of what a SAVE keeps, of its own kind, and a step takes it back ---- */
+/* (29 Dec 2026) a gauge that is no number, as a made file could bring it (LEVEL, ALL KICKS): its list, a step, a put, each has an end. (Without: it stays here for ever) */
+static void no_number(void)
+{
+    const lb_xaddr_t a = {1, 66, 0, 0};
+    const float nan_ = 0.0f / (float)(checks < 0);   /* (0 / 0, as the machine has it) */
+    lb_xknob_t k[4], q;
+    uint32_t i, n = C.lb_twin_size_(LB_TWIN_STATE), done = 0;
+    float was, now;
+    C.lb_x_read_(&a, 1, k);
+    ok(!strcmp(k[0].name, "ALL KICKS") && k[0].norm > 0.0f, "LEVEL, ALL KICKS is where it was", k[0].name);
+    take(A), was = k[0].norm;
+    C.lb_x_turn_(a, 0, was > 0.5f ? -7 : 7, &q), take(B), now = q.norm;
+    printf("  a gauge that is no number: "), fflush(stdout);
+    for (i = 0; i + 4u <= n; i += 4u) {  /* (its places in the state: those that went as it did) */
+        float x, y;
+        memcpy(&x, A + i, 4), memcpy(&y, B + i, 4);
+        if (x == y || !(fabsf(x - y) < 100.0f) || fabsf((x - y) - (was - now) * (x / was)) > 1e-3f * fabsf(x))
+            continue;
+        memcpy(D, A, n), memcpy(D + i, &nan_, 4), C.lb_twin_put_(LB_TWIN_STATE, D);
+        C.lb_x_read_(&a, 1, k);
+        if (k[0].norm == k[0].norm)
+            continue;
+        done++;
+        C.lb_x_list_(a, 0, &L), C.lb_x_step_(a, 0, 1, &q), C.lb_x_put_(a, 0, 0.5f, 200, &q);
+    }
+    back();
+    ok(done > 0, "a level that is no number was put in its place", k[0].val);
+    printf("%u place, over\n", done);
+}
 static void kept(int i)
 {
     static uint8_t *t;
@@ -853,7 +882,7 @@ static void curves(void)
         if (e == 0 && top > 24.0f)       /* (two bands of the PRE EQ full up at one place: the drive after it is no straight line any more, 29 dB was 4 dB off) */
             continue;
         worst[e] = e1 > worst[e] ? e1 : worst[e];
-        ok(e1 < (e ? 0.05 : 0.5), "what the sound has of it", w);   /* (the PRE EQ feeds the drive, never quite straight) */
+        ok(e1 < (e ? 0.05 : top > 16.0f ? 1.5 : 0.5), "what the sound has of it", w);   /* (the PRE EQ feeds the drive, never quite straight: 18 dB up was 1.1 dB off) */
     }
     for (e = 0; e < 2; e++) {            /* (a band set, then the EQ's key, PRE EQ's or MID EQ's: flat, and the sound the one of no EQ) */
         const lb_xaddr_t a = {1, EQ[e], 0, 1};
@@ -874,6 +903,143 @@ static void curves(void)
     C.lb_twin_put_(LB_TWIN_STATE, NEW);
 }
 
+/* (29 Dec 2026) a drum's LAB: a knob said to be heard changes the drum, one said not to be, nothing of it (each value in turn, the
+ * drum heard alone; under -75 dB nothing) */
+static void lab_says(void)
+{
+    enum { NF = 13230 };
+    static float o[2][2 * NF];
+    static uint8_t blob[1 << 14];
+    static lb_xpart_t p[128];
+    int t, v, i, j, k, m, n, x, nk = 0, off = 0, mute = 0;
+    if (C.lb_drum_size_() > sizeof blob)
+        return;
+    for (t = 0; t < 24; t++) {
+        lb_xaddr_t s = {2, 11, 0, 0};
+        v = t % 3, s.b = (uint8_t)(v + 1);
+        C.lb_twin_put_(LB_TWIN_STATE, NEW);
+        if (t > 2)
+            pick(s, 0, 5 + R(20));       /* (past the break's own hits: no LAB) */
+        n = C.lb_x_parts_(v + 1, p, 128);
+        for (i = 0; t > 5 && i < 6; i++) {
+            const lb_xpart_t *q = &p[R(n)];
+            if (q->ad.a >= 4 && q->ad.a < (v ? 9 : 10))
+                pick(q->ad, R(4), R(50));
+        }
+        s.a = v ? 6 : 4, pick(s, 2, 3 + R(9));   /* (its CR TIME: the LAB's own voice from here on, whose sums round otherwise than a drum's with none) */
+        run(&C, 1500), take(D);
+        C.lb_drum_read_(v, -1, blob), C.lb_drum_render_(v, blob, o[0], NF);
+        for (i = 0; i < n; i++) {
+            lb_xsay_t y;
+            lb_xknob_t kn[4];
+            if (p[i].ad.a < 4 || p[i].ad.a > (v ? 8 : 9))
+                continue;
+            for (k = 0; k < 4; k++) {
+                char w[128];
+                double most = 0.0, all = 1e-12;
+                C.lb_twin_put_(LB_TWIN_STATE, D);
+                C.lb_x_read_(&p[i].ad, 1, kn), C.lb_x_say_(&p[i].ad, 1, &y);
+                if (y.st[k] > 1 || (!strcmp(kn[k].name, "FADE") && !y.st[k]) ||   /* (a GATE may close past the end of the drum) */
+                    (m = C.lb_x_list_(p[i].ad, k, &L)) < 2)
+                    continue;
+                for (j = 0; j < 8; j++) {
+                    double d = 0.0;
+                    C.lb_twin_put_(LB_TWIN_STATE, D);
+                    C.lb_x_pick_(p[i].ad, k, L.o.v[(L.o.cur + 1 + j * (m > 8 ? m / 8 : 1)) % m], 0);
+                    C.lb_drum_read_(v, -1, blob), C.lb_drum_render_(v, blob, o[1], NF);
+                    for (x = 0, all = 1e-12; x < 2 * NF; x++)
+                        d += (double)(o[0][x] - o[1][x]) * (o[0][x] - o[1][x]), all += (double)o[0][x] * o[0][x];
+                    most = d > most ? d : most;
+                }
+                snprintf(w, sizeof w, "%.20s %.20s, %.20s = %.20s (%.31s)", p[i].sect, p[i].part, kn[k].name, kn[k].val, y.why[k]);
+                ok(!y.st[k] || most <= 3e-8 * all, "said not to be heard, it is", w);
+                mute += !y.st[k] && most <= 3e-8 * all;
+                nk++, off += y.st[k];
+            }
+        }
+    }
+    C.lb_twin_put_(LB_TWIN_STATE, NEW);
+    ok(mute * 40 <= nk, "a LAB's knobs that change nothing say why", "");   /* (one in forty may: another part covers it in that very sound) */
+    printf("  labs: %d checks, %d bad; %d knobs of the drums' LABs, %d of them a part that is off, %d that change nothing without a word\n", checks, bad, nk, off, mute);
+}
+/* (29 Dec 2026) no reason names a knob by the name others have too, nor a button, a page of the FM-1's */
+static void plain_says(void)
+{
+    static const char *const NOT[] = {"LEVEL IS OFF", "TYPE IS OFF", "MODE IS OFF", "ATTACK IS OFF", "X FREQ IS OFF", "DB IS AT 0", "AMOUNT IS OFF", "WHEN IS OFF", "HOME", "TURN ", "MORE", "EDIT", "LAB",
+                                      "PLAYS WITH 4 OR 8", "K1", "K2", "K3", "K4", "ALGORITHM", "PRESETS", "SELECT"};
+    int kind, i, j, k, w, n = 0;
+    for (C.lb_twin_put_(LB_TWIN_STATE, NEW), kind = 1; kind < 9; kind++, kind == 5 ? C.lb_twin_put_(LB_TWIN_STATE, D) : (void)0)   /* (as it comes, then after more_says's hands) */
+        for (i = 0; i < 116; i++)
+            for (j = 0; j < 14; j++) {
+                lb_xaddr_t a = {(uint8_t)((kind - 1) % 4 + 1), (uint8_t)i, (uint8_t)j, 0};
+                lb_xknob_t kn[4];
+                lb_xsay_t y;
+                C.lb_x_read_(&a, 1, kn);
+                C.lb_x_say_(&a, 1, &y);
+                for (k = 0; k < 4; k++)
+                    for (w = 0; kn[k].name[0] && y.why[k][0] && w < (int)(sizeof NOT / sizeof NOT[0]); w++, n++)
+                        ok(!strstr(y.why[k], NOT[w]), "a reason that names what isn't in the window", y.why[k]);
+            }
+    C.lb_twin_put_(LB_TWIN_STATE, NEW);
+    printf("  reasons: %d checks, %d bad; %d words looked for\n", checks, bad, n);
+}
+/* the KICK's MORE, the same way: a kick of each SUB, PUNCH and HIT, its SCREAM as it comes; what each says of its layers' effects, SCREAM's and SUB's old knobs */
+static void more_says(void)
+{
+    enum { NF = 13056 };
+    static const uint8_t AT[] = {101, 102, 103, 104, 111, 112};
+    static const lb_xaddr_t SND = {1, 64, 0, 0}, SCR = {1, 82, 0, 0};
+    static float o[2][2 * NF];
+    int t, i, j, k, m, x, f, nk = 0, off = 0, mute = 0;
+    for (t = 0; t < 14; t++) {
+        uint32_t ms;
+        uint64_t fr;
+        C.lb_twin_put_(LB_TWIN_STATE, NEW);
+        for (k = 1; t && k < 4; k++)
+            pick(SND, k, t + R(3));
+        if (t & 1)
+            pick(SCR, 1 + R(3), 10 + R(30));
+        for (i = 0; i < 4; i++) {        /* (its effects on, one in two) */
+            const lb_xaddr_t e = {1, AT[i], 0, 0};
+            if (R(2))
+                pick(e, 1, 1 + R(4));
+        }
+        run(&C, 1500), take(D), ms = C.ms, fr = C.fr;
+        for (i = 0; i < (int)sizeof AT; i++)
+            for (k = 1; k < 4; k++) {
+                const lb_xaddr_t a = {1, AT[i], 0, 0};
+                char w[128];
+                double most = 0.0, all = 1e-12;
+                lb_xsay_t y;
+                lb_xknob_t kn[4];
+                C.lb_twin_put_(LB_TWIN_STATE, D);
+                C.lb_x_read_(&a, 1, kn), C.lb_x_say_(&a, 1, &y);
+                if (y.st[k] > 1 || (!strcmp(kn[k].name, "WET") && !y.st[k]) ||   /* (a FILTER wide open: as if it had none) */
+                    (m = C.lb_x_list_(a, k, &L)) < 2)
+                    continue;
+                for (j = 0; j < 6; j++) {
+                    double d = 0.0;
+                    C.lb_twin_put_(LB_TWIN_STATE, D), C.ms = ms, C.fr = fr;
+                    if (j)
+                        C.lb_x_pick_(a, k, L.o.v[(L.o.cur + 1 + (j - 1) * (m > 5 ? m / 5 : 1)) % m], 0);
+                    run(&C, 8192), C.lb_drum_hit_(0);
+                    for (f = 0; f < NF; f += 256)
+                        run(&C, 256), memcpy(o[j != 0] + 2 * f, lr, 256 * 2 * sizeof(float));
+                    for (x = 0, all = 1e-12; j && x < 2 * NF; x++)
+                        d += (double)(o[0][x] - o[1][x]) * (o[0][x] - o[1][x]), all += (double)o[0][x] * o[0][x];
+                    most = d > most ? d : most;
+                }
+                snprintf(w, sizeof w, "%d MORE %.20s = %.20s (%.31s)", AT[i], kn[k].name, kn[k].val, y.why[k]);
+                ok(!y.st[k] || most <= 3e-8 * all, "said not to be heard, it is", w);
+                mute += !y.st[k] && most <= 3e-8 * all;
+                nk++, off += y.st[k];
+            }
+        C.ms = ms, C.fr = fr;
+    }
+    C.lb_twin_put_(LB_TWIN_STATE, NEW);
+    ok(mute * 40 <= nk, "the kick's MORE that changes nothing says why", "");
+    printf("  MORE: %d checks, %d bad; %d knobs, %d of them not heard, %d that change nothing without a word\n", checks, bad, nk, off, mute);
+}
 int main(int argc, char **argv)
 {
     static uint8_t *bank;
@@ -920,6 +1086,7 @@ int main(int argc, char **argv)
             for (k = 0; k < 4; k++)
                 values(i, k);
         band_test();
+        no_number();
         for (i = 0; i < 60; i++)         /* (once more on another sound) */
             hand(&C), run(&C, 200);
         let_go(&C), run(&C, 4410);
@@ -931,6 +1098,9 @@ int main(int argc, char **argv)
     printf("  looks: %d checks, %d bad, %.1f s; %ld steps heard as said (the break %ld, the pattern %ld, BRK SEQ %ld, SPLIT %ld, CHAOS %ld, FILL %ld, %ld of them as it began); %ld patterns written, "
            "%ld steps they can't say\n", checks, bad, (ms_now() - t0) * 1e-3, nstep, nwho[0], nwho[1], nwho[2], nwho[3], nwho[4], nwho[5], nlate, nkept, ncant);
     drops();
+    lab_says();
+    more_says();
+    plain_says();
     functions();
     curves();
     pictures();

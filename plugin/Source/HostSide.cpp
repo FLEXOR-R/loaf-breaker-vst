@@ -240,6 +240,7 @@ struct HostSide::Named : public juce::AudioProcessorParameterWithID
     float nowAt = -1.0f;
     // the message thread's
     double gestEnd = 0.0;                        // a hand is on it, for the DAW, until then (0: none)
+    int hands = 0;                               // the window's own hands on it: it doesn't end before they leave
     std::atomic<double> handAt { -1e9 };
     std::atomic<float> said[8];                  // the last values told while a hand turns it: a DAW that says them back changes nothing
     int nSaid = 0;
@@ -482,6 +483,7 @@ struct HostSide::Settings : private juce::Timer
     }
 
     // ---- the message thread's ----
+    static constexpr double HOLD = 350.0;        // (ms a hand stays on after its last turn)
     static bool move(int i) { return i < 3; }    // (KICK, PATTERN, BREAK: one hand's turn that changes many others)
     void timerCallback() override
     {
@@ -495,11 +497,11 @@ struct HostSide::Settings : private juce::Timer
             if (tell[i].exchange(false) && ! q.asked.load()) {
                 if (byHand[i].load() && (n <= 3 || move(i))) {
                     if (q.gestEnd == 0.0) q.beginChangeGesture();
-                    q.gestEnd = t + 350.0;
+                    q.gestEnd = t + HOLD;
                 }
                 say(q, t);
             }
-            if (q.gestEnd != 0.0 && t > q.gestEnd) { q.gestEnd = 0.0; q.endChangeGesture(); }
+            if (q.gestEnd != 0.0 && t > q.gestEnd && q.hands == 0) { q.gestEnd = 0.0; q.endChangeGesture(); }
         }
         stale(t);
     }
@@ -526,11 +528,10 @@ struct HostSide::Settings : private juce::Timer
         if (other) proc.updateHostDisplay(juce::AudioProcessorListener::ChangeDetails().withParameterInfoChanged(true));
     }
 
-    void list(Core& c, int i)                    // what it writes at each place, read
+    bool writes(Core& c, int i, lb_xlist_t& l) { const auto& q = *p[(size_t) i]; return q.readFrom() && c.xList(q.d.a, q.d.knob, &l) > 0; }   // what it writes at each place, read
+    void keep(int i, const lb_xlist_t& l)        // .. and kept: never by whoever makes the sound (it asks for memory)
     {
         auto& q = *p[(size_t) i];
-        static thread_local lb_xlist_t l;
-        if (! q.readFrom() || c.xList(q.d.a, q.d.knob, &l) <= 0) return;
         auto t = std::make_unique<Texts>();
         for (int k = 0; k < l.o.n; ++k)
             if (l.at[k] > -0.5f) { t->at.push_back(juce::jmin(1.0f, l.at[k] / q.d.top)); t->t.add(juce::String::fromUTF8(l.o.v[k])); }
@@ -559,10 +560,13 @@ struct HostSide::Settings : private juce::Timer
         }
         if (n == 0) return;
         staleAt = t + 500.0;
-        if (proc.twinState.load() == 1)          // (in the silent core, when there is one; else in the one that plays, a few microseconds each)
-            proc.silent(false, [&](Core& c) { for (int k = 0; k < n; ++k) list(c, which[k]); });
-        else
-            for (int k = 0; k < n; ++k) { auto f = [&](Core& c) { list(c, which[k]); }; proc.onCore(f); }
+        const auto l = std::make_unique<lb_xlist_t>();
+        const bool silent = proc.twinState.load() == 1;   // (in the silent core, when there is one; else in the one that plays, a few microseconds each)
+        for (int k = 0; k < n; ++k) {
+            bool ok = false;
+            auto f = [&](Core& c) { ok = writes(c, which[k], *l); };
+            if ((silent ? proc.silent(false, f) : proc.onCore(f)) && ok) keep(which[k], *l);
+        }
     }
 };
 
@@ -655,6 +659,15 @@ HostSide::HostSide(LoafBreakerProcessor& p) : proc(p) { set = std::make_unique<S
 HostSide::~HostSide() = default;
 int HostSide::count() { return N; }
 juce::AudioProcessorParameter* HostSide::setting(int i) const { return i >= 0 && i < N ? set->p[(size_t) i] : nullptr; }
+// (29 Dec 2026: the window's hand and the value's own were two, one in the other: two begins, and an end while the knob was still held, where a DAW in TOUCH lets go)
+void HostSide::hand(int i, bool on)
+{
+    if (i < 0 || i >= N) return;
+    auto& q = *set->p[(size_t) i];
+    if (on) { if (q.hands++ == 0 && q.gestEnd == 0.0) q.beginChangeGesture(); }
+    else if (q.hands > 0) --q.hands;
+    q.gestEnd = msNow() + Settings::HOLD;
+}
 bool HostSide::movedByHost(int i) const { return i >= 0 && i < N && msNow() - set->p[(size_t) i]->dawAt.load() < 250.0; }
 
 int HostSide::named(lb_xaddr_t a, int knob)
@@ -683,7 +696,8 @@ void HostSide::opened(Core& c)
     for (int i = 0; i < N; ++i) set->p[(size_t) i]->asked = false;
     set->read(c, true, set->first);              // (just made: nothing to tell)
     set->first = false;
-    for (int i = 0; i < N; ++i) set->list(c, i);
+    const auto l = std::make_unique<lb_xlist_t>();
+    for (int i = 0; i < N; ++i) if (set->writes(c, i, *l)) set->keep(i, *l);
 }
 
 void HostSide::heldNow(uint8_t* b) const

@@ -41,8 +41,8 @@ private:
     Ahead* cur = nullptr;                         // the one being written (the audio thread's until it is Free again)
     juce::CriticalSection askLock;
     LibSound ask, snd;                            // (ask: under askLock)
-    int asked = 0, left = -1;                     // (.. too: a sound asked for; how it was let go, -1 it wasn't)
-    double askAt = 0.0;
+    std::atomic<int> asked { 0 }, left { -1 };    // (written under it, looked at before it is taken: a sound asked for; how it was let go, -1 it wasn't)
+    std::atomic<double> askAt { 0.0 };
     bool have = false, clean = false;
     int blend = 0;                                // (a break that comes in over so many loops)
     // where the core ahead is: its count as it goes on from the one that plays, `shift` frames later than what it gives

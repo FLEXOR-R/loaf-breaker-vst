@@ -150,7 +150,7 @@ void ChoiceRows::make()
         back = &board.add<Button>(Icon::left, juce::String(), [throwIt] { throwIt(-1); });
         back->help = { "ONE BACK", "What the dice gave before.", {}, {}, {} };
         dice = &board.add<Button>(Icon::dice, "DICE", [throwIt] { throwIt(1); });
-        dice->help = { "DICE", "Another kick of this BASE and this DIRT, by chance: between DARK and RAW, as you put them.", {}, {}, {} };
+        dice->help = { "DICE", "A kick by chance: another BASE, another DIRT, between DARK and RAW as you put them.", {}, {}, {} };
         dice->acts = [this] { return Control::values(*tilt, tilt->v); };
         board.watch(a);
     } else if (h.kind == Hand::Drum) {
@@ -174,7 +174,7 @@ void ChoiceRows::make()
         all->onClick = [this] { Menu::open(*all, seqMenu(c), &c.help); };
         all->help = { "BRK SEQ, ALL", "Your 16, their chains, the 40 ready ones.", {}, {}, {} };
         put(v[0], "BREAK TIME", 84);
-        put(v[1], "SPACE", 52);
+        put(v[1], "SPACE", 52).help.sentence = "The echo and the reverb behind the break, after its effects.";
     } else if (h.kind == Hand::Out) {
         put(v[0], "DRUMS", 62);
         put(v[1], "FILTERS", 66);

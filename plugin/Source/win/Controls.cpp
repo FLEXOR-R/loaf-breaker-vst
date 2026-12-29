@@ -1,5 +1,6 @@
 // Controls.h says what this is
 #include "Controls.h"
+#include "Patterns.h"
 
 namespace win
 {
@@ -27,7 +28,13 @@ struct Setting : Value
     bool wraps() override { const auto* l = x.list(a, k); return l != nullptr && l->wrap; }
     int state() override { return x.state(a, k); }
     juce::String why() override { return x.why(a, k); }
-    juce::String sentence() override { const auto s = x.valueSentence(a, k); return s.isNotEmpty() ? s : x.sentence(a); }
+    juce::String sentence() override      // the value's own; else the setting's (Says.cpp); else its page's
+    {
+        if (const auto s = x.valueSentence(a, k); s.isNotEmpty()) return s;
+        const bool slot = (a.kind == 1 && (a.a == 13 || a.a == 14)) || (a.kind == 3 && a.a == 2 && a.b < 4);
+        const auto s = settingSays(a, k, name(), slot ? x.val(XModel::ad(a.kind | 0x80, a.a, a.b, 0), 0) : juce::String());
+        return s.isNotEmpty() ? s : x.sentence(a);
+    }
     juce::String start() override { return x.startVal(a, k); }
     void begin() override { x.begin(a, k); }
     void end() override { x.end(a, k); }
@@ -67,7 +74,7 @@ Touch::Touch(Ctx& cc) : c(cc)
     setMouseClickGrabsKeyboardFocus(false);
     setRepaintsOnMouseActivity(false);
 }
-Touch::~Touch() { if (Carry::now() != nullptr && down) Carry::letGo(); c.help.gone(*this); }
+Touch::~Touch() { Carry::gone(*this); c.help.gone(*this); }
 void Touch::tell() { if (c.help.shows(*this)) c.help.over(*this, helpNow()); }
 void Touch::pressed()
 {
@@ -311,7 +318,10 @@ MenuAsk Control::values(Control& k, ValueRef q)
     a.head.push_back({ .text = "AS IT CAME", .act = [me, q] { if (me != nullptr) { q->begin(); q->toStart(); q->end(); me->refresh(); } }, .dim = s.isEmpty() || s == text,
                        .why = s.isEmpty() ? "IT HAS NO VALUE TO GO BACK TO" : "IT IS AS IT CAME" });
     const int now = q->index();
-    if (l != nullptr) for (int i = 0; i < l->size(); ++i) a.items.push_back({ .text = (*l)[i], .act = [me, q, i]() mutable { if (me != nullptr) me->to(q, i); }, .on = i == now });
+    juce::StringArray kicks;             // (a list of the twenty kicks by their number, ATTACK FROM's and MORPH's: each with its name)
+    const juce::String kickN("KICK ");
+    if (l != nullptr && l->contains("KICK 20")) kicks = kicksNamed(k.c.proc);
+    if (l != nullptr) for (int i = 0; i < l->size(); ++i) a.items.push_back({ .text = (*l)[i], .right = kicks.isEmpty() || ! (*l)[i].startsWith(kickN) ? juce::String() : kicks[(*l)[i].getTrailingIntValue() - 1], .act = [me, q, i]() mutable { if (me != nullptr) me->to(q, i); }, .on = i == now });
     a.title = name;
     a.typed = [q](const juce::String& t) { return q->nearest(t); };
     return a;
@@ -836,6 +846,8 @@ void Handle::pull(const juce::MouseEvent& e)
         grab();
         if (up != nullptr) up->begin();
         pulled = true;
+        above = pic->getChildComponent(pic->getIndexOfChildComponent(this) + 1);
+        toFront(false);
     }
     const auto d = (at - lastAt) * (e.mods.isShiftDown() ? 0.1f : 1.0f);
     lastAt = at;
@@ -855,6 +867,8 @@ void Handle::pull(const juce::MouseEvent& e)
 void Handle::letGo(const juce::MouseEvent&)
 {
     if (! std::exchange(pulled, false)) return;
+    if (above != nullptr && above->getParentComponent() == getParentComponent()) toBehind(above.getComponent());
+    above = nullptr;
     drop();
     if (up != nullptr) up->end();
     if (onPull) onPull(hand);

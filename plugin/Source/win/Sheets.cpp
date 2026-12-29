@@ -6,6 +6,7 @@ namespace win
 static XModel::Ad slotKey(XModel::Ad s) { s.kind |= 0x80; s.c = 0; return s; }
 static bool same(XModel::Ad a, XModel::Ad b) { return XModel::adKey(a) == XModel::adKey(b); }
 static bool isSlot(const Column& q) { return q.slot.kind != 0; }
+static bool inSlot(XModel::Ad a) { return (a.kind == 1 && (a.a == 13 || a.a == 14)) || (a.kind == 3 && a.a == 2 && a.b < 4); }   // (a setting of an effect: its page is c)
 
 // ---- what a sheet turns beside the core's knobs ----
 namespace
@@ -174,16 +175,16 @@ Fold Fold::drawn(int wh, bool small, bool side)
 // ---- a column's name: a click opens what is folded under it ----
 struct SheetView::Title : Touch
 {
-    juce::String text, plus, reason;
+    juce::String text, plus;
     Role role = Role::ink;
     float size = 14.0f;
     bool more = false, open = false, away = false, room = false;   // (something under it; open; another is open; the room for its square)
     std::function<bool(const Cargo&)> takes;
     Title(Ctx& cc) : Touch(cc) { setName("title"); }
-    void set(const juce::String& t, const juce::String& p, const juce::String& r)
+    void set(const juce::String& t, const juce::String& p)
     {
-        if (t == text && p == plus && r == reason) return;
-        text = t, plus = p, reason = r;
+        if (t == text && p == plus) return;
+        text = t, plus = p;
         help.name = text;
         tell();
         repaint();
@@ -211,8 +212,7 @@ struct SheetView::Title : Touch
         if (pw > 0.0f && width(t, 13.0f, Bold) > r.getWidth() - pw - (room ? 12.0f : 0.0f) + 0.5f) { if (t == "PITCH DROP") t = "PITCH"; else pw = 0.0f; }
         if (pw > 0.0f) win::text(g, plus, r.removeFromRight(pw), 13.0f, Semi, Role::mid, juce::Justification::centredRight);
         if (room) r.removeFromLeft(12.0f);
-        if (reason.isNotEmpty() && width(reason, 13.0f, Semi) <= r.getWidth() + pw + 0.5f) win::text(g, reason, r, 13.0f, Semi, Role::differ);
-        else win::text(g, t, r, width(t, size, Bold) <= r.getWidth() + 0.5f ? size : 13.0f, Bold, away ? col(role).withMultipliedAlpha(0.72f) : col(role));
+        win::text(g, t, r, width(t, size, Bold) <= r.getWidth() + 0.5f ? size : 13.0f, Bold, away ? col(role).withMultipliedAlpha(0.72f) : col(role));
         if (ringed()) ring(g, getLocalBounds().toFloat());
     }
 };
@@ -329,17 +329,17 @@ struct SheetView::Col
     int plus = 0, plusShown = 0;
     juce::Rectangle<int> under0;         // over a group: the end of its value's line, where its "+n" is written
     juce::String sum;                    // HARM: the largest of the four, beside its picture
+    bool none = false;                   // a drum that is a hit of a break: the LAB's parts aren't in it
 };
 
 // ---- the sheet ----
 SheetView::SheetView(Ctx& cc) : c(cc), board(cc, *this, XModel::P::PcFns | XModel::P::PcParts | XModel::P::PcParts << 1 | XModel::P::PcParts << 2 | XModel::P::PcParts << 3)
 {
     setName("sheet");
-    addMouseListener(this, true);
     board.told = [this](const XModel::Moved& m) {
         for (int i = 0; i < 4; ++i) if (m.has(XModel::P::PcParts << i)) looked[i] = false;
         if (extrasNow() != 0) { made = {}; make(); return; }
-        if (m.settings) { for (auto& q : columns) for (auto& r : q->rows) { if (r.door != nullptr) r.door->refresh(); if (r.act != nullptr) r.act->nothing(c.x.state(r.s.a, r.s.k) >= 2 ? c.x.why(r.s.a, r.s.k) : juce::String()); } count(); lay(); why(); }
+        if (m.settings) { for (auto& q : columns) for (auto& r : q->rows) { if (r.door != nullptr) r.door->refresh(); if (r.act != nullptr) r.act->nothing(c.x.state(r.s.a, r.s.k) >= 2 ? c.x.why(r.s.a, r.s.k) : juce::String()); } count(); lay(); }
         if (m.has(XModel::P::PcFns)) count();
     };
 }
@@ -415,7 +415,7 @@ void SheetView::make()
             b->more = true;
             b->open = h.group == g || h.group.startsWith(g + "/");
             b->away = ! b->open;
-            b->set(isSlot(q) ? "FX " + juce::String(q.title) : juce::String(q.title), {}, {});
+            b->set(isSlot(q) ? "FX " + juce::String(q.title) : juce::String(q.title), {});
             b->help.sentence = b->open ? "Shuts it: the whole sheet again." : "Opens all of its settings.";
             b->help.key = { "CLICK", b->open ? "SHUTS IT" : "OPENS IT", "ESC", "SHUTS" };
             b->onClick = [this, g, isOpen = b->open] { c.go.group(isOpen ? juce::String() : g); };
@@ -432,7 +432,7 @@ void SheetView::make()
         k->title->help.key = { "CLICK", "OPENS IT", "ESC", "SHUTS" };
         k->title->help.sentence = "Opens all of its settings, here.";
         if (! whole) k->title->onClick = [this, path, open] { for (auto& w : columns) if (w->title->isMouseOver() || w->title->hasKeyboardFocus(false)) if (! w->title->more) return; open(path); };
-        k->title->set(q.title, {}, {});
+        k->title->set(q.title, {});
         if (isSlot(q)) {
             const auto s = q.slot;
             watch(slotKey(s));
@@ -517,6 +517,7 @@ void SheetView::make()
             dress(d, q.head);
             if (stage) { d.part = juce::String(q.title); d.names = juce::StringArray(juce::String()); }
             k->head = &d;
+            watchSet(q.head);            // (hidden, it is still asked for: it comes back)
         } else if (q.head.kind == Set::Pick) {
             auto& d = board.add<win::Pick>(valueOf(c, q.head), win::Pick::Plain, q.role);
             d.part = juce::String(q.title);
@@ -580,6 +581,7 @@ void SheetView::resized()
 // a setting that isn't there now (a slot without an effect, TAIL's by its MODE, TRIM) leaves no hole
 bool SheetView::shows(const Set& s, bool slot) const
 {
+    if (inSlot(s.a) && s.a.c == 3 && c.x.val(slotKey(s.a), 0) != "COMP") return false;   // (the core reads a page an effect hasn't as its first one: DRIVE's GAIN stood under HIGH BAND too)
     return s.kind >= Set::Button || s.k >= 4 || c.x.state(s.a, s.k) < 3 || (! slot && (c.x.name(s.a, s.k).isNotEmpty() || c.x.val(s.a, s.k).isNotEmpty()));
 }
 void SheetView::lay()
@@ -649,6 +651,12 @@ void SheetView::lay()
             y += headed || harm ? d + 2 : pic ? (over ? d : 18 + ph) + 2 : 2;
             if (! headed && ! pic) y = over ? y : top + 20;
         }
+        // (known by its LEVEL having come: else it is only on its way)
+        if (const bool none = h.kind == Hand::Drum && headed && q.head.kind == Set::Dial && c.x.state(q.head.a, q.head.k) == 3 && c.x.name(cols[0].head.a, cols[0].head.k).isNotEmpty(); none != k->none) {
+            k->none = none, moved = true;
+            k->head->setVisible(! none);
+            repaint(k->at);
+        }
         if (k->square != nullptr) k->square->setBounds(k->title->getX(), k->title->getY(), 15, k->title->getHeight());
         // the lines in sight
         if (whole) y = top + 2;
@@ -707,6 +715,12 @@ void SheetView::count()
             k->square->setVisible(! none);
             k->title->room = ! none;
         } else if (q.fn >= 0) k->square->set(c.x.heard(q.fn), true);
+        else if (! q.lines.empty() && inSlot(q.lines[0].a) && q.lines[0].a.c > 0) {   // (29 Dec 2026: COMP's three pages are its bands'; the other effects have two, EMPTY none)
+            const auto e = c.x.val(slotKey(q.lines[0].a), 0);
+            const int page = q.lines[0].a.c;
+            if (e == "COMP") t = page == 1 ? "LOW BAND" : page == 2 ? "MID BAND" : "HIGH BAND";
+            else if (page == 3 || e == "EMPTY") t = {};
+        }
         if (juce::String(q.pic) == "HARM") {
             juce::String s = "OFF";
             double most = 0.0;
@@ -715,24 +729,10 @@ void SheetView::count()
         }
         if (n != k->plusShown && ! k->under0.isEmpty()) repaint(k->under0);
         k->plusShown = n;
-        k->title->set(t, n > 0 && k->under0.isEmpty() ? "+" + juce::String(n) : juce::String(), k->title->reason);
+        k->title->set(t, n > 0 && k->under0.isEmpty() ? "+" + juce::String(n) : juce::String());
         k->title->help.value = n > 0 ? juce::String(n) + (n == 1 ? " CHANGED UNDER IT" : " CHANGED UNDER IT") : juce::String();
     }
 }
-
-// what isn't heard and why, in its column's name while the mouse is on it
-void SheetView::why()
-{
-    for (auto& k : columns) {
-        juce::String w;
-        auto look = [&](Control* q) { if (q != nullptr && (q->isOver() || q->isHeld()) && q->v->state() == 1) w = q->v->why(); };
-        look(k->head);
-        for (auto& r : k->rows) look(r.k);
-        k->title->set(k->title->text, k->title->plus, w);
-    }
-}
-void SheetView::mouseEnter(const juce::MouseEvent&) { why(); }
-void SheetView::mouseExit(const juce::MouseEvent&) { why(); }
 
 bool SheetView::shut()
 {
@@ -762,6 +762,7 @@ void SheetView::paint(juce::Graphics& g)
             if (k.plus > 0) text(g, "+" + juce::String(k.plus), k.under0.toFloat(), 13.0f, Semi, Role::mid, juce::Justification::centredRight);
             if (k.sum.isNotEmpty()) text(g, k.sum, k.under0.toFloat(), 16.0f, Bold, k.sum == "OFF" ? Role::dim : Role::value);
         }
+        if (k.none) for (int j = 0; j < 2; ++j) text(g, j ? "FROM A BREAK" : "NOT IN A HIT", k.head->getBounds().toFloat().translated(2.0f, 0.0f).withTrimmedTop(3.0f + 16.0f * (float) j).withHeight(16.0f), 13.0f, Medium, Role::dim);
         if (*k.q.pic != 0 && k.pic == nullptr && k.tile == nullptr) {   // (its picture isn't given: its place)
             box(g, k.hole.toFloat(), Role::well);
         }

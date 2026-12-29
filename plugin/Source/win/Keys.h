@@ -30,7 +30,8 @@ private:
     int tab(const char*) const;
     XModel& x;
     Job want = Other;
-    int tries = 0, wait = 0;
+    int tries = 0, wait = 0, stays = 0;
+    juce::String last;                   // the page it was asked from
     bool mine = false, replace = false;
 };
 

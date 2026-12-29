@@ -74,7 +74,7 @@ void HelpLine::paint(juce::Graphics& g)
         text(g, msg, r.withTrimmedLeft(12.0f), 15.0f, Bold, c);
         return;
     }
-    if (h.name.isEmpty() || ! isOn()) return;
+    if (h.name.isEmpty() || (! isOn() && h.why.isEmpty())) return;   // (switched off, why a setting isn't heard is still said: it is said nowhere else)
     // the name under the list; narrower when it is long: the sentence begins after it
     const float nameW = width(h.name, 15.0f, Bold), from = juce::jmax(x, 2.0f + nameW + 14.0f);
     text(g, h.name, r.withTrimmedLeft(2.0f), 15.0f, Bold, Role::ink);

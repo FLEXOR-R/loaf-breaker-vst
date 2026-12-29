@@ -39,7 +39,9 @@ void Fm1Live::on()
     proc.desk.read([this, a](bool ok) {
         if (! *a || ! reading) return;
         reading = false;
-        if (ok) started(); else refuse(proc.desk.text);
+        if (! ok) refuse(proc.desk.text);
+        else if (! proc.desk.kept()) refuse(Fm1Desk::notKept() + "LIVE doesn't start without it.");
+        else started();
     });
     sendChangeMessage();
 }

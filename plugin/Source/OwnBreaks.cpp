@@ -256,7 +256,7 @@ void OwnBreaks::load(const juce::MemoryBlock& b)
     juce::MemoryInputStream in(b, false);
     const int ver = b.isEmpty() ? 1 : in.readInt();
     if (! b.isEmpty() && ver == 1) {
-        s->base = juce::jlimit(0, MOST, in.readInt());
+        s->base = juce::jlimit(1, MOST, in.readInt());   // (29 Dec 2026: none is before the plugin's first; a damaged project said 0, and bankOf copied the one before it)
         const int n = juce::jlimit(0, MOST - s->base, in.readInt());
         auto gone = std::make_shared<OwnBreak>();
         gone->kind = OwnBreak::Gone, gone->name = NOBODY;

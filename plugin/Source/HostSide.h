@@ -58,6 +58,7 @@ public:
     bool movedByHost(int i) const;               // the DAW moves it now (a light for the window)
     static int named(lb_xaddr_t a, int knob);    // the DAW's setting that this knob is, -1 none (for "automate this one")
     juce::AudioProcessorParameter* setting(int i) const;
+    void hand(int i, bool on);                   // (the message thread) a hand of the window on it, off it: the DAW sees one hand from the first turn to the last
     void settle();                               // (not the audio thread) what the DAW has set and no block has taken yet, taken: before a project is saved
     void heldBack();                             // .. a project opened by the DAW: KICKS OFF, KILL BREAK, a ROLL it held, held again
     void opened(Core& core);                     // (the core's lock held) a core just started

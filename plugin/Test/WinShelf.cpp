@@ -139,7 +139,7 @@ void breaks(Bench& b)
     b.click(6);
     juce::String six;
     bool waits = false;
-    msg([&] { waits = s.coming() == s.thing(6)->name; });
+    waits = r.until(600.0, [&] { return s.coming() == s.thing(6)->name; });
     check(waits, "while it plays, a click: NEXT is written on it");
     msg([&] { six = s.thing(6)->name; });
     r.png("breaks_next");
@@ -277,6 +277,7 @@ void others(Bench& b)
     b.look({ Hand::Pattern, 0, 0, {} });
     r.run(200.0);
     b.click(2);
+    r.until(1000.0, [&] { return r.x.seq.pat == 2; });
     msg([&] { check(b.go.h.kind == Hand::Pattern && b.go.h.n == 2 && r.x.seq.pat == 2, "a pattern: P" + juce::String(r.x.seq.pat + 1)); });
     r.png("patterns_244");
     b.click(0);

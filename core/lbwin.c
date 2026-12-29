@@ -48,7 +48,12 @@ static const char *x_plain(const char *w)
     static const char *const T[][2] = {{FX_OFF, "THIS EFFECT IS OFF"}, {SP_MUTED, "THE EFFECTS ARE MUTED"}, {SP_FADER, "THE FX FADER IS AT 0"},
         {FX_NONE, "PICK AN EFFECT FOR THIS SLOT"}, {NH_BARS, "BUILD HAS NO BARS"}, {NH_GAP, "BUILD HAS NO GAP"}, {NH_CHAOS, "CHAOS IS OFF"},
         {NH_FILL, "FILL IS OFF"}, {KY_FIRST, "PICK THE LAYOUT YOURS FIRST"}, {KQ_BASE, "BASE STAYS AS IT IS: PICK A BANK"}, {DP_WSTUT, "STUTTER ROLLS IT"},
-        {DP_LINE, "A BUILD, THEN THE DROP"}, {KN_LINE, "WHAT THE FOUR KNOBS TURN WITH SEL OR REC"}, {CH_NEVER, "IT NEVER COMES"}, {"THE VOICE ALWAYS PLAYS: K4", "THE VOICE ALWAYS PLAYS"}};
+        {DP_LINE, "A BUILD, THEN THE DROP"}, {KN_LINE, "WHAT THE FOUR KNOBS TURN WITH SEL OR REC"}, {CH_NEVER, "IT NEVER COMES"}, {"THE VOICE ALWAYS PLAYS: K4", "THE VOICE ALWAYS PLAYS"},
+        /* (29 Dec 2026) "TYPE IS OFF": whose? On the FM-1 its page says it. In a window, the name over that column */
+        {"LEVEL IS OFF", "TOK IS OFF"}, {"TYPE IS OFF", "WRECK IS OFF"}, {"MODE IS OFF", "ENV IS OFF"}, {"ATTACK IS OFF", "ATTACK FROM IS OFF"}, {"X FREQ IS OFF", "XSUB IS OFF"},
+        {"DB IS AT 0", "THIS BAND IS AT 0 DB"}, {NH_AMOUNT, "CROSS IS OFF"}, {NH_WHEN, "BRK MIX IS OFF: WHEN SWITCHES IT ON"}, {NH_FLT, "NO FILTER IS ON, BREAK NOR DRUMS"},
+        {CN_PLAYS, "A CHAIN PLAYS ONCE IT HAS 4 PATTERNS, OR 8"}, {"TURN BREAK FIRST", "PICK A BREAK FIRST"}, {"NO LAB IN THIS SOUND YET", "NOTHING IS MADE YET: PRESS MAKE"},
+        {"THE VERY END. CLIP'S PUSH: IN MORE", "THE VERY END"}};
     size_t i;
     for (i = 0; w && i < sizeof T / sizeof T[0]; i++)
         if (!strcmp(w, T[i][0]))
@@ -91,6 +96,42 @@ static const char *x_sentence(lb_xaddr_t a, int whole)
         return DOOR[ROW[r].door]->say[p];
     return ROW[r].door == D_FX ? FX_SAY[fx_ty(p)] : "";
 }
+/* (29 Dec 2026) a knob of the KICK's, p's: the FM-1's own reason, but where its sound says otherwise (dsp/kick.c): SCREAM's three of before play with HIT on
+ * and its AMOUNT at 0, KEEP SUB with FADE or TAME too (scr_new); the HIT's effect is on the CLICK alone, the PUNCH's on the 909 alone; the SAW, the DEEP and
+ * the REESE have a COLOUR in the place of the SUB's TONE (src_make) */
+static const char *x_kick_why(uint32_t p, uint32_t k)
+{
+    const uint32_t a = kp_addr(p, k);
+    const char *w = kp_wait(p, k);
+#if LB_KM2
+    if (w && nh_is(w) && a - K_O < 3u && !strncmp(w, "SCREAM IS", 9) && (k2_cur()->sc[0] || (a == K_O && (k2_cur()->sc[1] || k2_cur()->sc[2]))))
+        return 0;
+    if (!w && a - K_(8, 1) < 4u && k2_mode(2u))
+        return nh("ONLY THE CLICK GOES THROUGH IT");
+    if (!w && a - K_(4, 1) < 4u && k2_mode(1u))
+        return nh("ONLY THE 909 GOES THROUGH IT");
+    if (!w && a == K_O + 3u && k2_mode(0u) && k2_mode(0u) < KSM_GROWL)
+        return nh("THIS SUB HAS A COLOUR INSTEAD");
+#endif
+    return w;
+}
+/* (29 Dec 2026) a drum's LAB: a part's own settings while that part is off. The firmware says nothing of them: fifteen knobs of a new SNARE turned with no
+ * sound changed and no word why (dsp/perc_lab.inc: where each is read). v: the drum, 0 the snare */
+static const char *x_lab_off(uint32_t v, int32_t j)
+{
+    const uint8_t *const l = lab_cur(v);
+    if (v == PV_SNARE)
+        return j == SNL_CTONE || j == SNL_CTIME ? (l[SNL_CRACK] ? 0 : "CRACK IS OFF") : j == SNL_RHZ ? (l[SNL_RING] ? 0 : "RING IS OFF") :
+               j >= SNL_CTUNE && j <= SNL_GLUE ? (l[SNL_CLAP] ? 0 : "THE SNARE'S CLAP IS OFF") : j == SNL_GFADE && !l[SNL_GATE] ? "GATE IS OFF" : 0;
+    if (j == HHL_CTONE || j == HHL_CTIME)   /* (CRACK and GATE: the hat's and the clap's in the same places) */
+        return l[HHL_CRACK] ? 0 : "CRACK IS OFF";
+    if (j == HHL_GFADE)
+        return l[HHL_GATE] ? 0 : "GATE IS OFF";
+    if (v == PV_HAT)
+        return j == HHL_RESO ? (l[HHL_BAND] ? 0 : "BAND IS OFF") : j == HHL_RATE ? (l[HHL_SHIM] ? 0 : "SHIMMER IS OFF") : j == HHL_SWTIME && !l[HHL_SWEEP] ? "SWEEP IS OFF" : 0;
+    return j == CPL_B2MIX ? (l[CPL_BAND2] ? 0 : "BAND 2 IS OFF") : j == CPL_BAND2 ? (!l[j] || l[CPL_B2MIX] ? 0 : "B2 MIX IS OFF") :
+           (j == CPL_THTUNE || j == CPL_THDEC) && !l[CPL_THUMP] ? "THUMP IS OFF" : 0;
+}
 /* why knob k isn't heard or can't turn, inside a visit: 0 it is heard; nh_is() tells the one from the other */
 static const char *x_reason(lb_xaddr_t a, int k)
 {
@@ -103,8 +144,18 @@ static const char *x_reason(lb_xaddr_t a, int k)
         return page_why(x_band - 1u);
     if (x_kind_now == 1u && !x_door) {
         k = x_fx() ? (p = fx_foc() == BRK_FX_SLOTS ? KD_FX1 : KD_FX2, k) : x_today((uint32_t)a.a * 4u + (uint32_t)k, &p);
-        return k < 0 ? 0 : kp_wait(p, (uint32_t)k);
+        return k < 0 ? 0 : x_kick_why(p, (uint32_t)k);
     }
+    if (x_kind_now == 2u) {
+        const uint32_t r = pg_at(&p), v = p / DR_PN, q = DR_ISLAB(p) ? DR_Q(p) - 3u : 9u;
+        const char *w = page_why((uint32_t)k);
+        if (!w && r >= R_SN && r <= R_CP && q < (v == PV_SNARE ? SNL_PAGES - 1u : XL_MAKE) && lab_name(v, q, (uint32_t)k) &&
+            (w = x_lab_off(v, v == PV_SNARE ? SNL_AT[q][k] : (int32_t)q * 4 + k)) != 0)
+            return nh(w);
+        return w;
+    }
+    if (x_kind_now == 1u && pg_at(&p) == R_KP)
+        return x_kick_why(p, (uint32_t)k);
     return page_why((uint32_t)k);
 }
 LB_API int lb_x_say(const lb_xaddr_t *ad, int n, lb_xsay_t *out)

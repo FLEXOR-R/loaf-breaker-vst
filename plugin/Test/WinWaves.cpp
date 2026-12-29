@@ -74,7 +74,7 @@ void kickPart(Rig& r)
         const auto a = mid(r, *t.h);
         r.down(*k, a);
         r.drag(*k, a + t.by, 8);
-        r.run(20.0);
+        r.run(40.0);
         const auto b = mid(r, *t.h);
         r.up();
         r.run(160.0);
