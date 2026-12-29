@@ -18,6 +18,8 @@ template <class F> static int besideTheLoop(F run)
     juce::ScopedJuceInitialiser_GUI gui;
    #if JUCE_MAC
     juce::initialiseNSApplication();          // (28 Dec 2026: JUCE makes it for an application alone; without it the loop below ends at once, and whoever waits for it waits for ever)
+    juce::Process::setDockIconVisible(true);   // (a program without a window of its own never has the keyboard: a list, a word to type shut at once)
+    juce::Process::makeForegroundProcess();
    #endif
     juce::ScopedLowPowerModeDisabler awake;   // (a Mac puts a program without a window to sleep: a wait of 20 ms then lasts seconds)
     std::setvbuf(stdout, nullptr, _IOLBF, 1024);

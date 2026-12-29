@@ -166,7 +166,7 @@ public:
             if (! in) continue;
             auto& b = board.add<Button>("-", [this, n = (int) i] { learning = learning == n ? -1 : n; fresh(); grabKeyboardFocus(); });
             b.acts = [this, n = (int) i] { MenuAsk q; q.items.push_back({ .text = "NO KEY", .act = [this, n] { KeyMap::get().clear(n); fresh(); } }); return q; };
-            b.help = { label((int) i), "Click, then press the key you want, with SHIFT, CTRL or ALT if you like.", {}, {}, {} };
+            b.help = { label((int) i), keyWords("Click, then press the key you want, with SHIFT, CTRL or ALT if you like."), {}, {}, {} };
             which.push_back((int) i), keys.push_back(&b);
         }
         fresh();
@@ -214,7 +214,7 @@ protected:
     void body(juce::Graphics& g, juce::Rectangle<int> r) override
     {
         for (size_t i = 0; i < at.size(); ++i) text(g, label(which[i]), at[i].toFloat(), 14.0f, Medium, which[i] == learning ? Role::ink : Role::mid);
-        text(g, fit({ "Always there: CTRL Z, Y, C, V, X, A, F; the arrows, ENTER, ESC; F1 the help. Some DAWs keep SPACE, or all of them, for themselves: this window can't take them back.",
+        text(g, fit({ keyWords("Always there: CTRL Z, Y, C, V, X, A, F; the arrows, ENTER, ESC; F1 the help. Some DAWs keep SPACE, or all of them, for themselves: this window can't take them back."),
                       "Some DAWs keep SPACE for themselves: this window can't take it back." }, (float) r.getWidth(), 14.0f, Medium), r.removeFromBottom(24).toFloat(), 14.0f, Medium, Role::dim);
     }
 private:

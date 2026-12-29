@@ -19,8 +19,19 @@ void HelpLine::on(bool b)
     ui::settings().getUserSettings()->setValue("oneHelp", b);
     repaint();
 }
-void HelpLine::over(juce::Component& who, const Help& x)
+juce::String keyWords(const juce::String& s)
 {
+   #if JUCE_MAC
+    return s.replace("CTRL", "CMD");
+   #else
+    return s;
+   #endif
+}
+void HelpLine::over(juce::Component& who, const Help& given)
+{
+    Help x = given;
+    x.sentence = keyWords(x.sentence);
+    for (auto& k : x.key) k = keyWords(k);
     const bool other = at != &who;
     if (! other && x.name == h.name && x.sentence == h.sentence && x.value == h.value && x.why == h.why && x.key == h.key) return;
     at = &who;

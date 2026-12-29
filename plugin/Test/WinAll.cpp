@@ -118,7 +118,7 @@ int sizes(const juce::StringArray& a)
 }
 
 using Ad = XModel::Ad;
-const int CTRL = juce::ModifierKeys::ctrlModifier, SHIFT = juce::ModifierKeys::shiftModifier;
+const int CTRL = juce::ModifierKeys::commandModifier, SHIFT = juce::ModifierKeys::shiftModifier;
 constexpr Ad K(int page) { return { 1, (uint8_t) page, 0, 0 }; }
 constexpr Ad D(int v, int page) { return { 2, (uint8_t) page, (uint8_t) v, 0 }; }
 constexpr Ad G(int a, int b) { return { 3, (uint8_t) a, (uint8_t) b, 0 }; }

@@ -12,7 +12,7 @@ using wins::check;
 using wins::same;
 using wins::msg;
 using Pt = juce::Point<float>;
-const int CTRL = juce::ModifierKeys::ctrlModifier, SHIFT = juce::ModifierKeys::shiftModifier;
+const int CTRL = juce::ModifierKeys::commandModifier, SHIFT = juce::ModifierKeys::shiftModifier;
 
 struct Hand1                             // the grid in its window, a finger on its steps
 {

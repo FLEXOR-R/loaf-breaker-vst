@@ -5,6 +5,7 @@
 
 namespace win
 {
+juce::String keyWords(const juce::String& s);   // the keys' names as this computer's keyboard has them: CMD for CTRL on a Mac
 struct Help
 {
     juce::String name;                   // "TAIL, END"
