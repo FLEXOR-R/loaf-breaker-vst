@@ -468,6 +468,7 @@ int go(const juce::StringArray& args)
     r.undo();
     r.run(200.0);
     msg([&] { check(! s.thing(4)->changed, "UNDO: no dot"); });
+    msg([&] { int dots = 0; for (int i = 0; i < 20; ++i) dots += s.thing(i)->changed; same(juce::String(dots), "0", "as they came: no dot on any of the twenty"); });
     // what a click paints: the two that change, no more
     r.run(300.0);
     const auto m9 = b.mid(9), m10 = b.mid(10);

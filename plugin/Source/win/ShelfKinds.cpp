@@ -208,7 +208,7 @@ void Shelf::readKicks()
     for (int k = 0; k < 20; ++k) {
         if (const auto s = l.nameOf(LibSound::Kick, k); s.isNotEmpty()) n.set(k, s);
         const auto it = alone.find(kickCrc[k]);
-        kickChanged[k] = it != alone.end() && it->second;
+        kickChanged[k] = it != alone.end() && it->second && all->born.count(kickCrc[k]) == 0;
         kickFm1[k] = markOf(0, k);
     }
     kickNames = n;
