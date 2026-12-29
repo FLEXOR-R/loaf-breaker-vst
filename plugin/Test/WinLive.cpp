@@ -31,11 +31,11 @@ struct Page
 int go(const juce::StringArray& args)
 {
     Rig r(args.isEmpty() ? juce::File() : juce::File::getCurrentWorkingDirectory().getChildFile(args[0]));
-    std::unique_ptr<KeysPage> k;
-    std::unique_ptr<Keys> row;
+    wins::Kept<KeysPage> k;
+    wins::Kept<Keys> row;
     struct Both : juce::Component { juce::Component *a = nullptr, *b = nullptr; int low = 64; int left = 244; void resized() override { a->setBounds(left + 8, 0, getWidth() - left - 8, getHeight() - low - 6); b->setBounds(0, getHeight() - low, getWidth(), low); } };
-    wins::Own<Both> bothOwn { new Both };
-    Both& both = *bothOwn.p;
+    wins::Kept<Both> bothOwn { new Both };
+    Both& both = *bothOwn;
     r.until(4000.0, [&] { return r.x.page[0].nf > 0 && r.x.wave.cols.size() > 0; });
     msg([&] { r.go.h = { Hand::Keys, keyNo(true, 5), 0 }; k = std::make_unique<KeysPage>(r.c); row = std::make_unique<Keys>(r.c); row->left = 244; row->handMoved(); both.a = k.get(), both.b = row.get(); both.addAndMakeVisible(*k); both.addAndMakeVisible(*row); });
     r.show(both, 1184, 345 + 70);
@@ -220,7 +220,7 @@ int drops(const juce::StringArray& args)
 {
     Rig r(args.isEmpty() ? juce::File() : juce::File::getCurrentWorkingDirectory().getChildFile(args[0]));
     r.until(4000.0, [&] { return r.x.page[5].kind == 6; });
-    std::unique_ptr<Drops> d;
+    wins::Kept<Drops> d;
     msg([&] { d = std::make_unique<Drops>(r.c); });
     r.show(*d, 244, 415);
     std::shared_ptr<DropBank> b;

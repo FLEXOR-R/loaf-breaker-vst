@@ -173,7 +173,7 @@ struct Tour                              // the plugin's own editor, its Documen
 {
     juce::File was = Fm1Desk::homeAt, home = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("lbwin-eyes-" + juce::Uuid().toString());
     Rig r;
-    std::unique_ptr<win::Editor> e;
+    wins::Kept<win::Editor> e;
     juce::String size, state;
     int stops = 0;
     explicit Tour(const juce::StringArray& a, bool first = false) : r(a.isEmpty() || a[0] == "-" ? juce::File() : juce::File(a[0]))

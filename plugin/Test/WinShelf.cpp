@@ -28,7 +28,7 @@ struct Bench
     Rig& r;
     Main1 go;
     Ctx c { r.p, r.x, r.help, go };
-    std::unique_ptr<Shelf> s;
+    wins::Kept<Shelf> s;
     explicit Bench(Rig& rr) : r(rr) { go.c = &c, go.line = &r.help; msg([&] { s = std::make_unique<Shelf>(c); go.s = s.get(); }); }
     ~Bench() { msg([&] { s = nullptr; }); }
     int slot() { lb_model_t m {}; r.p.silent(false, [&](Core& k) { k.model(&m); }); return m.kslot - 1; }
@@ -54,7 +54,12 @@ struct Bench
         msg([&] { m = Menu::now(); if (m != nullptr && on < 0) q = m->line(on).toFloat().getCentre(); });
         if (m == nullptr) { check(false, "a list opens, for " + text); return; }
         if (on < 0) r.click(*m, q);
-        else { r.type(text); r.run(20.0); r.key(juce::KeyPress(juce::KeyPress::returnKey)); }
+        else {
+            r.type(text);
+            r.run(20.0);
+            msg([&] { m = Menu::now(); check(m != nullptr && m->textOf(m->lit()).startsWith(text), "the letters light " + text + ": " + (m == nullptr ? juce::String("no list any more") : m->textOf(m->lit()))); });
+            r.key(juce::KeyPress(juce::KeyPress::returnKey));
+        }
         r.run(80.0);
     }
     void whole() { r.until(20000.0, [&] { return r.p.library->list()->whole && ! r.p.library->busy(); }); r.run(80.0); }
@@ -91,10 +96,12 @@ void files(Bench& b)
     const auto e = b.entry("SECOND");
     const auto file = e != nullptr ? e->file : juce::File();
     b.act(b.at("SECOND"), "TAKE IT OUT");
+    r.until(3000.0, [&] { return ! file.existsAsFile(); });   // (a slow Mac: the list's answer comes after the hand)
     b.whole();
-    check(b.at("SECOND") < 0 && ! file.existsAsFile(), "TAKE OUT: gone from the list and from the folder");
+    check(b.at("SECOND") < 0 && ! file.existsAsFile(), "TAKE OUT: gone from the list and from the folder; " + file.getFullPathName() + (file.existsAsFile() ? " is there" : " isn't") + ", in the list at " + juce::String(b.at("SECOND")) + "; said " + b.go.said.joinIntoString(" / "));
     r.click(*b.part("back"));
     r.run(100.0);
+    r.until(3000.0, [&] { return file.existsAsFile(); });
     b.whole();
     check(b.at("SECOND") >= 0 && file.existsAsFile(), "PUT IT BACK: there again");
     // a file from elsewhere, dropped; the same again: not twice; another of the same name: beside it
@@ -287,8 +294,9 @@ void others(Bench& b)
 void page(Bench& b)
 {
     auto& r = b.r;
-    juce::Component both;
-    std::unique_ptr<LibraryPage> pg;
+    wins::Kept<juce::Component> bothOwn { new juce::Component };
+    auto& both = *bothOwn;
+    wins::Kept<LibraryPage> pg;
     msg([&] { b.go.take({ Hand::Library, 4, 0, {} }); pg = std::make_unique<LibraryPage>(b.c, *b.s); both.addAndMakeVisible(*b.s); both.addAndMakeVisible(*pg); });
     r.show(both, 1184, 402);
     msg([&] { b.s->setBounds(0, 0, 244, 402); pg->setBounds(252, 0, 932, 344); });
@@ -337,7 +345,7 @@ void page(Bench& b)
     b.pics();
     r.png("page_small");
     // a file before it is a break
-    std::unique_ptr<DropPage> d;
+    wins::Kept<DropPage> d;
     int added = -2;
     msg([&] { pg->setVisible(false); d = std::make_unique<DropPage>(b.c, [&](int n) { added = n; }); both.addAndMakeVisible(*d); d->setBounds(224, 0, 760, 230); d->show(r.p.ownBreaks->drop(Fm1Desk::homeAt.getChildFile("MY LOOP.wav"))); });
     r.run(1500.0);

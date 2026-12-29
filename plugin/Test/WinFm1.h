@@ -24,10 +24,10 @@ struct Both : juce::Component            // the sign over the page
 struct Fm1Test
 {
     Rig r;
-    std::unique_ptr<Fm1Panel> page;
-    std::unique_ptr<Fm1Sign> sign;
-    wins::Own<Both> bothOwn { new Both };
-    Both& both = *bothOwn.p;
+    wins::Kept<Fm1Panel> page;
+    wins::Kept<Fm1Sign> sign;
+    wins::Kept<Both> bothOwn { new Both };
+    Both& both = *bothOwn;
     explicit Fm1Test(const juce::File& dir) : r(dir) {}
     ~Fm1Test() { msg([this] { both.removeAllChildren(); sign.reset(); page.reset(); }); }
 

@@ -89,7 +89,7 @@ struct Hands
     Rig r;
     Daw daw;
     Out out;
-    std::unique_ptr<win::Editor> e;
+    wins::Kept<win::Editor> e;
     juce::Random rnd;
     juce::String what;
     juce::StringArray files;             // to let go over the window
@@ -129,7 +129,7 @@ struct Hands
             r.p.setPlayHead(nullptr);
             ui::setSkin(skin), zoom::set(zoomed);
             for (auto& k : juce::StringArray(kept().getAllProperties().getAllKeys())) if (! user.containsKey(k)) kept().removeValue(k);
-            kept().addAllPropertiesFrom(user);
+            kept().addAllPropertiesFrom(user), kept().saveIfNeeded();
         });
         r.ear = {};
         home.deleteRecursively();
@@ -438,7 +438,7 @@ int leftovers(const juce::StringArray&)
     auto root = [&] { return h.m(); };
     {   // a branch made when it opens, its opener gone: nothing of it is called
         int made = 0;
-        std::unique_ptr<Taps> t;
+        wins::Kept<Taps> t;
         Menu* q = nullptr;
         msg([&] {
             t = std::make_unique<Taps>(&made), t->setBounds(300, 200, 80, 24), root()->addAndMakeVisible(*t);
@@ -566,6 +566,18 @@ int leftovers(const juce::StringArray&)
             r.run(400.0);
         }
     }
+    // eight patterns in sight, their last page: P64 the last one read (heard where the reads are watched)
+    msg([&] {
+        h.e->setSize(800, 640);
+        auto* pg = dynamic_cast<Control*>(h.m()->patterns().named("PATTERNS IN SIGHT"));
+        check(pg != nullptr, "the patterns' pages");
+        if (pg == nullptr) return;
+        pg->v->set(7);
+        check(h.m()->patterns().inSight() == 8 && pg->v->text() == "57-64", "eight in sight: " + pg->v->text());
+        pg->v->set(0), h.e->setSize(1200, 750);
+    });
+    // the FM-1 as the controller, none there: its ports are looked for, by the thread JUCE's list of them belongs to (heard where JUCE's assertions are on)
+    msg([&] { r.p.setController(true); }), r.run(1500.0), msg([&] { r.p.setController(false); });
     {   // the white keys asked for KICK KEYS while the machine is taken elsewhere each time: it gives up, and says so
         juce::String said;
         msg([&] { WhiteJob::of(h.m()->ctx().x)->go(WhiteJob::KickKeys); });
@@ -791,7 +803,7 @@ int births(const juce::StringArray& a)
 int six(const juce::StringArray&)
 {
     Hands h({}, 5, "");
-    struct One { std::unique_ptr<P> p; std::unique_ptr<win::Editor> e; float top = 0.0f; };
+    struct One { std::unique_ptr<P> p; wins::Kept<win::Editor> e; float top = 0.0f; };
     std::vector<One> v(5);
     msg([&] { for (auto& o : v) { o.p = std::make_unique<P>(); o.p->setRateAndBufferSizeDetails(44100.0, 256); o.p->prepareToPlay(44100.0, 256); o.e.reset(dynamic_cast<win::Editor*>(o.p->createEditor())); o.e->addToDesktop(0), o.e->setVisible(true); } });
     juce::AudioBuffer<float> b(juce::jmax(2, v[0].p->getTotalNumOutputChannels()), 256);

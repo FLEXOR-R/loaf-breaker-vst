@@ -331,7 +331,7 @@ void any(Hand1& h)
 int go(const juce::StringArray& args)
 {
     Rig r(dirOf(args));
-    std::unique_ptr<Grid> g;
+    wins::Kept<Grid> g;
     msg([&] { g = std::make_unique<Grid>(r.c); });
     r.show(*g, 1184, Grid::wantedHeight(false));
     r.run(400.0);
@@ -391,7 +391,7 @@ int go(const juce::StringArray& args)
 int goAny(const juce::StringArray& args)
 {
     Rig r(dirOf(args));
-    std::unique_ptr<Grid> g;
+    wins::Kept<Grid> g;
     msg([&] { g = std::make_unique<Grid>(r.c); });
     r.show(*g, 1184, Grid::wantedHeight(false));
     r.run(400.0);

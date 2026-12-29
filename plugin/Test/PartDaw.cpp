@@ -151,6 +151,40 @@ void edges()
     for (int k = 0; k < 6; ++k) check(one(5000 + 777 * k, none), "a block far longer than said");
 }
 
+// the player's notes out to the DAW: each one ends there too, whatever the DAW plays or stops meanwhile
+void out()
+{
+    Rig r;
+    int on = 0, ons = 0;
+    bool byp = false;
+    auto run = [&](int n) {
+        for (int k = 0; k < n; ++k) {
+            r.buf.clear();
+            if (byp) r.p.processBlockBypassed(r.buf, r.midi); else r.p.processBlock(r.buf, r.midi);
+            for (const auto e : r.midi) { const auto m = e.getMessage(); if (m.isNoteOnOrOff() && m.getNoteNumber() == 48) on = m.isNoteOn(), ons += on; }
+            r.midi.clear();
+        }
+    };
+    auto hand = [&](int vel) { r.p.send(P::CmdKey, 0, (int16_t) vel); run(8); };
+    run(100);
+    hand(100), check(on == 1, "a white key held: its note out");
+    hand(0), check(on == 0, "let go: its note ends");
+    hand(100), ons = 0;
+    r.midi.addEvent(juce::MidiMessage::noteOff(1, 48), 0), run(8), hand(0);
+    check(on == 0 && ons == 0, "a white key held while the DAW stops (its notes let go): its note hangs in the DAW");
+    r.midi.addEvent(juce::MidiMessage::noteOff(1, 48), 0), run(80), hand(100), ons = 0;
+    r.midi.addEvent(juce::MidiMessage::noteOn(1, 48, (juce::uint8) 100), 0), run(8);
+    r.midi.addEvent(juce::MidiMessage::noteOff(1, 48), 0), run(8), hand(0);
+    check(on == 0 && ons == 0, "a white key held while the DAW plays the same note");
+    run(100), hand(100), byp = true, hand(0), byp = false, run(8);
+    check(on == 0, "a white key let go while the plugin is bypassed: its note hangs in the DAW");
+    run(100), hand(100);
+    r.p.send(P::CmdKey, 0, 0);
+    for (int k = 0; k < 40; ++k) juce::Thread::sleep(20), r.p.idlePump();   // (no sound asked for more than a quarter of a second: the window's clock runs the core)
+    run(8);
+    check(on == 0, "a white key let go while the DAW asks for no sound: its note hangs in the DAW");
+}
+
 // more at once than the FM-1's cable takes: the end of a note is never lost
 void flood()
 {
@@ -348,6 +382,7 @@ int parts::partDaw(const juce::StringArray& args)
     go("put", putWhilePlaying);
     go("edges", edges);
     go("flood", flood);
+    go("out", out);
     go("back", readBack);
     go("together", together);
     go("apart", apart);

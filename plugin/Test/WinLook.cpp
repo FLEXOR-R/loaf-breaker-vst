@@ -650,7 +650,7 @@ struct Many : juce::Component
 };
 void many(Rig& r)
 {
-    std::unique_ptr<Many> m;
+    wins::Kept<Many> m;
     LBW(m = std::make_unique<Many>(r.c));
     r.show(*m, 1390, 770);
     r.run(1500.0);
@@ -679,7 +679,7 @@ int go(const juce::StringArray& args)
     const bool hid = std::exchange(Control::hidesMouse, false);
     Rig r(dir);
     LBW(r.go.line = &r.help);
-    std::unique_ptr<Page> pg;
+    wins::Kept<Page> pg;
     LBW(pg = std::make_unique<Page>(r.c));
     auto& p = *pg;
     r.show(p, 888, 536);
