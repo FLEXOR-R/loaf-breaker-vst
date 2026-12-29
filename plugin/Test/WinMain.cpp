@@ -167,7 +167,12 @@ static void inFront(juce::Component& k, juce::Point<float> q)
     }
 }
 #else
-static void inFront(juce::Component&, juce::Point<float>) {}
+// LBWIN_POINTER=1: the X server's own arrow goes where the check's mouse is, so what JUCE asks by itself when a part comes, goes or moves (its fake move) lands there too
+static void inFront(juce::Component& k, juce::Point<float> q)
+{
+    static const bool wanted = std::getenv("LBWIN_POINTER") != nullptr;
+    if (wanted) juce::Desktop::setMousePosition(k.localPointToGlobal(q).roundToInt());
+}
 #endif
 juce::Component& Rig::front() { return other != nullptr ? *other : *w; }
 void Rig::drive(juce::Component* o) { msg([&] { other = o; w->setVisible(o == nullptr); if (o != nullptr) x.clock(false); else x.clock(true); }); at = {}; held = 0; }

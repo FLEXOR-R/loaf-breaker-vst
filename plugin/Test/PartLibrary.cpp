@@ -66,6 +66,15 @@ void listed(Rig& r)                               // what the plugin comes with,
     std::set<juce::String> once;
     for (auto& e : l->all) once.insert(e->key);
     check(once.size() == l->all.size(), "a sound is one line");
+    if (! r.p.ownEdition() && count(*l, KICK) != 20)   // (which, and where it parts from the built-in one)
+        for (auto& e : l->all) if (e->kind == LibSound::Kick && (e->where & LibEntry::Factory) == 0 && e->block != nullptr) {
+            std::printf("  not a built-in one: %s, memories %llx, %08x\n", e->name.toRawUTF8(), (unsigned long long) e->mems, (unsigned) e->crc);
+            for (auto& f : l->all) if (f->kind == LibSound::Kick && (f->where & LibEntry::Factory) != 0 && f->block != nullptr && f->block->getSize() == e->block->getSize()) {
+                juce::String d; int n = 0;
+                for (size_t i = 0; i < f->block->getSize(); ++i) if (const auto x = ((const juce::uint8*) f->block->getData())[i], y = ((const juce::uint8*) e->block->getData())[i]; x != y && ++n <= 12) d << " " << (int) i << ":" << (int) x << ">" << (int) y;
+                if (n <= 12) std::printf("    from %s by %d bytes:%s\n", f->name.toRawUTF8(), n, d.toRawUTF8());
+            }
+        }
     if (! r.p.ownEdition()) check(count(*l, KICK) == 20, "a new project's kicks are the built-in ones, listed once (" + juce::String(count(*l, KICK)) + ")");
     auto* t = one(*l, KICK, "MILLENNIUM");
     check(t != nullptr && t->autoTags.contains("TUNED TO F#") && t->facts.contains("TUNED TO F#1"), "MILLENNIUM says its note" + (t != nullptr ? ": " + t->facts : juce::String()));
