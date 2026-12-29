@@ -249,6 +249,11 @@ void Menu::branch(Box& b, int i)
     while ((int) boxes.size() > b.depth + 1) boxes.pop_back();
     b.branchOf = i;
     if (i < 0) return;
+    if (from == nullptr) {               // (29 Dec 2026: whoever opened it is gone, and what makes the branch with it: the list goes too)
+        b.branchOf = -1;
+        juce::MessageManager::callAsync([s = juce::Component::SafePointer<Menu>(this)] { if (s != nullptr && s == open_.get()) shut(); });
+        return;
+    }
     auto& q = b.items[(size_t) i];
     if (q.sub.empty() && q.later) q.sub = q.later();
     if (q.sub.empty()) { b.branchOf = -1; return; }

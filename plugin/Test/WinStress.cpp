@@ -417,12 +417,32 @@ int rough(const juce::StringArray& a)
 static wins::Test tRough { "rough", rough };
 
 // ---- what the first hands left (29 Dec 2026), each made to happen on purpose
+struct Taps : juce::Component            // a list's opener that goes away under it
+{
+    int* n;
+    explicit Taps(int* q) : n(q) {}
+};
 int leftovers(const juce::StringArray&)
 {
     Hands h({}, 1, "");
     auto& r = h.r;
     auto& p = r.p;
     auto root = [&] { return h.m(); };
+    {   // a branch made when it opens, its opener gone: nothing of it is called
+        int made = 0;
+        std::unique_ptr<Taps> t;
+        Menu* q = nullptr;
+        msg([&] {
+            t = std::make_unique<Taps>(&made), t->setBounds(300, 200, 80, 24), root()->addAndMakeVisible(*t);
+            MenuAsk a;
+            a.items.push_back({ .text = "MORE", .later = [n = t->n] { ++*n; return std::vector<Item> { { .text = "ONE" } }; } });
+            q = Menu::open(*t, std::move(a));
+            t.reset();
+            q->keyPressed(juce::KeyPress(juce::KeyPress::downKey)), q->keyPressed(juce::KeyPress(juce::KeyPress::rightKey));
+        });
+        r.run(50.0);
+        msg([&] { check(made == 0 && Menu::now() == nullptr, "a branch is made for somebody who is gone"); Menu::shut(); });
+    }
     {   // a kick pulled out of the window into the DAW, which keeps the button's release: the next click is a click
         r.until(4000.0, [&] { return h.m()->shelf().isShowing(); });
         std::vector<juce::Component*> v;
