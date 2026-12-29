@@ -277,6 +277,15 @@ static void pieces(void)
     check(m && lb_fm1_diff(a, n, b, m, &d) == 0 && d.kick == 1u << 4 && !d.pat[0] && !d.pat[1] && !d.rest, "pieces: another kick on K5, K5 alone");
     m = lb_fm1_put(a, n, &p, 1, b, sizeof b, rep, sizeof rep);
     check(m && lb_fm1_diff(a, n, b, m, &d) == 0 && !d.kick && !d.pat[0] && d.pat[1] == 1u << 7 && !d.rest, "pieces: P1 on P40, P40 alone");
+    {                                    /* (29 Dec 2026) an FM-1 whose P40 has a KICK of its own, a VST without any: it was said the same, and a SEND ALL took it away unsaid */
+        static uint8_t c[90000];
+        uint32_t k;
+        lb_pat_own(39, 0, 5);
+        m = lb_fm1_export(b, sizeof b, rep, sizeof rep);
+        lb_pat_own(39, 0, 0);
+        k = lb_fm1_export_for(b, m, c, sizeof c, rep, sizeof rep);
+        check(k && lb_fm1_diff(b, m, c, k, &d) == 0 && !d.kick && !d.pat[0] && d.pat[1] == 1u << 7 && !d.rest, "pieces: P40's own KICK, the FM-1's alone, P40 told");
+    }
     lb_tempo(3);
     run(100);
     m = lb_fm1_export(b, sizeof b, rep, sizeof rep);
