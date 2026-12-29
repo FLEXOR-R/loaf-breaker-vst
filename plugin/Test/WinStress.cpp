@@ -559,7 +559,68 @@ int six(const juce::StringArray&)
     h.r.ear = {};
     return 0;
 }
+// a disk that takes no more, a folder that can't be: said, and nothing good written over
+int nodisk(const juce::StringArray&)
+{
+    Hands h({}, 5, "");
+    auto& r = h.r;
+    auto& p = r.p;
+    juce::MemoryBlock bak, kick;
+    juce::String rep;
+    msg([&] { p.exportFm1(bak, rep); kick = p.kickRead(nullptr, 3); });
+    LibSound s;
+    s.kind = LibSound::Kick, s.name = "ROUGH", s.block = kick;
+    auto kept = [&](const juce::String& name) { std::atomic<int> said { -1 }; auto q = s; q.name = name; msg([&] { p.library->keep(q, {}, [&](bool ok, const juce::String&) { said = ok; }); }); r.until(8000.0, [&] { return said >= 0; }); return said.load(); };
+    auto broke = [&] { std::atomic<int> said { -1 }; int id = 0; uint32_t n = 0; OwnBreaks::Draft d; msg([&] { id = p.ownBreaks->drop(juce::File(h.files[h.files.size() - 2])); });
+                       r.until(20000.0, [&] { p.ownBreaks->draftIfNew(id, n, d); return d.state != OwnBreaks::Draft::Reading; });
+                       juce::String w; msg([&] { p.ownBreaks->add(id, [&](bool, int, const juce::String& t) { w = t; said = 1; }); }); r.until(20000.0, [&] { return said >= 0; }); return w; };
+    {   // the settings' folder can't be: a file is in its place
+        const auto file = h.home.getChildFile("a file");
+        file.replaceWithText("x");
+        const auto keep = Fm1Desk::homeAt;
+        msg([&] { Fm1Desk::homeAt = file.getChildFile("LOAF BREAKER"); });
+        check(! Fm1Desk::keep(bak), "no copy of the FM-1's could be written, and it is known");
+        check(kept("NOWHERE") == 0, "a kick kept nowhere is said");
+        const auto w = broke();
+        check(w.contains("could not"), "a break whose file has no place: said (" + w + ")");
+        h.shut(), h.open(), r.run(500.0);
+        msg([&] { h.m()->take({ Hand::Library }); }), r.run(400.0);
+        msg([&] { Fm1Desk::homeAt = keep; });
+    }
+   #if JUCE_LINUX
+    {   // the disk is full: no file of this program goes past 3000 bytes for a moment
+        const auto old = h.home.getChildFile("MINE.lbpreset");
+        juce::MemoryBlock pro, was;
+        msg([&] { p.getStateInformation(pro); });
+        check(written(old, pro) && old.getSize() == (juce::int64) pro.getSize(), "a project is saved");
+        rlimit l {}, q {};
+        getrlimit(RLIMIT_FSIZE, &l);
+        q = l, q.rlim_cur = 3000;
+        const auto sig = std::signal(SIGXFSZ, SIG_IGN);
+        std::fflush(stdout);
+        setrlimit(RLIMIT_FSIZE, &q);
+        const bool a = written(old, pro), b = Fm1Desk::keep(bak), c = copied(old, old.getSiblingFile("COPY.lbpreset"));
+        const auto w = broke();
+        std::unique_ptr<P> two;
+        juce::String no;
+        msg([&] { two = std::make_unique<P>(); two->prepareToPlay(44100.0, 256); });
+        r.run(400.0);
+        msg([&] { no = two->coreError(); two.reset(); });
+        setrlimit(RLIMIT_FSIZE, &l);
+        std::signal(SIGXFSZ, sig);
+        old.loadFileAsData(was);
+        check(! a && was == pro, "a full disk: the project saved before is gone, " + juce::String((int) was.getSize()) + " bytes of " + juce::String((int) pro.getSize()));
+        check(! b && Fm1Desk::copies().isEmpty(), "a full disk: a copy of the FM-1 cut short is called good");
+        check(! c && ! old.getSiblingFile("COPY.lbpreset").exists(), "a full disk: a file copied short is called good");
+        check(w.contains("could not"), "a full disk: a break's file not kept is said (" + w + ")");
+        check(no.isNotEmpty(), "a full disk: the engine that couldn't be put in place is said");
+        check(kept("AFTER") == 1 && Fm1Desk::keep(bak), "room again: it is written");
+    }
+   #endif
+    return 0;
+}
 static wins::Test tRounds { "rounds", rounds };
 static wins::Test tBirths { "births", births };
 static wins::Test tSix { "six", six };
+static wins::Test tNoDisk { "nodisk", nodisk };
 }

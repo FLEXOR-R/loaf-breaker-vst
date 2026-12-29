@@ -5172,7 +5172,7 @@ void LoafBreakerEditor::menu()
                     f = f.withFileExtension("lbpreset");
                     juce::MemoryBlock b;
                     self->proc.getStateInformation(b);
-                    self->toast(f.replaceWithData(b.getData(), b.getSize()) ? "PRESET SAVED: " + f.getFileNameWithoutExtension() : "COULD NOT WRITE");
+                    self->toast(written(f, b) ? "PRESET SAVED: " + f.getFileNameWithoutExtension() : "COULD NOT WRITE");
                 });
             return;
         }
@@ -5222,7 +5222,7 @@ void LoafBreakerEditor::fm1Action(int r)
         self->chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
             [self, img, rep](const juce::FileChooser& fc) {
                 auto f = fc.getResult();
-                if (self && f != juce::File()) self->toast(f.replaceWithData(img.getData(), img.getSize()) ? "EXPORTED: " + f.getFileName() : "COULD NOT WRITE");
+                if (self && f != juce::File()) self->toast(written(f, img) ? "EXPORTED: " + f.getFileName() : "COULD NOT WRITE");
             });
     } else if (r == 202) {
         p.desk.getAll();

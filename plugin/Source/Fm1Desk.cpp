@@ -45,7 +45,7 @@ bool Fm1Desk::keep(const juce::MemoryBlock& image)
     const auto had = copies();
     juce::MemoryBlock b;
     if (! had.isEmpty() && had[0].loadFileAsData(b) && b == image) return true;
-    return dir.getNonexistentChildFile("FM-1 " + juce::Time::getCurrentTime().formatted("%Y-%m-%d %H-%M-%S"), ".bak", false).replaceWithData(image.getData(), image.getSize());
+    return written(dir.getNonexistentChildFile("FM-1 " + juce::Time::getCurrentTime().formatted("%Y-%m-%d %H-%M-%S"), ".bak", false), image);
 }
 
 juce::String Fm1Desk::notKept() { return "No copy of what the FM-1 has could be written in " + backups().getFullPathName() + " (a full disk, a folder locked?). "; }
@@ -283,7 +283,7 @@ void Fm1Desk::apply(const juce::File& bak)
         juce::String said;
         if (bak == juce::File()) { ended("Not saved. Your plan is still there.", true); return; }
         if (! build(plan, *img, out, said)) { ended(said, true); return; }
-        if (! bak.replaceWithData(out.getData(), out.getSize())) { ended("Could not write " + bak.getFileName() + ". Your plan is still there.", true); return; }
+        if (! written(bak, out)) { ended("Could not write " + bak.getFileName() + ". Your plan is still there.", true); return; }
         took(out, true);
         carry("Backup saved: " + bak.getFileName() + ".");
         return;
@@ -329,7 +329,7 @@ void Fm1Desk::carry(const juce::String& first)
         if (c.dst != LIB) continue;
         const auto b = proc.kickRead(c.src == FM1 ? c.img.get() : nullptr, c.from);
         const auto f = libTo.getNonexistentChildFile(juce::File::createLegalFileName(c.name), ".lbkick", true);
-        if (b.getSize() && f.replaceWithData(b.getData(), b.getSize())) ++kept;
+        if (b.getSize() && written(f, b)) ++kept;
         else { left.push_back(c); bad.addIfNotAlreadyThere("the library's file could not be written"); }
     }
     std::vector<juce::MemoryBlock> blobs;
