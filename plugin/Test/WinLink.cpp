@@ -665,6 +665,23 @@ int run()
             msg([&] { for (auto& q : t.page->sides().rows) if (q.apart && q.kind != 0) kicks.add(q.name); });
             check(kicks.isEmpty(), of + "the same on both, but what a kick can't keep there: " + kicks.joinIntoString(", "));
         }
+        // (its firmware is today's, its save still the older one's: nobody pressed SAVE on it since the update; it isn't said to be older)
+        t.start();
+        const auto old = shorter(t.plain, { { 16, 3256 } });
+        M.plugged = false;
+        t.is(At::None);
+        itself([&] { M.keeps.clear(); });
+        { const juce::ScopedLock sl(M.c); M.id = "FM-1_2623022001"; }
+        M.older = false, M.plugged = true;
+        check(r.until(8000.0, [&] { return p.fm1State->now().version == "1.0.1"; }), "updated: known: " + p.fm1State->now().version);
+        t.becomes(old);
+        t.read();
+        msg([&] { p.hand("OWN", [](Core& k) { return k.patOwn(0, 0, 5) + k.patOwn(0, 1, 2) > 0; }); });
+        t.rest();
+        juce::String s;
+        msg([&] { p.desk.prepare({ D::Way::SendPattern, 0 }, [&s](const D::Lists& l) { s = l.what + " | " + l.changed.joinIntoString(" | "); }); });
+        r.until(6000.0, [&] { return s.isNotEmpty(); });
+        check(s.contains("P1's KICK, BREAK") && s.contains("Press SAVE on it") && ! s.contains("older") && ! s.contains("isn't on the FM-1"), "updated, nothing saved since: said as it is: " + s);
     });
     return 0;
 }

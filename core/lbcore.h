@@ -224,6 +224,8 @@ typedef struct {
     uint8_t trk[8];                      /* each track's items */
 } lb_list_t;
 LB_API int lb_fm1_list(const uint8_t *img, uint32_t n, lb_list_t *o);   /* img 0: the VST's; 0 done */
+/* READ (29 Dec 2026): what the firmware that made this backup keeps of a pattern's own: 1 its KICK and its BREAK, 2 its BRK SEQ */
+LB_API int lb_fm1_owns(const uint8_t *img, uint32_t n);
 LB_API uint32_t lb_fm1_put(const uint8_t *fm1, uint32_t n, const lb_pick_t *p, int np, uint8_t *out, uint32_t cap,
                            char *report, uint32_t rcap);   /* VST -> the FM-1's backup: the new image's length */
 LB_API int lb_fm1_take(const uint8_t *fm1, uint32_t n, const lb_pick_t *p, int np, char *report, uint32_t rcap);

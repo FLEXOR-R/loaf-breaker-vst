@@ -471,6 +471,13 @@ static juce::String patName(const juce::MemoryBlock& b, LoafBreakerProcessor& p,
     return cased(juce::String(o.brkname));
 }
 
+static bool keepsBreaks(const juce::MemoryBlock& on, LoafBreakerProcessor& p)   // (that save has a place for a pattern's own BREAK)
+{
+    int k = 1;
+    p.silent(false, [&](Core& c) { k = c.fm1Owns(static_cast<const uint8_t*>(on.getData()), (uint32_t) on.getSize()); });
+    return (k & 1) != 0;
+}
+
 // `out` written over what l.on has: place by place
 void Fm1Desk::said(Lists& l, const juce::MemoryBlock& out)
 {
@@ -479,7 +486,7 @@ void Fm1Desk::said(Lists& l, const juce::MemoryBlock& out)
     proc.listFm1(l.on.get(), was);
     proc.listFm1(&out, will);
     auto from = [&](int kind, int to) { for (auto& c : l.picks) if (c.dst == FM1 && c.kind == kind && c.to == to) return (const Change*) &c; return (const Change*) nullptr; };
-    const bool whole = l.picks.empty(), here = l.way != Way::PutBack && l.way != Way::SendFile;
+    const bool whole = l.picks.empty(), here = l.way != Way::PutBack && l.way != Way::SendFile, keeps = keepsBreaks(*l.on, proc);
     lb_patinfo_t a, b;
     for (int i = 0; i < 20; ++i)
         if (d.kick >> i & 1u) {
@@ -492,7 +499,7 @@ void Fm1Desk::said(Lists& l, const juce::MemoryBlock& out)
         const auto there = proc.patRead(&out, i);
         const auto y = patName(there, proc, b);
         const auto x = here ? patName(proc.patRead(nullptr, c ? c->from : i), proc, a) : y;
-        if (x != y && x.isNotEmpty() && y.isNotEmpty()) l.changed.add(label(1, i) + ": its break " + x + " isn't on the FM-1, " + y + " plays there");
+        if (x != y && x.isNotEmpty() && keeps) l.changed.add(label(1, i) + ": its break " + x + " isn't on the FM-1, " + (y.isEmpty() ? juce::String("the one playing") : y) + " plays there");
         else l.goes.add(label(1, i));
         if (was.pat[i] == 2) l.replaces.add(label(1, i));
         if (! whole && b.kick > 0 && here) {                 // (its own kick, by its number: whose sound is it there?)
@@ -521,7 +528,8 @@ void Fm1Desk::itsAge(Lists& l)
 {
     if (l.out == nullptr || l.on == nullptr) return;
     const auto kept = asItKeeps(*l.out, *l.on);
-    if (const auto less = differs(*l.out, kept); less.isNotEmpty())
+    const bool keeps = keepsBreaks(*l.on, proc), young = proc.link.who().number >= 1000000;   // (1.0.0 and later: a save as short as an older one's is from before its update)
+    if (const auto less = differs(*l.out, kept); less.isNotEmpty() && (keeps || ! young))
         l.changed.add("This FM-1's LOAF BREAKER is older and doesn't keep all of " + less + ": what it lacks isn't heard there. Updated from the site, it keeps it all");
     juce::StringArray own;                                   // (a pattern's own KICK, BREAK, BRK SEQ, newer than its firmware: left out as the save was put together, so in no difference)
     const auto look = [&](int from, int to) {
@@ -529,14 +537,15 @@ void Fm1Desk::itsAge(Lists& l)
         patName(proc.patRead(nullptr, from), proc, a), patName(proc.patRead(&kept, to), proc, b);
         juce::StringArray s;
         if (a.kick && ! b.kick) s.add("KICK");
-        if (a.brkname[0] && ! b.brkname[0]) s.add("BREAK");
+        if (a.brkname[0] && ! b.brkname[0] && ! keeps) s.add("BREAK");   // (kept, and none there: a break that FM-1 hasn't, said by itself)
         if (a.bseq && ! b.bseq) s.add("BRK SEQ");
         if (s.size()) own.add(label(1, from) + "'s " + s.joinIntoString(", "));
     };
     if (l.picks.empty()) for (int i = 0; i < 64; ++i) look(i, i);
     else for (auto& c : l.picks) if (c.kind == 1 && c.src == VST) look(c.from, c.to);
     if (own.size() > 4) { const int n = own.size() - 3; own.removeRange(3, n); own.add(juce::String(n) + " more patterns'"); }
-    if (own.size()) l.changed.add("This FM-1's LOAF BREAKER is older and keeps nothing of a pattern's own: " + own.joinIntoString("; ") + ". Those in hand play there. Updated from the site, it keeps them");
+    if (own.size() && young) l.changed.add("Nothing was saved on this FM-1 since its LOAF BREAKER was updated, so it has no place yet for " + own.joinIntoString("; ") + ": those in hand play there. Press SAVE on it, then READ AGAIN here, and they go too");
+    else if (own.size()) l.changed.add("This FM-1's LOAF BREAKER is older and keeps nothing of a pattern's own: " + own.joinIntoString("; ") + ". Those in hand play there. Updated from the site, it keeps them");
 }
 
 // (29 Dec 2026) a CUSTOM has breaks of its own, which everybody's plugin doesn't know: the same number is another break there, and nothing said so
