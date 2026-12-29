@@ -212,7 +212,7 @@ struct SheetView::Title : Touch
         if (pw > 0.0f && width(t, 13.0f, Bold) > r.getWidth() - pw - (room ? 12.0f : 0.0f) + 0.5f) { if (t == "PITCH DROP") t = "PITCH"; else pw = 0.0f; }
         if (pw > 0.0f) win::text(g, plus, r.removeFromRight(pw), 13.0f, Semi, Role::mid, juce::Justification::centredRight);
         if (room) r.removeFromLeft(12.0f);
-        win::text(g, t, r, width(t, size, Bold) <= r.getWidth() + 0.5f ? size : 13.0f, Bold, away ? col(role).withMultipliedAlpha(0.72f) : col(role));
+        win::text(g, t, r, width(t, size, Bold) <= r.getWidth() + 0.5f ? size : 13.0f, Bold, away ? onto(mix(col(role), col(Role::panel), 0.28f), col(Role::panel)) : open ? onto(col(role), col(Role::held)) : col(role));
         if (ringed()) ring(g, getLocalBounds().toFloat());
     }
 };
@@ -330,6 +330,8 @@ struct SheetView::Col
     juce::Rectangle<int> under0;         // over a group: the end of its value's line, where its "+n" is written
     juce::String sum;                    // HARM: the largest of the four, beside its picture
     bool none = false;                   // a drum that is a hit of a break: the LAB's parts aren't in it
+    bool bare = false;                   // (nothing in it: a page of an empty slot, no rule before it)
+    bool gone = false;                   // a page the effect in hand has not: its room is the others'
 };
 
 // ---- the sheet ----
@@ -509,8 +511,7 @@ void SheetView::make()
         if (k->square != nullptr) k->square->role = q.role;
         auto dress = [&](Control& w, const Set& s) {
             w.names = shorter(s.n);
-            w.part = isSlot(q) ? juce::String("FX ") + q.title : juce::String(q.title);
-            if (w.part == w.v->name()) w.part = {};
+            w.part = isSlot(q) ? juce::String("FX ") + q.title : juce::String(q.title);   // (said once if it is the setting's own name too, Control::said; DRIVE's list was called HOW MUCH, 29 Dec 2026)
         };
         if (q.head.kind == Set::Dial) {
             auto& d = board.add<win::Dial>(valueOf(c, q.head), q.role, win::Dial::Beside, stage);
@@ -589,8 +590,15 @@ void SheetView::lay()
     if (cols.empty() || getWidth() <= 0) return;
     const int W = getWidth(), H = getHeight(), pad = W < 800 ? 6 : 8, top = stages ? fold.title + 3 : 0;
     const bool small = W < 800;
+    // (29 Dec 2026: HIGH BAND is COMP's alone: under the other effects its column stood empty, a fifth of the sheet. The others share its room)
+    for (auto& k : columns) {
+        const auto* l = k->q.lines.empty() ? nullptr : &k->q.lines[0].a;
+        const bool gone = stages && ! isSlot(k->q) && l != nullptr && inSlot(*l) && l->c == 3 && c.x.val(slotKey(*l), 0) != "COMP";
+        if (std::exchange(k->gone, gone) != gone) repaint();
+        k->title->setVisible(! gone);
+    }
     float sum = 0.0f;
-    for (auto& q : cols) sum += q.w;
+    for (auto& k : columns) sum += k->gone ? 0.0f : k->q.w;
     // over an open group, the sheet's names in their own places
     if (! band.empty()) {
         const auto& b = *table(h.kind, h.n);
@@ -608,7 +616,7 @@ void SheetView::lay()
     for (auto& k : columns) {
         auto& q = k->q;
         const int x0 = juce::roundToInt(at / sum * (float) W);
-        const int x1 = whole ? x0 + 156 : juce::roundToInt((at += q.w) / sum * (float) W);   // (whole: its dial, then its settings beside it)
+        const int x1 = whole ? x0 + 156 : juce::roundToInt((at += k->gone ? 0.0f : q.w) / sum * (float) W);   // (whole: its dial, then its settings beside it)
         k->at = { x0, top, x1 - x0, H - top };
         const int x = x0 + pad, w = x1 - x - pad + 2;
         const bool pic = *q.pic != 0 || k->tile != nullptr, headed = k->head != nullptr;
@@ -628,13 +636,14 @@ void SheetView::lay()
             y += headed || pic ? fold.dial + 4 : 2;
         } else {                         // a stage: its name over its value, beside its dial (under its name in a small window)
             const bool over = small || (H - top) < 84;
-            const int d = fold.dial == 36 ? 34 : fold.dial == 42 || W < 1100 ? 40 : 50, nh = over ? 17 : 0;
+            // (W < 900: nine stages in 860 pixels, HARM and WRECK were cut by the next one; 29 Dec 2026)
+            const int d = fold.dial == 36 || W < 900 ? 34 : fold.dial == 42 || W < 1100 ? 40 : 50, nh = over ? 17 : 0;
             y = top + nh;
             const bool harm = juce::String(q.pic) == "HARM";
             const bool square = pic && (headed || harm);   // (TABLE, HARM: a small picture in the dial's place, the value beside)
             const bool beside = (headed && q.head.kind == Set::Dial) || square;
             const int tx = over || ! beside ? x : x + d + 3;
-            k->title->setBounds(tx - 4, over ? top : y, x1 - tx + 2, over ? 18 : beside ? d / 2 : 18);
+            k->title->setBounds(tx - 4, over ? top : y, x1 - tx + (over ? 2 : 4), over ? 18 : beside ? d / 2 : 18);
             if (q.head.kind == Set::Dial) { static_cast<win::Dial*>(k->head)->named = ! over; k->head->setBounds(x - 2, y, w + 2, d); }
             else if (q.head.kind == Set::Pick) {
                 if (square) k->head->setBounds(x + d + 1, over ? y + (d - 22) / 2 : y + d / 2 - 1, x1 - x - d - 3, 22);
@@ -720,6 +729,7 @@ void SheetView::count()
             const int page = q.lines[0].a.c;
             if (e == "COMP") t = page == 1 ? "LOW BAND" : page == 2 ? "MID BAND" : "HIGH BAND";
             else if (page == 3 || e == "EMPTY") t = {};
+            if (std::exchange(k->bare, e == "EMPTY" || e.isEmpty()) != (e == "EMPTY" || e.isEmpty())) repaint();
         }
         if (juce::String(q.pic) == "HARM") {
             juce::String s = "OFF";
@@ -757,7 +767,7 @@ void SheetView::paint(juce::Graphics& g)
     }
     for (size_t i = 0; i < columns.size(); ++i) {
         const auto& k = *columns[i];
-        if (i > 0) rule(g, (float) k.at.getX(), (float) k.at.getY() + 8.0f, 1.0f, (float) k.at.getHeight() - 16.0f);
+        if (i > 0 && ! k.gone && ! k.bare) rule(g, (float) k.at.getX(), (float) k.at.getY() + 8.0f, 1.0f, (float) k.at.getHeight() - 16.0f);
         if (! k.under0.isEmpty()) {
             if (k.plus > 0) text(g, "+" + juce::String(k.plus), k.under0.toFloat(), 13.0f, Semi, Role::mid, juce::Justification::centredRight);
             if (k.sum.isNotEmpty()) text(g, k.sum, k.under0.toFloat(), 16.0f, Bold, k.sum == "OFF" ? Role::dim : Role::value);

@@ -60,7 +60,7 @@ void Fm1Panel::Tile::paint(juce::Graphics& g)
     if (kind == 0) {
         box(g, r, df || over || aim ? Role::field : Role::card, aim ? Role::value : df ? Role::heldLine : Role::N, 3.0f, 1.0f, aim);
         text(g, juce::String(i + 1), { 3.0f, 0.0f, 16.0f, 16.0f }, 13.0f, Semi, df ? Role::ink : Role::dim, juce::Justification::centredRight);
-        text(g, fit({ name, name.replace(" + ", "+"), name.upToFirstOccurrenceOf(" ", false, false) }, r.getWidth() - 25.0f, 13.0f, Bold), { 23.0f, 0.0f, r.getWidth() - 24.0f, 16.0f }, 13.0f, Bold, df ? Role::ink : Role::mid);
+        text(g, cut(fit({ name, name.replace(" + ", "+"), name.upToFirstOccurrenceOf(" ", false, false) }, r.getWidth() - 25.0f, 13.0f, Bold), r.getWidth() - 25.0f, 13.0f, Bold), { 23.0f, 0.0f, r.getWidth() - 24.0f, 16.0f }, 13.0f, Bold, df ? Role::ink : Role::mid);
         if (df) diff(g, { r.getWidth() - 8.0f, r.getHeight() - 7.0f }, (state & 3) == 2);
     } else {
         box(g, r, df || over || aim ? Role::field : written ? Role::card : Role::well, aim ? Role::value : df ? Role::heldLine : Role::N, 3.0f, 1.0f, aim);

@@ -34,6 +34,12 @@ struct Look
     std::unique_ptr<XModel::View> v;
 };
 
+// ---- the eyes (WinEyes.cpp, 29 Dec 2026): a window looked at as a hand would: every word whole, in its place, over nothing, light enough on what is behind it ----
+// Each fault is told once, with the first place it was seen at; `where` names the picture. LBWIN_EYES=1: every picture any test takes is looked at too (said, no FAIL).
+void look(juce::Component& window, const juce::String& where);   // (the message thread)
+struct Fault { juce::String what, where; int n = 0; };
+std::map<juce::String, Fault>& faults();
+
 // what the window would have been told (Actions)
 struct Said : win::Actions
 {

@@ -119,7 +119,12 @@ StepVal Steps::drum(int l, int s) const
 BrkVal Steps::brk(int s) const { s &= 31; return { q.brk[s][0], (int8_t) q.brk[s][1], q.brk[s][2] }; }
 int Steps::longest() const { int n = 32; for (int l = 0; l < 4; ++l) n = juce::jmax(n, len(l)); return n; }
 
-void Steps::take(int l) { if (hand != l) { hand = l; moved(); } }
+void Steps::take(int l)
+{
+    // (29 Dec 2026: steps framed on other lanes are let go. The break's tools stood under KICK, STEPS 61 TO 64, and a lane's right click put the snare's under HAT, STEP 17)
+    if (any() && sel[l] == 0) { const int cur = cursor; none(); cursor = cur; }
+    if (hand != l) { hand = l; moved(); }
+}
 void Steps::frame(int l0, int l1, int s0, int s1)
 {
     if (l1 < l0) std::swap(l0, l1);
