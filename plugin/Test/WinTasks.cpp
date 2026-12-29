@@ -474,6 +474,21 @@ void dropSaid(Window& w)                 // DROP pressed once more brings the dr
     check(pat() == to, "stopped, played again: no drop");
     play(false), w.r.run(300.0);
 }
+void diceSaid(Window& w)                 // DICE throws the BASE and the DIRT too: its words don't say it keeps them
+{
+    msg([&] { w.m().take({ Hand::Kick, 5 }); }), w.r.run(900.0);
+    juce::Component* k = nullptr;
+    juce::String s;
+    msg([&] { std::vector<juce::Component*> v; Window::deep(w.m(), v); for (auto* q : v) if (auto* t = dynamic_cast<Touch*>(q); t != nullptr && t->help.name == "DICE" && q->isShowing()) k = q, s = t->help.sentence; });
+    if (k == nullptr) { check(false, "DICE is on the window"); return; }
+    auto now = [&] { juce::String q; msg([&] { q = w.x().val(XModel::ad(1, 65), 0) + " " + w.x().val(XModel::ad(1, 65), 1); }); return q; };
+    juce::StringArray seen;
+    seen.add(now());
+    for (int i = 0; i < 3; ++i) w.click(k), w.r.run(600.0), seen.addIfNotAlreadyThere(now());
+    check(seen.size() > 1, "DICE three times: " + seen.joinIntoString(", "));
+    check(! s.contains("this BASE"), "and it says so: " + s);
+    for (int i = 0; i < 3; ++i) w.r.undo();
+}
 void whitesLate(Window& w)               // the same choice while the sound comes late (a DAW's big buffers, a busy machine): it goes there, and stays there
 {
     auto job = WhiteJob::of(w.x());
@@ -508,6 +523,7 @@ int tasks(const juce::StringArray& a)
     undoneElsewhere(w);
     aHit(w);
     dropSaid(w);
+    diceSaid(w);
     return 0;
 }
 }
