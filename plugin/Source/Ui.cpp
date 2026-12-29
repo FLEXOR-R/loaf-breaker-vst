@@ -126,6 +126,19 @@ void setPerso(const Skin& k)
     table().back() = perso();
 }
 
+juce::File savedAs(const juce::File& f, const char* ending)
+{
+    if (f == juce::File() || f.hasFileExtension(ending)) return f;
+    const auto to = f.getSiblingFile(f.getFileName().trimCharactersAtEnd(" .") + "." + ending);
+    return to.exists() ? to.getNonexistentSibling(true) : to;
+}
+
+juce::String movedTo(const juce::File& f, const juce::File& to)
+{
+    if (to.exists() && to != f) return "There is a " + to.getFileName() + " there already. Nothing was moved.";
+    return f.moveFileTo(to) ? juce::String() : f.getFileName() + " doesn't let itself be moved.";
+}
+
 juce::ApplicationProperties& settings()
 {
     static juce::ApplicationProperties p;

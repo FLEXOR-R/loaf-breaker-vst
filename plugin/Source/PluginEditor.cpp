@@ -5169,7 +5169,7 @@ void LoafBreakerEditor::menu()
                 [self](const juce::FileChooser& fc) {
                     auto f = fc.getResult();
                     if (! self || f == juce::File()) return;
-                    f = f.withFileExtension("lbpreset");
+                    f = ui::savedAs(f, "lbpreset");
                     juce::MemoryBlock b;
                     self->proc.getStateInformation(b);
                     self->toast(f.replaceWithData(b.getData(), b.getSize()) ? "PRESET SAVED: " + f.getFileNameWithoutExtension() : "COULD NOT WRITE");
@@ -5219,9 +5219,9 @@ void LoafBreakerEditor::fm1Action(int r)
         if (! p.exportFm1(img, rep)) { self->toast("EXPORT FAILED"); return; }
         self->chooser = std::make_unique<juce::FileChooser>("Export for the FM-1",
             juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("LOAF BREAKER.bak"), "*.bak");
-        self->chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
+        self->chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
             [self, img, rep](const juce::FileChooser& fc) {
-                auto f = fc.getResult();
+                const auto f = ui::savedAs(fc.getResult(), "bak");
                 if (self && f != juce::File()) self->toast(f.replaceWithData(img.getData(), img.getSize()) ? "EXPORTED: " + f.getFileName() : "COULD NOT WRITE");
             });
     } else if (r == 202) {
