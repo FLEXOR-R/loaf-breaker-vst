@@ -227,6 +227,25 @@ static const st_kind_t ST_KIND[] = {     /* (the settings' fields by kind; the r
 static uint8_t st_map_ok;
 static uint8_t st_map[sizeof set + sizeof kls + sizeof kx2 + sizeof pats + sizeof steps + sizeof kmo + sizeof dx + sizeof kfxm + sizeof pl_scr +
                       sizeof plx_scr + 256u];   /* (a byte's kind, 0 not looked at: the parts from `set` to `kfxm`, then the rest) */
+/* (29 Dec 2026, for lbtwin.c) is this word in what the player saves: bytes that are never an address, whatever they look like. On a Mac a library is loaded near
+ * 0x100000000, so four settings and a 1 behind them can be one of its addresses to the bit: the knobs' functions of KICK 17 to 20 (15 each) and
+ * the KICK LAB after them read as 0x10F0F0F0F, and two of the four were "moved" to the second library, then saved from it. The rest of what is
+ * copied is either an address or this instant's (a voice's place, a picture), never saved */
+static int tw_plain(const void *w)
+{
+    static const struct { const void *at; size_t n; } P[] = {
+#define TW_P(v) {&(v), sizeof(v)}
+        TW_P(set), TW_P(kls), TW_P(kx2), TW_P(pats), TW_P(steps), TW_P(kmo), TW_P(dx), TW_P(kfxm), TW_P(store), TW_P(store_len),
+        TW_P(lb_bu_buf), TW_P(mk_s), TW_P(dx_kept), TW_P(st_map), TW_P(sy_was), TW_P(ui), TW_P(pl_scr), TW_P(plx_scr),
+#undef TW_P
+    };
+    const char *c = (const char *)w;
+    unsigned i;
+    for (i = 0; i < sizeof P / sizeof P[0]; i++)
+        if (c + sizeof(uintptr_t) > (const char *)P[i].at && c < (const char *)P[i].at + P[i].n)
+            return 1;
+    return 0;
+}
 static uint32_t st_kind(uint32_t off)
 {
     return off < sizeof st_map ? st_map[off] : 0u;
