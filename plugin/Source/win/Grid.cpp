@@ -148,7 +148,7 @@ public:
                 const float x0 = hit[j].at * sw(), x1 = juce::jmin(w, (j + 1 < hit.size() ? hit[j + 1].at : (float) n()) * sw() - 1.0f);
                 q.setColour(win::mix(well, c0, hit[j].step >= len ? 0.26f : 0.48f));
                 for (float x = juce::jmax(0.0f, std::round(x0)); x < x1; x += 1.0f) {
-                    const int a = (int) ((x - x0) * perPx), b = juce::jmax(a + 1, (int) ((x + 1.0f - x0) * perPx));
+                    const int a = juce::jmax(0, (int) ((x - x0) * perPx)), b = juce::jmax(a + 1, (int) ((x + 1.0f - x0) * perPx));
                     if (a >= pic->n) break;
                     float m = 0.0f;
                     for (int k = a; k < juce::jmin(b, pic->n); ++k) m = juce::jmax(m, std::abs(pic->c[(size_t) (5 * k)]), std::abs(pic->c[(size_t) (5 * k + 1)]));
