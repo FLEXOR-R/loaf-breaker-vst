@@ -362,6 +362,20 @@ void said(Rig& r, SheetView& v)
     for (auto& s : none) lost.add(s);
     check(lost.isEmpty(), juce::String(lost.size()) + " settings without a sentence of their own: " + lost.joinIntoString("; "));
 
+    // two settings of one name and one value: both there (the TAIL's DRIVE and the PUNCH's, OFF on a new kick)
+    msg([&] { r.go.h = hand(Hand::Kick, 0, "DRIVE"); v.show(r.go.h); });
+    r.show(v, 1140, 260);
+    r.run(150.0);
+    msg([&] {
+        const auto a = ad(1, 76), b = ad(1, 69);
+        r.x.setText(a, 2, "OFF"), r.x.setText(b, 3, "OFF");
+    });
+    r.run(150.0);
+    msg([&] {
+        auto *p = v.find(ad(1, 76), 2), *q = v.find(ad(1, 69), 3);
+        check(r.x.val(ad(1, 76), 2) == r.x.val(ad(1, 69), 3) && p != nullptr && p->isVisible() && q != nullptr && q->isVisible(), "DRIVE, TO THE TAIL and TO THE PUNCH, both " + r.x.val(ad(1, 76), 2) + ": both in sight");
+    });
+
     // a setting that isn't heard, pointed at: the help line says why, its column keeps its name
     msg([&] { w.hide(); r.go.h = hand(Hand::Kick, 0, "TAIL"); v.show(r.go.h); });
     r.show(v, 1140, 260);
