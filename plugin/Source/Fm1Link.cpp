@@ -459,7 +459,7 @@ std::vector<Fm1Link::Who::Part> Fm1Link::partsOf(const uint8_t* p, size_t size, 
 bool Fm1Link::info(Who& w)
 {
     std::vector<uint8_t> a;
-    if (! studio(7, {}, a) || a.size() < 4) return false;
+    if (! studio(7, {}, a, 2100.0) || a.size() < 4) return false;   // (a slow answer is no firmware that has none: 29 Dec 2026)
     w.talks = true;
     w.kick = a[1];
     w.playing = a[2] ? 1 : 0;
@@ -473,7 +473,7 @@ bool Fm1Link::info(Who& w)
 bool Fm1Link::status(Who& w)
 {
     std::vector<uint8_t> a;
-    if (! studio(13, { 1, 0 }, a) || a.size() < 23 || a[1] != 1) return false;
+    if (! studio(13, { 1, 0 }, a, 2100.0) || a.size() < 23 || a[1] != 1) return false;
     w.playing = a[2] ? 1 : 0;
     w.pattern = a[10];
     w.kick = a[20];
