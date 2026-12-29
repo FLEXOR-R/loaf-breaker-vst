@@ -13,6 +13,19 @@ static juce::String bare(const char* t) { return juce::String(juce::CharPointer_
 static XModel::Ad fxSlot(int i) { return XModel::ad(3, 2, i); }
 
 // ---- the core's hand ----
+void kitTo(Ctx& c, int kit, int lane)
+{
+    // (from what the core has now, not from what the window saw last: a double click took it twice as far. The three in one step of UNDO)
+    static const char* const L[4] = { "KIT", "SNARE", "HAT", "CLAP" };
+    c.proc.hand(juce::String(L[lane]) + " " + juce::String(kit + 1), [kit, lane](Core& q) {
+        lb_seq_t s;
+        q.seq(&s);
+        bool any = false;                // (there already: no step of UNDO that does nothing)
+        for (int j = 1; j < 4; ++j)
+            if (const int now = juce::String(s.snd[j]).getTrailingIntValue(); (lane == 0 || lane == j) && now > 0 && now != kit + 1) q.xTurn(XModel::ad(2, 11, j), 6, kit + 1 - now, nullptr), any = true;
+        return any;
+    });
+}
 void kickTo(Ctx& c, int k)
 {
     static struct { const void* p = nullptr; int k = -1; double at = 0.0; } want;   // (what was just asked, until the model says it)
@@ -525,21 +538,16 @@ bool Shelf::plays(int lane) const
 void Shelf::take(const Thing& t, juce::Component& over)
 {
     heard = false;
-    const bool stopped = ! c.x.beat.playing;
     switch (t.kind) {
     case Thing::Kick:
         hand.kind = againstFm1 ? hand.kind : Hand::Kick, hand.n = t.n, hand.sub = 0;
         c.go.take({ Hand::Kick, t.n, 0, hand.kind == Hand::Kick ? hand.group : juce::String() });
         if (! plays(0)) c.proc.hear(0);
         break;
-    case Thing::Kit: {
-        int by[4] {};
-        for (int j = 1; j < 4; ++j) if (const int now = juce::String(c.x.seq.snd[j]).getTrailingIntValue(); now > 0) by[j] = t.n + 1 - now;
-        if (by[1] != 0 || by[2] != 0 || by[3] != 0)   // (the three between two blocks: one step of UNDO, never two old drums and a new one)
-            c.proc.hand("KIT " + juce::String(t.n + 1), [by](Core& q) { for (int j = 1; j < 4; ++j) if (by[j] != 0) q.xTurn(XModel::ad(2, 11, j), 6, by[j], nullptr); return true; });
-        if (stopped) c.proc.hear(drum());
+    case Thing::Kit:
+        kitTo(c, t.n);
+        if (! plays(drum())) c.proc.hear(drum());
         break;
-    }
     case Thing::Piece:
         c.x.setText(XModel::ad(2, 11, drum()), 0, t.name);
         if (! plays(drum())) c.proc.hear(drum());
@@ -637,7 +645,7 @@ MenuAsk Shelf::acts(const Thing& t, juce::Component& over)
         for (int j = 0; j < 3; ++j) {
             const bool can = clip().there() && clip().kind == LibSound::Drum && clip().sub == j;
             Item i { .text = DRUM[j], .right = juce::StringArray::fromTokens(t.right, ",", "")[j].trim(), .c = j == 0 ? Role::snare : j == 1 ? Role::hat : Role::clap };
-            i.sub.push_back({ .text = "TAKE IT ALONE", .act = [this, j, n = t.n] { const int now = juce::String(c.x.seq.snd[j + 1]).getTrailingIntValue(); if (now > 0 && now != n + 1) { c.x.turn(XModel::ad(2, 11, j + 1), 6, n + 1 - now); c.proc.editName(juce::String(DRUM[j]) + " " + juce::String(n + 1)); } } });
+            i.sub.push_back({ .text = "TAKE IT ALONE", .act = [this, j, n = t.n] { kitTo(c, n, j + 1); } });
             i.sub.push_back({ .text = "COPY", .act = [this, j, n = t.n] { copySound(c, j, n); c.go.say(clip().name + " COPIED"); } });
             i.sub.push_back({ .text = "PASTE", .act = [this, n = t.n] { put(clip(), n); }, .dim = ! can, .why = "NO " + juce::String(DRUM[j]) + " IS COPIED YET" });
             i.sub.push_back({ .text = "KEEP IT IN THE LIBRARY", .act = [this, j, n = t.n, w = i.right, o] { keep(LibSound::Drum, j, n, w, *o); } });

@@ -1017,10 +1017,7 @@ public:
     void go(int i)
     {
         if (i > 9) return;
-        ++g.c.proc.handsOn;
-        for (int l = 1; l < 4; ++l) if (const int d = i + 1 - of(l); d != 0 && of(l) > 0) g.c.x.turn(XModel::ad(2, 11, l), 6, d);
-        --g.c.proc.handsOn;
-        g.c.proc.editName("KIT " + juce::String(i + 1));
+        kitTo(g.c, i);
     }
     MenuAsk ask()
     {

@@ -296,6 +296,22 @@ void ownNames(Window& w)                 // the kick a pattern brings is called 
     check(own == "14 MINE", "KICK 14 given a name by the hand: P1 brings " + own);
     check(! alike(lane0, seen(lane)), "and its lane says it too");
 }
+void kitTwice(Window& w)                 // a second click where one was enough: the same kit, one step of UNDO
+{
+    juce::StringArray was, now, again;
+    juce::Component* k = nullptr;
+    msg([&] { w.m().take({ Hand::Drum, 1 }); }), w.r.run(900.0);
+    msg([&] { k = w.m().shelf().cell(0); }), w.click(k), w.r.run(600.0);
+    msg([&] { k = w.m().shelf().cell(3), was = w.r.p.histNames(true, 12); });
+    w.r.twice(*k, k->getLocalBounds().toFloat().getCentre()), w.r.run(900.0);
+    juce::String s;
+    msg([&] { for (int j = 1; j < 4; ++j) s << w.x().seq.snd[j] << " "; now = w.r.p.histNames(true, 12); });
+    check(s == "SNARE 4 HAT 4 CLAP 4 ", "KIT 4 clicked twice fast: " + s);
+    check(now.size() == was.size() + 1 && now[0] == "KIT 4", "one step of UNDO: " + now.joinIntoString(", ").substring(0, 60));
+    w.click(k), w.r.run(700.0);
+    msg([&] { again = w.r.p.histNames(true, 12); });
+    check(again.size() == now.size(), "the kit in use clicked again: no step made");
+}
 int tasks(const juce::StringArray& a)
 {
     Window w(a);
@@ -304,6 +320,7 @@ int tasks(const juce::StringArray& a)
     titleStays(w);
     lists(w);
     ownNames(w);
+    kitTwice(w);
     return 0;
 }
 }

@@ -11,6 +11,7 @@ namespace win
 {
 // the kick memory k (0..19) in hand, at the next hit: said twice, it is done once (what Main's take() does for a Hand::Kick)
 void kickTo(Ctx&, int k);
+void kitTo(Ctx&, int kit, int lane = 0);                      // a kit, 0..9: its three drums, or one (1 snare, 2 hat, 3 clap)
 // COPY and PASTE of a kick (sub -1) or a drum (sub 0 SNARE, 1 HAT, 2 CLAP), from a memory (-1: in hand) or a sound of the library; one for every window
 void copySound(Ctx&, int sub, int memory);
 void copySound(const LibSound&);
