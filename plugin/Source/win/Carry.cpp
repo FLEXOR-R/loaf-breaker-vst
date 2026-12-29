@@ -71,7 +71,7 @@ void Carry::gone(juce::Component& s)
 {
     if (held == nullptr || held->source != &s) return;
     if (held->over == &s) held->over = nullptr, held->target = nullptr;
-    letGo();
+    held.reset();                        // (not letGo: no button will come up on it, the next click is a click)
 }
 bool Carry::drag(Ctx& c, juce::Component& s, const juce::MouseEvent& e, const std::function<Cargo()>& what)
 {

@@ -44,6 +44,12 @@ struct Open                              // the plugin's own window, as a DAW op
     Main& m() { return *e->main(); }
 };
 
+juce::Component* named(juce::Component& in, const juce::String& n)
+{
+    if (in.getName() == n) return &in;
+    for (auto* k : in.getChildren()) if (auto* q = named(*k, n)) return q;
+    return nullptr;
+}
 int go(const juce::StringArray&)
 {
     Rig r;
@@ -128,6 +134,19 @@ int go(const juce::StringArray&)
         r.up();
         r.run(700.0);
         check(host.held() == 0 && host.twice == 0, (shut ? "the window gone" : "let go") + juce::String(": a hand still on it for the DAW, ") + juce::String(host.on) + " on, " + juce::String(host.off) + " off");
+    }
+    {   // the slice in hand heard by a click, and the window shut while it sounds: its key is let go
+        Open w(r);
+        msg([&] { Hand h; h.kind = Hand::Break; w.m().take(h); });
+        r.run(300.0);
+        juce::Component* k = nullptr;
+        msg([&] { k = named(w.m(), "slice in hand"); });
+        check(k != nullptr, "the slice in hand is there");
+        if (k != nullptr) {
+            msg([&] { r.x.clock(true); });
+            r.click(*k);
+            check(r.until(200.0, [&] { return r.x.m.key >= 0; }), "a click plays it");
+        }
     }
     r.p.removeListener(&host);
     std::printf("lives: %d good, %d wrong\n", oks, fails);
