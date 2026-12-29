@@ -40,7 +40,6 @@ public:
         };
         addChildComponent(offer);
     }
-    Button offer { g.c, "+ 4X4 KICK" };
     bool offers() const { for (auto& l : s.q.mask) for (auto m : l) if (m != 0) return false; return g.shown == Steps::Break || g.shown == Steps::Kick; }
     void offerNow()
     {
@@ -54,6 +53,7 @@ public:
     }
     Grid& g;
     Steps& s;
+    Button offer { g.c, "+ 4X4 KICK" };
     Playhead head;
     Still still[Rows], ruled;
     enum Mode : uint8_t { None, Draw, Frame, Held, OnBreak, Pitch } mode = None;

@@ -69,6 +69,7 @@ public:
     LibraryPage* library() { return lib.get(); }
     DropPage* dropped() { return drop.get(); }
     juce::Component* pageNow() { return text.get(); }
+    int played = 0;                                  // keys the computer's keyboard played (tests)
     juce::Component* hello();                        // the first time's line (null: gone for good)
 
     void resized() override;

@@ -492,7 +492,7 @@ bool Main::keyPressed(const juce::KeyPress& k)
     if (a < 0) return false;
     const auto& act_ = KeyMap::get().actions()[(size_t) a];
     if (act_.kind == KeyAction::White || act_.kind == KeyAction::Black || (act_.kind == KeyAction::Button && (act_.index == LB_SEL || act_.index == LB_REC))) {
-        if (held.count(k.getKeyCode()) == 0) { held[k.getKeyCode()] = a; playKey(a, true); }
+        if (held.count(k.getKeyCode()) == 0) { held[k.getKeyCode()] = a; ++played; playKey(a, true); }
         return true;
     }
     // (what turns a page of the FM-1's screen has nothing to turn here)
