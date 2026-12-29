@@ -180,7 +180,8 @@ jobs:
         run: |
           cmake -S plugin -B build/cmake -A x64 "-DLB_OWN=$env:LB_OWN" "-DLB_VERSION=$env:VERSION" "-DLB_FIRMWARE=$env:FWV" "-DLB_BUILD=$($env:GITHUB_SHA.Substring(0, 7))"   # (the Visual Studio the runner has: 2026 on windows-latest)
           cmake --build build/cmake --config Release --target LoafBreaker_VST3 LoafBreaker_Standalone lbtest lbsafe lbparts lbwin -- /m
-      - name: The core beside the plugin; the checks
+      - name: The core beside the plugin
+        id: beside
         shell: bash
         run: |
           A="build/cmake/LoafBreaker_artefacts/Release"
@@ -189,27 +190,46 @@ jobs:
           cp build/breaks.bank build/breaks.index dist/THIRD-PARTY.txt "$A/VST3/$NAME.vst3/Contents/Resources/"
           cp build/lbcore.dll build/breaks.bank build/breaks.index dist/THIRD-PARTY.txt "$A/Standalone/"
           python dist/windows/needs.py "$A/VST3/$NAME.vst3/Contents/x86_64-win/$NAME.vst3" "$A/Standalone/$NAME.exe" build/lbcore.dll   # (nothing to install beside it: no Visual C++ runtime asked for)
+      - name: "Check: the core"
+        if: ${{ !cancelled() && steps.beside.outcome == 'success' }}
+        shell: bash
+        run: |
           (cd build && ./coretest.exe)   # (the same on Windows: its own way of keeping the state)
           PATH="$PWD/build:$PATH" build/coretest.exe core/fm1_full.bak   # (an FM-1's whole backup in and out: nothing lost)
           PATH="$PWD/build:$PATH" build/coretest.exe core/fm1_own.bak
           build/twintest.exe build/lbcore.dll build/breaks.bank 3
           build/wintest.exe build/lbcore.dll build/breaks.bank && build/piecetest.exe build/lbcore.dll build/breaks.bank
           build/livetest.exe build/lbcore.dll build/breaks.bank
+      - name: "Check: it plays while its history and its projects go through it"
+        if: ${{ !cancelled() && steps.beside.outcome == 'success' }}
+        shell: bash
+        run: |
           T=build/cmake/lbsafe_artefacts/Release; cp build/lbcore.dll build/breaks.bank build/breaks.index "$T/"
           (cd "$T" && ./lbsafe.exe 2 14)   # (UNDO, REDO, A | B, projects opened, the FM-1 in and out, the pictures: while it plays)
+      - name: "Check: the parts: what the window is served, the DAW's side, the library, what is dragged out, own breaks"
+        if: ${{ !cancelled() && steps.beside.outcome == 'success' }}
+        shell: bash
+        run: |
           Q=build/cmake/lbparts_artefacts/Release; cp build/lbcore.dll build/breaks.bank build/breaks.index "$Q/"
           (cd "$Q" && ./lbparts.exe all)
+      - name: "Check: as a DAW loads it; pluginval"
+        if: ${{ !cancelled() && steps.beside.outcome == 'success' }}
+        shell: bash
+        run: |
+          A="build/cmake/LoafBreaker_artefacts/Release"
           "build/cmake/lbtest_artefacts/Release/lbtest.exe" "$PWD/$A/VST3/$NAME.vst3" windows.wav
           curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip
           (command -v unzip >/dev/null && unzip -q pv.zip) || 7z x -y pv.zip >/dev/null || tar -xf pv.zip   # (the runner image lost unzip on 9 Dec 2026)
           ./pluginval.exe --strictness-level 10 --timeout-ms 300000 --validate "$A/VST3/$NAME.vst3"   # (its window opened and shut too: 28 Dec 2026)
       - name: "Check: the window, every part of it and the whole, moved by the mouse"
+        if: ${{ !cancelled() && steps.beside.outcome == 'success' }}
         shell: bash
         run: |
           W=build/cmake/lbwin_artefacts/Release; cp build/lbcore.dll build/breaks.bank build/breaks.index dist/THIRD-PARTY.txt "$W/"
           (cd "$W" && LBWIN_SLOW=3 ./lbwin.exe all) > win.log 2>&1 || { grep -E "FAIL|ok," win.log | tail -160; tail -5 win.log; exit 1; }
           grep "ok," win.log
       - name: The package
+        if: ${{ !cancelled() && steps.beside.outcome == 'success' }}
         shell: bash
         run: |
           A="build/cmake/LoafBreaker_artefacts/Release"
@@ -222,6 +242,7 @@ jobs:
           cd pkg && 7z a -bd "../$P.zip" "$P" > /dev/null
           echo "PKG=$P" >> "$GITHUB_ENV"
       - name: The installer (Inno Setup, on GitHub's Windows machines already), from the same files
+        if: ${{ !cancelled() && steps.beside.outcome == 'success' }}
         shell: bash
         env: { MSYS_NO_PATHCONV: "1", MSYS2_ARG_CONV_EXCL: "*" }
         run: |
@@ -231,6 +252,7 @@ jobs:
             "/DReadme=$HERE\\setup-readme.txt" "/DOut=$HERE" "/DOutName=$PKG-Setup" "$HERE\\dist\\windows\\setup.iss"
           ls -l "$PKG-Setup.exe"
       - name: "Check: the installer, over an older copy, updated, with a DAW open, for one person, taken off"
+        if: ${{ !cancelled() && steps.beside.outcome == 'success' }}
         shell: bash
         run: |
           N="${VERSION%-test*}"; T="${VERSION#"$N"}"; T="${T#-test}"
