@@ -216,6 +216,25 @@ static void live(P& p, juce::String& text, Holds holds, Kick kick)
     is(L::At::Off, "LIVE IS OFF", "off");
     over([&] { p.desk.getAll(); });
 
+    // a knob on its way back there, and the hand on another meanwhile (29 Dec 2026): it gets there all the same
+    on();
+    is(L::At::Same, "SAME", "on again");
+    int kept = 0;
+    for (int i = 0; i < 10; ++i) {
+        itself([&] { B.c.xTurn({ 1, 81, 0, 0 }, 1, i & 1 ? 3 : -3, nullptr); });
+        msg([&] { p.xTurn({ 1, 81, 0, 0 }, 0, i & 1 ? 2 : -2); });
+        landed();
+        juce::Thread::sleep(35 + 8 * i);
+        msg([&] { p.xTurn({ 1, 80, 0, 0 }, 0, i & 1 ? 2 : -2); });
+        landed();
+        juce::Thread::sleep(1200);                           // (long enough for all of it to be looked at)
+        if (until([&] { return n.at == L::At::Same; }, 6000.0)) ++kept; else { std::printf("%s / %s\n", n.word.toRawUTF8(), n.text.toRawUTF8()); break; }
+    }
+    check(kept == 10, "a knob mended while the hand goes on: " + juce::String(kept) + " of 10");
+    msg([&] { v.off(); });
+    is(L::At::Off, "LIVE IS OFF", "off");
+    over([&] { p.desk.getAll(); });
+
     // answers that come after their time (29 Dec 2026): each is of its own page, none is taken for the next one's
     for (int i = 0; i < 3; ++i) {
         M.late = 130;                                        // (it waits 88 here)

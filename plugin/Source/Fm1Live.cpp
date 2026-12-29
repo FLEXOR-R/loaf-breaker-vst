@@ -242,6 +242,7 @@ void Fm1Live::next()
         return;
     }
     if (! todo.empty()) {
+        if (mend.is) look(mend.ad);                          // (29 Dec 2026: that knob's page again, or it stayed where it was)
         mend = {};                                           // (the hand goes on: looked at once it rests)
         auto& r = todo.front();
         if (! towards(r.ad)) return;
@@ -422,7 +423,7 @@ void Fm1Live::timerCallback()
         lb_model_t m {};
         proc.silent(false, [&](Core& c) { c.model(&m); });
         if (m.kslot - 1 != kick) other(m.kslot - 1);
-        else if (! away) walk(undo);
+        else if (! away) walk(undo || (mending && ! notKnobs && ! apart.empty()));   // (a knob still on its way there goes on)
         undo = false;
     }
     next();
