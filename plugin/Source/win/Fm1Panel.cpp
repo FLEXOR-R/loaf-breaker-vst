@@ -95,6 +95,7 @@ Fm1Panel::Fm1Panel(Ctx& cc) : c(cc), board(cc, *this, LoafBreakerProcessor::PcHi
     });
     bHear->words = juce::StringArray { "HEAR IT AS THE FM-1 WILL", "HEAR IT AS IT WILL BE", "AS ON THE FM-1" };
     bRead = &board.add<Button>("READ AGAIN", [this] { if (bak != nullptr) { closeBackup(); return; } sure = false; c.proc.desk.read(); });
+    bRead->setName("READ AGAIN");                             // (its words change: READ IT before the first reading)
     table = std::make_unique<Table>(c, *this);
     its = std::make_unique<Its>(c, *this);
     stage = std::make_unique<Stage>(c, *this);
