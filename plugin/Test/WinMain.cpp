@@ -145,6 +145,13 @@ static void inFront(juce::Component& k)
     }();
     juce::ignoreUnused(once);
     if (auto* peer = k.getPeer()) {
+        // its own mouse is deaf to it: one that moves by itself has no button down, and lets go of what the check holds
+        static Class deaf = nullptr;
+        if (Class k2 = object_getClass((id) peer->getNativeHandle()); k2 != deaf) {
+            deaf = k2;
+            for (auto* n : { "mouseMoved:", "mouseEntered:", "mouseExited:", "mouseDragged:", "mouseDown:", "mouseUp:", "flagsChanged:" })
+                class_replaceMethod(k2, sel_registerName(n), (IMP) +[](id, SEL, id) {}, "v@:@");
+        }
         const id window = ((id (*)(id, SEL)) objc_msgSend)((id) peer->getNativeHandle(), sel_registerName("window"));
         frontNumber = ((long (*)(id, SEL)) objc_msgSend)(window, sel_registerName("windowNumber"));
     }
