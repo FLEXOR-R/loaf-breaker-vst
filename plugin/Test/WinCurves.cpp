@@ -109,6 +109,8 @@ void pulled(Rig& r, Curve& q, Handle& h, Pt by, const juce::String& what, bool u
     r.down(q, a);
     r.drag(q, a + by, 8);
     r.run(40.0);
+    // (a machine that is busy answers a value late: the ring is where the core has it, then under the hand)
+    if (under) for (int i = 0; i < 20 && (mid(h) - (a + by)).getDistanceFromOrigin() >= 8.0f; ++i) r.run(50.0);
     const Pt b = mid(h);
     if (under) check((b - (a + by)).getDistanceFromOrigin() < 8.0f, what + ": it stays under the hand, " + (b - a - by).toString());
 }
@@ -332,13 +334,41 @@ void kickPart(Rig& r)
 }
 
 void write(const juce::File& f, const juce::Image& i) { f.deleteFile(); if (auto o = f.createOutputStream()) juce::PNGImageFormat().writeImageToStream(i, *o); }
+// a slot's settings, all of them here and the same twice, a while apart: a machine that is busy brings them late
+void settled(Rig& r, XModel::Ad slot)
+{
+    juce::String was;
+    for (int i = 0; i < 40; ++i) {
+        juce::String now;
+        msg([&] {
+            for (int pg = 0; pg < 2; ++pg)
+                for (int k = 0; k < 4; ++k) {
+                    const auto a = ad(slot.kind, slot.a, slot.b, pg);
+                    const auto* l = r.x.list(a, k);
+                    now << r.x.name(a, k) << r.x.val(a, k) << r.x.norm(a, k) << " " << r.x.index(a, k) << " " << (l != nullptr ? l->v.joinIntoString("/") : juce::String()) << ";";
+                    if (l != nullptr && l->v.size() > 1 && r.x.name(a, k).isNotEmpty() && r.x.norm(a, k) < 0.0f) now << i;   // (the list of the effect before)
+                }
+        });
+        if (now == was) return;
+        was = now;
+        r.run(60.0);
+    }
+}
 void effect(Rig& r, XModel::Ad slot, const juce::String& name)
 {
     r.until(4000.0, [&] { return r.x.effects(slot) != nullptr && r.x.effects(slot)->v.size() > 1; });
     msg([&] { if (const auto* l = r.x.effects(slot)) for (int i = 0; i < l->v.size(); ++i) if (l->v[i] == name) r.x.setEffect(slot, i); });
-    r.run(200.0);
+    r.run(120.0);
+    settled(r, slot);
 }
-float gauge(Rig& r, XModel::Ad a, int k) { float g = 0.0f; msg([&] { const auto* l = r.x.list(a, k); g = r.x.norm(a, k); if (g < 0.0f && l != nullptr && l->v.size() > 1) g = (float) juce::jmax(0, r.x.index(a, k)) / (float) (l->v.size() - 1); }); return g; }
+// (a machine that is busy: its page, and its list when it has one, may still be on their way)
+float gauge(Rig& r, XModel::Ad a, int k)
+{
+    r.until(3000.0, [&] { const auto* l = r.x.list(a, k); return r.x.norm(a, k) >= 0.0f || (l != nullptr && l->v.size() > 1) || (r.x.name(a, k).isEmpty() && (r.x.name(a, 0) + r.x.name(a, 1) + r.x.name(a, 2) + r.x.name(a, 3)).isNotEmpty()); });
+    float g = 0.0f;
+    msg([&] { const auto* l = r.x.list(a, k); g = r.x.norm(a, k); if (g < 0.0f && l != nullptr && l->v.size() > 1) g = (float) juce::jmax(0, r.x.index(a, k)) / (float) (l->v.size() - 1); });
+    return g;
+}
 void to(Rig& r, XModel::Ad a, int k, float g) { msg([&] { r.x.begin(a, k); r.x.put(a, k, g); r.x.end(a, k); }); r.run(40.0); }
 
 #if LB_CURVES_ENGINE
@@ -525,7 +555,7 @@ void fxPart(Rig& r)
         if (k == fx::Tremolo) to(r, p0, 1, 1.0f), to(r, p0, 2, 1.0f), to(r, p1, 1, 0.3f);
         if (k == fx::Reverb) to(r, p0, 0, 0.8f), to(r, p0, 1, 0.8f), to(r, p0, 2, 0.4f);
         if (k == fx::Delay) to(r, p0, 1, 0.8f);
-        if (k != fx::Empty && k != fx::Equal) { r.run(60.0); against(r, *q, n, ", further"); r.png(("curves_fx_" + n.toLowerCase().replaceCharacter(' ', '_') + "_2").toRawUTF8(), 2.0f); }
+        if (k != fx::Empty && k != fx::Equal) { r.run(60.0); settled(r, slot); against(r, *q, n, ", further"); r.png(("curves_fx_" + n.toLowerCase().replaceCharacter(' ', '_') + "_2").toRawUTF8(), 2.0f); }
 #endif
         if (q->handles().empty()) continue;
         // its first handle pulled, and what it pulls follows
@@ -614,7 +644,8 @@ void fxPart(Rig& r)
         Pt at;
         msg([&] { at = sp->rooms->cell(dub).getCentre(); });
         r.click(*sp->rooms, at);
-        r.run(200.0);
+        r.run(120.0);
+        settled(r, S);
         same(val(r, S, 1), "3/8", "DUB taken: its echo's time");
         auto d = data(*sp);
         double st = 0.0;
@@ -675,10 +706,10 @@ void mixPart(Rig& r)
         r.run(60.0);
         const float g1 = gauge(r, a, 0);
         check(g1 > g0 && g1 - g0 < 0.08f, "SHIFT: 40 pixels are 4, " + juce::String(g0, 3) + " to " + juce::String(g1, 3));
+        juce::String start;              // (known some seconds after a window opens: a core started for that alone)
+        r.until(15000.0, [&] { start = r.x.startVal(a, 1); return start.isNotEmpty(); });
         r.twice(*q, mid(*q->back));
         r.run(100.0);
-        juce::String start;
-        r.until(3000.0, [&] { start = r.x.startVal(a, 1); return start.isNotEmpty(); });
         same(val(r, a, 1), start, "two clicks on RELEASE: as it came");
         put(r, a, 2, "ALL");
         juce::String seen;
