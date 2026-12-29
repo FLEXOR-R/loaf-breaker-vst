@@ -52,7 +52,7 @@ struct Whole                             // the plugin's own editor on the scree
     ~Whole() { shut(); }
     void open()
     {
-        msg([&] { e.reset(dynamic_cast<win::Editor*>(r.p.createEditor())); e->addToDesktop(0); e->setTopLeftPosition(0, 0); e->setVisible(true); });
+        msg([&] { e.reset(dynamic_cast<win::Editor*>(r.p.createEditor())); e->addToDesktop(ALONE); e->setTopLeftPosition(0, 0); e->setVisible(true); });
         r.drive(e.get());
         r.run(400.0);
     }
@@ -532,14 +532,14 @@ int hands(const juce::StringArray& a)
     check(w.e->main() != nullptr && w.kindIs(Hand::Kick), "and back: what was in hand still is");
     // ---- opened and shut fifty times; three of them at once ----
     const double t0 = nowMs();
-    for (int i = 0; i < 50; ++i) { w.shut(); msg([&] { w.e.reset(dynamic_cast<win::Editor*>(r.p.createEditor())); w.e->addToDesktop(0); w.e->setVisible(true); }); r.drive(w.e.get()); r.run(10.0); }
+    for (int i = 0; i < 50; ++i) { w.shut(); msg([&] { w.e.reset(dynamic_cast<win::Editor*>(r.p.createEditor())); w.e->addToDesktop(ALONE); w.e->setVisible(true); }); r.drive(w.e.get()); r.run(10.0); }
     std::printf("   opened and shut 50 times: %.0f ms each\n", (nowMs() - t0) / 50.0);
     r.run(200.0);
     check(w.kindIs(Hand::Kick), "after fifty, the kick is still in hand");
     {
         std::vector<std::unique_ptr<P>> ps;
         std::vector<std::unique_ptr<juce::AudioProcessorEditor>> es;
-        msg([&] { for (int i = 0; i < 3; ++i) { ps.push_back(std::make_unique<P>()); ps.back()->prepareToPlay(44100.0, 256); es.emplace_back(ps.back()->createEditor()); es.back()->addToDesktop(0); es.back()->setVisible(true); } });
+        msg([&] { for (int i = 0; i < 3; ++i) { ps.push_back(std::make_unique<P>()); ps.back()->prepareToPlay(44100.0, 256); es.emplace_back(ps.back()->createEditor()); es.back()->addToDesktop(ALONE); es.back()->setVisible(true); } });
         r.run(600.0);
         w.lane(Player::SNARE);
         int drums = 0;                   // (four windows in one place: the click is one of them's)
@@ -553,7 +553,15 @@ int hands(const juce::StringArray& a)
 int nocore(const juce::StringArray& a)
 {
     const auto here = juce::File::getSpecialLocation(juce::File::currentExecutableFile).getParentDirectory();
-    const auto so = here.getChildFile("liblbcore.so"), away = here.getChildFile("liblbcore.away");
+    const auto so = here.getChildFile(
+       #if JUCE_MAC
+        "liblbcore.dylib"
+       #elif JUCE_WINDOWS
+        "lbcore.dll"
+       #else
+        "liblbcore.so"
+       #endif
+        ), away = here.getChildFile("liblbcore.away");
     so.moveFileTo(away);
     {
         Player w(a);

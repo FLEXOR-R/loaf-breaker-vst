@@ -200,8 +200,8 @@ static void live(P& p, juce::String& text, Holds holds, Kick kick)
         is(L::At::Same, "SAME", "on again");
         M.given = 0, M.cut = at;
         for (int i = 0; i < 60 && M.plugged; ++i) { msg([&] { p.xTurn({ 1, 80, 0, 0 }, 0, i & 1 ? 3 : -3); }); juce::Thread::sleep(3); }
-        is(L::At::Off, "LIVE STOPPED", "unplugged in the middle");
-        check(n.text.contains("went away") && ! p.turnsWanted, "why: " + n.text);
+        is(L::At::Off, "LIVE STOPPED", "unplugged in the middle");   // (a slow machine notices the silence before the port that is gone: both are true)
+        check((n.text.contains("went away") || n.text.contains("doesn't answer")) && ! p.turnsWanted, "why: " + n.text);
         M.cut = -1;
         M.plugged = true;
         over([&] { p.desk.getAll(); });

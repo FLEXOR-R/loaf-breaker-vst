@@ -53,10 +53,11 @@ Rig::Rig(const juce::File& pictures, const juce::MemoryBlock* project)
         x.clock(true);
         win::Control::hidesMouse = false;
         root = std::make_unique<win::Root>();
+        juce::Desktop::getInstance().addGlobalMouseListener(&stranger);
         w = std::make_unique<Window>(*root);
         root->addAndMakeVisible(help);
         w->lay(640, 400, 1.0f);
-        w->addToDesktop(0);
+        w->addToDesktop(ALONE);
         w->setTopLeftPosition(0, 0);
         w->setVisible(true);
         win::paintCount = &counted;
@@ -70,6 +71,8 @@ Rig::Rig(const juce::File& pictures, const juce::MemoryBlock* project)
 Rig::~Rig()
 {
     msg([this] {
+        juce::Desktop::getInstance().removeGlobalMouseListener(&stranger);
+        if (stranger.n > 0) std::printf("  (the computer's own mouse spoke %d times, %d while a button was held)\n", stranger.n, stranger.pressed);
         win::Menu::shut();
         ui::setSkin(skin0);
         win::paintCount = nullptr;
@@ -129,7 +132,9 @@ void Rig::mouse(juce::Point<float> q, int buttons, int mods)
         clock += 12;
         at = q;
         juce::ModifierKeys::currentModifiers = juce::ModifierKeys(mods | buttons);
+        ours = true;
         if (auto* peer = front().getPeer()) peer->handleMouseEvent(juce::MouseInputSource::InputSourceType::mouse, q, juce::ModifierKeys(mods | buttons), 0.0f, 0.0f, clock);
+        ours = false;
     });
 }
 void Rig::move(juce::Component& k, juce::Point<float> q) { mouse(place(k, q), held, shift); }
