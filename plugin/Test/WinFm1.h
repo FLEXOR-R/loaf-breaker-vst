@@ -26,8 +26,10 @@ struct Fm1Test
     Rig r;
     std::unique_ptr<Fm1Panel> page;
     std::unique_ptr<Fm1Sign> sign;
-    Both both;
+    wins::Own<Both> bothOwn { new Both };
+    Both& both = *bothOwn.p;
     explicit Fm1Test(const juce::File& dir) : r(dir) {}
+    ~Fm1Test() { msg([this] { both.removeAllChildren(); sign.reset(); page.reset(); }); }
 
     juce::Component& named(const juce::String& n) { juce::Component* q = nullptr; msg([&] { q = page->named(n); }); check(q != nullptr, "there is " + n); return q ? *q : (juce::Component&) *page; }
     juce::String words() { juce::String s; msg([&] { s = sign->words(); }); return s; }

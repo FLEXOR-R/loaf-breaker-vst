@@ -191,7 +191,7 @@ public:
     void xWant(const std::vector<lb_xaddr_t>& ads, bool says = false);   // (says: why each isn't heard too, xSaysIfNew)
     bool xIfNew(uint32_t& serial, std::vector<lb_xknob_t>& out);   // 4 an address, in xWant's order
     bool xSaysIfNew(uint32_t& serial, std::vector<lb_xsay_t>& out);   // one an address, in xWant's order
-    void xStep(lb_xaddr_t a, int knob, int steps);  // `steps` values on (lb_x_step)
+    void xStep(lb_xaddr_t a, int knob, int steps, const juce::String& val = {});   // `steps` values on (lb_x_step); val: and it must say that there
     void xTurn(lb_xaddr_t a, int knob, int detents);   // detents (4: the effect, 5: on / off, 6: the sound's memory)
     void xPut(lb_xaddr_t a, int knob, float to, const juce::String& val = {});    // to that place of its gauge, 0..1 (lb_x_put); val: and it must say that there (a value of its list)
     void xPick(lb_xaddr_t a, int knob, const juce::String& val, int steps = 0);   // to that value of its list (lb_x_pick); not found there: so many values on
@@ -565,7 +565,7 @@ private:
     std::unique_ptr<OptAnswer[]> answers { new OptAnswer[16] };
     // the settings by address
     // an order for one knob: a place of its gauge or a value of its list first, then values, then detents
-    struct XOp { lb_xaddr_t a; int8_t knob; uint8_t abs; float to; char val[20]; int32_t steps, dets; uint8_t turns = 0; };   // (abs 0 none, 1 `to`, 2 `val`; turns: the goes at `to`)
+    struct XOp { lb_xaddr_t a; int8_t knob; uint8_t abs; float to; char val[20]; int32_t steps, dets; uint8_t turns = 0; char end[20] {}; };   // (abs 0 none, 1 `to`, 2 `val`; turns: the goes at `to`; end: what the steps come to)
     struct XOrders {
         std::array<XOp, XMAX> o {};
         int n = 0;

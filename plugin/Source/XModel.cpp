@@ -179,7 +179,13 @@ void XModel::settings()
                 if (effect) forget(sent[i]);
                 if (q.have || q.ask >= 0) {   // (another setting there now, or a value its list hasn't: the list asked again)
                     const juce::String val(text(nw.val));
-                    if (q.lName != nw.name) { q.have = false; q.old = true; q.l = {}; q.lName = nw.name; }
+                    if (q.lName != nw.name) {
+                        // (29 Dec 2026: END is AIR on one side, ms on the other: its list went away under the hand that pulled it across, and the pull stopped there)
+                        const bool mine = q.held || nowMs() - q.hAt < 1500.0;
+                        if (! mine) q.have = false, q.l = {};
+                        q.old = true;
+                        q.lName = nw.name;
+                    }
                     else if (q.have && q.l.v.size() > 0 && ! q.l.v.contains(val) && q.lBad != val) { q.lBad = val; q.old = true; }
                 }
                 if (q.old && q.wanted) ask(knobKey(sent[i], k), false);
@@ -435,7 +441,7 @@ void XModel::set(Ad a, int k, int i)
     // (28 Dec 2026: a kick's END has AIR on one side, ms on the other, OFF between: its gauge goes down, then up; 10 % and 200 MS are at one place of it)
     bool down = false, up = false;
     for (int j = 1; j < (int) l->at.size(); ++j) down = down || at(j) < at(j - 1), up = up || at(j) > at(j - 1);
-    if (down && up && from >= 0) proc.xStep(a, k, i - from);
+    if (down && up && from >= 0) proc.xStep(a, k, i - from, l->v[i]);
     else if (g >= 0.0f && ! (down && up) && g != at(i - 1) && g != at(i + 1)) proc.xPut(a, k, g, l->v[i]);   // (its gauge is that value's alone: a bounded turn)
     else proc.xPick(a, k, l->v[i], from >= 0 ? i - from : 0);
     hold(a, k, l->v[i], g >= 0.0f ? g : l->v.size() > 1 ? (float) i / (float) (l->v.size() - 1) : -1.0f, i);
