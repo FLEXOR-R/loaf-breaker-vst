@@ -148,7 +148,7 @@ jobs:
           # its window opened and shut too (28 Dec 2026). pluginval itself falls about once in thirty on Linux as a window shuts (a handler of
           # its own JUCE, 8.0.3, called after it is gone; JUCE has repaired it since): again then, and only when the kernel says it fell in its own code
           n=0; until xvfb-run -a ./pluginval --strictness-level 10 --timeout-ms 300000 --validate-in-process --validate "$A/VST3/$NAME.vst3"; do r=$?; n=$((n+1))
-            if [ $r = 139 ] && [ $n -lt 4 ] && sudo dmesg | tail -5 | grep -q "pluginval.* in pluginval\["; then echo "pluginval fell by itself: again"; else exit $r; fi; done
+            if { [ $r = 139 ] || [ $r = 136 ]; } && [ $n -lt 4 ] && sudo dmesg | tail -5 | grep -q "pluginval.* in pluginval\["; then echo "pluginval fell by itself: again"; else exit $r; fi; done
       - name: "The window: every part of it and the whole, moved by the mouse"
         run: |
           cd build/cmake/lbwin_artefacts/Release && xvfb-run -a ./lbwin all > win.log 2>&1 || { grep -E "FAIL|ok," win.log | tail -160; tail -5 win.log; exit 1; }

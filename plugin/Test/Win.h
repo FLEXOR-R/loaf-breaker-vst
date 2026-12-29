@@ -24,6 +24,16 @@ void check(bool ok, const juce::String& what);       // (a line only when it fai
 void same(const juce::String& got, const juce::String& want, const juce::String& what);
 double nowMs();
 void msg(const std::function<void()>& f);            // done on the message thread
+// a part the check made: it goes on the message thread, where the mouse over it is heard (29 Dec 2026: deleted on the check's own thread, one Mac run in six fell)
+template <class T> struct Own
+{
+    T* p;
+    explicit Own(T* q) : p(q) {}
+    Own(const Own&) = delete;
+    Own& operator=(const Own&) = delete;
+    ~Own() { reset(); }
+    void reset() { if (p != nullptr) msg([this] { delete std::exchange(p, nullptr); }); }
+};
 
 // a look at the model, made and gone on the message thread as a part's (29 Dec 2026: the model walked its list while a check added itself to it)
 struct Look

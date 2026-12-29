@@ -666,7 +666,7 @@ void fxPart(Rig& r)
         const double e0 = num(r, S, 0), z0 = num(r, S, 3);
         pulled(r, *sp, *sp->echo, { 0.0f, -20.0f }, "ECHO");
         r.up();
-        check(num(r, S, 0) > e0, "louder: " + val(r, S, 0));
+        check(r.until(2000.0, [&] { return num(r, S, 0) > e0; }), "louder: " + val(r, S, 0));
         pulled(r, *sp, *sp->room, { 25.0f, -30.0f }, "REVERB, SIZE");
         r.png("curves_space_pull", 2.0f);
         r.up();

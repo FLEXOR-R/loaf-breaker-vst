@@ -31,6 +31,7 @@ title in black boxes). Reply in French.
   check's window, `ALONE` keeps the computer's own mouse out. Keys are written CMD there (`win::keyWords`); in a check use `commandModifier`. LBWIN_SLOW also stretches `Rig::run` from 40 ms up.
   A Mac window in the checks is deaf to its own mouse, and JUCE, which asks now and then where the arrow is and gives it to what is held, is told the check's place (WinMain.cpp `mouseAt`). `Stranger` says any other.
   LBWIN_SCALE=2: the pictures at double definition. `lbwin eyes [whole]`: every word and sign at every size, zoom and skin (CUT, CROSSED, PALE ...); `whole` takes 16 minutes.
+  LBWIN_POINTER=1 (Linux): the screen's arrow follows the checks' mouse. `lbwin rough - SEED N MS`: hands at random. A check's own page is deleted on the message thread (`wins::Own`), never on the check's.
 - *What is in hand isn't a change* (29 Dec 2026, lbitem.c it_load): the kick, the pattern, the chain on the wheel, and a BRK SEQ with LINK PATTERN aren't compared with the FM-1's (a click on P2 said TEMPO AND SETTINGS weren't
   the same); they still go across with the settings. With LINK FREE the BRK SEQ is a choice, compared. A list read before a turn can hold a value that a knob no longer reaches (its steps depend on where it stands).
 - *Commits here*: never `git commit -a` in a worktree whose `firmware` is a link: it commits the link in place of the submodule. `git add plugin core ...`, then `git ls-tree HEAD firmware` = `160000 commit`.
@@ -64,6 +65,8 @@ sound; the TRACKS arranger out of the window (lot B; what a saved project holds 
 - The kick's picture is drawn again when what it shows changes; the FM-1's screen is off until asked for (F9, MENU); P1 to P64 in two rows, COPY, PASTE and CLEAR beside them.
 - *A trap*: gcc drops a write to a static that nobody takes the address of when the bytes are then copied over by hand (the silent core made its 4 MB scratch again at every copy, 35 MB a second): `SNAP_BAR()` around each such
   copy (lbsnap.c, lbtwin.c); twintest looks at it.
+- *Addresses in what is handed over* (29 Dec 2026): lbtwin.c moves every word that looks like an address of the first library; what the player saves is left out (lbstate.c `tw_plain`: a new object of settings goes in that list). On a Mac four settings and a 1 were such an address and KICK 18 and 19 were spoilt, one opening in six.
+- *A knob whose name changes in its travel* (END: AIR, then ms) keeps its list while a hand is on it (XModel.cpp `settings`).
 
 **The FM-1's exchange, done again** (28 Dec 2026; what lot A's users would have met: a send that works told as a failure, a plan forgotten, no copy of the machine kept):
 - `Fm1Desk` (one a processor, no window): the FM-1 as last read, the plan, and their carrying out; the manager (Exchange.cpp), the MENU and the bar across the window's foot (`MsgBar.h`: every word of an exchange, how far it

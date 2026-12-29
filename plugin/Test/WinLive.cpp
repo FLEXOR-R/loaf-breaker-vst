@@ -33,7 +33,9 @@ int go(const juce::StringArray& args)
     Rig r(args.isEmpty() ? juce::File() : juce::File::getCurrentWorkingDirectory().getChildFile(args[0]));
     std::unique_ptr<KeysPage> k;
     std::unique_ptr<Keys> row;
-    struct Both : juce::Component { juce::Component *a = nullptr, *b = nullptr; int low = 64; int left = 244; void resized() override { a->setBounds(left + 8, 0, getWidth() - left - 8, getHeight() - low - 6); b->setBounds(0, getHeight() - low, getWidth(), low); } } both;
+    struct Both : juce::Component { juce::Component *a = nullptr, *b = nullptr; int low = 64; int left = 244; void resized() override { a->setBounds(left + 8, 0, getWidth() - left - 8, getHeight() - low - 6); b->setBounds(0, getHeight() - low, getWidth(), low); } };
+    wins::Own<Both> bothOwn { new Both };
+    Both& both = *bothOwn.p;
     r.until(4000.0, [&] { return r.x.page[0].nf > 0 && r.x.wave.cols.size() > 0; });
     msg([&] { r.go.h = { Hand::Keys, keyNo(true, 5), 0 }; k = std::make_unique<KeysPage>(r.c); row = std::make_unique<Keys>(r.c); row->left = 244; row->handMoved(); both.a = k.get(), both.b = row.get(); both.addAndMakeVisible(*k); both.addAndMakeVisible(*row); });
     r.show(both, 1184, 345 + 70);
