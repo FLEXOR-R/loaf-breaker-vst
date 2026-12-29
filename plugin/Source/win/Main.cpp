@@ -202,6 +202,7 @@ Main::Main(P& p) : proc(p), x(p), line(std::make_unique<HelpLine>()), c { p, x, 
 }
 Main::~Main()
 {
+    removeMouseListener(this);           // (29 Dec 2026: a box that asks for a file goes with the page that opened it, and gives the mouse back to a window half gone: it fell)
     // (29 Dec 2026) a list, a question that hangs in this window goes first: its help line dies with the window. The DAW's ear on the hands stays: a knob held lets go below
     if (auto* k = Menu::now(); k != nullptr && win::floor(*this).isParentOf(k)) Menu::shut();
     if (auto* k = Ask::now(); k != nullptr && win::floor(*this).isParentOf(k)) Ask::shut();
@@ -405,6 +406,7 @@ void Main::mouseDown(const juce::MouseEvent& e)
 }
 void Main::mouseEnter(const juce::MouseEvent& e)
 {
+    if (e.eventComponent == this) return;
     for (const bool midi : { false, true }) if (e.eventComponent == pats->named(midi ? "MIDI" : "AUDIO")) {
         Exporter::What w;
         w.kind = midi ? Exporter::Notes : Exporter::Loop, w.at = pats->inHand();

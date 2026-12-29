@@ -101,6 +101,7 @@ static int tw_ready(void)                /* 0: this library wasn't linked as it 
             tw_add(TW_RANGE[i][0], TW_RANGE[i][1], hole, nh);
     return tw_n > 0;
 }
+static int tw_plain(const void *w);      /* (29 Dec 2026: is this word in what the player saves, never an address? lbstate.c) */
 /* the bytes a copy takes: LB_TWIN_STATE all but the holes; LB_TWIN_SOUND the break playing; LB_TWIN_IMAGE the flash image; 0 = can't */
 uint32_t lb_twin_size(int what)
 {
@@ -198,7 +199,7 @@ int lb_twin_put(int what, const uint8_t *b)   /* in the silent core: 1 it is the
             memcpy(mine[i].at, s, mine[i].n);
             s += mine[i].n;
             for (k = 0; k < nw; k++)     /* (an address of the other library: this one's) */
-                if (w[k] - from < span)
+                if (w[k] - from < span && !tw_plain(w + k))
                     w[k] = w[k] - from + lo;
         }
         SNAP_BAR();

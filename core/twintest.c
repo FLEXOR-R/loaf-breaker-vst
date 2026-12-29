@@ -85,6 +85,32 @@ static void hand_over(core_t *l, core_t *s)
     }
     s->ms = l->ms, s->fr = l->fr;
 }
+/* (29 Dec 2026) four settings that read as an address of the first library (KICK 17 to 20's knobs' functions, on a Mac): the second one has them as
+ * they are. Written in the copy itself, after KICK 11..20's mark, wherever it is kept */
+static void looks_like(core_t *l, core_t *s)
+{
+    const uint32_t mark = 0x324D4B4Bu, h = 24u, n = l->lb_twin_size_(LB_TWIN_STATE);
+    uint8_t *was = malloc(n);
+    uint64_t lo, v;
+    uint32_t at, seen = 0, wrong = 0;
+    l->lb_twin_take_(LB_TWIN_STATE, put_b);
+    memcpy(&lo, put_b + 8, 8u);
+    for (at = h; at + 256u < n; at += 4u)
+        if (!memcmp(put_b + at, &mark, 4u)) {
+            uint32_t w = h + ((at - h + 23u) & ~7u);
+            for (v = lo + 0x1234u; w < at + 200u; w += 8u, v += 24u)
+                memcpy(put_b + w, &v, 8u);
+            seen++;
+        }
+    ok(seen > 0u, "KICK 11 to 20 found in what is handed over", "looks like an address");
+    ok(s->lb_twin_put_(LB_TWIN_STATE, put_b), "the hand-over", "looks like an address");
+    s->lb_twin_take_(LB_TWIN_STATE, was);
+    for (at = h; at + 256u < n; at += 4u)
+        if (!memcmp(put_b + at, &mark, 4u))
+            wrong += memcmp(put_b + at, was + at, 200u) != 0;
+    ok(!wrong, "settings that look like an address handed over as they are", "looks like an address");
+    free(was);
+}
 static int building(core_t *c)             /* (a build running or just come: what was picked for its drop lands with it, whatever is undone meanwhile) */
 {
     static lb_view_t v;
@@ -123,6 +149,7 @@ int main(int ac, char **av)
     out = malloc(L.lb_state_size_());
     L.lb_twin_take_(LB_TWIN_IMAGE, im);
     S.lb_twin_put_(LB_TWIN_IMAGE, im);
+    looks_like(&L, &S);
     for (i = 0; i < rounds; i++) {
         for (k = R(6); k >= 0; k--) {
             o = hand(&L);

@@ -1151,6 +1151,7 @@ bool LoafBreakerProcessor::XOrders::add(const XOp& x)
             else {
                 w.steps = juce::jlimit(-2000, 2000, w.steps + x.steps);
                 w.dets = juce::jlimit(-2000, 2000, w.dets + x.dets);
+                std::memcpy(w.end, x.end, sizeof w.end);   // (where the last one wants to be, or nowhere said)
             }
             return true;
         }
@@ -1197,7 +1198,10 @@ void LoafBreakerProcessor::drainX()
             o.abs = 0;
         } else if (o.steps != 0) {
             const int m = juce::jlimit(-MOST / 2, MOST / 2, o.steps);
-            o.steps = core.xStep(o.a, o.knob, m, nullptr) == std::abs(m) ? o.steps - m : 0;   // (less: the end of its list)
+            lb_xknob_t at {};
+            o.steps = core.xStep(o.a, o.knob, m, &at) == std::abs(m) ? o.steps - m : 0;   // (less: the end of its list)
+            // (29 Dec 2026: counted from a value the window had from before, on a slow machine: a kick's END stopped one or two values away from the hand)
+            if (o.steps == 0 && o.dets == 0 && o.end[0] != 0 && std::strcmp(at.val, o.end) != 0) { std::memcpy(o.val, o.end, sizeof o.val); o.end[0] = 0; o.abs = 2; }
         } else {
             const int m = juce::jlimit(-MOST, MOST, o.dets);
             if (m != 0) core.xTurn(o.a, o.knob, m, nullptr);
@@ -1238,7 +1242,13 @@ void LoafBreakerProcessor::xOrder(const XOp& x)
     const juce::SpinLock::ScopedLockType sl(xLock);
     xWait.add(x);
 }
-void LoafBreakerProcessor::xStep(lb_xaddr_t a, int knob, int steps) { if (steps != 0) xOrder({ a, (int8_t) knob, 0, 0.0f, {}, steps, 0 }); }
+void LoafBreakerProcessor::xStep(lb_xaddr_t a, int knob, int steps, const juce::String& val)
+{
+    if (steps == 0) return;
+    XOp o { a, (int8_t) knob, 0, 0.0f, {}, steps, 0 };
+    val.copyToUTF8(o.end, sizeof o.end);
+    xOrder(o);
+}
 void LoafBreakerProcessor::xTurn(lb_xaddr_t a, int knob, int detents) { if (detents != 0) xOrder({ a, (int8_t) knob, 0, 0.0f, {}, 0, detents }); }
 void LoafBreakerProcessor::xPut(lb_xaddr_t a, int knob, float to, const juce::String& val)
 {
