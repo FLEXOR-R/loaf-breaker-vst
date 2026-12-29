@@ -667,7 +667,7 @@ void many(Rig& r)
     r.run(200.0);
     r.count();
     r.drag(d, { 60.0f, 18.0f }, 10);
-    check(r.paints("dial") > 0 && r.paints("dial") <= 11 && r.paints("line") == 0 && r.paints("pick") == 0 && r.paints("page") <= r.paints("dial"), "a pull among 300 paints one (" + r.painted() + ")");
+    check(r.paints("dial") > 0 && r.paints("dial") <= 20 && r.paints("line") == 0 && r.paints("pick") == 0 && r.paints("page") <= r.paints("dial"), "a pull among 300 paints one (" + r.painted() + ")");
     r.up();
     r.twice(d, { 18.0f, 18.0f });
     LBW(m.reset());

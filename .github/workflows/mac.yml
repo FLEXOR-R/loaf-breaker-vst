@@ -34,7 +34,7 @@ jobs:
           cd build/cmake/lbparts_artefacts/Release;  ./lbparts daw > $O/daw.txt 2>&1 || true
           cd ../../lblink_artefacts/Release; "$GITHUB_WORKSPACE/.github/within.sh" 300 ./lblink "$GITHUB_WORKSPACE/core/fm1_full.bak" live > $O/live.txt 2>&1 || true
           cd ../../lbwin_artefacts/Release
-          for t in look look look look look; do mkdir -p $O/$t; LBWIN_SLOW=4 "$GITHUB_WORKSPACE/.github/within.sh" 900 ./lbwin $t $O/$t > $O/$t.$RANDOM.txt 2>&1 || true; done
+          for t in look alljobs look patterns drops grid; do mkdir -p $O/$t; LBWIN_SLOW=4 "$GITHUB_WORKSPACE/.github/within.sh" 900 ./lbwin $t $O/$t > $O/$t.$RANDOM.txt 2>&1 || true; done
           cd $O; grep -aE "FAIL|ok,|own mouse|, asked|not known|not the same|strange|thousands" *.txt | cut -c1-240; exit 0
       - uses: actions/upload-artifact@v4
         if: always()

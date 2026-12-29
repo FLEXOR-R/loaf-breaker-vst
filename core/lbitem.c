@@ -53,7 +53,9 @@ static int it_load(const uint8_t *img, uint32_t n, it_side_t *o)   /* its kicks 
     for (i = 0; i < NPAT_ALL; i++)
         sy_pat_put(1, i, &e);
     if (k.S || (k.S = (settings_t *)sy_ob(1, OBJ_SETTINGS, sizeof(settings_t))) != 0)
-        k.S->pitch = 0, k.S->bta_on = 0, k.S->mel_vol = 0, k.S->tut = 0;
+        k.S->pitch = 0, k.S->bta_on = 0, k.S->mel_vol = 0, k.S->tut = 0,
+        k.S->kslot = 0, k.S->pattern = 0, k.S->pgrp = 0;   /* (29 Dec 2026: the kick and the pattern in hand: looked at, not changed. A click on P2 said
+                                          * TEMPO AND SETTINGS weren't the same; they still go across with the settings) */
     {
         uint8_t *b = sy_ob(1, OBJ_KLAB, sizeof(klab_obj_t) + offsetof(set2_t, ltok) + 1u);   /* (29 Dec 2026: shorter on 0.9.137 and before; asked whole,
                                           * its marks and its breaks' names stayed in: "its settings" were never the same. What is after its end isn't compared) */
@@ -63,7 +65,9 @@ static int it_load(const uint8_t *img, uint32_t n, it_side_t *o)   /* its kicks 
             memset(s2->uname, 0, sizeof s2->uname);
             memset(s2->ltok, 0, sizeof s2->ltok);
             s2->lgrp = s2->news = 0u;
-            s2->chp &= 0x0Fu;
+            s2->chp = 0u;                /* (its marks, and the chain in hand on the wheel) */
+            if (!(s2->pl_off & 4u))      /* (LINK PATTERN: the BRK SEQ in hand is the pattern's in hand, told with it; FREE: a choice) */
+                s2->pl_cur = 0u, s2->pl_off &= (uint8_t)~2u;
         }
     }
     return 0;
