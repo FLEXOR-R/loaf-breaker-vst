@@ -76,6 +76,7 @@ public:
     juce::Rectangle<int> place(int i) const;         // in the Shelf, where it is now (it may be out of sight)
     bool held(int i) const { const auto* t = thing(i); return t != nullptr && inHand(*t); }   // framed: it is in hand
     juce::Component* cell(int i);                    // brought into sight
+    bool pictured(int i) const;                      // its picture is there
     int cells() const;                               // made
     float scrolled() const;
     juce::Component* part(const juce::String& name) const;   // "tabs", "search", "star", "tag 0" .., "folder", "more", "back"
@@ -147,6 +148,11 @@ private:
     uint8_t markOf(int kind, int i) const;
     void readKicks();
     void readDrums();
+    std::shared_ptr<const LoafBreakerProcessor::Pic> hitPic(int i) const;   // FROM A BREAK's, 1..4 (null: not there yet)
+    void readHits();
+    std::map<juce::String, std::pair<std::shared_ptr<const LoafBreakerProcessor::Pic>, uint32_t>> hits;   // (.. the drum's settings it was made with: hitSeen)
+    uint32_t hitSeen = 1;
+    bool reading = false;
     bool small() const { return getWidth() < 230; }
     bool tall() const { return getHeight() >= 560; }
 
