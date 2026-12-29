@@ -1,6 +1,7 @@
 // Fm1Panel.h says what this is
 #include "Fm1Parts.h"
 #include "Ask.h"
+#include "../Library.h"
 
 namespace win
 {
@@ -303,6 +304,14 @@ bool Fm1Panel::inside(const juce::File& f)
     tell();
     repaint();
     return true;
+}
+void Fm1Panel::shelve(int kind, int i, const juce::String& name)
+{
+    if (both.there == nullptr) return;
+    LibSound s;
+    s.kind = kind == 0 ? LibSound::Kick : LibSound::Pattern, s.name = name;
+    s.block = kind == 0 ? c.proc.kickRead(both.there.get(), i) : c.proc.patRead(both.there.get(), i);
+    c.proc.library->keep(s, {}, [me = juce::Component::SafePointer<Fm1Panel>(this)](bool ok, juce::String t) { if (me != nullptr) me->c.go.say(t, ok ? Tone::Good : Tone::Bad); });
 }
 void Fm1Panel::closeBackup()
 {
@@ -673,6 +682,7 @@ MenuAsk Fm1Panel::Row::menu()
     if (kd <= 1) {
         const auto s = p.both;
         const auto w = *r;
+        a.items.push_back({ .text = p.bak != nullptr ? "KEEP THE BACKUP'S IN THE LIBRARY" : "KEEP THE FM-1'S IN THE LIBRARY", .act = [q = &p, kd, i, n = kd == 0 ? r->there : longName(1, i)] { q->shelve(kd, i, n); }, .rule = true });
         a.items.push_back({ .text = "HEAR IT AS IT IS HERE", .act = [this, s, w] { c.proc.desk.hear(s, w, Desk::Of::Here); }, .rule = true });
         a.items.push_back({ .text = "HEAR IT AS THE FM-1 HAS IT", .act = [this, s, w] { c.proc.desk.hear(s, w, Desk::Of::There); } });
         if (s.last != nullptr) a.items.push_back({ .text = "HEAR IT AS LAST SENT OR GOT", .act = [this, s, w] { c.proc.desk.hear(s, w, Desk::Of::Last); } });

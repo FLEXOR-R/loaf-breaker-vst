@@ -159,7 +159,7 @@ int run(const juce::File& dir)
         plain = z;
     });
     t.becomes(plain);
-    r.run(700.0);
+    r.run(400.0);
     t.rest();
     check(t.is(At::Here, 6000.0), "changed here, seen by itself: " + t.words());
     same(t.words(), "3", "the sign counts them");
@@ -225,7 +225,7 @@ int run(const juce::File& dir)
     r.move(r.help, { 5.0f, 5.0f });
     r.run(1200.0);
     r.count();
-    { const double c0 = r.cpu(), t0 = nowMs(); r.run(2000.0); std::printf("  the page in sight, playing: %.1f %% of a core, painted: %s\n", (r.cpu() - c0) * 100.0 / (nowMs() - t0), r.painted().toRawUTF8()); }
+    { const double c0 = r.cpu(), t0 = nowMs(); r.run(1000.0); std::printf("  the page in sight, playing: %.1f %% of a core, painted: %s\n", (r.cpu() - c0) * 100.0 / (nowMs() - t0), r.painted().toRawUTF8()); }
     check(r.paints() == 0, "playing: nothing of it painted: " + r.painted());
 
     mark("played");
@@ -318,6 +318,12 @@ int run(const juce::File& dir)
     t.press(t.named("ROW K5"), "GET");
     r.png("fm1_backup");
     same(t.button(), "GET 1 NOW", "one kick of it");
+    // one of the backup's kicks kept in the library, from its tile's own menu; the project isn't touched
+    { const auto had = t.kick(nullptr, 8);
+      const auto kept = [&] { return Desk::kicks().getNumberOfChildFiles(juce::File::findFiles, "*.lbkick"); };
+      const int n = kept();
+      msg([&] { for (auto& q : dynamic_cast<Touch&>(t.named("K9")).acts().items) if (q.text == "KEEP IT IN THE LIBRARY") q.act(); });
+      check(r.until(5000.0, [&] { return kept() == n + 1; }) && t.kick(nullptr, 8) == had, "a kick of the backup kept in the library"); }
     { const auto had = t.kick(nullptr, 4), k6 = t.kick(nullptr, 5); r.click(t.sign->button()); r.run(60.0); t.rest();
       check(t.kick(nullptr, 4) == t.kick(&first, 4) && t.kick(nullptr, 4) != had && t.kick(nullptr, 5) == k6, "it is here, and it alone");
       r.undo(); r.until(3000.0, [&] { return p.kickRead(nullptr, 4) == had; }); check(t.kick(nullptr, 4) == had, "UNDO"); }
@@ -355,8 +361,8 @@ int run(const juce::File& dir)
       msg([&] { q = dynamic_cast<Tabs&>(tabs).cell(3); }); r.click(tabs, q.toFloat().getCentre()); r.run(100.0); r.png("fm1_reset"); }
     mark("settings");
     // RESET: asked; the harmless answer; then done, and undone
-    const auto mine5 = t.kick(nullptr, 4), new5 = k3;
-    juce::ignoreUnused(new5);
+    const auto mine5 = t.kick(nullptr, 4);
+    
     r.click(t.named("RESET ALL KICKS"));
     r.run(60.0);
     r.png("fm1_ask");

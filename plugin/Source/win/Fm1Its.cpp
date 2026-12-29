@@ -19,7 +19,7 @@ Fm1Panel::Tile::Tile(Ctx& cc, Fm1Panel& pp, int kd, int n) : Touch(cc), kind(kd)
     acts = [this] {
         MenuAsk a;
         if (p.both.there == nullptr) return a;
-        a.title = "ITS " + longName(kind, i);
+        a.title = (p.bak != nullptr ? "THE BACKUP'S " : "ITS ") + longName(kind, i);
         const juce::String same = "IT IS THE SAME HERE";
         const bool eq = (state & 7) == 0;
         auto it = [&](const juce::String& t, Desk::Side s, bool on) { a.items.push_back({ .text = t, .act = [this, s] { p.side(kind, i, s); }, .on = on, .dim = eq, .why = same }); };
@@ -27,6 +27,7 @@ Fm1Panel::Tile::Tile(Ctx& cc, Fm1Panel& pp, int kd, int n) : Touch(cc), kind(kd)
         Item to { .text = "GET IT INTO ..", .rule = true };
         for (int k = 0; k < (kind == 0 ? 20 : 64); ++k) to.sub.push_back({ .text = longName(kind, k), .act = [this, k] { p.move(kind, false, i, k); } });
         a.items.push_back(std::move(to));
+        a.items.push_back({ .text = "KEEP IT IN THE LIBRARY", .act = [this] { p.shelve(kind, i, kind == 0 ? name : longName(1, i)); }, .dim = kind == 1 && ! written, .why = "IT IS EMPTY" });
         return a;
     };
 }

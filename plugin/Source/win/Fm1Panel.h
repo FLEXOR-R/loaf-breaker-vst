@@ -37,6 +37,7 @@ public:
     void prepare(const Desk::Ask&);      // all of it, a copy put back ..: its lists shown, done by the button
     bool inside(const juce::File& backup);                   // a backup beside this project, in the FM-1's place, to get from (false: it isn't one)
     void closeBackup();
+    void shelve(int kind, int i, const juce::String& name);  // the other side's own kick or pattern kept in the library, nothing of this project changed
     bool ofBackup() const { return bak != nullptr; }
     void letGo();                        // that one not wanted any more
     void go();                           // what the lists say, now
