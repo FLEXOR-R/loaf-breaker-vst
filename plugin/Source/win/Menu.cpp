@@ -152,6 +152,10 @@ struct Menu::Box : juce::Component
     void mouseDrag(const juce::MouseEvent& e) override { point(e, true); }
     void point(const juce::MouseEvent& e, bool drag)
     {
+        // (29 Dec 2026: a list that comes under the pointer at rest opened the branch it was on by itself, and letters typed went into it: once the pointer has gone from
+        // where the click was)
+        if (! m.moved && ! drag && e.getScreenPosition().toFloat().getDistanceFrom(e.source.getLastMouseDownPosition()) < 5.0f) return;
+        m.moved = true;
         const int i = hit(e.getPosition());
         const auto* q = item(i);
         if (q != nullptr && q->title) { light(NONE); return; }
