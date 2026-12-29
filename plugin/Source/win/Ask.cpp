@@ -62,6 +62,7 @@ struct Ask::Card : juce::Component
 Ask::Ask(juce::Component& ov, const juce::String& title, const juce::String& say, const juce::StringArray& answers) : about(&ov), focus(juce::Component::getCurrentlyFocusedComponent())
 {
     setName("question's ground");
+    setTitle(title), setDescription(say);   // (read aloud)
     setWantsKeyboardFocus(true);
     auto& fl = floor(ov);
     setBounds(fl.getLocalBounds());

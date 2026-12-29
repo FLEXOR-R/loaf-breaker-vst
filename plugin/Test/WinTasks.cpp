@@ -269,6 +269,39 @@ void lists(Window& w)                    // a list of the twenty kicks says whic
     msg([&] { for (auto& i : Control::values(*k, k->v).items) { if (i.text == "KICK 9") s = i.right; if (i.text.startsWith("KICK ") && i.right.isEmpty()) ++bare; } });
     check(s == "GABBER" && bare == 0, "ATTACK FROM's list: KICK 9 is " + s + ", " + juce::String(bare) + " without a name");
 }
+void preset(Window& w)                   // a whole project opened over the one in hand: UNDO brings it back, and the question says so
+{
+    bool done = false;
+    msg([&] { w.r.p.library->keepPreset("TASKS SET", [&](bool, const juce::String&) { done = true; }); });
+    w.r.until(10000.0, [&] { return done && ! w.r.p.library->busy(); });
+    msg([&] { w.x().put(XModel::ad(3, 5, 0), 1, 0.25f); w.m().take({ Hand::Kick, 11 }); }), w.r.run(600.0);
+    const auto of = [&] { juce::String s; msg([&] { s << w.x().m.kslot << " " << w.x().val(XModel::ad(3, 5, 0), 1); }); return s; };
+    const auto was = of();
+    std::shared_ptr<const LibEntry> e;
+    msg([&] { for (auto& i : w.r.p.library->list()->all) if (i->name == "TASKS SET") e = i; });
+    check(e != nullptr, "the preset is in the library");
+    if (e == nullptr) return;
+    done = false;
+    msg([&] { w.r.p.library->openPreset(*e, [&](bool, const juce::String&) { done = true; }); });
+    w.r.until(10000.0, [&] { return done; });
+    w.r.run(800.0);
+    check(of() != was, "it is opened: " + of());
+    w.r.undo(), w.r.run(600.0);
+    check(of() == was, "UNDO brings back what was there: " + was + ", now " + of());
+    int at = -1;
+    juce::String ask;
+    msg([&] { w.m().take({ Hand::Out }); w.m().shelf().open(Shelf::Presets); }), w.r.run(900.0);
+    msg([&] { auto& l = w.m().shelf(); for (int i = 0; i < l.things(); ++i) if (l.thing(i)->name == "TASKS SET") at = i; });
+    check(at >= 0, "the preset is in its list");
+    if (at < 0) return;
+    juce::Component* k = nullptr;
+    msg([&] { k = w.m().shelf().cell(at); }), w.click(k), w.r.run(300.0);
+    msg([&] { if (Ask::now() == nullptr) w.m().shelf().enter(); }), w.r.run(300.0);
+    msg([&] { if (auto* a = Ask::now()) ask = a->getTitle() + " " + a->getDescription(); });
+    check(ask.contains("TASKS SET") && ask.contains("UNDO brings back"), "a click on it asks first, and says so: " + ask);
+    msg([] { if (auto* a = Ask::now()) a->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)); }), w.r.run(300.0);
+    check(of() == was, "ESC: nothing opened: " + of());
+}
 void ownNames(Window& w)                 // the kick a pattern brings is called as it is in the twenty, whatever was done to them since
 {
     bool ok = false;
@@ -319,6 +352,7 @@ int tasks(const juce::StringArray& a)
     saysItself(w);
     titleStays(w);
     lists(w);
+    preset(w);
     ownNames(w);
     kitTwice(w);
     return 0;

@@ -556,7 +556,7 @@ void Shelf::take(const Thing& t, juce::Component& over)
         last = t.e;
         if (onEntry) onEntry(t.e);
         if (t.e->kind == LibSound::Preset) {
-            c.go.ask(over, "OPEN " + t.name + "?", "The whole project becomes this preset: its kicks, its patterns, its mix. What is in hand now is lost, unless you saved it.", { "OPEN IT", "LEAVE IT" },
+            c.go.ask(over, "OPEN " + t.name + "?", "The whole project becomes this preset: its kicks, its patterns, its mix. UNDO brings back what is there now.", { "OPEN IT", "LEAVE IT" },
                      [me = juce::Component::SafePointer<Shelf>(this), e = t.e](int i) { if (me != nullptr && i == 0) me->c.proc.library->openPreset(*e, me->answer()); });
             break;
         }
