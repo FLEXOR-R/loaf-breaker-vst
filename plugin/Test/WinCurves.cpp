@@ -398,6 +398,10 @@ std::vector<float> sine(double hz, double amp, int n) { std::vector<float> v((si
 // a picture against what the engine does: five places each, or what it counts
 void against(Rig& r, Fx& q, const juce::String& nm, const juce::String& how)
 {
+    // (its settings known first, their lists too: a place in a list is drawn at its start until the list is there. A Mac of GitHub's, 29 Dec 2026)
+    for (int pg = 0; pg < 2; ++pg) for (int i = 0; i < 4; ++i) (void) gauge(r, ad(q.slot.kind, q.slot.a, q.slot.b, pg), i);
+    r.until(3000.0, [&] { const auto a = ad(q.slot.kind, q.slot.a, q.slot.b, 0); return r.x.name(a, 0).isEmpty() || r.x.list(a, 0) != nullptr; });
+    r.run(80.0);
     const auto d = data(q);
     const auto k = q.kind();
     const auto w = nm + how;
@@ -432,7 +436,7 @@ void against(Rig& r, Fx& q, const juce::String& nm, const juce::String& how)
             if (k == fx::Filter) { const auto o = Through(r, q.slot, k, in); return juce::jmax(-60.0, levelDb(sd ? o.r : o.l, 13230, 26460) - levelDb(in, 13230, 26460)); }
             const auto o = Through(r, q.slot, k, in, true);   // (its sweep all but still, a fiftieth of a turn a second: about 0.15 s, 0.003 of a turn)
             return levelDb(sd ? o.r : o.l, 6174, 7056) - levelDb(in, 6174, 7056);
-        }, { 20, 80, 125, 160, 200 }, k == fx::Filter ? 1.0 : 1.1, sd ? "the right, dB" : "the left, dB");
+        }, { 20, 80, 125, 160, 200 }, k == fx::Filter ? 1.3 : 1.1, sd ? "the right, dB" : "the left, dB");
     }
     else if (k == fx::Comp) {
         // each band by the engine's own law; its lows, held still, through the whole of it

@@ -420,7 +420,7 @@ int jobs(const juce::StringArray& a)
     w.png("j_fm1_changed");
     w.job(15, 1);
     juce::String words;
-    msg([&] { words = w.m().fm1().toSend() > 0 ? "something" : "nothing"; });
+    words = r.until(5000.0, [&] { return w.m().fm1().toSend() > 0; }) ? "something" : "nothing";
     check(words == "something", "job 14: what goes to the FM-1 is known: " + words);
     M.over = true;
     if (M.t.joinable()) M.t.join();
