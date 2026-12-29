@@ -54,7 +54,8 @@ private:
     void labels(juce::Graphics&);
     float level(int a, int k = 0);
     double ms(int a, int k, double none);
-    double semis(double t);
+    struct Fall { int way; double T, from; double semis(double t) const; };   // the pitch's fall, as it is set now
+    Fall pitch();
     float yPitch(double semi) const;
     double whole() const;                // its last ms
     static constexpr float x0 = 14.0f, TOP = 20.0f, FOOT = 18.0f, SHAPE = 1.6f;   // (SHAPE: a layer's fall as it is drawn, flatter than the layer's own: the drive holds it up)

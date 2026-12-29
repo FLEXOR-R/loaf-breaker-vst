@@ -35,6 +35,7 @@ struct LoafBreakerProcessor::Served
     EqCurve eq {};
     Fns fns {};
     Shaper shaper {};
+    Twenty twenty {};
     uint64_t wave = 0;
     WaveView w;
     // the pictures

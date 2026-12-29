@@ -18,7 +18,8 @@ static std::atomic<bool> startsTried { false };
 
 bool LoafBreakerProcessor::pushClone(uint8_t tag)
 {
-    if (twinState.load() != 1 || freeQ.getNumReady() < (tag ? 1 : 2)) return false;   // (one buffer kept for the history)
+    const bool hist = (tag & (TagBefore | TagAfter)) != 0;
+    if (twinState.load() != 1 || freeQ.getNumReady() < (hist ? 1 : 2)) return false;   // (one buffer kept for the history)
     int i = -1;
     {
         const auto f = freeQ.read(1);
@@ -37,7 +38,7 @@ bool LoafBreakerProcessor::pushClone(uint8_t tag)
     core.twinTake(LB_TWIN_STATE, c.b.data());
     c.gen = coreGen.load();
     c.sound = id;
-    c.cmds = cmdsDone;
+    c.cmds = cmdsDone * 2u + (tag == TagHand ? 1u : 0u);   // (after TagHand's, the next is looked at whole again: what the firmware does at its next frame is in it)
     c.ext = extDone;
     c.no = ++cloneNo;
     c.tag = tag;
@@ -229,7 +230,9 @@ void LoafBreakerProcessor::breaksChanged()
 
 template <class F> bool LoafBreakerProcessor::onSilent(bool image, F f)
 {
+    ++twinAsked;
     const juce::ScopedLock tl(twinLock);
+    --twinAsked;
     if (freshTwin(image)) { f(twin); return true; }
     const juce::ScopedLock sl(lock);     // (no silent core: in the one that plays, as until 0.9.138)
     if (! ready || ! core.loaded()) return false;
@@ -260,9 +263,11 @@ juce::MemoryBlock LoafBreakerProcessor::silentImage(Core& c)
 
 void LoafBreakerProcessor::work(Worker& t)
 {
+    uint32_t cmds = 0;                   // (a hand turns: looked at three times as often, for half a second)
+    double handAt = -1e9;
     while (! t.threadShouldExit()) {
         const bool seen = windows.load() > 0, on = seen || ctlWant.load();
-        t.wait(on ? 6 : readyQ.getNumReady() > 0 ? 20 : 400);
+        t.wait(seen && nowMs() - handAt < 500.0 ? 2 : on ? 6 : readyQ.getNumReady() > 0 ? 20 : 400);
         if (t.threadShouldExit()) break;
         if (! ready) continue;
         if (twinState.load() != 1) {
@@ -280,15 +285,17 @@ void LoafBreakerProcessor::work(Worker& t)
         for (int i; popClone(i); freeClone(i)) {
             const Clone& c = clones[i];
             const bool last = readyQ.getNumReady() == 0;
-            if ((! last && c.tag == 0) || ! twinReady() || ! twinPut(c)) continue;
-            if (c.tag) {
+            if ((! last && (c.tag & (TagBefore | TagAfter)) == 0) || ! twinReady() || ! twinPut(c)) continue;
+            if (c.tag & (TagBefore | TagAfter)) {
                 histClone(c);
                 if (! last || ! seen || ! twinPut(c)) continue;
             }
             if (! seen) continue;
             serveWindow(twin, c.cmds, twinSound == c.sound, c.at);
             servePictures(twin);
-            drawPictures(twin, c.cmds);
+            if (cmds != c.cmds / 2u) cmds = c.cmds / 2u, handAt = nowMs();
+            // (29 Dec 2026: one a round, 30 a second, the window opened with its twenty kicks was 0.8 s without all its waves)
+            while (drawPictures(twin, c.cmds) && readyQ.getNumReady() == 0 && twinAsked.load() == 0 && ! t.threadShouldExit()) {}
             if (c.tag == 0 && ++sv->evalAge >= 8) {   // (four times a second)
                 sv->evalAge = 0;
                 const juce::ScopedLock hl(histLock);
@@ -433,6 +440,13 @@ void LoafBreakerProcessor::serveNew(Core& c, uint32_t w, bool pats, double at)
     }
     if (w & PcFns) v.fns.n = c.fnOn(v.fns.on, (int) sizeof v.fns.on);
     if (w & PcShaper) v.shaper.on = c.wt(v.shaper.y, v.shaper.hit, 81, v.shaper.table, v.shaper.place, (int) sizeof v.shaper.table), c.wtShapes(&v.shaper.each[0][0], 41);
+    if ((w & PcTwenty) && &c == &twin && c.kickName != nullptr && c.kickRead != nullptr) {   // (never where the sound is made: without a silent core the window asks, as before)
+        std::memset(&v.twenty, 0, sizeof v.twenty);
+        v.blob.resize(juce::jmax(v.blob.size(), (size_t) c.kickSize()));
+        for (int k = 0; k < 20; ++k)
+            if (c.kickRead(nullptr, 0, k, v.blob.data()) != 0) c.kickName(v.blob.data(), v.twenty.name[k], sizeof v.twenty.name[k]), v.twenty.crc[k] = c.pieceCrc(v.blob.data());
+        v.twenty.there = 1;
+    }
     b.len = (float) c.get(3);
     for (int k = 0; k < 3; ++k)
         if (w & PcEq << k) {
@@ -451,6 +465,7 @@ void LoafBreakerProcessor::serveNew(Core& c, uint32_t w, bool pats, double at)
     if (w & PcLook) tLook.put(v.look);
     if (w & PcFns) tFns.put(v.fns);
     if (w & PcShaper) tShaper.put(v.shaper);
+    if ((w & PcTwenty) && v.twenty.there) tTwenty.put(v.twenty);
     if (pats && (w & PcOwns)) tOwns.put(v.owns);
     b.at = tBeat.v.at;                   // (when it was so is nothing new by itself)
     if (std::memcmp(&b, &tBeat.v, sizeof b) != 0) { b.at = at; tBeat.put(b); }
@@ -604,15 +619,15 @@ bool LoafBreakerProcessor::picsIfNew(uint32_t& serial, std::map<uint64_t, std::s
     return true;
 }
 
-// at most one drawn a round (a kick of 1.5 s takes 18 ms), the first asked first
-void LoafBreakerProcessor::drawPictures(Core& c, uint32_t cmds)
+// at most one drawn a call (a kick of 1.5 s takes 18 ms), the first asked first
+bool LoafBreakerProcessor::drawPictures(Core& c, uint32_t cmds)
 {
     Served& v = *sv;
     {
         const juce::SpinLock::ScopedLockType sl(picLock);
         v.asks = picAsks;
     }
-    if (v.asks.empty()) { if (! v.drawn.empty()) { v.drawn.clear(); const juce::SpinLock::ScopedLockType sl(picLock); picGot.clear(); } return; }
+    if (v.asks.empty()) { if (! v.drawn.empty()) { v.drawn.clear(); const juce::SpinLock::ScopedLockType sl(picLock); picGot.clear(); } return false; }
     // what each sound is now: looked at after an edit, else once a second
     const size_t kn = c.kickSize(), dn = c.drumSize();
     v.blob.resize(juce::jmax(kn, dn, (size_t) 1));
@@ -627,7 +642,7 @@ void LoafBreakerProcessor::drawPictures(Core& c, uint32_t cmds)
             if (dr[d]) v.drumIs[d] = dn > 0 && c.drumRead(d, -1, v.blob.data()) ? hashOf(v.blob.data(), dn, 7) : (uint64_t) c.picSig(d + 1) << 8 | 1u;
     }
     const int beat = juce::roundToInt(v.m.bpm * 10.0f);
-    bool news = false;
+    bool news = false, more = false;
     std::map<uint64_t, std::shared_ptr<const Pic>> got;
     std::set<uint64_t> used;
     for (auto& q : v.asks) {
@@ -639,7 +654,8 @@ void LoafBreakerProcessor::drawPictures(Core& c, uint32_t cmds)
         id = hashOf(sz, sizeof sz, id);
         used.insert(id);
         auto it = v.drawn.find(id);
-        if (it == v.drawn.end() && ! news) {
+        if (it == v.drawn.end() && news) more = true;
+        else if (it == v.drawn.end()) {
             const int f = (int) ((int64_t) q.ms * 441 / 10);
             v.lr.assign((size_t) f * 2, 0.0f);
             std::shared_ptr<Pic> p;
@@ -665,8 +681,7 @@ void LoafBreakerProcessor::drawPictures(Core& c, uint32_t cmds)
                     measure(*p);
                 }
             }
-            news = true;
-            if (p != nullptr) it = v.drawn.emplace(id, std::move(p)).first;
+            if (p != nullptr) it = v.drawn.emplace(id, std::move(p)).first, news = true;
         }
         if (it != v.drawn.end()) got[q.key()] = it->second;
     }
@@ -674,6 +689,7 @@ void LoafBreakerProcessor::drawPictures(Core& c, uint32_t cmds)
     const juce::SpinLock::ScopedLockType sl(picLock);
     for (auto& [k, p] : picGot) if (auto it = got.find(k); it == got.end()) for (auto& q : v.asks) if (q.key() == k) { got[k] = p; break; }   // (the one before, until it is drawn)
     if (got != picGot) { picGot.swap(got); picsSerial++; }
+    return more;
 }
 
 // ---- a new FM-1's values (28 Dec 2026): for "as at the start", and what a knob's middle click or its menu goes back to ----

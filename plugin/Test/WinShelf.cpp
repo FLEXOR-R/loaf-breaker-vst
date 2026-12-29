@@ -111,8 +111,11 @@ void files(Bench& b)
         r.run(40.0);
         same(juce::String(boxes()), "2", "the pointer moved onto TAGS: its branch opens");
         r.key(juce::KeyPress(juce::KeyPress::escapeKey));
+        r.move(*m, q);                   // (a pointer at rest, told again: what a Mac and Windows do when what is under it changes)
+        r.run(40.0);
+        same(juce::String(boxes()), "1", "ESC: the branch is shut, and stays so under a pointer at rest");
         r.key(juce::KeyPress(juce::KeyPress::escapeKey));
-        same(juce::String(boxes()), "0", "ESC twice: the branch, the list");
+        same(juce::String(boxes()), "0", "ESC again: the list");
     }
     b.act(b.at("SECOND"), "TAKE IT OUT");
     r.until(3000.0, [&] { return ! file.existsAsFile(); });   // (a slow Mac: the list's answer comes after the hand)

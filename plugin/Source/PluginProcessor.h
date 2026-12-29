@@ -130,7 +130,7 @@ public:
                             PcBseq = 1u << 13, PcView = 1u << 14,                                       // (<< kind - 1: lb_view's 1..7; << 7 EFFECTS 2's)
                             PcWave = 1u << 22, PcKey = 1u << 23, PcLevels = 1u << 24, PcHist = 1u << 25,
                             PcParts = 1u << 26,                                                         // (<< what: the kick's parts, SN HH CP)
-                            PcShaper = 1u << 30 };
+                            PcShaper = 1u << 30, PcTwenty = 1u << 31 };
     std::atomic<uint32_t> want { 0 };
     // where the music is: -1 not playing, or not asked (a lane's place comes with its piece)
     struct Beat {
@@ -156,6 +156,10 @@ public:
     bool fnsIfNew(uint32_t& serial, Fns& out);                // the black keys' functions heard now, by BKF_* number
     bool pageIfNew(int kind, uint32_t& serial, lb_view_t& out);   // several lb_view kinds at once: 1..7, 8 EFFECTS 2's (their places: Beat)
     struct Shaper { float y[81] {}, hit[81] {}, each[9][41] {}; char table[32] {}, place[32] {}; int on = 0; };   // DISTO's curve, its curve at the hit (SCAN), its table's nine
+    // (29 Dec 2026) the twenty kicks' names and what each is (its number, 0 none). They were asked to the silent core by the window itself, twice after each
+    // step of a hand: it stood still 15 to 35 ms, more with a DAW's large blocks
+    struct Twenty { int there = 0; uint32_t crc[20] {}; char name[20][64] {}; };
+    bool twentyIfNew(uint32_t& serial, Twenty& out);
     bool shaperIfNew(uint32_t& serial, Shaper& out);
 
     // pictures, as many as asked for (28 Dec 2026): the first ones first, one drawn at a time by the worker, drawn again when the sound is another
@@ -327,7 +331,7 @@ private:
     // of its variables, tens of microseconds, taken by the audio thread between two of the core's milliseconds into a buffer made ready), and
     // every list, picture, kick to listen to, saved project and undone step is worked out there, by one worker thread or by who asks.
     struct Clone { std::vector<uint8_t> b; uint32_t gen = 0, cmds = 0, ext = 0, no = 0; uint64_t sound = 0; uint8_t tag = 0, hands = 0; double at = 0.0; };
-    enum : uint8_t { TagBefore = 1, TagAfter = 2 };
+    enum : uint8_t { TagBefore = 1, TagAfter = 2, TagHand = 4 };   // (TagHand: for the window alone, between two of its 30 a second)
     static constexpr int NCLONE = 5;
     Clone clones[NCLONE], askClone;      // (askClone: the one taken at once for who asks, freshTwin)
     juce::AbstractFifo freeQ { NCLONE + 1 }, readyQ { NCLONE + 1 };
@@ -343,6 +347,8 @@ private:
     bool gestOpen = false;
     double gestLast = 0.0;
     uint32_t cmdsDone = 0, extDone = 0, heldOct = 0;
+    uint32_t cmdsTold = 0;               // the last hand's word the window's copies hold, and when that copy was taken (coreMsDone)
+    uint64_t toldMs = 0;
     uint32_t cloneNo = 0, cutNo = 0;     // (29 Dec 2026) which was taken first; the last one before UNDO put its state
     void gestCut();
     uint8_t gestHands = 0;               // 1 keys and PLAY, 2 anything else
@@ -357,6 +363,7 @@ private:
     void runJob();                       // under `lock`
     Core twin;
     juce::CriticalSection twinLock;      // whoever uses `twin` (never the audio thread)
+    std::atomic<int> twinAsked { 0 };    // (somebody waits for it: the worker, drawing one picture after the other, lets go)
     uint64_t twinSound = 0, twinImage = 0;
     std::vector<uint8_t> imageBuf;
     bool twinReady();                    // twinLock held: the second core there (made the first time)
@@ -447,7 +454,7 @@ private:
     std::vector<PicAsk> picAsks;
     std::map<uint64_t, std::shared_ptr<const Pic>> picGot;   // (by PicAsk::key; under picLock)
     uint32_t picsSerial = 0;
-    void drawPictures(Core& c, uint32_t cmds);
+    bool drawPictures(Core& c, uint32_t cmds);   // true: another waits
     PicView picBuf;
     std::atomic<int> picWhat { -1 }, picMs { 400 }, picN { 1000 };
     std::atomic<bool> ready { false };
@@ -547,6 +554,7 @@ private:
     Told<EqCurve> tEq[3];
     Told<Fns> tFns;
     Told<Shaper> tShaper;
+    Told<Twenty> tTwenty;
     WaveView waveBuf;
     juce::SpinLock trackLock;
     lb_track_t trackOut[8] {};

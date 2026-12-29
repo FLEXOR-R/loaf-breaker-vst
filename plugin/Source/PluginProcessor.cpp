@@ -267,8 +267,13 @@ void LoafBreakerProcessor::coreMs()
         playingNow = core.playing();
         if (! playingNow.load()) ahead.stop();
         brkNow = core.get(0);
-        if ((coreMsDone / 15u) % 2u == 0u && windows.load() > 0) {   // (30 a second while the window is open: all it shows, worked out elsewhere)
-            if (twinState.load() == 1) pushClone(0);
+    }
+    if (windows.load() > 0) {
+        // (29 Dec 2026) a hand's word doesn't wait for the 30 a second: what it did is on its way within the millisecond, 15 ms apart at the most, while the
+        // worker keeps up (the kick's wave came 41 ms after the hand, 77 at worst)
+        if (cmdsDone != cmdsTold && coreMsDone - toldMs >= 15u && twinState.load() == 1 && readyQ.getNumReady() == 0 && pushClone(TagHand)) cmdsTold = cmdsDone, toldMs = coreMsDone;
+        else if (frame && (coreMsDone / 15u) % 2u == 0u) {   // (30 a second while the window is open: all it shows, worked out elsewhere)
+            if (twinState.load() == 1) { if (pushClone(0)) cmdsTold = cmdsDone, toldMs = coreMsDone; }
             else if (twinState.load() == 2) {   // (no silent core on this machine: here, as until 0.9.138)
                 serveWindow(core, cmdsDone, true, juce::Time::getMillisecondCounterHiRes());
                 if (! playingNow.load()) servePictures(core);
@@ -944,6 +949,7 @@ bool LoafBreakerProcessor::lookIfNew(uint32_t& serial, lb_look_t& out) { return 
 bool LoafBreakerProcessor::eqIfNew(int what, uint32_t& serial, EqCurve& out) { return toldGet(tEq[juce::jlimit(0, 2, what)], serial, out); }
 bool LoafBreakerProcessor::fnsIfNew(uint32_t& serial, Fns& out) { return toldGet(tFns, serial, out); }
 bool LoafBreakerProcessor::pageIfNew(int kind, uint32_t& serial, lb_view_t& out) { return toldGet(tPage[juce::jlimit(1, 8, kind) - 1], serial, out); }
+bool LoafBreakerProcessor::twentyIfNew(uint32_t& serial, Twenty& out) { return toldGet(tTwenty, serial, out); }
 bool LoafBreakerProcessor::shaperIfNew(uint32_t& serial, Shaper& out) { return toldGet(tShaper, serial, out); }
 bool LoafBreakerProcessor::ownsIfNew(uint32_t& serial, uint8_t* out)
 {

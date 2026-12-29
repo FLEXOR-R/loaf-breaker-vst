@@ -268,7 +268,7 @@ static void readNames(P& p, juce::StringArray& kicks, juce::StringArray& seqs)
 }
 
 // ---- the whole ----
-Patterns::Patterns(Ctx& cc) : c(cc), board(cc, *this, P::PcSeq | P::PcBeat | P::PcPats | P::PcOwns | P::PcChains | P::PcModel | P::PcHist | P::PcView << 2)
+Patterns::Patterns(Ctx& cc) : c(cc), board(cc, *this, P::PcSeq | P::PcBeat | P::PcPats | P::PcOwns | P::PcChains | P::PcModel | P::PcHist | P::PcTwenty | P::PcView << 2)
 {
     setName("patterns");
     c.proc.library->addChangeListener(this);
@@ -531,8 +531,10 @@ void Patterns::paint(juce::Graphics& g)
 }
 void Patterns::kicksMoved()              // what the lists call the twenty and the breaks, read again
 {
-    readNames(c.proc, kickNames, seqNames);
-    kickOf = c.x.m.kpre;
+    if (const auto& t = c.x.twenty; t.there && ! seqNames.isEmpty())     // (told: the window waits for nobody)
+        for (int k = 0; k < 20; ++k) { const auto own = c.proc.library->nameOf(LibSound::Kick, k); kickNames.set(k, own.isNotEmpty() ? own : juce::String(t.name[k])); }
+    else readNames(c.proc, kickNames, seqNames);
+    kickOf = c.x.m.kpre, named20 = false;
     if (const int k = c.x.m.kslot - 1; k >= 0 && k < kickNames.size() && c.proc.library->nameOf(LibSound::Kick, k).isEmpty()) kickNames.set(k, kickOf);
     static_cast<Own*>(kick->v.get())->values = kicks();
     static_cast<Own*>(brk->v.get())->values = brkNames = breaks();   // (a break of the player's own came, or went)
@@ -549,7 +551,8 @@ void Patterns::told(const XModel::Moved& m)
             repaint();
         }
     }
-    if (m.has(P::PcHist) || (m.has(P::PcModel) && kickOf != c.x.m.kpre)) kicksMoved();   // (a step made: a kick pasted, a project, an FM-1's backup)
+    named20 = named20 || m.has(P::PcTwenty);   // (a hand that turns the kick changes it at each look: read again once it is off)
+    if (m.has(P::PcHist) || (named20 && c.proc.handsOn.load() == 0) || (m.has(P::PcModel) && kickOf != c.x.m.kpre)) kicksMoved();   // (a step made: a kick pasted, a project, an FM-1's backup)
     if (m.has(P::PcChains)) { thenNames(*static_cast<Own*>(then->v.get())); lay(); }
     const bool bl = b.playing && b.bar64 >= 0 && (b.bar64 / 4 & 1) == 0;
     const bool chainMoved = chOn != b.chain || chPos != b.chainPos;

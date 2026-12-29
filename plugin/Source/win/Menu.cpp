@@ -150,12 +150,14 @@ struct Menu::Box : juce::Component
     }
     void mouseMove(const juce::MouseEvent& e) override { point(e, false); }
     void mouseDrag(const juce::MouseEvent& e) override { point(e, true); }
-    void point(const juce::MouseEvent& e, bool drag)
+    void point(const juce::MouseEvent& e, bool drag, bool again = false)
     {
         // (29 Dec 2026: a list that comes under the pointer at rest opened the branch it was on by itself, and letters typed went into it: once the pointer has gone from
         // where the click was)
-        if (! m.moved && ! drag && e.getScreenPosition().toFloat().getDistanceFrom(e.source.getLastMouseDownPosition()) < 5.0f) return;
-        m.moved = true;
+        // (.. and ESC shut a branch that came back at once: what is told again of a pointer that hasn't moved, when what is under it changed, isn't a move)
+        const auto z = e.getScreenPosition();
+        if (! again && ! drag && (m.moved ? z == m.movedTo : z.toFloat().getDistanceFrom(e.source.getLastMouseDownPosition()) < 5.0f)) return;
+        m.moved = true, m.movedTo = z;
         const int i = hit(e.getPosition());
         const auto* q = item(i);
         if (q != nullptr && q->title) { light(NONE); return; }
@@ -180,7 +182,7 @@ struct Menu::Box : juce::Component
         if (to == scroll) return;
         scroll = to;
         repaint();
-        point(e, false);
+        point(e, false, true);
     }
     int next(int i, int by) const        // the next line that can be lit
     {
