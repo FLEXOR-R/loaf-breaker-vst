@@ -266,6 +266,8 @@ public:
         // the steps, thin; then what stands out: a written one's frame, its number, backwards, how many times
         q.setColour(col(Role::bg).withAlpha(0.6f));
         for (int i = 1; i < n(); ++i) q.fillRect((float) X(i) - 1.0f, written ? topH : 0.0f, 1.0f, h - (written ? topH : 0.0f) - bot);
+        struct Num { float a, all, nw, xw, step; juce::String num, rep; bool rev; int r; };
+        std::vector<Num> nums;               // (drawn last, over the lines between the steps: 29 Dec 2026, cut by them on four bars)
         for (int r = 0; r < loops; ++r) {
             float room = -1.0f;
             for (auto& z : Z) {
@@ -282,14 +284,17 @@ public:
                 // (over its neighbours when it is narrow; the next number waits for room)
                 const auto num = juce::String(z.slice + 1), rep = z.reps > 1 ? "X" + juce::String(z.reps) : juce::String();
                 const float nw = width(num, 13.0f, Bold), xw = rep.isEmpty() ? 0.0f : width(rep, 13.0f, Bold) + 3.0f, all = nw + (z.rev ? 9.0f : 0.0f) + xw + 6.0f;
-                const auto ink = col(r > 0 ? Role::dim : Role::value);
-                if (all > e - a - 1.0f) { q.setColour(win::mix(col(Role::panel), col(Role::ink), r > 0 ? 0.05f : 0.12f)); q.fillRect(a + 1.0f, 2.0f, all - 1.0f, 12.0f); }
-                text(q, num, R(a + 4.0f, 1.0f, nw + 4.0f, 13.0f), 13.0f, Bold, ink);
-                if (z.rev) { juce::Path p; const float t = a + nw + 6.0f; p.addTriangle(t + 6.0f, 3.5f, t + 6.0f, 11.5f, t, 7.5f); q.setColour(ink); q.fillPath(p); }
-                if (rep.isNotEmpty()) text(q, rep, R(a + all - xw, 1.0f, xw, 13.0f), 13.0f, Bold, ink);
+                nums.push_back({ a, all, nw, xw, e - a, num, rep, z.rev, r });
                 room = a + all;
             }
             if (r > 0) { q.setColour(col(Role::mid)); q.fillRect(x((float) (32 * r)) - 1.0f, 0.0f, 1.0f, h); }
+        }
+        for (auto& [a, all, nw, xw, step, num, rep, rev, r] : nums) {
+            const auto ink = col(r > 0 ? Role::dim : Role::value);
+            if (all > step - 1.0f) { q.setColour(win::mix(col(Role::panel), col(Role::ink), r > 0 ? 0.05f : 0.12f)); q.fillRect(a + 1.0f, 2.0f, all - 1.0f, 12.0f); }
+            text(q, num, R(a + 4.0f, 1.0f, nw + 4.0f, 13.0f), 13.0f, Bold, ink);
+            if (rev) { juce::Path p; const float t = a + nw + 6.0f; p.addTriangle(t + 6.0f, 3.5f, t + 6.0f, 11.5f, t, 7.5f); q.setColour(ink); q.fillPath(p); }
+            if (rep.isNotEmpty()) text(q, rep, R(a + all - xw, 1.0f, xw, 13.0f), 13.0f, Bold, ink);
         }
         if (n() + g.from > 32 && ! (Z.empty() || Z[0].who != 0) && h > 34.0f && ! written) text(q, "AGAIN", R(x(32.0f) + 4.0f, 0.0f, 60.0f, 14.0f), 13.0f, Semi, Role::mid);
     }
@@ -633,7 +638,7 @@ public:
         repaint();
     }
     Role fill() const { return l < 4 ? Steps::role(l) : Role::ink; }
-    juce::String sound() const { return l < 4 ? juce::String(g.steps.q.snd[l]) : l == Steps::Break ? juce::String(g.steps.q.brkname) : juce::String(); }
+    juce::String sound() const { return l < 4 ? juce::String(g.steps.q.snd[l]) : l == Steps::Break ? g.c.x.heardBrk : juce::String(); }
     void paint(juce::Graphics& q) override
     {
         painted(*this);
@@ -653,7 +658,10 @@ public:
         if (l < 4) n = n.fromFirstOccurrenceOf(" ", false, false);
         juce::String own(l == 0 ? c.x.m.kpre : l < 4 ? c.x.m.dpre[l - 1] : "");
         if (l == 0) if (const auto mine = c.proc.library->nameOf(LibSound::Kick, c.x.m.kslot - 1); mine.isNotEmpty()) own = mine;   // (the one its player gave it, as in the list and over the sheet)
-        if (own.isNotEmpty() && width(n + " " + own, 13.0f) <= room) n += " " + own;
+        if (own.isNotEmpty()) {
+            const float left = room - width(n + " ", 13.0f);
+            if (const auto s = cut(own, left, 13.0f); s == own || (s.length() >= 5 && left >= 40.0f)) n += " " + s;   // (29 Dec 2026: a name with no room for all of it was not there at all)
+        }
         if (width(n, 13.0f) <= room) text(q, n, R(x, 0.0f, room, h1), 13.0f, Semi, on ? ink : col(Role::mid));
         if (aim) box(q, r, Role::N, Role::value, 3.0f, 2.0f, true);
         if (ringed()) ring(q, r);
@@ -931,7 +939,7 @@ struct Grid::Tools
         auto back = [&](juce::Component& q, int w, int before = 2) { r -= w; q.setBounds(r, y, w, h); r -= before; };
         const int hw = 4 * 23 - 2;
         if (brk) { back(*loop, big ? 86 : 44), back(*rest, 42), back(*rev, big ? 66 : 36, gap), back(*times, 4 * 25), back(*pitch, 70), back(*slice, 80, 4); }
-        else { back(*nudge, 62), back(*chanceW, small ? 84 : 90); if (open->isVisible()) back(*open, 52, gap); else back(*note, 58, gap); back(*hits, hw, 4); }
+        else { back(*nudge, 62), back(*chanceW, 90); if (open->isVisible()) back(*open, 52, gap); else back(*note, 58, gap); back(*hits, hw, 4); }
         const juce::StringArray L = brk ? some ? juce::StringArray { "THESE STEPS" , "THESE" } : juce::StringArray { "THE NEXT ONES", "NEXT ONES", "NEXT" }
                                         : some ? juce::StringArray { "HITS IN THE STEP", "IN THE STEP", "HITS" } : juce::StringArray { "NEXT STEPS: HITS", "NEXT: HITS", "NEXT" };
         const auto t = fit(L, (float) (r - x), 13.0f, some ? Semi : Bold);
@@ -1006,12 +1014,12 @@ public:
     std::unique_ptr<Pick> kit;
     std::unique_ptr<Level> level;
     int of(int l) const { return juce::String(g.steps.q.snd[l]).getTrailingIntValue(); }
-    // "1 909" when the three have one name, else the number alone
+    // "1 909" when the three have one name, else "1 MIXED" (29 Dec 2026: the number alone read as a name cut)
     void told()
     {
         const int i = at();
         auto n = [&](int l) { return juce::String(g.c.x.m.dpre[l]).upToLastOccurrenceOf(" ", false, false); };
-        if (i < 10) k->values.set(i, juce::String(i + 1) + (n(0) == n(1) && n(0) == n(2) && n(0).isNotEmpty() ? " " + n(0) : juce::String()));
+        if (i < 10) k->values.set(i, juce::String(i + 1) + (n(0) == n(1) && n(0) == n(2) && n(0).isNotEmpty() ? " " + n(0) : juce::String(" MIXED")));
         kit->refresh();
     }
     int at() const { return of(1) >= 1 && of(1) <= 10 && of(1) == of(2) && of(1) == of(3) ? of(1) - 1 : 10; }
@@ -1133,7 +1141,7 @@ void Grid::told(const XModel::Moved& m)
     if (m.pics || m.all) if (auto p = x.pic({ P::PicAsk::InHand, 0, 1400, 560, nullptr }); p != area->pic) { area->pic = p; area->repaint(area->laneRow(0)); }
     const int pat = steps.q.pat, seenWas = seen();
     if (steps.told(m) && (pat != steps.q.pat || seen() != seenWas)) { from = juce::jlimit(0, juce::jmax(0, steps.longest() - seen()), from); area->repaint(); }
-    if (m.has(P::PcModel)) for (int l = 0; l < 4; ++l) heads[(size_t) l]->repaint();
+    if (m.has(P::PcModel)) for (int l = 0; l <= Steps::Break; ++l) heads[(size_t) l]->repaint();
     if (m.has(P::PcLook | P::PcWave | P::PcBseq | P::PcView << 6)) area->repaint(area->laneRow(Steps::Break));
     if (m.has(P::PcBeat)) area->beat();
     if (m.has(P::PcLevels)) { heads[0]->levels[0]->heard(x.level[2]), heads[(size_t) Steps::Break]->levels[0]->heard(x.level[4]); }

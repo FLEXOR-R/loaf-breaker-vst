@@ -77,7 +77,7 @@ private:
     struct Piece { int at, n; double ppq, end; bool jumped; };
     Piece pc[4] {};                      // these samples, cut where the DAW's loop goes back
     int nPc = 0, lines = 0;
-    bool here = false, tells = false, runs = false, ran = false, fresh = false, unheard = false;   // (unheard: SYNC was off)
+    bool here = false, tells = false, runs = false, ran = false, fresh = false, unheard = false;   // (unheard: SYNC was off, or a core just started)
     double bpm = 170.0, perQ = 1.0, bar = 4.0, bar0 = 0.0;       // (perQ: samples a quarter note; bar: its length, bar0: one of its lines, in quarter notes)
     bool tempoTold = false;
     double endPpq = 0.0, endLen = 0.0, endBpm = 170.0, loopLen = 0.0;   // where the last block's last piece began, how long it was, in samples over the rate

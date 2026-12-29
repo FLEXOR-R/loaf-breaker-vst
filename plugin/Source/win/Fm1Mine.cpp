@@ -235,20 +235,26 @@ void Fm1Panel::Mine::resized()
 {
     const int W = getWidth(), H = getHeight();
     if (W <= 0 || H <= 0) return;
-    static const float A[5] = { 0.0f, 0.34f, 0.575f, 0.795f, 1.0f }, S[5] = { 0.0f, 0.34f, 0.545f, 0.795f, 1.0f };
-    const bool small = W < 800;
-    for (int i = 0; i < 4; ++i) { const int a = juce::roundToInt((small ? S : A)[i] * (float) W), b = juce::roundToInt((small ? S : A)[i + 1] * (float) W); col_[i] = { a + 12, 4, b - a - 24, H - 10 }; }
-    const int bh = 26;
+    static const float A[5] = { 0.0f, 0.34f, 0.575f, 0.795f, 1.0f }, S[5] = { 0.0f, 0.34f, 0.545f, 0.795f, 1.0f },
+                       B[5] = { 0.0f, 0.32f, 0.63f, 0.815f, 1.0f };
+    // (a big window: 29 Dec 2026, the lower third stood empty: the machine drawn larger with its words under it, its screen larger, the lines further apart)
+    const bool small = W < 800, big = W >= 1200 && H >= 400;
+    const float* const at = small ? S : big ? B : A;
+    for (int i = 0; i < 4; ++i) { const int a = juce::roundToInt(at[i] * (float) W), b = juce::roundToInt(at[i + 1] * (float) W); col_[i] = { a + 12, 4, b - a - 24, H - 10 }; }
+    const int bh = big ? 32 : 26;
     // its keys, LIVE
     {
         const auto r = col_[0];
-        drawn = juce::jlimit(0.1f, 0.2f, (float) r.getWidth() * 0.48f / 1000.0f);
+        const int rows = mend->isVisible() ? 2 : 1;
+        if (big) drawn = juce::jlimit(0.18f, juce::jmin(0.42f, (float) r.getWidth() / 1000.0f), (float) (r.getHeight() - 26 - 44 - 6 - bh - 10 - 28 - 4 * 18 - 6 - rows * (bh + 4)) / 640.0f);
+        else drawn = r.getHeight() < 250 ? 0.0875f : juce::jlimit(0.1f, 0.2f, (float) r.getWidth() * 0.48f / 1000.0f);
+        const int least = r.getHeight() < 250 ? 56 : 72, gap = r.getHeight() < 250 ? 5 : 10;   // (a small window: three lines beside it, then LIVE has room for two: they were under its button, 29 Dec 2026)
         const int mw = juce::roundToInt(1000.0f * drawn), mh = juce::roundToInt(640.0f * drawn);
-        ctlText = { r.getX() + mw + 12, r.getY() + 26, r.getWidth() - mw - 12, juce::jmax(mh, 72) };
-        int y = r.getY() + 26 + juce::jmax(mh, 72) + 6;
+        ctlText = big ? juce::Rectangle<int> { r.getX(), r.getY() + 26 + mh + 6, r.getWidth(), 38 } : juce::Rectangle<int> { r.getX() + mw + 12, r.getY() + 26, r.getWidth() - mw - 12, juce::jmax(mh, least) };
+        int y = big ? ctlText.getBottom() + 6 : r.getY() + 26 + juce::jmax(mh, least) + 6;
         ctl->setBounds(r.getX(), y, juce::jmin(r.getWidth(), 260), bh);
-        y += bh + 10, liveY = y;
-        const int rows = mend->isVisible() ? 2 : 1, foot = juce::jmin(r.getBottom() - rows * (bh + 4) + 4, liveY + 28 + 4 * 18 + 6);   // (four lines of words, whatever they say: no button moves)
+        y += bh + gap, liveY = y;
+        const int foot = juce::jmin(r.getBottom() - rows * (bh + 4) + 4, liveY + 28 + 4 * 18 + 6);   // (four lines of words, whatever they say: no button moves)
         liveText = { r.getX(), y + 28, r.getWidth(), juce::jmax(18, foot - y - 32) };
         int x = r.getX();
         for (auto* b : { live, keep, back }) if (b->isVisible()) { const int w = b == live ? juce::jmin(b->wantedWidth() + 10, r.getWidth() - (keep->isVisible() ? 128 : 0)) : b == keep ? 48 : 72; b->setBounds(x, foot, w, bh); x += w + 4; }
@@ -257,9 +263,9 @@ void Fm1Panel::Mine::resized()
     // its screen
     {
         const auto r = col_[1];
-        const int s = juce::jmin(r.getWidth(), r.getHeight() - 26 - bh * 2 - 12), side = s >= 480 ? 480 : s >= 240 ? 240 : s;
+        const int s = juce::jmin(r.getWidth(), r.getHeight() - 26 - bh * 2 - 12), side = s >= 480 ? 480 : s >= 240 && ! big ? 240 : s;
         if (scr != nullptr) scr->setBounds(r.getX(), r.getY() + 26, side, side);
-        const int y = r.getY() + 26 + side + 8, w = juce::jmin(r.getWidth(), juce::jlimit(200, 240, side));
+        const int y = r.getY() + 26 + side + 8, w = big ? side : juce::jmin(r.getWidth(), juce::jlimit(200, 240, side));
         here->setBounds(r.getX(), y, w, bh), apart->setBounds(r.getX(), y + bh + 4, w, bh);
     }
     // its settings
@@ -271,20 +277,20 @@ void Fm1Panel::Mine::resized()
         sets->setBounds(r.getX() - 6, r.getY() + 24, juce::jmin(tw, r.getWidth() + 14), 22);
         lay();
         int y = r.getY() + 54;
-        const int step = juce::jlimit(28, 34, (r.getBottom() - y) / 6);
+        const int step = juce::jlimit(28, getWidth() >= 1200 ? 46 : 34, (r.getBottom() - y) / 6);
         for (auto* b : resets) b->setBounds(r.getX(), y, juce::jmin(r.getWidth(), 200), juce::jmin(26, step - 3)), y += step;
     }
     {
         const auto r = col_[3];
         int y = r.getY() + 28;
-        for (auto* b : { sendAll, getAll, open, save, folder }) { b->setBounds(r.getX(), y, juce::jmin(r.getWidth(), 220), bh); y += bh + (b == getAll ? 14 : 5); }
+        for (auto* b : { sendAll, getAll, open, save, folder }) { b->setBounds(r.getX(), y, juce::jmin(r.getWidth(), 220), bh); y += bh + (big ? 8 : 5) + (b == getAll ? big ? 18 : 9 : 0); }
     }
 }
 void Fm1Panel::Mine::lay()
 {
     const auto r = col_[2];
     int y = r.getY() + 54;
-    const int step = juce::jlimit(28, 34, (r.getBottom() - y) / 6);
+    const int step = juce::jlimit(28, getWidth() >= 1200 ? 46 : 34, (r.getBottom() - y) / 6);
     for (auto* k : set) {                                    // (a place the FM-1's page has and the window hasn't, SPEAKER: no line)
         const bool is = k->v != nullptr && k->v->name().isNotEmpty();
         k->setVisible(is);

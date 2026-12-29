@@ -5,6 +5,7 @@
 #pragma once
 #include "Controls.h"
 #include "Wave.h"
+#include "../Fm1State.h"
 #include "../Library.h"
 
 namespace win
@@ -66,12 +67,13 @@ public:
     // what the window gives it
     std::function<void(std::shared_ptr<const LibEntry>)> onEntry;    // (the library's page shows it)
     std::function<void()> onFilter;                  // the tags, the order: others now (its strips)
-    juce::String coming() const { return heardBrk != juce::String(c.x.m.brk) ? juce::String(c.x.m.brk) : juce::String(); }   // the break that comes in at the loop's end
+    juce::String coming() const { return c.x.nextBrk(); }   // the break that comes in at the loop's end
     std::function<void(int draft)> onDraft;          // a sound file let go here: OwnBreaks' draft, being read (left out: added by itself with what was found)
     std::function<int(int kind /*0 a kick, 1 a pattern*/, int i)> fm1;   // 0 the same as the FM-1's, 1 changed here, 2 changed there, -1 not known (left out: Fm1State's)
     bool againstFm1 = false;                         // the FM-1's page is open: what is the same is quiet
 
     // (tests)
+    bool comparing() const { return against.known || fm1 != nullptr; }   // (both sides known: what is quiet is the same)
     int things() const;
     const Thing* thing(int i) const;                 // in the list's order, whatever is in sight
     juce::Rectangle<int> place(int i) const;         // in the Shelf, where it is now (it may be out of sight)
@@ -148,6 +150,8 @@ private:
     juce::String kickName(int k) const;
     int drum() const { return hand.kind == Hand::Drum ? juce::jlimit(1, 3, hand.n) : 1; }
     uint8_t markOf(int kind, int i) const;
+    void compared();
+    struct { bool known = false; std::vector<Fm1State::Item> here, there; } against;   // the FM-1 beside this project, as last known
     void readKicks();
     void readDrums();
     std::shared_ptr<const LoafBreakerProcessor::Pic> hitPic(int i) const;   // FROM A BREAK's, 1..4 (null: not there yet)
@@ -177,8 +181,6 @@ private:
     uint32_t kickCrc[20] {}, drumCrc[3] {};         // (the drums in hand)
     bool kickChanged[20] {};
     uint8_t kickFm1[20] {};
-    uint32_t waveSeen = 0;                           // (the wave of the break that plays: another as it comes in)
-    juce::String heardBrk;                           // the break that is heard
     uint32_t libSeen = 0, picsSeen = 0, looks = 0;
     juce::String state;                              // (what the cells show of the model)
     std::unique_ptr<juce::FileChooser> chooser;

@@ -1,6 +1,7 @@
 // lbrender: a project's sound through a built plugin, written as raw floats, so that two builds can be compared to the sample
 // (28 Dec 2026: "même projet, même rendu audio avant et après"). The host plays, stops and plays again; notes, the pitch wheel's
-// absence, the volume and the macros come from the seed. lbrender PATH.vst3 PROJECT|- OUT.f32 [seconds rate block seed]
+// absence, the volume and the macros come from the seed. lbrender PATH.vst3 PROJECT|- OUT.f32 [seconds rate block seed how]
+// how: "offline" (a DAW's export), "changing" (blocks of any length up to `block`), both in one word
 // PROJECT: a .lbpreset, or the Standalone's .settings
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <random>
@@ -25,7 +26,7 @@ struct Head : juce::AudioPlayHead
 int main(int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
-    if (argc < 4) { std::puts("lbrender PATH.vst3 PROJECT|- OUT.f32 [seconds rate block seed]"); return 2; }
+    if (argc < 4) { std::puts("lbrender PATH.vst3 PROJECT|- OUT.f32 [seconds rate block seed how]"); return 2; }
     const double secs = argc > 4 ? std::atof(argv[4]) : 20.0, rate = argc > 5 ? std::atof(argv[5]) : 48000.0;
     const int block = argc > 6 ? std::atoi(argv[6]) : 512;
     std::mt19937 rnd(argc > 7 ? (uint32_t) std::atoi(argv[7]) : 1u);
@@ -69,14 +70,17 @@ int main(int argc, char** argv)
     h.rate = rate;
     p->setPlayHead(&h);
     p->enableAllBuses();
+    const juce::String how(argc > 8 ? argv[8] : "");
+    p->setNonRealtime(how.contains("offline"));
+    const bool changing = how.contains("changing");
     p->prepareToPlay(rate, block);
     const int nch = juce::jmax(2, p->getTotalNumOutputChannels());
-    juce::AudioBuffer<float> buf(nch, block);
+    juce::AudioBuffer<float> all(nch, block);
     juce::MidiBuffer midi;
     juce::FileOutputStream out(juce::File::getCurrentWorkingDirectory().getChildFile(argv[3]));
     out.setPosition(0);
     out.truncate();
-    const int blocks = (int) (secs * rate / block);
+    const int64_t frames = (int64_t) (int) (secs * rate / block) * block;
     int held = -1;
     double level = 0.0, worst = 0.0, sum = 0.0;
     // (29 Dec 2026: what every version has, by name: drawn from the whole list, two thousand MIDI controllers of the VST3's own took nearly every turn)
@@ -86,13 +90,17 @@ int main(int argc, char** argv)
         if (nm.startsWithIgnoreCase("macro") || nm.equalsIgnoreCase("volume") || nm.containsIgnoreCase("sync")) params.push_back(q);
     }
     int moved = 0;
-    for (int n = 0; n < blocks; ++n) {
-        const double t = (double) n / blocks;
+    int blocks = 0;
+    for (int64_t done = 0; done < frames; ++blocks) {
+        const double t = (double) done / (double) frames;
+        const int len = changing ? (int) juce::jmin(frames - done, (int64_t) (1u + rnd() % (uint32_t) block)) : block;
+        juce::AudioBuffer<float> buf(all.getArrayOfWritePointers(), nch, len);
+        done += len;
         h.on = ! (t > 0.45 && t < 0.52);          // (a stop, then on)
         midi.clear();
         if (rnd() % 40u == 0u) {
-            if (held >= 0) { midi.addEvent(juce::MidiMessage::noteOff(1, held), (int) (rnd() % (uint32_t) block)); held = -1; }
-            else { held = 36 + (int) (rnd() % 40u); midi.addEvent(juce::MidiMessage::noteOn(1, held, (juce::uint8) 100), (int) (rnd() % (uint32_t) block)); }
+            if (held >= 0) { midi.addEvent(juce::MidiMessage::noteOff(1, held), (int) (rnd() % (uint32_t) len)); held = -1; }
+            else { held = 36 + (int) (rnd() % 40u); midi.addEvent(juce::MidiMessage::noteOn(1, held, (juce::uint8) 100), (int) (rnd() % (uint32_t) len)); }
         }
         if (t > 0.6 && rnd() % 60u == 0u && ! params.empty()) {   // (the second half: the DAW's automation)
             auto* q = params[rnd() % (uint32_t) params.size()];
@@ -105,9 +113,9 @@ int main(int argc, char** argv)
         const double d = juce::Time::getMillisecondCounterHiRes() - a;
         worst = juce::jmax(worst, d);
         sum += d;
-        h.at += block;
-        for (int c = 0; c < nch; ++c) out.write(buf.getReadPointer(c), sizeof(float) * (size_t) block);
-        level = juce::jmax(level, (double) buf.getMagnitude(0, 0, block));
+        h.at += len;
+        for (int c = 0; c < nch; ++c) out.write(buf.getReadPointer(c), sizeof(float) * (size_t) len);
+        level = juce::jmax(level, (double) buf.getMagnitude(0, 0, len));
     }
     out.flush();
     p->releaseResources();

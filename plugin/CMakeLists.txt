@@ -114,9 +114,9 @@ target_include_directories(lbsafe PRIVATE ../core $<TARGET_PROPERTY:LoafBreaker,
 target_compile_definitions(lbsafe PRIVATE $<TARGET_PROPERTY:LoafBreaker,COMPILE_DEFINITIONS>)
 target_link_libraries(lbsafe PRIVATE LoafBreaker)
 
-# the plugin's parts one by one (Test/Parts.h): lbparts [all | serve | host | library | export | breaks], the core and the bank beside it
+# the plugin's parts one by one (Test/Parts.h): lbparts [all | serve | host | daw | library | export | breaks], the core and the bank beside it
 juce_add_console_app(lbparts PRODUCT_NAME "lbparts")
-target_sources(lbparts PRIVATE Test/PartsMain.cpp Test/PartServe.cpp Test/PartHost.cpp Test/PartLibrary.cpp Test/PartExport.cpp Test/PartBreaks.cpp)
+target_sources(lbparts PRIVATE Test/PartsMain.cpp Test/PartServe.cpp Test/PartHost.cpp Test/PartDaw.cpp Test/PartLibrary.cpp Test/PartExport.cpp Test/PartBreaks.cpp)
 target_include_directories(lbparts PRIVATE ../core $<TARGET_PROPERTY:LoafBreaker,INCLUDE_DIRECTORIES>)
 target_compile_definitions(lbparts PRIVATE $<TARGET_PROPERTY:LoafBreaker,COMPILE_DEFINITIONS>)
 target_link_libraries(lbparts PRIVATE LoafBreaker)

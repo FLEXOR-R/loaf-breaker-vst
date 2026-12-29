@@ -376,7 +376,12 @@ void Eq::draw(juce::Graphics& g, juce::Rectangle<float> r)
         if (t.ring->pulling()) continue;  // (its box says it)
         const double v = num(t.db, t.kDb);
         const auto p = t.ring->where();
-        const float y = p.y < 32.0f ? p.y + 12.0f : p.y - 29.0f;
+        float y = p.y < 32.0f ? p.y + 12.0f : p.y - 29.0f;
+        // (the curve is all the bands together: where it goes through the number, the number goes over it, 29 Dec 2026)
+        const int at = juce::jlimit(0, N - 1, juce::roundToInt(p.x / w * (N - 1)));
+        float hi = yOf(now[(size_t) at]), lo = hi;
+        for (int k = juce::jmax(0, at - N / 40); k <= juce::jmin(N - 1, at + N / 40); ++k) hi = juce::jmin(hi, yOf(now[(size_t) k])), lo = juce::jmax(lo, yOf(now[(size_t) k]));
+        if (hi < y + 18.0f && lo > y + 1.0f) y = hi > 21.0f ? hi - 20.0f : lo + 2.0f;
         const auto s = dbText(v), nb = what == Mid ? juce::String(i + 1) : juce::String();   // (the MID's four have no name but their number)
         const float a = nb.isEmpty() ? 0.0f : width(nb, 14.0f, Medium) + 5.0f, all = a + width(s, 14.0f, Bold);
         if (a > 0.0f) text(g, nb, { p.x - all * 0.5f, y, a, 18.0f }, 14.0f, Medium, Role::dim);

@@ -1156,9 +1156,24 @@ bool LoafBreakerProcessor::placeImage(const juce::MemoryBlock& image, int roles,
     return true;
 }
 
+// a project's image is all there: the check at its deflated bytes' end is this one's
+static bool unpacked(const juce::MemoryBlock& z, const juce::MemoryBlock& b)
+{
+    if (z.getSize() < 6) return false;
+    uint32_t s = 1, t = 0;
+    const auto* p = static_cast<const uint8_t*>(b.getData());
+    for (size_t i = 0, n = b.getSize(); i < n;) {
+        for (const size_t to = juce::jmin(n, i + 5552); i < to; ++i) s += p[i], t += s;   // (as far as 32 bits hold)
+        s %= 65521u, t %= 65521u;
+    }
+    return juce::ByteOrder::bigEndianInt(static_cast<const uint8_t*>(z.getData()) + z.getSize() - 4) == (t << 16 | s);
+}
+constexpr size_t IMAGE = 1u << 20;       // (lb_flash_size, the same in every version)
+
 // a project's block: "LBRK", 1, the parameters, the image deflated; since 28 Dec 2026 then "LBX1", its bytes, how its slices are told; then a piece
-// for each part of the plugin that has one: its four letters, its bytes (Parts.h)
-template <class V> static bool readProject(const void* data, int size, juce::String& par, juce::MemoryBlock& flash, int& roles, V& pieces)
+// for each part of the plugin that has one: its four letters, its bytes (Parts.h). (29 Dec 2026) One cut short opened as an empty one, in the place of what was
+// there: refused. `whole`: a file that somebody opens, refused too with a byte of it damaged (a DAW's project: what can be read of it is better than nothing)
+template <class V> static bool readProject(const void* data, int size, bool whole, juce::String& par, juce::MemoryBlock& flash, int& roles, V& pieces)
 {
     juce::MemoryInputStream in(data, (size_t) size, false);
     if (in.readInt() != 0x4C42524B || in.readInt() != 1)
@@ -1169,6 +1184,7 @@ template <class V> static bool readProject(const void* data, int size, juce::Str
     juce::MemoryBlock z;
     in.readIntoMemoryBlock(z, (int) zn);   // (the image deflated: well under 2 GB)
     flash = inflate(z);
+    if (! unpacked(z, flash) && (whole || flash.getSize() < IMAGE)) return false;
     roles = 0;                           // (a project of 0.9.138 or before: its slices told as then)
     if (in.getNumBytesRemaining() >= 12 && in.readInt() == 0x4C425831 && in.readInt() >= 4)
         roles = in.readInt() != 0 ? 1 : 0;
@@ -1180,7 +1196,7 @@ template <class V> static bool readProject(const void* data, int size, juce::Str
         in.readIntoMemoryBlock(b, n);
         pieces.push_back({ tag, b });
     }
-    return true;
+    return ! whole || in.getNumBytesRemaining() == 0;
 }
 
 void LoafBreakerProcessor::getStateInformation(juce::MemoryBlock& dest)
@@ -1246,7 +1262,7 @@ void LoafBreakerProcessor::setStateInformation(const void* data, int size)
     juce::MemoryBlock flash;
     int roles = 0;
     std::vector<Strange> pieces;
-    if (! readProject(data, size, par, flash, roles, pieces)) return;
+    if (! readProject(data, size, false, par, flash, roles, pieces)) return;
     partsIn(pieces);
     if (auto x = juce::parseXML(par))
         params.replaceState(juce::ValueTree::fromXml(*x));
@@ -1263,7 +1279,7 @@ bool LoafBreakerProcessor::openProject(const juce::MemoryBlock& b, const juce::S
     juce::MemoryBlock flash;
     int roles = 0;
     std::vector<Strange> pieces;
-    if (! readProject(b.getData(), (int) b.getSize(), par, flash, roles, pieces)) return false;
+    if (! readProject(b.getData(), (int) b.getSize(), true, par, flash, roles, pieces)) return false;
     partsIn(pieces);
     juce::String was;
     if (auto x = params.copyState().createXml()) was = x->toString();

@@ -49,7 +49,7 @@ public:
         const auto n = "SLICE " + juce::String(b.at + 1);
         text(g, n, t, 14.0f, Bold, Role::ink);
         const float a = width(n, 14.0f, Bold) + 9.0f;
-        if (const juce::String q = roleName(sound()); a + width(q, 13.0f, Bold) < t.getWidth() - 4.0f) text(g, q, t.withTrimmedLeft(a), 13.0f, Bold, sound());
+        if (const juce::String q = roleName(sound()); a + width(q, 13.0f, Bold) < t.getWidth() - 4.0f) text(g, q, t.withTrimmedLeft(a), 13.0f, Bold, onto(col(sound()), col(Role::raised)));
         if (ringed()) ring(g, r);
     }
 };

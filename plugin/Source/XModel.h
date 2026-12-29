@@ -55,11 +55,22 @@ public:
     void reread(uint32_t pieces);        // told again as they are (a panel that drew an edit before the core said it)
 
     // ---- the pieces, as they were last told ----
+    uint32_t heardWave = 0;
+    juce::String heardBrk;               // the break that is heard: m.brk moves as another is asked for, its wave as that one comes in, at the loop's end
+    juce::String nextBrk() const { return heardBrk != juce::String(m.brk) ? juce::String(m.brk) : juce::String(); }   // the one that waits, "" none
     lb_model_t m {};                     // (the header, the pads' names: its places are the beat's)
     P::Beat beat;
     lb_seq_t seq {};
     lb_bseq_t bseq {};
     uint8_t pats[64][40] {}, owns[64][3] {};
+    // anything put in that pattern, by its picture. (Its first four bytes are its drums' bars, 1 at least: none, its sixteen were never saved, all is zero.
+    // P17 to P64 of a new project were lit as if written, 29 Dec 2026)
+    static bool written(const uint8_t* b)
+    {
+        if (b[0] == 0) return false;
+        for (int i = 4; i < 36; ++i) if (b[i] != 0) return true;
+        return b[36] != 0xFF || b[37] != 0xFF || b[38] != 0xFF || b[39] != 0xFF;
+    }
     lb_chains_t chains {};
     lb_drop_t drop {};
     lb_kkeys_t kkeys {};

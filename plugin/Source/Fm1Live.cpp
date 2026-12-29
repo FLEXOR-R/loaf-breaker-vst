@@ -457,7 +457,7 @@ void Fm1Live::tell()
                  + (apart.size() > (size_t) n.apart.size() ? " and more." : ".")
                  + (! stuck.empty() ? " A knob there goes by steps that don't stop there: send " + k + " to have it (LIVE off first)." : juce::String(" The FM-1 can be made to follow."));
     } else if (busy) n.at = At::Moving, n.word = "LIVE", n.text = save ? juce::String("The FM-1 saves...") : k + " follows on the FM-1.";
-    else n.at = At::Same, n.word = "SAME ON THE FM-1",
+    else n.at = At::Same, n.word = k + " SAME ON THE FM-1",
         n.text = said.isNotEmpty() ? said : "Turn a knob of " + k + ": the FM-1's turns with it. MAKE, DICE and presets aren't live.";
     if (n == shown) return;
     shown = n;

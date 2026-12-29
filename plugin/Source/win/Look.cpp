@@ -6,6 +6,7 @@
 namespace win
 {
 std::map<juce::String, int>* paintCount = nullptr;
+Eyes* eyes = nullptr;
 
 // ---- colours ----
 static float lum(juce::Colour c)
@@ -54,9 +55,12 @@ struct Palette
         const auto ink = readable(k.ink, pan, 9.0f);
         put(Role::ink, ink);
         put(Role::value, readable(mix(ink, k.white, 0.4f), c[(size_t) Role::held], 7.0f));
-        put(Role::mid, readable(mix(k.dim, k.ink, 0.56f), pan, 6.5f));
-        put(Role::dim, readable(mix(k.dim, k.ink, 0.2f), pan, 4.5f));
-        put(Role::faint, readable(mix(k.line, k.dim, 0.7f), pan, 2.8f));
+        // (29 Dec 2026: the palest words, an empty pattern's number, a button that has nothing to do, are read too: 4.5 on a card, 2.8 until then; the
+        //  two greys above it keep their distance)
+        const auto card = c[(size_t) Role::card];
+        put(Role::mid, readable(mix(k.dim, k.ink, 0.56f), card, 7.5f));
+        put(Role::dim, readable(mix(k.dim, k.ink, 0.2f), card, 5.8f));
+        put(Role::faint, readable(mix(k.line, k.dim, 0.7f), card, 4.5f));
         put(Role::accent, readable(k.accent, pan, 3.0f));
         put(Role::onAccent, win::over(c[(size_t) Role::accent]));
         // the sounds' are the same in every skin, darker on paper until they read
@@ -82,7 +86,10 @@ struct Palette
     }
 };
 juce::Colour col(Role r) { return r == Role::N ? juce::Colours::transparentBlack : Palette::now().c[(size_t) r]; }
-juce::Colour over(juce::Colour f) { const juce::Colour k(0xff0b0b0a), w(0xffffffff); return contrast(k, f) >= contrast(w, f) * 0.8f ? k : w; }
+juce::Colour onto(juce::Colour c, juce::Colour ground, float least) { return readable(c, ground, least); }
+juce::Colour shade(juce::Colour f, float t) { return lum(f) < 0.05f ? mix(f, juce::Colours::white, t * 0.8f) : mix(f, juce::Colours::black, t); }
+// (dark wherever it reads at 4.5, else the one that reads better: one of the two always does; PLAY on a dark red had 4.3, 29 Dec 2026)
+juce::Colour over(juce::Colour f) { const juce::Colour k(0xff0b0b0a), w(0xffffffff); return contrast(k, f) >= juce::jmin(4.5f, contrast(w, f)) ? k : w; }
 juce::Colour wash(Role r, float a) { return mix(col(Role::card), col(r), a); }
 uint32_t skinStamp() { return Palette::now().stamp; }
 void skinChanged(juce::Component& root) { root.sendLookAndFeelChange(); root.repaint(); }
@@ -150,6 +157,10 @@ void text(juce::Graphics& g, const juce::String& s, juce::Rectangle<float> r, fl
     const float x = j.testFlags(juce::Justification::right) ? r.getRight() - l.w : j.testFlags(juce::Justification::horizontallyCentred) ? r.getCentreX() - l.w * 0.5f : r.getX();
     // (capitals are 0.7 em: their middle is the box's)
     const float y = j.testFlags(juce::Justification::top) ? r.getY() + size * 0.85f : j.testFlags(juce::Justification::bottom) ? r.getBottom() - size * 0.15f : r.getCentreY() + size * 0.35f;
+    if (eyes != nullptr) {
+        eyes->seen.push_back({ s, juce::Rectangle<float>(x, y - size * 0.7f, l.w, size * 0.7f) + eyes->at, r + eyes->at, g.getClipBounds().toFloat() + eyes->at, size, c });
+        if (eyes->blank) return;
+    }
     g.setColour(c);
     l.g.draw(g, juce::AffineTransform::translation(snap(x), snap(y)));
 }
@@ -167,12 +178,33 @@ juce::String fit(const juce::StringArray& L, float w, float size, int weight)
     for (auto& s : L) if (width(s, size, weight) <= w) return s;
     return L.isEmpty() ? juce::String() : L[L.size() - 1];
 }
-juce::String shortValue(const juce::String& v, float w, float size, int weight)
+// a name somebody wrote longer than its place: whole letters, then ".." (29 Dec 2026: it was cut through a letter by the edge, or ran over what is beside it)
+juce::String cut(const juce::String& s, float w, float size, int weight)
 {
+    if (width(s, size, weight) <= w) return s;
+    for (int n = s.length() - 1; n > 0; --n) if (const auto q = s.substring(0, n).trimEnd() + ".."; width(q, size, weight) <= w) return q;
+    return {};
+}
+// "2.0MS" beside "3 MS", "100 HZ" beside "400HZ": the firmware's pages write their units both ways, the window one, as drawn: 3 MS, 0.3 DB, 400HZ, 70% (29 Dec 2026)
+juce::String apart(const juce::String& v)
+{
+    int i = v.startsWithChar('-') || v.startsWithChar('+') ? 1 : 0;
+    const int d = i;
+    while (juce::CharacterFunctions::isDigit(v[i]) || (i > d && v[i] == '.')) ++i;
+    if (i == d) return v;
+    for (auto* t : { "%", "HZ", "KHZ" }) if (v.substring(i) == juce::String(" ") + t) return v.substring(0, i) + t;
+    const auto u = v.substring(i).upToFirstOccurrenceOf(" ", false, false);
+    return u == "MS" || u == "DB" || u == "ST" || u == "S" ? v.substring(0, i) + " " + v.substring(i) : v;
+}
+juce::String shortValue(const juce::String& v0, float w, float size, int weight)
+{
+    const auto v = apart(v0);
     if (width(v, size, weight) <= w) return v;
     auto tight = v;                      // "1.28 S" -> "1.28S", "42HZ E1" keeps its note apart
     for (auto* u : { " MS", " DB", " S", " HZ", " KHZ", " ST" }) if (v.endsWith(u)) tight = v.dropLastCharacters((int) std::strlen(u)) + juce::String(u).trim();
     if (width(tight, size, weight) <= w) return tight;
+    // (a second and more: "1.28 S", as drawn, before a number with no unit; 29 Dec 2026)
+    if (const int ms = v.endsWith("MS") ? v.getIntValue() : 0; ms >= 1000) for (auto* u : { " S", "S" }) if (const auto s = juce::String(ms / 1000.0, 2) + u; width(s, size, weight) <= w) return s;
     for (auto* u : { "KHZ", "HZ", "MS", "DB", "ST", "S" })
         if (const auto n = juce::String(u).length(); tight.endsWith(u) && tight.length() > n && juce::CharacterFunctions::isDigit(tight[tight.length() - n - 1])) {
             tight = tight.dropLastCharacters(n) + (juce::String(u) == "KHZ" ? "K" : "");
@@ -218,7 +250,7 @@ juce::Colour face(juce::Graphics& g, juce::Rectangle<float> r, const Face& f)
 {
     juce::Colour fill = col(f.main ? Role::accent : f.on ? Role::held : f.fill), edge = col(f.main ? Role::accent : f.on ? Role::heldLine : f.edge);
     juce::Colour ink = col(f.main ? Role::onAccent : f.on ? Role::value : Role::ink);
-    if (f.dim) { ink = f.main ? mix(ink, fill, 0.35f) : col(Role::faint); }
+    if (f.dim) { ink = f.main ? mix(ink, fill, 0.35f) : onto(col(Role::faint), fill); }
     else if (f.down) fill = mix(fill, f.main ? col(Role::bg) : col(Role::ink), f.main ? 0.2f : 0.16f);
     else if (f.over) { fill = mix(fill, f.main ? col(Role::bg) : col(Role::ink), f.main ? 0.09f : 0.07f); if (! f.main && ! f.on) edge = mix(edge, col(Role::ink), 0.18f); }
     g.setColour(fill);
@@ -264,8 +296,15 @@ juce::Rectangle<float> iconIn(Icon i, juce::Rectangle<float> r)
     }
     return { std::round(r.getCentreX() - w * 0.5f), std::round(r.getCentreY() - h * 0.5f), w, h };
 }
+void mark(juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
+{
+    if (eyes != nullptr) { eyes->seen.push_back({ {}, r + eyes->at, r + eyes->at, g.getClipBounds().toFloat() + eyes->at, 0.0f, c }); if (eyes->blank) return; }
+    g.setColour(c);
+    g.fillRect(r);
+}
 void icon(juce::Graphics& g, Icon i, juce::Rectangle<float> r, juce::Colour c)
 {
+    if (eyes != nullptr) { eyes->seen.push_back({ {}, r + eyes->at, r + eyes->at, g.getClipBounds().toFloat() + eyes->at, 0.0f, c }); if (eyes->blank) return; }
     g.setColour(c);
     const float x = r.getX(), y = r.getY(), w = r.getWidth(), h = r.getHeight(), R = r.getRight(), B = r.getBottom(), pi = juce::MathConstants<float>::pi;
     juce::Path p;
@@ -366,13 +405,12 @@ void dial(juce::Graphics& g, juce::Rectangle<float> r, float at, juce::Colour ar
 void level(juce::Graphics& g, juce::Rectangle<float> r, float at, Role c, const juce::String& name, juce::Colour onFill)
 {
     const bool lane = ! onFill.isTransparent(), thin = r.getHeight() < 19.0f;
-    const auto black = juce::Colours::black;
     const float w = std::round(r.getWidth() * juce::jlimit(0.0f, 1.0f, at)), foot = thin ? 2.0f : 3.0f;
-    const auto dark = lane ? win::over(onFill) : col(Role::ink);
-    g.setColour(lane ? mix(onFill, black, 0.16f) : col(Role::card));
+    const auto dark = lane ? win::over(onFill) : onto(col(Role::ink), at > 0.0f ? wash(c, 0.4f) : col(Role::card));
+    g.setColour(lane ? shade(onFill, 0.16f) : col(Role::card));
     g.fillRoundedRectangle(r, 2.0f);
     if (w > 1.0f) {
-        g.setColour(lane ? mix(onFill, black, 0.38f) : wash(c, 0.4f));
+        g.setColour(lane ? shade(onFill, 0.38f) : wash(c, 0.4f));
         g.fillRoundedRectangle(r.withWidth(w), 2.0f);
         if (! (lane && thin)) { g.setColour(lane ? dark : col(c)); g.fillRoundedRectangle(r.withWidth(w).withTop(r.getBottom() - foot), 1.0f); }
     }
@@ -409,6 +447,15 @@ void bar(juce::Graphics& g, float x, float m, juce::Colour c)
 void Still::draw(juce::Graphics& g, juce::Rectangle<int> r, uint64_t content, const std::function<void(juce::Graphics&)>& paint, bool opaque)
 {
     if (r.isEmpty()) return;
+    if (eyes != nullptr) {               // (the checks look at what is painted in it, not at its picture)
+        const juce::Graphics::ScopedSaveState keep(g);
+        g.addTransform(juce::AffineTransform::translation(r.getPosition()));
+        g.reduceClipRegion(0, 0, r.getWidth(), r.getHeight());
+        eyes->at += r.getPosition().toFloat();
+        paint(g);
+        eyes->at -= r.getPosition().toFloat();
+        return;
+    }
     const float px = juce::jlimit(0.25f, 8.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
     if (img.isNull() || at.getWidth() != r.getWidth() || at.getHeight() != r.getHeight() || of != content || skin != skinStamp() || std::abs(scale - px) > 0.0005f) {
         img = juce::Image(opaque ? juce::Image::RGB : juce::Image::ARGB, juce::jmax(1, juce::roundToInt(std::ceil((float) r.getWidth() * px - 0.01f))),

@@ -34,12 +34,7 @@ public:
     Overlay bar;                         // where the one that plays is
     int p() const { return all.first + index; }
     const uint8_t* pic() const { return c.x.pats[p()]; }
-    static bool written(const uint8_t* b)
-    {
-        for (int i = 4; i < 36; ++i) if (b[i] != 0) return true;
-        return b[36] != 0xFF || b[37] != 0xFF || b[38] != 0xFF || b[39] != 0xFF;
-    }
-    bool written() const { return written(pic()) || c.x.owns[p()][0] || c.x.owns[p()][1] || c.x.owns[p()][2]; }
+    bool written() const { return XModel::written(pic()) || c.x.owns[p()][0] || c.x.owns[p()][1] || c.x.owns[p()][2]; }
     uint64_t seen = 0;
     void look()                          // painted again only if what it shows moved
     {
@@ -58,7 +53,10 @@ public:
         const bool cur = c.x.seq.pat == p(), next = all.asked() == p() && ! cur, wr = written();
         box(g, r, cur ? Role::raised : wr || over ? Role::field : Role::card, cur ? Role::accent : next ? (all.blink ? Role::accent : Role::faint) : aim ? Role::value : wr ? Role::line : Role::N, 3.0f, cur || aim ? 2.0f : 1.0f, next || (aim && ! cur));
         const bool low = getHeight() < 30;
-        text(g, P_(p()), wr ? r.withHeight(low ? 15.0f : 21.0f) : r, 14.0f, Bold, cur ? Role::accent : wr ? Role::ink : Role::dim, juce::Justification::centred);
+        // (sixteen in a narrow window: the name keeps clear of the marks at its right; 29 Dec 2026)
+        const bool slim = r.getWidth() < 38.0f, marked = c.x.owns[p()][0] || c.x.owns[p()][1] || c.x.owns[p()][2];
+        const auto nr = slim && marked ? r.withTrimmedRight(7.0f).withTrimmedLeft(cur ? 2.0f : 0.0f) : r;
+        text(g, P_(p()), wr ? nr.withHeight(low ? 15.0f : 21.0f) : nr, slim && marked && r.getWidth() < 34.0f ? 13.0f : 14.0f, Bold, cur ? win::onto(col(Role::accent), col(Role::raised)) : col(wr ? Role::ink : Role::dim), juce::Justification::centred);
         if (wr) {                        // its first bar: the kick's hits, the snare's under them
             const float mx = std::round((r.getWidth() - 30.0f) * 0.5f), my = r.getBottom() - (low ? 10.0f : 12.0f);
             const int k = pic()[4] | pic()[5] << 8, s = pic()[12] | pic()[13] << 8;
@@ -72,9 +70,9 @@ public:
         }
         if (cur) { g.setColour(col(Role::faint)); g.fillRect(track()); }
         // what it brings with it: its kick, its break, its BRK SEQ
-        float y = 5.0f;
+        float y = low ? 3.0f : 5.0f;     // (over the picture's first row, not on it)
         static const Role R3[3] = { Role::kick, Role::brk, Role::hit };
-        for (int i = 0; i < 3; ++i) if (c.x.owns[p()][i]) { g.setColour(col(R3[i])); g.fillRect(r.getRight() - 7.0f, y, 3.0f, 3.0f); y += 4.0f; }
+        for (int i = 0; i < 3; ++i) if (c.x.owns[p()][i]) { mark(g, { r.getRight() - 7.0f, y, 3.0f, low ? 2.0f : 3.0f }, col(R3[i])); y += low ? 3.0f : 4.0f; }
         if (ringed()) ring(g, r);
     }
     Help helpNow() override
@@ -152,10 +150,12 @@ public:
     {
         painted(*this);
         const auto r = getLocalBounds().toFloat();
-        if (kind == Empty) { box(g, r, over ? Role::field : Role::well, aim ? Role::value : Role::faint, 3.0f, aim ? 2.0f : 1.0f, true); text(g, fit({ "DRAG PATTERNS HERE", "DRAG THEM HERE" }, r.getWidth() - 8.0f, 13.0f), r, 13.0f, Semi, Role::mid, juce::Justification::centred); return; }
-        box(g, r, on ? Role::raised : Role::field, on ? Role::accent : aim ? Role::value : kind == Written ? Role::line : Role::dim, 3.0f, on || aim ? 2.0f : 1.0f, kind != Written && ! on);
+        if (kind == Empty) { box(g, r, over ? Role::field : Role::well, aim ? Role::value : Role::faint, 3.0f, aim ? 2.0f : 1.0f, true); text(g, fit({ "DRAG PATTERNS HERE", "DRAG THEM HERE", "DRAG HERE" }, r.getWidth() - 8.0f, 13.0f), r, 13.0f, Semi, Role::mid, juce::Justification::centred); return; }
+        const bool small = r.getWidth() < 24.0f;
+        if (on && small) { box(g, r, Role::raised, Role::line); g.setColour(col(Role::accent)); g.fillRect(r.withTop(r.getBottom() - 2.0f)); }   // (a chain of eight: "16" stood on its own ring; 29 Dec 2026)
+        else box(g, r, on ? Role::raised : Role::field, on ? Role::accent : aim ? Role::value : kind == Written ? Role::line : Role::dim, 3.0f, (on || aim) && ! small ? 2.0f : 1.0f, kind != Written && ! on);
         const auto ink = kind == Written ? over ? Role::value : Role::ink : Role::mid;
-        if (kind == Plus) icon(g, Icon::plus, iconIn(Icon::plus, r), col(ink)); else text(g, t, r, 14.0f, Bold, ink, juce::Justification::centred);
+        if (kind == Plus) icon(g, Icon::plus, iconIn(Icon::plus, r), col(ink)); else text(g, t, r, small && t.length() > 1 ? 13.0f : 14.0f, Bold, ink, juce::Justification::centred);
         if (ringed()) ring(g, r);
     }
     Help helpNow() override
@@ -442,7 +442,8 @@ void Patterns::resized()
     if (was != count || o->values.size() != 64 / count) {
         o->values.clear();
         for (int i = 0; i < 64; i += count) o->values.add(juce::String(i + 1) + "-" + juce::String(i + count));
-        first = first / count * count;
+        // (eight in place of sixteen: the pattern in hand stays in sight if it was; P16 was left behind 1-8, 29 Dec 2026)
+        first = (inHand() >= first && inHand() < first + was ? inHand() : first) / count * count;
     }
     lay();
     show();
@@ -463,7 +464,8 @@ void Patterns::lay()
     nameX = 8, x = 34;
     if (small) x = 38;
     auto put = [&](juce::Component& k, int ww) { k.setBounds(x, ownY, ww, h2); x += ww + 4; };
-    put(*kick, small ? 86 : big ? 192 : 158), put(*brk, small ? 112 : big ? 130 : 128), put(*seq, small ? 86 : big ? 116 : 104);
+    // (the kick's name gives way first: at 1100 wide a chain of eight had ten pixels a place; 29 Dec 2026)
+    put(*kick, small ? 86 : big ? 192 : juce::jlimit(86, 158, 158 - (935 - W))), put(*brk, small ? 112 : big ? 130 : 128), put(*seq, small ? 86 : big ? 116 : 104);
     steps->setVisible(big), motion->setVisible(! small);
     if (big) put(*steps, 168);
     if (! small) put(*motion, big ? 132 : 102);

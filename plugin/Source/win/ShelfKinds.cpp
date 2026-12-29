@@ -105,11 +105,9 @@ void Shelf::told(const XModel::Moved& m)
 {
     if (looks != wave::stamp()) looks = wave::stamp(), list->repaintAll();
     if (m.pics) list->pictures();
-    // the break that is heard: its name moves as another is asked for, its wave as that one comes in, at the loop's end
-    if (heardBrk.isEmpty() || waveSeen != c.x.wave.serial || ! c.x.beat.playing) waveSeen = c.x.wave.serial, heardBrk = juce::String(c.x.m.brk);
     // what was done to the project's sounds: read again as a step is made, not for a playhead
     juce::String s;
-    s << juce::String(c.x.m.brk);
+    s << juce::String(c.x.m.brk) << "," << c.x.heardBrk;
     for (auto& d : c.x.m.dpre) s << "," << juce::String(d);
     if (at == Kits) for (auto& d : c.x.seq.snd) s << "," << juce::String(d);
     if (at == Seqs) s << "," << c.x.bseq.at << "," << c.x.bseq.next << "," << c.x.bseq.off;
@@ -125,7 +123,7 @@ void Shelf::told(const XModel::Moved& m)
 }
 void Shelf::changeListenerCallback(juce::ChangeBroadcaster* from)
 {
-    if (from == c.proc.fm1State.get()) { if (at == Kicks || at == Pats) fill(true); return; }
+    if (from == c.proc.fm1State.get()) { compared(); if (at == Kicks || at == Pats) fill(true); return; }
     auto& l = *c.proc.library;
     const auto serial = l.list()->serial;
     if (serial != libSeen) { libSeen = serial; if (at == Kits || at == DrumLib) readDrums(); head(); fill(true); }   // (one just taken: before its step of UNDO is made)
@@ -155,10 +153,18 @@ juce::String Shelf::kickName(int k) const { return kickNames[k].isNotEmpty() ? k
 uint8_t Shelf::markOf(int kind, int i) const
 {
     if (fm1) return (uint8_t) juce::jmax(0, fm1(kind, i));
-    const auto& n = c.proc.fm1State->now();
-    for (auto& q : n.here) if (q.kind == kind && q.i == i) return 1;
-    for (auto& q : n.there) if (q.kind == kind && q.i == i) return 2;
+    for (auto& q : against.here) if (q.kind == kind && q.i == i) return 1;
+    for (auto& q : against.there) if (q.kind == kind && q.i == i) return 2;
     return 0;
+}
+// what is known of both sides stays said while it is sent, asked, read again (29 Dec 2026: while the FM-1 waited for SEL its state had no list, and the whole wall
+// went grey: the twenty the same, the two that were going too). Never compared, or not there: nothing is said the same
+void Shelf::compared()
+{
+    using A = Fm1State::At;
+    const auto& n = c.proc.fm1State->now();
+    if (n.at == A::Same || n.at == A::Here || n.at == A::Moved || n.at == A::Both || n.at == A::Done) against = { true, n.here, n.there };
+    else if (n.at != A::Sending && n.at != A::Press && n.at != A::Restart && n.at != A::Reading && n.at != A::Live && n.at != A::Failed) against = {};
 }
 void Shelf::readDrums()
 {
@@ -474,9 +480,7 @@ void Shelf::rest(std::vector<Section>& v)
         Thing t;
         t.kind = Thing::Pattern, t.n = p, t.name = "P" + juce::String(p + 1);
         const auto* b = c.x.pats[p];
-        t.empty = true;
-        for (int i = 4; i < 36; ++i) t.empty = t.empty && b[i] == 0;
-        for (int i = 36; i < 40; ++i) t.empty = t.empty && b[i] == 0xFF;
+        t.empty = ! XModel::written(b);
         const auto* o = c.x.owns[p];
         juce::StringArray w;
         if (o[0]) w.add("KICK " + juce::String((int) o[0]));
@@ -500,7 +504,7 @@ bool Shelf::inHand(const Thing& t) const
     case Thing::Kick: return t.n == m.kslot - 1;
     case Thing::Kit: return kitUse(t.n) == 7u;
     case Thing::Piece: return t.name == c.x.val(XModel::ad(2, 11, drum()), 0);
-    case Thing::Break: return t.name == heardBrk;
+    case Thing::Break: return t.name == c.x.heardBrk;
     case Thing::Seq: return t.n == (c.x.bseq.off ? 0 : c.x.bseq.at);
     case Thing::Pattern: return t.n == c.x.seq.pat;
     case Thing::Kept:

@@ -226,7 +226,7 @@ Fm1State::Now Fm1State::make()
         case PhaseOf::Asking:
             n.seconds = proc.link.left();
             return is(At::Press, Tone::Look, "PRESS SEL ON THE FM-1",
-                      "It asks RESTORE FROM USB: SEL takes it, HOME says no and nothing changes." + (n.seconds >= 0 ? " " + juce::String(n.seconds) + " s left." : juce::String()), Act::How, "HOW");
+                      "It asks RESTORE FROM USB: SEL takes it, HOME says no and nothing changes." + (n.seconds > 0 ? " " + juce::String(n.seconds) + " s left." : n.seconds == 0 ? juce::String(" No answer came: it is waited for a little longer.") : juce::String()), Act::How, "HOW");
         case PhaseOf::Restarting: case PhaseOf::Checking:
             return is(At::Restart, Tone::Busy, ph == PhaseOf::Checking ? "CHECKING" : "IT RESTARTS",
                       "Gone after the question, as SEL makes it. It is read back, to be sure of what it has: about ten seconds.");

@@ -34,6 +34,12 @@ struct Look
     std::unique_ptr<XModel::View> v;
 };
 
+// ---- the eyes (WinEyes.cpp, 29 Dec 2026): a window looked at as a hand would: every word whole, in its place, over nothing, light enough on what is behind it ----
+// Each fault is told once, with the first place it was seen at; `where` names the picture. LBWIN_EYES=1: every picture any test takes is looked at too (said, no FAIL).
+void look(juce::Component& window, const juce::String& where);   // (the message thread)
+struct Fault { juce::String what, where; int n = 0; };
+std::map<juce::String, Fault>& faults();
+
 // what the window would have been told (Actions)
 struct Said : win::Actions
 {
@@ -114,12 +120,22 @@ private:
         Rig& r;
         int n = 0, pressed = 0;
         explicit Stranger(Rig& x) : r(x) {}
-        void any() { if (! r.ours) { ++n; if (r.held != 0) ++pressed; } }
-        void mouseMove(const juce::MouseEvent&) override { any(); }
-        void mouseDrag(const juce::MouseEvent&) override { any(); }
-        void mouseUp(const juce::MouseEvent&) override { any(); }
-        void mouseEnter(const juce::MouseEvent&) override { any(); }
-        void mouseExit(const juce::MouseEvent&) override { any(); }
+        void any(const char* what, const juce::MouseEvent& e)
+        {
+            if (r.ours) return;
+            ++n;
+            if (r.held == 0) return;
+            ++pressed;
+            const auto q = e.getEventRelativeTo(&r.front()).position;
+            const auto z = r.front().getScreenPosition();
+            std::printf("  strange, a button held: %s on %s at %.0f %.0f (the check at %.0f %.0f), buttons %d, the window at %d %d\n", what, e.eventComponent->getName().toRawUTF8(), q.x, q.y, r.at.x, r.at.y, e.mods.getRawFlags(), z.x, z.y);
+            for (auto& l : juce::StringArray::fromLines(juce::SystemStats::getStackBacktrace())) if (l.trim().isNotEmpty()) std::printf("  strange by %s\n", l.trim().substring(0, 170).toRawUTF8());
+        }
+        void mouseMove(const juce::MouseEvent& e) override { any("move", e); }
+        void mouseDrag(const juce::MouseEvent& e) override { any("drag", e); }
+        void mouseUp(const juce::MouseEvent& e) override { any("up", e); }
+        void mouseEnter(const juce::MouseEvent& e) override { any("enter", e); }
+        void mouseExit(const juce::MouseEvent& e) override { any("exit", e); }
     } stranger { *this };
     bool ours = false;                   // (an event of the mouse being given by the check itself)
     juce::Point<float> at;
