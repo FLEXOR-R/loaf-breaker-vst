@@ -527,7 +527,8 @@ uint32_t lb_fm1_export_for(const uint8_t *fm1, uint32_t fn, uint8_t *out, uint32
     known = fm1 != 0;
     if (known) {                         /* (an FM-1 whose save says nothing of its breaks: as none known) */
         i = (uint32_t)sy_at(OBJ_KLAB);
-        known = sy_len[i] >= (int32_t)(sizeof(klab_obj_t) + sizeof set2) && ((const set2_t *)(sy_buf[i] + sizeof(klab_obj_t)))->magic == S2_MAGIC &&
+        known = sy_len[i] >= (int32_t)(sizeof(klab_obj_t) + offsetof(set2_t, uname) + sizeof set2.uname) &&   /* (as sy_who: 0.9.137's save is shorter than today's) */
+                ((const set2_t *)(sy_buf[i] + sizeof(klab_obj_t)))->magic == S2_MAGIC &&
                 ((const set2_t *)(sy_buf[i] + sizeof(klab_obj_t)))->un_tag == UN_TAG;
     }
     sy_who(known);
