@@ -74,8 +74,6 @@ public:
     bool shut();                         // the group open, one step back; false: none was
     void resized() override;
     void paint(juce::Graphics&) override;
-    void mouseEnter(const juce::MouseEvent&) override;
-    void mouseExit(const juce::MouseEvent&) override;
     // (tests) the control that shows a setting now, or null; the title of a column
     Control* find(XModel::Ad, int k) const;
     juce::Component* title(const juce::String&) const;
@@ -90,7 +88,6 @@ private:
     void lay();
     bool shows(const Set&, bool slot) const;
     void count();
-    void why();
     int extrasNow();
     void release();
     Ctx& c;

@@ -1,5 +1,6 @@
 // What a black key, or one of ARP's effects, does to a bar of the break while it is held (Curves.h).
 #include "Curves.h"
+#include "Keys.h"
 
 namespace win
 {
@@ -32,9 +33,9 @@ Doing keyDoes(const juce::String& n)
         d.over = Doing::Level, d.line = over([](float u) { return juce::jmax(0.0f, 1.0f - u / 9.0f); });
         say("The record stops; let go, it spins up.");
     }
-    else if (n == "GATE") { d.hits = bar(); d.over = Doing::Level, d.line = over([](float u) { return std::fmod(u, 1.0f) < 0.5f ? 1.0f : 0.0f; }); say("Chopped, half of each 16th."); }
+    else if (n == "GATE") { d.hits = bar(); d.over = Doing::Level, d.line = over([](float u) { return std::fmod(u, 1.0f) < 0.5f ? 1.0f : 0.0f; }); say("Chopped in time."); }
     else if (n == "RANDOM") { static const int S[8] = { 5, 1, 7, 2, 6, 0, 3, 4 }; d.hits = bar(); for (int i = 0; i < 8; ++i) d.hits[(size_t) i].slice = S[i]; say("Slices at random."); }
-    else if (n == "FILTER") { d.hits = bar(); d.over = Doing::Cut, d.line = over([](float u) { return juce::jmax(0.25f, 1.0f - u / 5.0f); }); say("It closes to where it is set, then back."); }
+    else if (n == "FILTER") { d.hits = bar(); d.over = Doing::Cut, d.line = over([](float u) { return juce::jmax(0.25f, 1.0f - u / 5.0f); }); say("It sweeps to where it is set, then back."); }
     else if (n == "DUB") {
         d.hits = { Struck {} };
         d.hits[0].len = 2.0f;
@@ -49,7 +50,7 @@ Doing keyDoes(const juce::String& n)
     else if (n == "CHAOS") { static const int S[8] = { 0, 1, 5, 3, 4, 2, 6, 6 }; d.hits = bar(); for (int i = 0; i < 8; ++i) d.hits[(size_t) i].slice = S[i]; d.hits[5].back = true; d.hits.pop_back(); for (int i = 0; i < 4; ++i) { Struck s; s.at = 14.0f + (float) i * 0.5f, s.len = 0.5f, s.slice = 6, d.hits.push_back(s); } say("CHAOS off, or on again."); }
     else if (n == "CHAOS FILL") { d.hits = bar(); d.hits.resize(6); for (int i = 0; i < 8; ++i) { Struck s; s.at = 12.0f + (float) i * 0.5f, s.len = 0.5f, s.slice = 2, s.level = 0.5f + (float) i * 0.07f, d.hits.push_back(s); } say("The fill, at the end of this bar."); }
     else if (n == "SPLIT") { d.hits = bar(); for (int i = 4; i < 8; ++i) d.hits[(size_t) i].lane = L::BrkB; say("Half of another break, or this one whole."); }
-    else if (n == "BREAK TIME") { for (int i = 0; i < 4; ++i) { Struck s; s.at = (float) i * 4.0f, s.len = 3.0f, s.slice = i, d.hits.push_back(s); } say("The break half as fast, its pitch kept."); }
+    else if (n == "BREAK TIME") { for (int i = 0; i < 4; ++i) { Struck s; s.at = (float) i * 4.0f, s.len = 3.0f, s.slice = i, d.hits.push_back(s); } say("At its normal time, or back at the other."); }
     else if (n == "BRK SEQ") { for (auto [t, l] : { std::pair { 0.0f, L::Kick }, { 4.0f, L::Snare }, { 6.0f, L::Hat }, { 8.0f, L::Kick }, { 10.0f, L::Kick }, { 12.0f, L::Snare }, { 14.0f, L::Hat } }) { Struck s; s.at = t, s.len = 2.0f, s.lane = l, d.hits.push_back(s); } say("BRK SEQ's pattern, or the break as it is."); }
     else if (n == "BRK MIX") { d.hits = bar(); for (int i : { 1, 3, 6 }) d.hits[(size_t) i].level = 0.35f, d.hits[(size_t) i].lane = L::Hat; for (int i : { 2, 5 }) d.hits[(size_t) i].lane = L::Snare; for (int i : { 0, 4, 7 }) d.hits[(size_t) i].lane = L::Kick; say("Its kicks, snares, hats at their levels."); }
     else if (n == "MOTION") { d.hits = bar(); d.over = Doing::Level, d.line = over([](float u) { return 0.55f + 0.4f * std::sin(u * 0.8f); }); say("The turns you recorded, off or on again."); }
@@ -72,6 +73,9 @@ Doing keyDoes(const juce::String& n)
                   || n == "KICK MODES" || n == "KICK AIR" || n == "KICK CRACK" || n == "ROLL SUB";
         if (n == "KICK AIR") say("Every tail over before the next kick.");
         else if (n == "KICK CRACK") say("A kick on a snare takes it into its dirt.");
+        else if (n == "ROLL SUB") say("The low end of a rolled kick heard, or not.");
+        else if (n == "KICK MODES") say("The SUB, the PUNCH, the HIT plain, or back.");
+        else if (n == "SUB FX") say("The effect on this kick's SUB, off or back.");
         else if (d.known) d.says = n + " off on this kick, or back.";
         else d.hits.clear(), d.over = Doing::Nothing;
     }
@@ -120,16 +124,16 @@ Doing arpDoes(const juce::String& n, float a)
     else if (n == "RISE") d.over = Doing::Cut, d.line2 = over([&](float u) { return oct(20.0 * std::exp2(u / 16.0 * (3.0 + 5.5 * a))); }), say("Its lows go, up and up.");
     else if (n == "LOW CUT") d.over = Doing::Cut, d.line2 = over([&](float) { return oct(60.0 * std::exp2(2.66 * a)); }), say("No lows until you let go.");
     else if (n == "RADIO") d.over = Doing::Band, d.line = over([&](float) { return oct(1300.0 * (1.0 + 1.0 / (1.2 + 3.0 * a))); }), d.line2 = over([&](float) { return oct(1300.0 / (1.0 + 1.0 / (1.2 + 3.0 * a))); }), say("Small, as from a radio.");
-    else if (n == "CHOP") level([a](float u) { return std::fmod(u, 1.0f) < 0.5f ? 1.0f : 1.0f - a; }), say("Cut, sixteen to the bar.");
+    else if (n == "CHOP") level([a](float u) { return std::fmod(u, 1.0f) < 0.5f ? 1.0f : 1.0f - a; }), say("Cut in time, as fast as its RATE.");
     else if (n == "GATE") level([a](float u) { return std::fmod(u * 2.0f, 1.0f) < 0.5f ? 1.0f : 1.0f - a; }), say("Cut twice as fast as CHOP.");
     else if (n == "DUCK") level([a](float u) { const float p = 1.0f - std::fmod(u / 4.0f, 1.0f); return 1.0f - a * p * p * p; }), say("Down on each beat, back up over it.");
-    else if (n == "PAN") level([a](float u) { return 0.5f * (1.0f - a * std::sin(u / 4.0f * 6.2832f)); }), d.line2 = over([a](float u) { return 0.5f * (1.0f + a * std::sin(u / 4.0f * 6.2832f)); }), say("Left and right, once a beat.");
+    else if (n == "PAN") level([a](float u) { return 0.5f * (1.0f - a * std::sin(u / 4.0f * 6.2832f)); }), d.line2 = over([a](float u) { return 0.5f * (1.0f + a * std::sin(u / 4.0f * 6.2832f)); }), say("Left and right, in time.");
     else if (n == "OCTAVE") { for (auto& s : d.hits) s.speed = 0.5f; say("An octave lower, in time."); }
-    else if (n == "CRUSH" || n == "LO-FI") shape(fx::Crunch), say(n == "CRUSH" ? "Fewer bits: rough steps." : "Each sample held: dull and grainy.");
+    else if (n == "CRUSH" || n == "LO-FI") shape(fx::Crunch), say(n == "CRUSH" ? "Fewer bits: rough, broken." : "Each sample held: dull and grainy.");
     else if (n == "DIST") shape(fx::Drive), say("Driven hard.");
-    else if (n == "RING") shape(fx::Ring), say("Times a tone: metal.");
+    else if (n == "RING") shape(fx::Ring), say("Rung by a tone: metal.");
     else if (n == "BOOM") shape(fx::Tape), say("Its low end up.");
-    else if (n == "JET") shape(fx::Flanger), say("A jet goes over it.");
+    else if (n == "JET") shape(fx::Flanger), say("A flanger sweeps through it.");
     else if (n == "SMASH") shape(fx::Comp), say("Squashed: all as loud.");
     else if (! second(d, n)) d.known = false;
     return d;
@@ -150,7 +154,8 @@ void Held::read(std::vector<float>& o)
         d = arpDoes(name, (float) v.ar_amt[e & 15] * 0.01f);
     }
     else d = keyDoes(name);
-    help = { name, d.says, {}, {}, {} };
+    const auto whole = e < 0 ? fnSentence(name) : juce::String();       // (a key's own sentence, the same wherever the key is shown)
+    help = { name, whole.isNotEmpty() ? whole : d.says, {}, {}, {} };
     for (const auto& s : d.hits) o.push_back(s.at), o.push_back(s.len), o.push_back((float) s.slice + (s.back ? 0.5f : 0.0f)), o.push_back(s.level), o.push_back(s.speed);
     o.insert(o.end(), d.line.begin(), d.line.end());
     o.insert(o.end(), d.line2.begin(), d.line2.end());

@@ -2,6 +2,8 @@
 // mouse; what was painted for it.
 #include "Win.h"
 #include "../Source/win/Curves.h"
+#include "../Source/win/Keys.h"
+#include "../Source/win/Live.h"
 
 namespace
 {
@@ -948,6 +950,15 @@ void keysPart(Rig& r)
     near(holes(arpDoes("CHOP", 1.0f).line), 16, 0, "CHOP's holes");
     near(holes(arpDoes("GATE", 1.0f).line), 32, 0, "ARP's GATE");
     near(holes(arpDoes("DUCK", 1.0f).line), 4, 0, "DUCK's beats, the next bar's with them");
+    // one sentence an effect, wherever it is shown; a black key's, the one of its function (29 Dec 2026)
+    for (const char* e : { "DIVE", "RISE", "LOW CUT", "RADIO", "CHOP", "GATE", "DUCK", "PAN", "OCTAVE", "CRUSH", "LO-FI", "DIST", "RING", "BOOM", "JET", "SMASH", "REPEAT", "SUB DROP" })
+        check(arpSays(e) == arpDoes(e, 1.0f).says && ! arpSays(e).startsWith("An effect over"), juce::String(e) + ": \"" + arpSays(e) + "\", \"" + arpDoes(e, 1.0f).says + "\"");
+    {
+        std::unique_ptr<Held> h;
+        msg([&] { h = std::make_unique<Held>(r.c); });
+        for (const char* e : { "BREAK TIME", "GATE", "ROLL SUB", "KICK MODES", "SUB FX", "RANDOM" }) { juce::String s; msg([&] { h->key(e); s = h->help.sentence; }); same(s, fnSentence(e), e); }
+        msg([&] { h.reset(); });
+    }
     // EFFECTS 2 (FLEXOR's own edition has them): each its picture, whatever the edition
     int two = 0;
     for (auto [nm, n] : { std::pair { "REPEAT", 8 }, { "RUSH", 16 }, { "ROLL UP", 16 }, { "DOUBLE", 16 }, { "HALF ALL", 4 }, { "STRETCH", 32 }, { "SCRATCH", 8 }, { "BACKSPIN", 8 }, { "ECHO OUT", 4 }, { "FOLLOW", 8 }, { "SWAP", 6 }, { "DUB ALL", 8 }, { "REV TAIL", 8 }, { "TAIL CUT", 4 }, { "CLIMB", 4 }, { "SUB DROP", 4 } }) {
