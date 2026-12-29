@@ -62,7 +62,7 @@ LoafBreakerProcessor::LoafBreakerProcessor()
     link.beforeOpen = [this] { if (ctl.running()) ctl.stop(); };   // (the controller's ports closed first, here)
     link.afterClose = [this] { if (ctlWant.load()) ctl.start(); };
     link.onRead = [this](const juce::MemoryBlock& i) { desk.readWas(i); };
-    link.missing = [this](const juce::MemoryBlock& sent, const juce::MemoryBlock& back) { return desk.differs(sent, back); };
+    link.missing = [this](const juce::MemoryBlock& sent, const juce::MemoryBlock& back) { return desk.differs(Fm1Desk::asItKeeps(sent, back), back); };
     fm1State->start();
     if (ui::settings().getUserSettings()->getBoolValue("fm1ctl", false))
         setController(true);

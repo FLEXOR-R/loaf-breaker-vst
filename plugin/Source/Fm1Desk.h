@@ -118,6 +118,7 @@ public:
     static juce::Array<juce::File> copies();                 // the dated copies, the newest first
     static juce::String when(const juce::File& copy);        // "28 Dec 2026  18:42"
     static juce::StringArray notThere(const juce::String& report);   // exportFm1's report: the breaks the FM-1 doesn't have, and what plays there instead
+    static juce::MemoryBlock asItKeeps(const juce::MemoryBlock& sent, const juce::MemoryBlock& back);   // what was sent, as long as the FM-1's own firmware keeps it
     juce::String differs(const juce::MemoryBlock& a, const juce::MemoryBlock& b);   // "K4, P12, its settings"; empty: the same
 
 private:
@@ -135,6 +136,7 @@ private:
     bool moved(const Image& seen);                           // it isn't as it was seen any more: said, stopped
     void said(Lists& l, const juce::MemoryBlock& out);       // (the lists of a send: `out` in the place of l.on)
     void taken(Lists& l, const juce::MemoryBlock& from);
+    void itsAge(Lists& l);                                   // (an older firmware: what of a kick it can't keep, said)
     void itsBreaks(Lists& l);                                // (a CUSTOM beside everybody's plugin: its breaks, said)
     Lists make(const Ask& a, const Image& on, const juce::String& asOf);
     Sides table(const Image& there, const juce::String& asOf);

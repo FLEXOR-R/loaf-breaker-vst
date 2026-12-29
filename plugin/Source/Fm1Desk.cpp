@@ -152,6 +152,36 @@ lb_diff_t Fm1Desk::diff(const juce::MemoryBlock& x, const juce::MemoryBlock& y)
     return d;
 }
 
+// (29 Dec 2026) an FM-1 on an older firmware (0.9.137, the players' before 1.0) keeps each part of a save up to its own length: what is after it, a kick's
+// MOTEUR 2 or its MID EQ, can't be read back from it. `sent` as it can keep it, each part as long as `back`'s: compared whole, one kick sent to such a one was
+// "not what was sent: K5. Send it again.", for ever
+juce::MemoryBlock Fm1Desk::asItKeeps(const juce::MemoryBlock& sent, const juce::MemoryBlock& back)
+{
+    const auto *a = static_cast<const uint8_t*>(sent.getData()), *b = static_cast<const uint8_t*>(back.getData());
+    const size_t an = sent.getSize(), bn = back.getSize();
+    if (an < 20 || bn < 20 || std::memcmp(a + 4, b + 4, 4) != 0) return sent;
+    auto two = [](const uint8_t* p) { return (size_t) p[0] | (size_t) p[1] << 8; };
+    auto sum = [](const uint8_t* p, size_t n) { uint32_t c = ~0u; while (n--) { c ^= *p++; for (int k = 0; k < 8; ++k) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u))); } return ~c; };
+    juce::MemoryBlock o(a, 16);
+    size_t i = 16, j = 16;
+    bool cut = false;
+    for (size_t k = two(a + 6); k > 0; --k) {
+        if (i + 8 > an || j + 8 > bn || two(a + i) != two(b + j)) return sent;
+        const size_t n = two(a + i + 2), m = two(b + j + 2), w = m > 0 ? juce::jmin(n, m) : n;
+        if (i + 8 + n > an) return sent;
+        cut = cut || w < n;
+        o.append(a + i, 2);
+        const uint32_t c = sum(a + i + 8, w);
+        const uint8_t h[6] = { (uint8_t) w, (uint8_t) (w >> 8), (uint8_t) c, (uint8_t) (c >> 8), (uint8_t) (c >> 16), (uint8_t) (c >> 24) };
+        o.append(h, 6), o.append(a + i + 8, w);
+        i += 8 + n, j += 8 + m;
+    }
+    const uint32_t c = sum(static_cast<const uint8_t*>(o.getData()), o.getSize());
+    const uint8_t h[4] = { (uint8_t) c, (uint8_t) (c >> 8), (uint8_t) (c >> 16), (uint8_t) (c >> 24) };
+    o.append(h, 4);
+    return cut ? o : sent;
+}
+
 juce::String Fm1Desk::differs(const juce::MemoryBlock& x, const juce::MemoryBlock& y)
 {
     const auto d = diff(x, y);
@@ -486,6 +516,14 @@ void Fm1Desk::said(Lists& l, const juce::MemoryBlock& out)
     }
 }
 
+// (29 Dec 2026) an FM-1 on an older firmware keeps less of a kick than this plugin has (MOTEUR 2, MID EQ): it goes, plays another way there, and nothing said so
+void Fm1Desk::itsAge(Lists& l)
+{
+    if (l.out == nullptr || l.on == nullptr) return;
+    if (const auto less = differs(*l.out, asItKeeps(*l.out, *l.on)); less.isNotEmpty())
+        l.changed.add("This FM-1's LOAF BREAKER is older and doesn't keep all of " + less + ": what it lacks isn't heard there. Updated from the site, it keeps it all");
+}
+
 // (29 Dec 2026) a CUSTOM has breaks of its own, which everybody's plugin doesn't know: the same number is another break there, and nothing said so
 void Fm1Desk::itsBreaks(Lists& l)
 {
@@ -565,6 +603,7 @@ Fm1Desk::Lists Fm1Desk::lists(const std::vector<Change>& picks, const Image& on,
     l.then = to ? PRESS : BACK;
     l.playing = to && proc.link.who().playing == 1;
     itsBreaks(l);
+    itsAge(l);
     l.ok = true;
     return l;
 }
@@ -616,6 +655,7 @@ Fm1Desk::Lists Fm1Desk::make(const Ask& a, const Image& on, const juce::String& 
         l.playing = proc.link.who().playing == 1;
     }
     if (a.way == Way::SendAll || a.way == Way::GetAll) itsBreaks(l);
+    if (a.way == Way::SendAll) itsAge(l);
     l.asOf = asOf, l.project = proc.fm1State->project();
     return l;
 }
