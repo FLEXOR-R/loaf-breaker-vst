@@ -362,7 +362,6 @@ int run(const juce::File& dir)
     mark("settings");
     // RESET: asked; the harmless answer; then done, and undone
     const auto mine5 = t.kick(nullptr, 4);
-    
     r.click(t.named("RESET ALL KICKS"));
     r.run(60.0);
     r.png("fm1_ask");
