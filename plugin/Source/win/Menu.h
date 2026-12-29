@@ -59,7 +59,8 @@ private:
     HelpLine* help = nullptr;
     juce::String letters;
     double lettersAt = 0.0;
-    bool moved = false;                  // the pointer, since it opened
+    bool moved = false;                  // the pointer, since it opened; where to, last
+    juce::Point<int> movedTo;
     JUCE_DECLARE_NON_COPYABLE(Menu)
 };
 } // namespace win
