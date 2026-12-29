@@ -1,0 +1,41 @@
+#!/bin/bash
+# Before @NAME@'s @KIND@ goes in (28 Dec 2026; make_pkg.sh fills this in). $2: the folder it goes to, in the Mac's /Library or /Applications, or in the user's own.
+# An older one by the same name, installed or copied there by hand, goes first: never two, and nothing of the old one left inside the new one.
+# (ROOT, tests alone: a folder that stands for the whole disk)
+R="${ROOT:-}"; to="$(echo "$2" | tr -s /)"; n="@NAME@"
+case "@KIND@" in vst3) f="Library/Audio/Plug-Ins/VST3/$n.vst3" ;; au) f="Library/Audio/Plug-Ins/Components/$n.component" ;; app) f="Applications/$n/$n.app" ;; *) exit 0 ;; esac
+loose="Applications/$n.app"   # (where a zip's went)
+
+older() {   # an older one taken off: only a whole path to one of our own three bundles, nothing else can be named here
+    case "$1" in
+    /*/"@NAME@.vst3" | /*/"@NAME@.component" | /*/"@NAME@.app") [ ! -e "$1" ] || rm -rf -- "${1:?}" ;;
+    *) echo "not ours: $1" >&2; return 1 ;;
+    esac
+}
+
+case "$to" in
+"$R/Library"/* | "$R/Applications"*)   # for everybody: the older one there, and the one of who is at the Mac
+    older "$R/$f" || exit 1
+    who="${WHO:-$(stat -f %Su /dev/console 2> /dev/null)}"
+    home="${HOME_OF:-$(dscl . -read "/Users/$who" NFSHomeDirectory 2> /dev/null | sed 's/^NFSHomeDirectory: *//')}"
+    case "$home" in "$R"/?*) ;; *) home= ;; esac
+    [ -z "$home" ] || [ "$who" = root ] || older "$home/$f"
+    if [ "@KIND@" = app ]; then
+        older "$R/$loose"
+        if [ -n "$home" ]; then older "$home/$loose"; rmdir "$home/Applications/$n" 2> /dev/null; fi
+    fi
+    ;;
+*)                                     # for one person: everybody's would stay beside it, and only an administrator can take it off
+    if [ -e "$R/$f" ]; then
+        m="$n is already on this Mac for everybody. Start this installer again and choose \\\"Install for all users of this computer\\\": the new one takes its place."
+        echo "$m" >&2
+        [ -n "$R" ] || osascript -e "display dialog \"$m\" with title \"$n\" buttons {\"OK\"} default button 1 giving up after 120" > /dev/null 2>&1
+        exit 1
+    fi
+    case "$to" in */Library/Audio/Plug-Ins/*) home="${to%/Library/Audio/Plug-Ins/*}" ;; *) home="${to%/Applications*}" ;; esac
+    [ -n "$home" ] || exit 1
+    older "$home/$f" || exit 1
+    [ "@KIND@" != app ] || older "$home/$loose"
+    ;;
+esac
+exit 0

@@ -1,7 +1,22 @@
 # LOAF BREAKER VST: the plugin (VST3, Standalone; AU on a Mac). JUCE from JUCE_DIR (a checkout) or fetched.
 cmake_minimum_required(VERSION 3.22)
-project(LoafBreakerVST VERSION 0.1.0)
+# (28 Dec 2026) its number, said once: ./version.sh works it out and the workflow gives it here, -DLB_VERSION=0.9.139 for a release, 0.9.139-test175 for a TEST;
+# built by hand: ../VERSION's and DEV. The bundles, a DAW's list, the window's ABOUT and the installers all have it from here (it was 0.1.0 everywhere until then).
+# -DLB_FIRMWARE: the FM-1's firmware inside (1.0.1); -DLB_BUILD: the commit it was built from
+if(NOT DEFINED LB_VERSION)
+    file(STRINGS ../VERSION LB_VERSION LIMIT_COUNT 1)
+    string(APPEND LB_VERSION "-dev")
+endif()
+if(NOT LB_VERSION MATCHES "^([0-9]+\\.[0-9]+\\.[0-9]+)(-([a-z]+)([0-9]*))?$")
+    message(FATAL_ERROR "LB_VERSION \"${LB_VERSION}\": 0.9.139, or 0.9.139-test175")
+endif()
+set(LB_NUMBER "${CMAKE_MATCH_1}")
+string(TOUPPER "${CMAKE_MATCH_3} ${CMAKE_MATCH_4}" LB_TEST)      # ("TEST 175", "DEV"; empty for a release)
+string(STRIP "${LB_TEST}" LB_TEST)
+project(LoafBreakerVST VERSION ${LB_NUMBER})
 set(CMAKE_CXX_STANDARD 20)
+# Windows: the C++ runtime inside the plugin (28 Dec 2026), so that a PC needs nothing else installed; before JUCE, which must have the same
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 if(DEFINED JUCE_DIR)
     add_subdirectory(${JUCE_DIR} JUCE)
 else()
@@ -18,12 +33,18 @@ option(LB_OWN "FLEXOR's own edition" OFF)
 if(LB_OWN)
     set(LB_NAME "LOAF BREAKER BLACK")
     set(LB_CODE Lbbk)
+    set(LB_BUNDLE com.FLEXOR.LoafBreakerBlack)   # (a Mac tells two programs apart by it; the public one keeps the name it always had)
 else()
     set(LB_NAME "LOAF BREAKER")
     set(LB_CODE Lbrk)
+    set(LB_BUNDLE com.FLEXOR.LoafBreaker)
 endif()
+set(LB_SOURCE "https://github.com/FLEXOR-R/loaf-breaker-vst")
+configure_file(Source/AboutBuild.h.in "${CMAKE_CURRENT_BINARY_DIR}/made/AboutBuild.h" @ONLY)   # (a header of its own: a new number compiles the ABOUT again, not the window)
 juce_add_plugin(LoafBreaker
     COMPANY_NAME "FLEXOR"
+    COMPANY_WEBSITE "${LB_SOURCE}"
+    BUNDLE_ID ${LB_BUNDLE}
     PLUGIN_MANUFACTURER_CODE Flxr
     PLUGIN_CODE ${LB_CODE}
     PRODUCT_NAME "${LB_NAME}"
@@ -42,15 +63,35 @@ juce_add_binary_data(LoafAssets SOURCES Resources/BarlowCondensed-Medium.ttf Res
 target_sources(LoafBreaker PRIVATE Source/Core.cpp Source/Fm1Link.cpp Source/Fm1Desk.cpp Source/Fm1Ctl.cpp Source/PluginProcessor.cpp Source/Silent.cpp Source/PluginEditor.cpp Source/XMode.cpp
     Source/Ui.cpp Source/KeyMap.cpp
         Source/Exchange.cpp
-    Source/HostSide.cpp Source/Library.cpp Source/Hear.cpp Source/Exporter.cpp Source/Fm1State.cpp Source/OwnBreaks.cpp Source/BreakCut.cpp Source/XModel.cpp)
+    Source/HostSide.cpp Source/Library.cpp Source/Hear.cpp Source/Exporter.cpp Source/Fm1State.cpp Source/Fm1Ear.cpp Source/Fm1Live.cpp Source/OwnBreaks.cpp Source/BreakCut.cpp Source/XModel.cpp)
 # the one window's parts (28 Dec 2026), a file each: taken by themselves
 file(GLOB WIN_PARTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Source/win/*.cpp")
 target_sources(LoafBreaker PRIVATE ${WIN_PARTS})
-target_include_directories(LoafBreaker PRIVATE ../core)
+target_include_directories(LoafBreaker PRIVATE ../core "${CMAKE_CURRENT_BINARY_DIR}/made")
 target_compile_definitions(LoafBreaker PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0)
 target_link_libraries(LoafBreaker PRIVATE LoafAssets juce::juce_audio_utils juce::juce_dsp
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
+# (28 Dec 2026) -DLB_CLAP=ON: a CLAP too, target LoafBreaker_CLAP (Bitwig, Reaper, FL Studio ..). JUCE 9 makes none: clap-juce-extensions does, over the same processor (the same
+# project, the same settings' ids as the VST3's). Off: no package has it. CLAP_DIR: a checkout, with its submodules. Its folder is LOAF BREAKER/, the core and the breaks beside it.
+option(LB_CLAP "A CLAP besides the VST3" OFF)
+if(LB_CLAP)
+    if(DEFINED CLAP_DIR)
+        add_subdirectory(${CLAP_DIR} clap-juce-extensions EXCLUDE_FROM_ALL)
+    else()
+        include(FetchContent)
+        FetchContent_Declare(clap-juce-extensions GIT_REPOSITORY https://github.com/free-audio/clap-juce-extensions.git GIT_TAG b37119e4ddf7da3cc386370ae51831c6b37c0333)
+        FetchContent_MakeAvailable(clap-juce-extensions)
+    endif()
+    clap_juce_extensions_plugin(TARGET LoafBreaker CLAP_ID "${LB_BUNDLE}" CLAP_FEATURES instrument "drum-machine" stereo
+        CLAP_MANUAL_URL "https://flexor-r.github.io/loaf-breaker/manual/" CLAP_SUPPORT_URL "${LB_SOURCE}/issues")
+    # the CLAP beside the VST3 (Test/ClapTest.cpp): lbclap PATH.vst3 PATH.clap: the same settings, one's project opened by the other
+    juce_add_console_app(lbclap PRODUCT_NAME "lbclap")
+    target_sources(lbclap PRIVATE Test/ClapTest.cpp)
+    target_compile_definitions(lbclap PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    target_link_libraries(lbclap PRIVATE clap-core juce::juce_audio_processors juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags)
+endif()
 
 # the host's check (Test/HostTest.cpp): lbtest PATH.vst3 OUT.wav
 juce_add_console_app(lbtest PRODUCT_NAME "lbtest")
