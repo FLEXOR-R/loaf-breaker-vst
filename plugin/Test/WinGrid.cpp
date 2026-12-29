@@ -365,6 +365,7 @@ int go(const juce::StringArray& args)
     play(r);
     msg([&] { g->steps.none(); });
     r.run(1600.0);
+    for (int i = 0; i < 8; ++i) { r.count(); r.run(400.0); if (r.paints() == 0) break; }   // (what was heard dies away: the level falls to nothing first)
     r.count();
     const double c0 = r.cpu();
     r.run(1000.0);

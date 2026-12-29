@@ -553,7 +553,15 @@ int hands(const juce::StringArray& a)
 int nocore(const juce::StringArray& a)
 {
     const auto here = juce::File::getSpecialLocation(juce::File::currentExecutableFile).getParentDirectory();
-    const auto so = here.getChildFile("liblbcore.so"), away = here.getChildFile("liblbcore.away");
+    const auto so = here.getChildFile(
+       #if JUCE_MAC
+        "liblbcore.dylib"
+       #elif JUCE_WINDOWS
+        "lbcore.dll"
+       #else
+        "liblbcore.so"
+       #endif
+        ), away = here.getChildFile("liblbcore.away");
     so.moveFileTo(away);
     {
         Player w(a);
