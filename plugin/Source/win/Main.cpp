@@ -202,6 +202,9 @@ Main::Main(P& p) : proc(p), x(p), line(std::make_unique<HelpLine>()), c { p, x, 
 }
 Main::~Main()
 {
+    // (29 Dec 2026) a list, a question that hangs in this window goes first: its help line dies with the window
+    if (auto* k = Menu::now(); k != nullptr && win::floor(*this).isParentOf(k)) Menu::shut();
+    if (auto* k = Ask::now(); k != nullptr && win::floor(*this).isParentOf(k)) Ask::shut();
     letGo();
     proc.desk.removeChangeListener(this);
     x.onGesture = {};
