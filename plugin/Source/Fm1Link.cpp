@@ -520,8 +520,46 @@ bool Fm1Link::question(uint8_t cmd, const std::vector<uint8_t>& data, double ms)
     return true;
 }
 
+// (29 Dec 2026) A question whose answer is late. The FM-1 answers in order: not answered in its time, INFO is asked after it, and what comes first says which it
+// is: its answer, late, or INFO's: it was never heard. Before, a late answer was given up, then taken for the next question's: "doesn't have the same knobs",
+// a turn thought lost made once more. Neither comes: it is gone
+bool Fm1Link::inTurn(uint8_t cmd, const std::vector<uint8_t>& data, std::vector<uint8_t>& answer, double ms)
+{
+    std::vector<uint8_t> m { 0x7D, 0x43, 0x48, cmd }, s;
+    const auto p = studio7(data);
+    m.insert(m.end(), p.begin(), p.end());
+    cable->send(m);
+    bool after = false;
+    for (double until = nowMs() + ms * patience;;) {
+        const double left = until - nowMs();
+        if (left <= 0.0 || ! nextSysex(s, left / patience)) {
+            if (gone || stopped || threadShouldExit()) return false;
+            if (nowMs() < until) continue;
+            if (after) { mute = true; return false; }
+            after = true;
+            until = nowMs() + 2100.0 * patience;
+            cable->send({ 0x7D, 0x43, 0x48, 7 });
+            continue;
+        }
+        if (s.size() < 5 || s[0] != 0x7D || s[1] != 0x43 || s[2] != 0x48) continue;
+        if (s[3] == 0x47) {                                  // (one still owed is of a question before)
+            if (owed > 0) { --owed; continue; }
+            if (after) return false;
+            continue;
+        }
+        if (s[3] != (0x40 | cmd)) continue;
+        answer = unstudio7(s.data() + 5, s.size() - 5);
+        if (! answer.empty() && ! data.empty() && answer[0] != data[0]) continue;                                    // (another program's question)
+        if (cmd == 8 && answer.size() > 1 && data.size() > 1 && answer[1] != data[1]) continue;
+        if (after) ++owed;
+        return s[4] == 0;
+    }
+}
+
 void Fm1Link::doLive()
 {
+    mute = false, owed = 0;
+    { const juce::ScopedLock sl(qLock); queue.clear(); }
     auto a = alive;
     uint32_t n = 0;                                          // the last one asked
     while (! gone && ! stopped && ! threadShouldExit()) {
@@ -533,8 +571,7 @@ void Fm1Link::doLive()
             if (ask.is && ask.n != n) n = ask.n, cmd = ask.cmd, data = ask.data, ms = ask.ms;
         }
         if (cmd == 0) { got.wait(50.0); continue; }
-        { const juce::ScopedLock sl(qLock); queue.clear(); } // (an answer that came too late is no answer to this one)
-        const bool ok = studio(cmd, data, answer, ms);
+        const bool ok = cmd == 9 ? studio(cmd, data, answer, ms) : inTurn(cmd, data, answer, ms);
         juce::MessageManager::callAsync([a, this, ok, answer] {
             if (! *a || phase != Live) return;
             { const juce::ScopedLock sl(qLock); ask.is = false; }
