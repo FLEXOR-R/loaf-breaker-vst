@@ -273,8 +273,8 @@ void kickPart(Rig& r)
         {
             const P::PicAsk ask { .of = P::PicAsk::InHand, .i = 0, .ms = 400, .n = 1984, .block = nullptr, .part = 3 };
             std::shared_ptr<const P::Pic> p;
-            XModel::View v(r.x, [](const XModel::Moved&) {});
-            msg([&] { v.pictures({ ask }); });
+            wins::Look v(r.x);
+            msg([&] { v->pictures({ ask }); });
             r.until(4000.0, [&] { p = r.x.pic(ask); return p != nullptr && p->n > 1000; });
             auto t = turnsOf(p.get(), 400.0);
             t.erase(std::remove_if(t.begin(), t.end(), [](double q) { return q < 200.0; }), t.end());
@@ -285,8 +285,8 @@ void kickPart(Rig& r)
         auto periods = [&](const juce::String& nm) {
             const P::PicAsk ask { .of = P::PicAsk::InHand, .i = 0, .ms = 90, .n = 1984, .block = nullptr, .part = 3 };
             std::shared_ptr<const P::Pic> was, p;
-            XModel::View v(r.x, [](const XModel::Moved&) {});
-            msg([&] { v.pictures({ ask }); });
+            wins::Look v(r.x);
+            msg([&] { v->pictures({ ask }); });
             // (as it is once the change is in it: the same one twice, a while apart)
             for (int i = 0; i < 12 && (p == nullptr || p != was); ++i) { was = p; r.run(300.0); msg([&] { p = r.x.pic(ask); }); }
             check(p != nullptr, nm + ": the SUB alone is drawn");
@@ -305,7 +305,7 @@ void kickPart(Rig& r)
                 ++n;
             }
             check(n >= 2, nm + ": " + juce::String(n) + " periods seen");
-            msg([&] { v.pictures({}); });
+            msg([&] { v->pictures({}); });
             juce::ignoreUnused(T, dr, was);
         };
         periods("EXP");
@@ -463,7 +463,8 @@ void against(Rig& r, Fx& q, const juce::String& nm, const juce::String& how)
         }
     }
     else if (k == fx::Tremolo) {
-        const double ms = q.span();
+        double ms = 0.0;
+        msg([&] { ms = q.span(); });
         const int N = (int) (ms * 44.1);
         const auto o = Through(r, q.slot, k, std::vector<float>((size_t) N * 2, 0.5f));
         for (int sd = 0; sd < 2; ++sd) {
@@ -496,7 +497,9 @@ void against(Rig& r, Fx& q, const juce::String& nm, const juce::String& how)
                 }
             }
             auto lv = [&](double ms) { return levelDb(v, (size_t) ((ms - 100.0) * 44.1) + ON, (size_t) ((ms + 100.0) * 44.1) + ON); };
-            const double span = q.span(), t0 = 250.0, t1 = juce::jmin(1500.0, span * 0.7);
+            double span = 0.0;
+            msg([&] { span = q.span(); });
+            const double t0 = 250.0, t1 = juce::jmin(1500.0, span * 0.7);
             auto drawn = [&](double ms) { const double x = ms / span * 128.0; const int j = juce::jlimit(0, 127, (int) x); return d[(size_t) (hi * 129 + j)] + (d[(size_t) (hi * 129 + j + 1)] - d[(size_t) (hi * 129 + j)]) * (x - j); };
             const double got = (drawn(t1) - drawn(t0)) / (t1 - t0) * 1000.0, eng = (lv(t1) - lv(t0)) / (t1 - t0) * 1000.0;
             check(std::abs(got / eng - 1.0) < 0.2, w + (hi ? ", its highs" : ", its lows") + ": falls " + juce::String(got, 1) + " dB a second, the engine's " + juce::String(eng, 1));
@@ -537,6 +540,7 @@ void fxPart(Rig& r)
         const auto k = q->kind();
         const juce::String n(nm);
         check(k == fx::kindOf(n) && k != fx::Unknown, n + " is in, and drawn");
+        if (k != fx::kindOf(n)) continue;    // (said above; the picture is made anew when it comes, its handles with it)
         seen += k != fx::Unknown;
         r.png(("curves_fx_" + n.toLowerCase().replaceCharacter(' ', '_')).toRawUTF8(), 2.0f);
 #if LB_CURVES_ENGINE
@@ -952,8 +956,8 @@ void keysPart(Rig& r)
         if (! d.known || (int) d.hits.size() != n) std::printf("  %s: %d hits\n", nm, (int) d.hits.size());
     }
     near(two, 16, 0, "EFFECTS 2: each drawn, its hits counted");
-    XModel::View v(r.x, [](const XModel::Moved&) {});
-    msg([&] { v.show({}, P::PcView | P::PcView << 1 | P::PcView << 7); });
+    wins::Look v(r.x);
+    msg([&] { v->show({}, P::PcView | P::PcView << 1 | P::PcView << 7); });
     check(r.until(5000.0, [&] { return r.x.page[0].nf > 40 && r.x.page[1].ar_name[0][0]; }), "the core's functions and effects are named");
     std::unique_ptr<Held> q;
     msg([&] { q = std::make_unique<Held>(r.c); });

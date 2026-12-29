@@ -25,6 +25,15 @@ void same(const juce::String& got, const juce::String& want, const juce::String&
 double nowMs();
 void msg(const std::function<void()>& f);            // done on the message thread
 
+// a look at the model, made and gone on the message thread as a part's (29 Dec 2026: the model walked its list while a check added itself to it)
+struct Look
+{
+    explicit Look(XModel& x) { msg([&] { v = std::make_unique<XModel::View>(x, [](const XModel::Moved&) {}); }); }
+    ~Look() { msg([this] { v.reset(); }); }
+    XModel::View* operator->() const { return v.get(); }
+    std::unique_ptr<XModel::View> v;
+};
+
 // what the window would have been told (Actions)
 struct Said : win::Actions
 {
