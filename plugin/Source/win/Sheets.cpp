@@ -328,6 +328,7 @@ struct SheetView::Col
     int plus = 0, plusShown = 0;
     juce::Rectangle<int> under0;         // over a group: the end of its value's line, where its "+n" is written
     juce::String sum;                    // HARM: the largest of the four, beside its picture
+    bool none = false;                   // a drum that is a hit of a break: the LAB's parts aren't in it
 };
 
 // ---- the sheet ----
@@ -515,6 +516,7 @@ void SheetView::make()
             dress(d, q.head);
             if (stage) { d.part = juce::String(q.title); d.names = juce::StringArray(juce::String()); }
             k->head = &d;
+            watchSet(q.head);            // (hidden, it is still asked for: it comes back)
         } else if (q.head.kind == Set::Pick) {
             auto& d = board.add<win::Pick>(valueOf(c, q.head), win::Pick::Plain, q.role);
             d.part = juce::String(q.title);
@@ -647,6 +649,12 @@ void SheetView::lay()
             y += headed || harm ? d + 2 : pic ? (over ? d : 18 + ph) + 2 : 2;
             if (! headed && ! pic) y = over ? y : top + 20;
         }
+        // (known by its LEVEL having come: else it is only on its way)
+        if (const bool none = h.kind == Hand::Drum && headed && q.head.kind == Set::Dial && c.x.state(q.head.a, q.head.k) == 3 && c.x.name(cols[0].head.a, cols[0].head.k).isNotEmpty(); none != k->none) {
+            k->none = none, moved = true;
+            k->head->setVisible(! none);
+            repaint(k->at);
+        }
         if (k->square != nullptr) k->square->setBounds(k->title->getX(), k->title->getY(), 15, k->title->getHeight());
         // the lines in sight
         if (whole) y = top + 2;
@@ -746,6 +754,7 @@ void SheetView::paint(juce::Graphics& g)
             if (k.plus > 0) text(g, "+" + juce::String(k.plus), k.under0.toFloat(), 13.0f, Semi, Role::mid, juce::Justification::centredRight);
             if (k.sum.isNotEmpty()) text(g, k.sum, k.under0.toFloat(), 16.0f, Bold, k.sum == "OFF" ? Role::dim : Role::value);
         }
+        if (k.none) for (int j = 0; j < 2; ++j) text(g, j ? "FROM A BREAK" : "NOT IN A HIT", k.head->getBounds().toFloat().translated(2.0f, 0.0f).withTrimmedTop(3.0f + 16.0f * (float) j).withHeight(16.0f), 13.0f, Medium, Role::dim);
         if (*k.q.pic != 0 && k.pic == nullptr && k.tile == nullptr) {   // (its picture isn't given: its place)
             box(g, k.hole.toFloat(), Role::well);
         }

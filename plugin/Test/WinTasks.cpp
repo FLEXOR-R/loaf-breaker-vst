@@ -426,6 +426,22 @@ void undoneElsewhere(Window& w)          // UNDO while another sound is in hand;
     if (was == nullptr || other == nullptr || back == nullptr) { check(false, "the kick is drawn"); return; }
     check(far(*other, *was) > 0.1f && far(*back, *was) < 0.02f, "the kick's SUB undone with the break in hand: " + juce::String(far(*other, *was)) + ", then " + juce::String(far(*back, *was)));
 }
+void aHit(Window& w)                     // a clap that is a hit of a break has none of the LAB's parts: no dial that does nothing
+{
+    msg([&] { w.m().take({ Hand::Drum, 3 }); }), w.r.run(700.0);
+    juce::Component* k = nullptr;
+    msg([&] { k = w.m().shelf().cell(0); }), w.click(k), w.r.run(900.0);
+    auto dials = [&] { int n = 0, dead = 0; msg([&] { for (auto* q : w.m().sheet().getChildren()) if (auto* d = dynamic_cast<Dial*>(q); d != nullptr && d->isVisible()) ++n, dead += d->v->name().isEmpty(); }); return std::make_pair(n, dead); };
+    const auto a = dials();
+    msg([&] { w.x().setText(XModel::ad(2, 11, 3), 0, "BREAK 3"); }), w.r.run(1200.0);
+    const auto b = dials();
+    w.r.png("a_hit");
+    check(a.first >= 8 && a.second == 0, "the 909's clap: " + juce::String(a.first) + " dials");
+    check(b.first >= 3 && b.first < a.first && b.second == 0, "a break's hit: " + juce::String(b.first) + " dials, " + juce::String(b.second) + " that turn nothing");
+    w.r.undo(), w.r.run(1200.0);
+    const auto c = dials();
+    check(c == a, "UNDO: they are back, " + juce::String(c.first));
+}
 void whitesLate(Window& w)               // the same choice while the sound comes late (a DAW's big buffers, a busy machine): it goes there, and stays there
 {
     auto job = WhiteJob::of(w.x());
@@ -458,6 +474,7 @@ int tasks(const juce::StringArray& a)
     ownNames(w);
     kitTwice(w);
     undoneElsewhere(w);
+    aHit(w);
     return 0;
 }
 }
