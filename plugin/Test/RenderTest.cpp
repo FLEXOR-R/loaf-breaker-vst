@@ -1,7 +1,8 @@
 // lbrender: a project's sound through a built plugin, written as raw floats, so that two builds can be compared to the sample
 // (28 Dec 2026: "même projet, même rendu audio avant et après"). The host plays, stops and plays again; notes, the pitch wheel's
 // absence, the volume and the macros come from the seed. lbrender PATH.vst3 PROJECT|- OUT.f32 [seconds rate block seed how]
-// how: "offline" (a DAW's export), "changing" (blocks of any length up to `block`), both in one word
+// how: "offline" (a DAW's export), "changing" (blocks of any length up to `block`), both in one word;
+// "novolume": VOLUME stays where it is (since 29 Dec 2026 it gets there in 10 ms at most instead of a click: that much differs from 0.9.138)
 // PROJECT: a .lbpreset, or the Standalone's .settings
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <random>
@@ -104,8 +105,8 @@ int main(int argc, char** argv)
         }
         if (t > 0.6 && rnd() % 60u == 0u && ! params.empty()) {   // (the second half: the DAW's automation)
             auto* q = params[rnd() % (uint32_t) params.size()];
-            q->setValueNotifyingHost((float) (rnd() % 1000u) / 999.0f);
-            ++moved;
+            const float to = (float) (rnd() % 1000u) / 999.0f;
+            if (! (how.contains("novolume") && q->getName(64).equalsIgnoreCase("volume"))) { q->setValueNotifyingHost(to); ++moved; }
         }
         buf.clear();
         const double a = juce::Time::getMillisecondCounterHiRes();
