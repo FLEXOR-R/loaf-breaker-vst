@@ -36,7 +36,7 @@ void play(Rig& r, bool on)
 int go(const juce::StringArray& args)
 {
     Rig r(dirOf(args));
-    std::unique_ptr<Keys> k;
+    wins::Kept<Keys> k;
     msg([&] { k = std::make_unique<Keys>(r.c); });
     r.show(*k, 1184, 64);
     Row h { r, *k };

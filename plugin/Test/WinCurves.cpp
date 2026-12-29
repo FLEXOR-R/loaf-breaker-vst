@@ -24,7 +24,7 @@ void near(double got, double want, double by, const juce::String& what) { check(
 
 void eqPart(Rig& r)
 {
-    std::unique_ptr<EqCard> e;
+    wins::Kept<EqCard> e;
     msg([&] { e = std::make_unique<EqCard>(r.c); });
     r.show(*e, 344, 432);
     const auto low = ad(1, 89, 0, 1), midB = ad(1, 89, 0, 2);
@@ -96,7 +96,7 @@ void eqPart(Rig& r)
     r.count();
     r.run(500.0);
     check(r.paints() == 0, "at rest nothing is painted: " + r.painted());
-    std::unique_ptr<Eq> tile;
+    wins::Kept<Eq> tile;
     msg([&] { tile = std::make_unique<Eq>(r.c, Eq::Pre, Form::Tile); });
     r.show(*tile, 120, 50);
     r.run(200.0);
@@ -126,7 +126,7 @@ void kickPart(Rig& r)
 {
     // DISTO's table: the core's own nine shapes, the one in hand among them, the place between two
     {
-        std::unique_ptr<Shaper> q;
+        wins::Kept<Shaper> q;
         msg([&] { q = std::make_unique<Shaper>(r.c); });
         r.show(*q, 400, 170);
         const auto wave = ad(1, 87);
@@ -158,7 +158,7 @@ void kickPart(Rig& r)
         r.pull(*q, mid(*q->gain), { 0.0f, -14.0f });
         r.run(200.0);
         check(num(r, wave, 1) > g0, "GAIN up: " + val(r, wave, 1));
-        std::unique_ptr<Shaper> t;
+        wins::Kept<Shaper> t;
         msg([&] { q.reset(); t = std::make_unique<Shaper>(r.c, Form::Tile); });
         r.show(*t, 44, 44);
         r.run(200.0);
@@ -167,7 +167,7 @@ void kickPart(Rig& r)
     }
     // HARM: what the wave drawn holds of each harmonic is what each says
     {
-        std::unique_ptr<Harm> q;
+        wins::Kept<Harm> q;
         msg([&] { q = std::make_unique<Harm>(r.c); });
         r.show(*q, 400, 150);
         const auto a = ad(1, 83);
@@ -188,7 +188,7 @@ void kickPart(Rig& r)
     }
     // ENV: 5 times the drive at the hit, 5 times less after, 40 dB of the way in TIME
     {
-        std::unique_ptr<Env> q;
+        wins::Kept<Env> q;
         msg([&] { q = std::make_unique<Env>(r.c); });
         r.show(*q, 400, 130);
         const auto a = ad(1, 88);
@@ -219,7 +219,7 @@ void kickPart(Rig& r)
     }
     // XSUB: the two sides cross at -6 dB and sum flat
     {
-        std::unique_ptr<SubSplit> q;
+        wins::Kept<SubSplit> q;
         msg([&] { q = std::make_unique<SubSplit>(r.c); });
         r.show(*q, 400, 140);
         const auto a = ad(1, 85);
@@ -247,7 +247,7 @@ void kickPart(Rig& r)
     }
     // PITCH: the drawn fall against the periods of the SUB the core plays
     {
-        std::unique_ptr<Pitch> q;
+        wins::Kept<Pitch> q;
         msg([&] { q = std::make_unique<Pitch>(r.c); });
         r.show(*q, 400, 150);
         const auto a = ad(1, 72);
@@ -537,7 +537,7 @@ void fxPart(Rig& r)
 {
     const auto slot = ad(3, 2, 0);
     static const char* const ALL[] = { "EMPTY", "DRIVE", "CRUNCH", "EQ", "COMP", "FILTER", "PUNCH", "FLANGER", "RING MOD", "TREMOLO", "REVERB", "DELAY", "TAPE", "CLIP" };
-    std::unique_ptr<Fx> q, t;
+    wins::Kept<Fx> q, t;
     msg([&] { q = std::make_unique<Fx>(r.c, slot); });
     r.show(*q, 400, 160);
     int seen = 0;
@@ -615,7 +615,7 @@ void fxPart(Rig& r)
     // the kick's own FX1: another list, the same pictures
     {
         const auto kf = ad(1, 13);
-        std::unique_ptr<Fx> k;
+        wins::Kept<Fx> k;
         msg([&] { k = std::make_unique<Fx>(r.c, kf); });
         r.show(*k, 400, 160);
         int n = 0, seen2 = 0;
@@ -641,7 +641,7 @@ void fxPart(Rig& r)
         r.run(60.0);
     }
     // SPACE: a room taken by a click, its echo pulled
-    std::unique_ptr<Space> sp;
+    wins::Kept<Space> sp;
     msg([&] { sp = std::make_unique<Space>(r.c); });
     r.show(*sp, 400, 150);
     const auto S = ad(3, 2, 6);
@@ -679,7 +679,7 @@ void mixPart(Rig& r)
 {
     // DUCK: the level drawn against the engine's own two poles, sample by sample
     {
-        std::unique_ptr<Duck> q;
+        wins::Kept<Duck> q;
         msg([&] { q = std::make_unique<Duck>(r.c); });
         r.show(*q, 400, 170);
         const auto a = ad(3, 5, 3), b = ad(4, 0);
@@ -739,7 +739,7 @@ void mixPart(Rig& r)
         r.png("curves_duck_paper_150");
         r.skin(0);
         // over the lanes, as OUT shows it: the pattern's own kicks, two bars of them
-        std::unique_ptr<Duck> o;
+        wins::Kept<Duck> o;
         msg([&] { q.reset(); o = std::make_unique<Duck>(r.c, Form::Full, true); });
         r.show(*o, 932, 122);
         r.run(400.0);
@@ -784,7 +784,7 @@ void mixPart(Rig& r)
         r.png("curves_out_paper_150");
         r.skin(0);
         msg([&] { o.reset(); });
-        std::unique_ptr<Duck> s;
+        wins::Kept<Duck> s;
         msg([&] { q.reset(); s = std::make_unique<Duck>(r.c, Form::Tile); });
         r.show(*s, 90, 50);
         r.run(100.0);
@@ -794,7 +794,7 @@ void mixPart(Rig& r)
     }
     // CROSS
     {
-        std::unique_ptr<Cross> q;
+        wins::Kept<Cross> q;
         msg([&] { q = std::make_unique<Cross>(r.c); });
         r.show(*q, 400, 120);
         const auto a = ad(3, 5, 6);
@@ -819,7 +819,7 @@ void mixPart(Rig& r)
     }
     // BRK MIX
     {
-        std::unique_ptr<BreakMix> q;
+        wins::Kept<BreakMix> q;
         msg([&] { q = std::make_unique<BreakMix>(r.c); });
         r.show(*q, 400, 150);
         const auto a = ad(3, 5, 5);
@@ -837,7 +837,7 @@ void mixPart(Rig& r)
         r.run(60.0);
         same(val(r, a, 2), "OFF", "the hats pulled down to none");
         near(data(*q)[1], num(r, a, 1), 0.01, "each at its number");
-        std::unique_ptr<BreakMix> s;
+        wins::Kept<BreakMix> s;
         msg([&] { q.reset(); s = std::make_unique<BreakMix>(r.c, Form::Tile); });
         r.show(*s, 90, 50);
         r.run(80.0);
@@ -847,7 +847,7 @@ void mixPart(Rig& r)
     }
     // CHAOS: as many changed as the core says
     {
-        std::unique_ptr<Chaos> q;
+        wins::Kept<Chaos> q;
         msg([&] { q = std::make_unique<Chaos>(r.c); });
         r.show(*q, 560, 110);
         const auto a = ad(3, 13, 1);
@@ -863,7 +863,7 @@ void mixPart(Rig& r)
         for (int i = 0; i < 32; ++i) n += d[(size_t) i * 4] != d[(size_t) i * 4 + 1], m += v.ch_heard[i] != v.ch_plain[i], rolls += d[(size_t) i * 4 + 3] > 1.0f;
         check(n == m && n > 0 && v.ch_on, "CHAOS: " + juce::String(n) + " steps of 32 play another slice, " + juce::String(rolls) + " rolls");
         r.png("curves_chaos", 2.0f);
-        std::unique_ptr<Chaos> s;
+        wins::Kept<Chaos> s;
         msg([&] { q.reset(); s = std::make_unique<Chaos>(r.c, Form::Tile); });
         r.show(*s, 120, 44);
         r.run(80.0);
@@ -873,7 +873,7 @@ void mixPart(Rig& r)
     }
     // SPLIT: its 32 cells, a click, a sweep, UNDO
     {
-        std::unique_ptr<Split> q;
+        wins::Kept<Split> q;
         msg([&] { q = std::make_unique<Split>(r.c); });
         r.show(*q, 560, 110);
         const auto a = ad(3, 12, 1);
@@ -904,7 +904,7 @@ void mixPart(Rig& r)
         for (int i = 8; i <= 12; ++i) want = toB ? want | 1u << i : want & ~(1u << i);
         check(mask() == want && drawn() == want, "a sweep: five alike, " + juce::String::toHexString((int) mask()));
         r.run(400.0);
-        std::unique_ptr<Split> s;
+        wins::Kept<Split> s;
         msg([&] { q.reset(); s = std::make_unique<Split>(r.c, Form::Tile); });
         r.show(*s, 90, 40);
         r.run(80.0);
@@ -914,7 +914,7 @@ void mixPart(Rig& r)
     }
     // FILL: where it lands
     {
-        std::unique_ptr<Fill> q;
+        wins::Kept<Fill> q;
         msg([&] { q = std::make_unique<Fill>(r.c); });
         r.show(*q, 400, 90);
         const auto a = ad(3, 13, 3);
@@ -929,7 +929,7 @@ void mixPart(Rig& r)
         d = data(*q);
         check(d[0] == 1.0f && d[1] == 0.0f && d[2] == 4.0f, "FILL: the first beat of each bar");
         put(r, a, 0, "OFF"), put(r, a, 1, "BY KEY"), put(r, a, 2, "AUTO"), put(r, a, 3, "BAR END");
-        std::unique_ptr<Fill> s;
+        wins::Kept<Fill> s;
         msg([&] { q.reset(); s = std::make_unique<Fill>(r.c, Form::Tile); });
         r.show(*s, 90, 40);
         put(r, a, 0, "SNARE RUSH");
@@ -958,7 +958,7 @@ void keysPart(Rig& r)
     for (const char* e : { "DIVE", "RISE", "LOW CUT", "RADIO", "CHOP", "GATE", "DUCK", "PAN", "OCTAVE", "CRUSH", "LO-FI", "DIST", "RING", "BOOM", "JET", "SMASH", "REPEAT", "SUB DROP" })
         check(arpSays(e) == arpDoes(e, 1.0f).says && ! arpSays(e).startsWith("An effect over"), juce::String(e) + ": \"" + arpSays(e) + "\", \"" + arpDoes(e, 1.0f).says + "\"");
     {
-        std::unique_ptr<Held> h;
+        wins::Kept<Held> h;
         msg([&] { h = std::make_unique<Held>(r.c); });
         for (const char* e : { "BREAK TIME", "GATE", "ROLL SUB", "KICK MODES", "SUB FX", "RANDOM" }) { juce::String s; msg([&] { h->key(e); s = h->help.sentence; }); same(s, fnSentence(e), e); }
         msg([&] { h.reset(); });
@@ -974,7 +974,7 @@ void keysPart(Rig& r)
     wins::Look v(r.x);
     msg([&] { v->show({}, P::PcView | P::PcView << 1 | P::PcView << 7); });
     check(r.until(5000.0, [&] { return r.x.page[0].nf > 40 && r.x.page[1].ar_name[0][0]; }), "the core's functions and effects are named");
-    std::unique_ptr<Held> q;
+    wins::Kept<Held> q;
     msg([&] { q = std::make_unique<Held>(r.c); });
     r.show(*q, 240, 100);
     std::vector<std::pair<juce::Image, juce::String>> im;
@@ -1005,7 +1005,7 @@ void keysPart(Rig& r)
     });
     r.run(60.0);
     r.png("curves_held_dub", 2.0f);
-    std::unique_ptr<Held> t;
+    wins::Kept<Held> t;
     msg([&] { q.reset(); t = std::make_unique<Held>(r.c, Form::Tile); });
     r.show(*t, 90, 50);
     im.clear();
@@ -1023,7 +1023,7 @@ void keysPart(Rig& r)
 }
 void dropPart(Rig& r)
 {
-    std::unique_ptr<DropCurve> q;
+    wins::Kept<DropCurve> q;
     msg([&] { q = std::make_unique<DropCurve>(r.c); });
     r.show(*q, 460, 150);
     const auto b = ad(3, 8, 4), s = ad(3, 8, 6), a = ad(3, 8, 2);

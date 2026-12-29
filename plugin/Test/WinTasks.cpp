@@ -28,7 +28,7 @@ struct Window                            // the plugin's own editor, as a DAW op
 {
     juce::File was = Fm1Desk::homeAt, home = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("lbwin-tasks-" + juce::Uuid().toString());
     Rig r;
-    std::unique_ptr<win::Editor> e;
+    wins::Kept<win::Editor> e;
     explicit Window(const juce::StringArray& a, bool first = false, int w = 1200, int h = 750) : r(a.isEmpty() || a[0] == "-" ? juce::File() : juce::File(a[0]))
     {
         msg([&] {

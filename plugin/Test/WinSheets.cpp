@@ -492,7 +492,7 @@ void asTheCore(Rig& r, SheetView& v)
 // ---- a mix copied, everything of it moved, pasted: as it was, in one step ----
 void mixCopied(Rig& r)
 {
-    std::unique_ptr<SheetHead> p;
+    wins::Kept<SheetHead> p;
     msg([&] { p = std::make_unique<SheetHead>(r.c); r.go.h = hand(Hand::Out); p->show(r.go.h); });
     r.show(*p, 932, 28);
     r.run(400.0);
@@ -524,7 +524,7 @@ void mixCopied(Rig& r)
 // ---- the rows ----
 void rowsAll(Rig& r)
 {
-    std::unique_ptr<ChoiceRows> p;
+    wins::Kept<ChoiceRows> p;
     msg([&] { p = std::make_unique<ChoiceRows>(r.c); p->show(hand(Hand::Kick)); });
     r.show(*p, 932, 46);
     r.run(120.0);
@@ -569,7 +569,7 @@ void rowsAll(Rig& r)
 // ---- BRK SEQ's steps ----
 void steps(Rig& r)
 {
-    std::unique_ptr<SeqSheet> p;
+    wins::Kept<SeqSheet> p;
     msg([&] { p = std::make_unique<SeqSheet>(r.c); seqTo(r.c, 3); });
     r.show(*p, 932, 150);
     check(r.until(600.0, [&] { return r.x.bseq.at == 3; }), "JUNGLE in hand");
@@ -604,7 +604,7 @@ void steps(Rig& r)
 // ---- the line over the picture ----
 void headLine(Rig& r)
 {
-    std::unique_ptr<SheetHead> p;
+    wins::Kept<SheetHead> p;
     msg([&] { p = std::make_unique<SheetHead>(r.c); r.go.h = hand(Hand::Kick); p->show(r.go.h); });
     r.show(*p, 1276, 34);
     r.run(900.0);
@@ -662,8 +662,8 @@ int go(const juce::StringArray& args)
     auto part = [&](const char* n, const std::function<void()>& f) { if (only.isEmpty() || only == n) { const double t = wins::nowMs(); f(); if (only.isNotEmpty() || args.size() > 2) std::printf("%s %.1f s\n", n, (wins::nowMs() - t) * 0.001); } };
     {
         Rig r(args.isEmpty() ? juce::File() : juce::File::getCurrentWorkingDirectory().getChildFile(args[0]));
-        std::unique_ptr<Stack> s;
-        std::unique_ptr<SheetView> v;
+        wins::Kept<Stack> s;
+        wins::Kept<SheetView> v;
         msg([&] { s = std::make_unique<Stack>(r.c); v = std::make_unique<SheetView>(r.c); });
         if (only.isNotEmpty()) show(r, *s, hand(Hand::Kick), SIZES[1]);
         part("pictures", [&] { pictures(r, *s); });

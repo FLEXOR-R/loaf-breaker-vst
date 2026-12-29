@@ -31,7 +31,7 @@ title in black boxes). Reply in French.
   check's window, `ALONE` keeps the computer's own mouse out. Keys are written CMD there (`win::keyWords`); in a check use `commandModifier`. LBWIN_SLOW also stretches `Rig::run` from 40 ms up.
   A Mac window in the checks is deaf to its own mouse, and JUCE, which asks now and then where the arrow is and gives it to what is held, is told the check's place (WinMain.cpp `mouseAt`). `Stranger` says any other.
   LBWIN_SCALE=2: the pictures at double definition. `lbwin eyes [whole]`: every word and sign at every size, zoom and skin (CUT, CROSSED, PALE ...); `whole` takes 16 minutes.
-  LBWIN_POINTER=1 (Linux): the screen's arrow follows the checks' mouse. `lbwin rough - SEED N MS`: hands at random. A check's own page is deleted on the message thread (`wins::Own`), never on the check's.
+  LBWIN_POINTER=1 (Linux): the screen's arrow follows the checks' mouse. `lbwin rough - SEED N MS`: hands at random. A check's own page is deleted on the message thread (`wins::Kept`, not `std::unique_ptr`), never on the check's.
 - *What is in hand isn't a change* (29 Dec 2026, lbitem.c it_load): the kick, the pattern, the chain on the wheel, and a BRK SEQ with LINK PATTERN aren't compared with the FM-1's (a click on P2 said TEMPO AND SETTINGS weren't
   the same); they still go across with the settings. With LINK FREE the BRK SEQ is a choice, compared. A list read before a turn can hold a value that a knob no longer reaches (its steps depend on where it stands).
 - *Commits here*: never `git commit -a` in a worktree whose `firmware` is a link: it commits the link in place of the submodule. `git add plugin core ...`, then `git ls-tree HEAD firmware` = `160000 commit`.

@@ -89,7 +89,7 @@ struct Hands
     Rig r;
     Daw daw;
     Out out;
-    std::unique_ptr<win::Editor> e;
+    wins::Kept<win::Editor> e;
     juce::Random rnd;
     juce::String what;
     juce::StringArray files;             // to let go over the window
@@ -438,7 +438,7 @@ int leftovers(const juce::StringArray&)
     auto root = [&] { return h.m(); };
     {   // a branch made when it opens, its opener gone: nothing of it is called
         int made = 0;
-        std::unique_ptr<Taps> t;
+        wins::Kept<Taps> t;
         Menu* q = nullptr;
         msg([&] {
             t = std::make_unique<Taps>(&made), t->setBounds(300, 200, 80, 24), root()->addAndMakeVisible(*t);
@@ -793,7 +793,7 @@ int births(const juce::StringArray& a)
 int six(const juce::StringArray&)
 {
     Hands h({}, 5, "");
-    struct One { std::unique_ptr<P> p; std::unique_ptr<win::Editor> e; float top = 0.0f; };
+    struct One { std::unique_ptr<P> p; wins::Kept<win::Editor> e; float top = 0.0f; };
     std::vector<One> v(5);
     msg([&] { for (auto& o : v) { o.p = std::make_unique<P>(); o.p->setRateAndBufferSizeDetails(44100.0, 256); o.p->prepareToPlay(44100.0, 256); o.e.reset(dynamic_cast<win::Editor*>(o.p->createEditor())); o.e->addToDesktop(0), o.e->setVisible(true); } });
     juce::AudioBuffer<float> b(juce::jmax(2, v[0].p->getTotalNumOutputChannels()), 256);

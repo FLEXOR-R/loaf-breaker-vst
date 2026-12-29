@@ -39,7 +39,7 @@ struct Whole                             // the plugin's own editor on the scree
 {
     Home home;
     Rig r;
-    std::unique_ptr<win::Editor> e;
+    wins::Kept<win::Editor> e;
     explicit Whole(const juce::StringArray& a, int w = 1200, int h = 750, const juce::MemoryBlock* project = nullptr) : r(a.isEmpty() ? juce::File() : juce::File(a[0]), project)
     {
         msg([&] {

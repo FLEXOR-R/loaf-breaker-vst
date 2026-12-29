@@ -28,7 +28,7 @@ void kickPart(Rig& r)
 {
     KickView* k = nullptr;
     msg([&] { ui::settings().getUserSettings()->setValue("oneKickParts", false); k = new KickView(r.c); });   // (another test may have left it on)
-    std::unique_ptr<KickView> own(k);
+    wins::Kept<KickView> own(k);
     r.show(*k, 932, 116);
     check(r.until(6000.0, [&] { return k->picture() != nullptr && r.x.list(ad(1, 77), 0) != nullptr && r.x.list(ad(1, 71), 2) != nullptr && r.x.list(ad(1, 72), 1) != nullptr && r.x.list(ad(1, 69), 2) != nullptr
                                         && r.x.list(ad(1, 72), 0) != nullptr; }), "the kick's picture and its lists come");
@@ -239,7 +239,7 @@ void breakPart(Rig& r)
     msg([&] { wave::pick(wave::Breaks, ui::WAVE_ACTUEL); });   // (the look of the drawings)
     BreakView* b = nullptr;
     msg([&] { b = new BreakView(r.c); b->name = [&r] { return juce::String(r.x.seq.brkname); }; });
-    std::unique_ptr<BreakView> own(b);
+    wins::Kept<BreakView> own(b);
     r.show(*b, 932, 118);
     check(r.until(5000.0, [&] { return b->slices() == 16 && r.x.page[3].nsl == 16; }), "sixteen slices, each with its role");
     r.run(150.0);
@@ -331,7 +331,7 @@ void breakPart(Rig& r)
                                    void resized() override { k.setBounds(0, 0, getWidth(), 30); b.setBounds(0, 34, getWidth(), 50); bs.setBounds(0, 88, getWidth(), 28); } };
     Two* t = nullptr;
     msg([&] { t = new Two(r.c); t->b.named(true); });
-    std::unique_ptr<Two> own2(t);
+    wins::Kept<Two> own2(t);
     r.show(*t, 932, 120);
     written(r, true);
     r.run(400.0);
@@ -371,7 +371,7 @@ void smallPart(Rig& r)
     msg([&] { wave::pick(wave::Sounds, ui::WAVE_ACTUEL); wave::pick(wave::Breaks, ui::WAVE_ACTUEL); });
     struct Wall : juce::Component
     {
-        std::vector<std::unique_ptr<Thumb>> t;
+        std::vector<wins::Kept<Thumb>> t;
         void resized() override { for (int i = 0; i < (int) t.size(); ++i) t[(size_t) i]->setBounds(4 + i % 8 * 80, 4 + i / 8 * 26, i / 8 == 7 ? 40 : 72, 22); }
     };
     Wall* w = nullptr;
@@ -386,7 +386,7 @@ void smallPart(Rig& r)
             w->t.push_back(std::move(q));
         }
     });
-    std::unique_ptr<Wall> own(w);
+    wins::Kept<Wall> own(w);
     r.count();
     const double t0 = nowMs();
     r.show(*w, 648, 216);
@@ -419,7 +419,7 @@ void drumPart(Rig& r)
     msg([&] { wave::pick(wave::Sounds, ui::WAVE_ACTUEL); });
     DrumView* v = nullptr;
     msg([&] { v = new DrumView(r.c, 1); });
-    std::unique_ptr<DrumView> own(v);
+    wins::Kept<DrumView> own(v);
     r.show(*v, 932, 118);
     check(r.until(6000.0, [&] { return v->picture() != nullptr && r.x.list(ad(2, 11, 1), 2) != nullptr && r.x.list(ad(2, 2, 1), 1) != nullptr; }), "the snare's picture and its lists come");
     r.run(150.0);
@@ -480,7 +480,7 @@ void outPart(Rig& r)
 {
     OutStrip* o = nullptr;
     msg([&] { o = new OutStrip(r.c); });
-    std::unique_ptr<OutStrip> own(o);
+    wins::Kept<OutStrip> own(o);
     r.show(*o, 932, 18);
     r.run(300.0);
     int rest = 0;
@@ -553,7 +553,7 @@ void draftPart(Rig& r)
     int id = 0, told = 0;
     auto& own = *r.p.ownBreaks;
     msg([&] { v = new DraftView(r.c); v->onChange = [&] { ++told; }; id = own.drop(f); v->show(id); });
-    std::unique_ptr<DraftView> keep(v);
+    wins::Kept<DraftView> keep(v);
     r.show(*v, 700, 90);
     OwnBreaks::Draft d;
     uint32_t s = 0;

@@ -36,7 +36,7 @@ juce::File dirOf(const juce::StringArray& a) { return a.isEmpty() ? juce::File()
 int go(const juce::StringArray& args)
 {
     Rig r(dirOf(args));
-    std::unique_ptr<Patterns> g;
+    wins::Kept<Patterns> g;
     msg([&] { g = std::make_unique<Patterns>(r.c); });
     r.show(*g, 940, Patterns::wantedHeight(false));
     r.run(300.0);

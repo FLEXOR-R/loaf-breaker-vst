@@ -27,7 +27,7 @@ struct Host : juce::AudioProcessorListener   // the DAW's ear: a hand on a setti
 struct Open                              // the plugin's own window, as a DAW opens it and shuts it
 {
     Rig& r;
-    std::unique_ptr<win::Editor> e;
+    wins::Kept<win::Editor> e;
     explicit Open(Rig& q) : r(q)
     {
         msg([&] {
