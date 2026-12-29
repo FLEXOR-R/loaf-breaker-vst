@@ -462,9 +462,9 @@ private:
     // DAW as notes (lbcore lb_perf_out): perfOut drains it into the block's MIDI; the host's own notes, fed to the core,
     // are not sent back (echo: their count a note, and when, in host samples)
     juce::MidiBuffer perfMidi;
-    uint16_t echoN[2][128] {};
-    int64_t echoT[2][128] {};
-    bool echoDrop[128] {};
+    uint16_t echoN[128] {};
+    int64_t echoT[128] {};
+    bool echoDrop[128] {}, perfOn[128] {};   // (perfOn: the notes 48 and up on in the DAW, by the player)
     int64_t hostSamples = 0;
     void perfDrain(int from, int until, double ratio);
     void echoNote(int st, int note, int vel);
