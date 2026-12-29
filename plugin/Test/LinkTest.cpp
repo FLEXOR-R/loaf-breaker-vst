@@ -707,7 +707,7 @@ static int run(const char* bakPath, const char* keep, const char* picsTo)
         };
         auto when = [&](Fm1Link::Phase ph) { for (const double t = nowMs(); p.link.where() != ph && nowMs() - t < 8000.0;) juce::Thread::sleep(1); };
         auto over = [&] { for (bool on = true; on;) { juce::Thread::sleep(4); msg([&] { on = p.desk.busy(); }); } };
-        msg([&] { w.reset(p.createEditor()); w->addToDesktop(0); w->setVisible(true); });
+        msg([&] { w.reset(new LoafBreakerEditor(p)); w->addToDesktop(0); w->setVisible(true); });
         juce::Thread::sleep(1500);
         M.fast = 1.0, M.press = 0, M.asked = -1.0e9;
         msg([&] { p.desk.sendAll(); });

@@ -169,6 +169,7 @@ void SheetHead::newSound()
     quiet = msNow() + 700.0;             // (its values come over a few of the core's words)
     sound = h.kind == Hand::Kick ? "K" + juce::String(memory()) : h.kind == Hand::Drum ? "D" + juce::String(h.n) : juce::String((int) h.kind);
     if (h.kind == Hand::Kick || h.kind == Hand::Drum) remember(); else kept = nullptr;
+    if (onBefore) onBefore();
 }
 
 // (off the window's thread: the silent core made as the one that plays is, the sound read there)
@@ -186,7 +187,7 @@ void SheetHead::remember()
             if (kick) { w->b.setSize(q.kickSize()); ok = q.kickRead(nullptr, 0, k, static_cast<uint8_t*>(w->b.getData())) != 0; }
             else { w->b.setSize(q.drumSize()); ok = q.drumRead(w->sub, -1, static_cast<uint8_t*>(w->b.getData())) != 0; }
         });
-        if (ok) juce::MessageManager::callAsync([w, me, of] { if (me != nullptr && me->sound == of) me->kept = w; });
+        if (ok) juce::MessageManager::callAsync([w, me, of] { if (me != nullptr && me->sound == of) { me->kept = w; if (me->onBefore) me->onBefore(); } });
     });
 }
 
@@ -197,6 +198,7 @@ void SheetHead::before(bool b)
     auto* ab = dynamic_cast<Button*>(part("after"));
     if (b && kept == nullptr) { c.go.say("ONE MOMENT: IT IS BEING READ"); return; }
     heardBefore = b;
+    if (onBefore) onBefore();
     if (bb != nullptr) bb->on(b), ab->on(! b);
     if (! b) { c.proc.library->leave(); if (! c.proc.corePlays() && kept != nullptr) c.proc.hear(h.kind == Hand::Kick ? 0 : h.n); return; }
     LibSound s;
@@ -339,6 +341,7 @@ void SheetHead::paint(juce::Graphics& g)
     auto z = juce::Rectangle<float>((float) name->getRight() + 10.0f, 0.0f, x1 - (float) name->getRight() - 20.0f, r.getHeight());
     juce::String s = said;
     if (h.kind == Hand::BrkSeq) s = c.x.bseq.at == 0 ? "NOTHING CUTS THE BREAK" : c.x.bseq.off ? "NOT HEARD: YOUR BREAK STEPS ARE" : "IT IS HEARD; YOUR BREAK STEPS WAIT";
+    if (h.kind == Hand::Break && s.isEmpty() && c.x.page[3].nsl > 0) s = "CUT IN " + juce::String((int) c.x.page[3].nsl) + " SLICES";
     if (s.isEmpty()) return;
     const auto brief = saidOf + ": " + was + ", NOW " + s.fromLastOccurrenceOf("NOW ", false, false);
     const auto t = fit({ s, s.contains(", NOW ") ? brief : s, s.contains(", NOW ") ? "NOW " + s.fromLastOccurrenceOf("NOW ", false, false) : s }, z.getWidth(), 14.0f, Medium);

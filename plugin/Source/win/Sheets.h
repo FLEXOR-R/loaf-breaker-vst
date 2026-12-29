@@ -156,6 +156,8 @@ public:
     void paint(juce::Graphics&) override;
     juce::String last() const { return said; }           // "END WAS OFF, NOW AIR 10%"
     bool isBefore() const { return heardBefore; }
+    std::shared_ptr<const juce::MemoryBlock> keptSound() const { return kept != nullptr ? std::shared_ptr<const juce::MemoryBlock>(kept, &kept->b) : nullptr; }   // as it was then (null: being read)
+    std::function<void()> onBefore;      // another one kept, or it is heard, or let go (the picture's outline)
     void before(bool);                   // as it was when it was taken in hand (or last kept), or as it is: only heard, nothing moves
     juce::Component* part(const juce::String& name) const;   // (tests: "play", "before", "after", "copy", "paste", "keep", "from", "name")
 private:

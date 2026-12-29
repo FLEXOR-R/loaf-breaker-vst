@@ -66,6 +66,8 @@ public:
     bool screenIfNew(uint32_t& serial, uint16_t* dst);   // the 240 x 240 screen (RGB565), when it changed
     void ledsCopy(uint8_t* dst, size_t n);
     juce::String status() const;
+    bool dawTempo() const { return hostBpm.load() > 0.0f; }   // (the tempo is the DAW's)
+    juce::String coreError() const { return error; }   // why the engine isn't there; "": it is (29 Dec 2026)
     // the new interface's data, copied on the audio thread (never waiting for it)
     static constexpr int WAVE_COLS = 1408;
     struct WaveView { std::vector<float> cols; std::vector<float> slices; std::vector<float> mm; uint32_t serial = 0; };
@@ -84,6 +86,8 @@ public:
     void bseqEdit(int op, int a, int b);         // an edit through BRK SEQ's own code (lb_bseq_edit)
     std::atomic<bool> bseqWanted { false };
     // the window: open or not (the editor's own count); nothing is worked out for it while it is shut
+    // the one window (29 Dec 2026): what it had in hand when it was shut, for when it is opened again. The message thread's; no part of the sound nor of a project
+    struct Seen { int kind = -1, n = 0, sub = 0; juce::String group; } seen;
     void windowOpen(bool on) { windows += on ? 1 : -1; if (worker) worker->notify(); }
     int windowsOpen() const { return windows.load(); }
     // UNDO, REDO, A | B (28 Dec 2026, FLEXOR: "undo / redo global, A/B"): everything a SAVE keeps, a hand's gesture a step, done while the
@@ -92,6 +96,7 @@ public:
     void history(Hist h);
     struct HistView { bool undo = false, redo = false; juce::String undoWhat, redoWhat; int ab = 0; bool abSame = true; juce::String said; uint32_t serial = 0; };
     bool histIfNew(uint32_t& serial, HistView& out);
+    juce::StringArray histNames(bool undo, int most);   // (the message thread) the steps there are to take back, or to do again, the next one first
     std::atomic<int> handsOn { 0 };              // hands of the window that hold something (XModel's begin, end): their step isn't over before they let go
     void editName(const juce::String& s);        // what the hand is on, for the step's name (the window, as it turns something)
     void editStep(const juce::String& s);        // .. several settings in one hand (a mix pasted): the whole step is called so (28 Dec 2026)

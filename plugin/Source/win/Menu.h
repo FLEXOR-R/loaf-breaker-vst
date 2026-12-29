@@ -39,6 +39,7 @@ public:
     juce::Rectangle<int> line(int i) const;   // where a line is, in its root (tests; -1 - i: a button on top)
     int lit() const;
     int size() const;
+    juce::String textOf(int i) const;         // (tests)
     void paint(juce::Graphics&) override {}
     void parentSizeChanged() override;
     void parentHierarchyChanged() override;   // (its window shut under it: gone too)

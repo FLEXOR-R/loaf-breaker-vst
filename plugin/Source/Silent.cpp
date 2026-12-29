@@ -884,6 +884,13 @@ void LoafBreakerProcessor::histSay(const juce::String& s)
     std::swap(histView, v);
 }
 
+// (29 Dec 2026) what UNDO would take back one after the other, or REDO do again: the list under their right click
+juce::StringArray LoafBreakerProcessor::histNames(bool undo, int most)
+{
+    const juce::ScopedLock hl(histLock);
+    return hist.names(undo, most);
+}
+
 bool LoafBreakerProcessor::histIfNew(uint32_t& serial, HistView& out)
 {
     const juce::SpinLock::ScopedLockType sl(dataLock);

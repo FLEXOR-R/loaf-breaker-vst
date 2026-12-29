@@ -123,6 +123,9 @@ public:
     static bool readText(const juce::String& text, LibSound& out, juce::String& said);   // (its letters alone)
     bool fromText(const juce::String& text, LibSound& out, juce::String& said);          // (and the core knows it)
 
+    // one of its files (.lbkick, .lbdrum, .lbpattern), wherever it is, nothing kept: what is dropped on the window, before it is asked where it goes (29 Dec 2026)
+    bool fromFile(const juce::File& f, LibSound& out, juce::String& said);
+
     uint32_t tag() const override { return fourLetters('L', 'B', 'N', '1'); }
     juce::MemoryBlock save() override;
     void load(const juce::MemoryBlock& b) override;

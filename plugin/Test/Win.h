@@ -59,6 +59,7 @@ struct Rig
     bool until(double ms, const std::function<bool()>& f);         // (f on the message thread)
     void block();                        // one block, at once
     void show(juce::Component& part, int w, int h, float zoom = 1.0f);   // alone in the window, the help line under it; its size in its own units
+    void drive(juce::Component* other);  // the hands, the keys and the pictures are another window's from now: the plugin's own editor (null: this one again)
     void skin(int i);                    // 0 LOAF LORD, 1 BLOOD, 2 TOXIC, 3 ICE, 5 PAPER (the user's own setting put back at the end)
 
     // the hands: places in the component's own coordinates; `mods` SHIFT and the like
@@ -84,6 +85,8 @@ struct Rig
 private:
     struct Window;
     std::unique_ptr<Window> w;
+    juce::Component* other = nullptr;
+    juce::Component& front();
     void mouse(juce::Point<float> inWindow, int buttons, int mods);
     juce::Point<float> place(juce::Component&, juce::Point<float>);
     juce::File dir;

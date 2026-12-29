@@ -614,6 +614,7 @@ void SheetView::lay()
             const juce::Rectangle<int> z(x, y + 1, w, q.lines.empty() ? H - y - 7 : fold.dial - 1);   // (BREAK STEPS: the whole of its column)
             k->hole = z.withTrimmedRight(2);
             if (k->tile != nullptr) k->tile->setBounds(z.withTrimmedRight(2));
+            else if (k->pic != nullptr && q.lines.empty() && ! headed) { k->pic->getProperties().set("band", y + 1); k->pic->setBounds(z.withTop(0).withTrimmedRight(2)); }   // (its two buttons are beside the title)
             else if (k->pic != nullptr) k->pic->setBounds(z.withTrimmedRight(2));
             if (headed) {
                 if (q.head.kind == Set::Dial) k->head->setBounds(x - 2, y, w + 2, fold.dial); else k->head->setBounds(x - 4, y + (fold.dial - 24) / 2, w + 6, 24);
