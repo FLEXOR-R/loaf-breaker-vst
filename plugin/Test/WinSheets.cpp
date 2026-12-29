@@ -342,6 +342,19 @@ void said(Rig& r, SheetView& v)
         msg([&] { nm = r.x.val(k1, 0); });
         if (nm == "EMPTY" || ! met.insert(nm).second) continue;
         all(true);
+        // its columns by what is in them: COMP's are its bands', another's MORE and MOVES, and no setting stands there twice
+        msg([&] { r.go.h = hand(Hand::Out, 0, "FX 1"); v.show(r.go.h); });
+        r.show(v, 1140, 260);
+        r.run(120.0);
+        juce::StringArray t, twice;
+        msg([&] {
+            for (auto* c : v.getChildren()) if (c->getName() == "title" && c->isVisible() && c->getY() > 0) t.add(dynamic_cast<Touch*>(c)->help.name);
+            for (int k = 0; k < 4; ++k) if (auto* q = v.find(ad(3, 2, 0, 3), k); q != nullptr && q->isVisible() && nm != "COMP") twice.add(r.x.name(ad(3, 2, 0, 3), k));
+        });
+        const bool comp = nm == "COMP";
+        check(t.contains("LOW BAND") == comp && t.contains("MID BAND") == comp && t.contains("HIGH BAND") == comp && t.contains("MOVES") != comp && twice.isEmpty(), nm + "'s columns: " + t.joinIntoString(", ") + "; there twice: " + twice.joinIntoString(", "));
+        if (nm != "COMP") { if (nm == "DRIVE") r.png("out_drive_open"); continue; }
+        r.png("out_comp_bands");
     }
     msg([&] { r.x.setEffect(o1, 0); });
     check(before > 170 && met.size() >= 13, "settings read: " + juce::String(before) + ", then those of " + juce::String((int) met.size()) + " effects, " + juce::String(n - before));

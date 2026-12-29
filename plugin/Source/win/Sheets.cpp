@@ -6,6 +6,7 @@ namespace win
 static XModel::Ad slotKey(XModel::Ad s) { s.kind |= 0x80; s.c = 0; return s; }
 static bool same(XModel::Ad a, XModel::Ad b) { return XModel::adKey(a) == XModel::adKey(b); }
 static bool isSlot(const Column& q) { return q.slot.kind != 0; }
+static bool inSlot(XModel::Ad a) { return (a.kind == 1 && (a.a == 13 || a.a == 14)) || (a.kind == 3 && a.a == 2 && a.b < 4); }   // (a setting of an effect: its page is c)
 
 // ---- what a sheet turns beside the core's knobs ----
 namespace
@@ -578,6 +579,7 @@ void SheetView::resized()
 // a setting that isn't there now (a slot without an effect, TAIL's by its MODE, TRIM) leaves no hole
 bool SheetView::shows(const Set& s, bool slot) const
 {
+    if (inSlot(s.a) && s.a.c == 3 && c.x.val(slotKey(s.a), 0) != "COMP") return false;   // (the core reads a page an effect hasn't as its first one: DRIVE's GAIN stood under HIGH BAND too)
     return s.kind >= Set::Button || s.k >= 4 || c.x.state(s.a, s.k) < 3 || (! slot && (c.x.name(s.a, s.k).isNotEmpty() || c.x.val(s.a, s.k).isNotEmpty()));
 }
 void SheetView::lay()
@@ -705,6 +707,12 @@ void SheetView::count()
             k->square->setVisible(! none);
             k->title->room = ! none;
         } else if (q.fn >= 0) k->square->set(c.x.heard(q.fn), true);
+        else if (! q.lines.empty() && inSlot(q.lines[0].a) && q.lines[0].a.c > 0) {   // (29 Dec 2026: COMP's three pages are its bands'; the other effects have two, EMPTY none)
+            const auto e = c.x.val(slotKey(q.lines[0].a), 0);
+            const int page = q.lines[0].a.c;
+            if (e == "COMP") t = page == 1 ? "LOW BAND" : page == 2 ? "MID BAND" : "HIGH BAND";
+            else if (page == 3 || e == "EMPTY") t = {};
+        }
         if (juce::String(q.pic) == "HARM") {
             juce::String s = "OFF";
             double most = 0.0;
