@@ -136,6 +136,7 @@ struct Player : Whole                    // .. and what a hand does in it, by th
         if (q == nullptr) return;
         juce::Rectangle<int> at;
         auto* ch = dynamic_cast<Choice*>(q);
+        r.until(3000.0, [&] { return q->v == nullptr || q->v->list() != nullptr; });   // (its values are there: GitHub's Windows, 29 Dec 2026, BASE clicked before they were)
         msg([&] { if (const auto* l = q->v->list(); l != nullptr && ch != nullptr) if (const int i = l->indexOf(word); i >= 0) at = ch->cell(i); });
         if (! at.isEmpty()) { Whole::click(*q, at); return; }
         Whole::click(q);
