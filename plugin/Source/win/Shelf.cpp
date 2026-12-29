@@ -86,7 +86,7 @@ void Shelf::Cell::is(const Thing& q, Style y, int i, Role r)
     if (c.help.shows(*this)) tell();
     repaint();
 }
-uint32_t Shelf::Cell::looks() const { return (s.inHand(t) ? 1u : 0u) | (s.waits(t) ? 2u : 0u) | (s.againstFm1 ? 4u : 0u) | (s.list->cursor == index && s.list->hasKeyboardFocus(false) ? 8u : 0u) | (t.kind == Thing::Kit ? s.kitUse(t.n) << 4 : 0u) | wave::stamp() << 8; }
+uint32_t Shelf::Cell::looks() const { return (s.inHand(t) ? 1u : 0u) | (s.waits(t) ? 2u : 0u) | (s.againstFm1 && (s.against.known || s.fm1) ? 4u : 0u) | (s.list->cursor == index && s.list->hasKeyboardFocus(false) ? 8u : 0u) | (t.kind == Thing::Kit ? s.kitUse(t.n) << 4 : 0u) | wave::stamp() << 8; }
 void Shelf::Cell::again() { if (const auto f = looks(); f != face) { face = f; repaint(); } }
 std::shared_ptr<const P::Pic> Shelf::Cell::picture(int j) const
 {
@@ -173,7 +173,7 @@ juce::Image Shelf::Cell::ghost(float scale)
     return im;
 }
 const uint8_t* Shelf::Cell::steps() const { return t.kind == Thing::Pattern ? c.x.pats[t.n & 63] : t.kind == Thing::Kept && t.e != nullptr && t.e->kind == LibSound::Pattern ? t.e->look : nullptr; }
-bool Shelf::Cell::quiet() const { return s.againstFm1 && t.kind == Thing::Kick && t.fm1 == 0; }
+bool Shelf::Cell::quiet() const { return s.againstFm1 && (s.against.known || s.fm1) && t.kind == Thing::Kick && t.fm1 == 0; }
 
 void Shelf::Cell::paint(juce::Graphics& g)
 {

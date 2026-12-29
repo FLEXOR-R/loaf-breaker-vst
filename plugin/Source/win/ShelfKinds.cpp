@@ -125,7 +125,7 @@ void Shelf::told(const XModel::Moved& m)
 }
 void Shelf::changeListenerCallback(juce::ChangeBroadcaster* from)
 {
-    if (from == c.proc.fm1State.get()) { if (at == Kicks || at == Pats) fill(true); return; }
+    if (from == c.proc.fm1State.get()) { compared(); if (at == Kicks || at == Pats) fill(true); return; }
     auto& l = *c.proc.library;
     const auto serial = l.list()->serial;
     if (serial != libSeen) { libSeen = serial; if (at == Kits || at == DrumLib) readDrums(); head(); fill(true); }   // (one just taken: before its step of UNDO is made)
@@ -155,10 +155,18 @@ juce::String Shelf::kickName(int k) const { return kickNames[k].isNotEmpty() ? k
 uint8_t Shelf::markOf(int kind, int i) const
 {
     if (fm1) return (uint8_t) juce::jmax(0, fm1(kind, i));
-    const auto& n = c.proc.fm1State->now();
-    for (auto& q : n.here) if (q.kind == kind && q.i == i) return 1;
-    for (auto& q : n.there) if (q.kind == kind && q.i == i) return 2;
+    for (auto& q : against.here) if (q.kind == kind && q.i == i) return 1;
+    for (auto& q : against.there) if (q.kind == kind && q.i == i) return 2;
     return 0;
+}
+// what is known of both sides stays said while it is sent, asked, read again (29 Dec 2026: while the FM-1 waited for SEL its state had no list, and the whole wall
+// went grey: the twenty the same, the two that were going too). Never compared, or not there: nothing is said the same
+void Shelf::compared()
+{
+    using A = Fm1State::At;
+    const auto& n = c.proc.fm1State->now();
+    if (n.at == A::Same || n.at == A::Here || n.at == A::Moved || n.at == A::Both || n.at == A::Done) against = { true, n.here, n.there };
+    else if (n.at != A::Sending && n.at != A::Press && n.at != A::Restart && n.at != A::Reading && n.at != A::Live && n.at != A::Failed) against = {};
 }
 void Shelf::readDrums()
 {

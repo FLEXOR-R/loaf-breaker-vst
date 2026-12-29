@@ -5,6 +5,7 @@
 #pragma once
 #include "Controls.h"
 #include "Wave.h"
+#include "../Fm1State.h"
 #include "../Library.h"
 
 namespace win
@@ -72,6 +73,7 @@ public:
     bool againstFm1 = false;                         // the FM-1's page is open: what is the same is quiet
 
     // (tests)
+    bool comparing() const { return against.known || fm1 != nullptr; }   // (both sides known: what is quiet is the same)
     int things() const;
     const Thing* thing(int i) const;                 // in the list's order, whatever is in sight
     juce::Rectangle<int> place(int i) const;         // in the Shelf, where it is now (it may be out of sight)
@@ -148,6 +150,8 @@ private:
     juce::String kickName(int k) const;
     int drum() const { return hand.kind == Hand::Drum ? juce::jlimit(1, 3, hand.n) : 1; }
     uint8_t markOf(int kind, int i) const;
+    void compared();
+    struct { bool known = false; std::vector<Fm1State::Item> here, there; } against;   // the FM-1 beside this project, as last known
     void readKicks();
     void readDrums();
     std::shared_ptr<const LoafBreakerProcessor::Pic> hitPic(int i) const;   // FROM A BREAK's, 1..4 (null: not there yet)

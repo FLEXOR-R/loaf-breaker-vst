@@ -211,7 +211,7 @@ juce::Rectangle<int> Fm1Panel::Stage::machineAt(float& k) const
     const float h = (float) getHeight();
     k = juce::jmin((h - 12.0f) / 640.0f, getWidth() < 640 ? 0.12f : getWidth() > 930 ? 0.26f : 0.18f);
     const int w = juce::roundToInt(1000.0f * k), m = juce::roundToInt(640.0f * k);
-    return { xOf(2) - 10 - w, juce::roundToInt((h - (float) m) * 0.5f) + (h < 200.0f ? 8 : 0), w, m };
+    return { xOf(2) - 10 - w, juce::jmax(h < 200.0f ? 0 : 28, juce::roundToInt((h - (float) m) * 0.5f) + (h < 200.0f ? 8 : 0)), w, m };   // (under its title: PRESS SEL ON IT, NOW ran into it, 29 Dec 2026)
 }
 void Fm1Panel::Stage::resized()
 {
