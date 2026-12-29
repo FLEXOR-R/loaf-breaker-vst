@@ -243,6 +243,7 @@ double Rig::cpu() const
    #endif
     return -1.0;
 }
+static bool looksAtAll() { static const bool on = juce::SystemStats::getEnvironmentVariable("LBWIN_EYES", {}).isNotEmpty(); return on; }
 juce::File Rig::png(const juce::String& name, float scale)
 {
     if (dir == juce::File()) return {};
@@ -252,6 +253,7 @@ juce::File Rig::png(const juce::String& name, float scale)
         win::paintCount = nullptr;
         const auto i = front().createComponentSnapshot(front().getLocalBounds(), true, scale);
         win::paintCount = keep;
+        if (looksAtAll()) look(front(), name);
         f.deleteFile();
         if (juce::FileOutputStream o(f); o.openedOk()) juce::PNGImageFormat().writeImageToStream(i, o);
     });
@@ -278,6 +280,7 @@ int main(int argc, char** argv)
                 std::printf("%s: %d ok, %d FAIL, %.1f s\n", t->name, oks - o0, fails - f0, (nowMs() - t0) / 1000.0);
                 out |= r != 0 || fails > f0 ? 1 : 0;
             }
+        if (looksAtAll()) for (auto& [k, q] : faults()) std::printf("EYES: %s, at %s, %d times\n", q.what.toRawUTF8(), q.where.toRawUTF8(), q.n);
         std::printf("lbwin: %d ok, %d FAIL\n", oks, fails);
         return out;
     });
