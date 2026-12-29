@@ -370,7 +370,7 @@ MenuAsk MainMenu::items(Main& m)
         { .text = "SAVE AS ..", .act = at([](Main& w) { w.choose("SAVE THE PROJECT", "*.lbpreset", true, [q = juce::Component::SafePointer<Main>(&w)](juce::File f) {
               juce::MemoryBlock b;
               if (q == nullptr) return;
-              f = f.withFileExtension("lbpreset");
+              f = ui::savedAs(f, "lbpreset");
               q->proc.getStateInformation(b);
               const bool ok = f.replaceWithData(b.getData(), b.getSize());
               q->say(ok ? "SAVED: " + f.getFileNameWithoutExtension() : "THE DISK REFUSED IT: NOTHING IS SAVED", ok ? Tone::Good : Tone::Bad); }); }) },
@@ -379,7 +379,7 @@ MenuAsk MainMenu::items(Main& m)
               juce::String said;
               if (! w.proc.exportFm1(b, said)) { w.say(said.isNotEmpty() ? said : "IT COULDN'T BE MADE", Tone::Bad); return; }
               w.choose("SAVE FOR THE FM-1", "*.bak", true, [q = juce::Component::SafePointer<Main>(&w), b](juce::File f) {
-                  f = f.withFileExtension("bak");
+                  f = ui::savedAs(f, "bak");
                   const bool ok = f.replaceWithData(b.getData(), b.getSize());
                   if (q != nullptr) q->say(ok ? "SAVED: " + f.getFileName() : "THE DISK REFUSED IT: NOTHING IS SAVED", ok ? Tone::Good : Tone::Bad); }); }), .rule = true },
         { .text = "OPEN AN FM-1'S .BAK ..", .act = at([](Main& w) { w.choose("AN FM-1'S COPY", "*.bak", false, [q = juce::Component::SafePointer<Main>(&w)](juce::File f) { if (q != nullptr) q->backupIn(f); }); }) } }));

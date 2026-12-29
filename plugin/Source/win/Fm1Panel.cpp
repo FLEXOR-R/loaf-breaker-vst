@@ -95,6 +95,7 @@ Fm1Panel::Fm1Panel(Ctx& cc) : c(cc), board(cc, *this, LoafBreakerProcessor::PcHi
     });
     bHear->words = juce::StringArray { "HEAR IT AS THE FM-1 WILL", "HEAR IT AS IT WILL BE", "AS ON THE FM-1" };
     bRead = &board.add<Button>("READ AGAIN", [this] { if (bak != nullptr) { closeBackup(); return; } sure = false; c.proc.desk.read(); });
+    bRead->setName("READ AGAIN");                             // (its words change: READ IT before the first reading)
     table = std::make_unique<Table>(c, *this);
     its = std::make_unique<Its>(c, *this);
     stage = std::make_unique<Stage>(c, *this);
@@ -231,7 +232,7 @@ void Fm1Panel::tell()
     const bool busy = c.proc.desk.busy();
     const bool absent = n.at == At::None || n.at == At::Held || n.at == At::Other || n.at == At::Old;
     const bool of = bak != nullptr;
-    bRead->words = of ? juce::StringArray { "CLOSE THE BACKUP", "CLOSE IT" } : juce::StringArray { "READ AGAIN" };
+    bRead->words = of ? juce::StringArray { "CLOSE THE BACKUP", "CLOSE IT" } : n.at == At::There ? juce::StringArray { "READ IT" } : juce::StringArray { "READ AGAIN" };
     bRead->help = of ? Help { "CLOSE THE BACKUP", "The FM-1 itself again, beside this project.", {}, {}, {} } : Help { "READ AGAIN", "What the FM-1 has now, over USB: ten seconds, and nothing changes on it. A copy of it is kept, dated.", {}, {}, {} };
     bRead->nothing(busy ? "WAIT FOR THE END OF IT" : of ? juce::String() : absent ? n.word : n.at == At::Live ? "LIVE IS ON: OFF FIRST" : n.at == At::Controller ? "IT PLAYS THIS WINDOW: STOP THAT FIRST" : juce::String());
     stage->tell();
@@ -439,10 +440,10 @@ void Fm1Panel::saveBackup()
     chooser = std::make_unique<juce::FileChooser>("Save an FM-1 backup", juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("LOAF BREAKER.bak"), "*.bak");
     chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
         [me = juce::Component::SafePointer<Fm1Panel>(this), img, gone](const juce::FileChooser& fc) {
-            const auto f = fc.getResult();
+            const auto f = ui::savedAs(fc.getResult(), "bak");
             if (me == nullptr || f == juce::File()) return;
-            const bool ok = f.withFileExtension("bak").replaceWithData(img->getData(), img->getSize());
-            me->c.go.say(ok ? "Saved: " + f.getFileNameWithoutExtension() + ".bak" + (gone.isEmpty() ? juce::String() : ". " + gone[0] + ".") : "It could not be written there.", ok ? Tone::Good : Tone::Bad);
+            const bool ok = f.replaceWithData(img->getData(), img->getSize());
+            me->c.go.say(ok ? "Saved: " + f.getFileName() + (gone.isEmpty() ? juce::String() : ". " + gone[0] + ".") : "It could not be written there.", ok ? Tone::Good : Tone::Bad);
         });
 }
 int Fm1Panel::screens() const { return mine->shownScreens(); }

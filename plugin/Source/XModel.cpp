@@ -108,6 +108,12 @@ void XModel::poll()
     if (w & P::PcFns) on(P::PcFns, proc.fnsIfNew(S(P::PcFns), fns));
     if (w & P::PcShaper) on(P::PcShaper, proc.shaperIfNew(S(P::PcShaper), shaper));
     if (w & P::PcWave) on(P::PcWave, proc.waveIfNew(S(P::PcWave), wave));
+    if (heardBrk.isEmpty() || ! (w & P::PcWave) || heardWave != wave.serial || ! beat.playing) {
+        heardWave = wave.serial;
+        const juce::String now(m.brk);
+        on(P::PcModel | P::PcSeq, now != heardBrk);
+        heardBrk = now;
+    }
     if (w & P::PcKey) on(P::PcKey, proc.keyKnobsIfNew(S(P::PcKey), key));
     if (w & P::PcHist) on(P::PcHist, proc.histIfNew(S(P::PcHist), hist));
     for (int i = 0; i < 3; ++i) if (const uint32_t p = P::PcEq << i; w & p) on(p, proc.eqIfNew(i, S(p), eq[i]));

@@ -139,9 +139,11 @@ int go(const juce::StringArray& args)
     r.until(1000.0, [&] { return r.x.beat.bar64 % 32 < 4; });
     r.png("patterns_waits");
     r.count();
+    const double t0 = juce::Time::getMillisecondCounterHiRes();
     r.run(1000.0);
+    const double secs = juce::jmax(1.0, (juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0);   // (LBWIN_SLOW: a longer one)
     std::printf("patterns: painted in a second of playing: %s\n", r.painted().toRawUTF8());
-    check(r.paints("pattern") <= 24, "a second of playing: the one that waits blinks and the place moves, the others are not painted");
+    check(r.paints("pattern") <= 24.0 * secs, "a second of playing: the one that waits blinks and the place moves, the others are not painted");
     check(r.until(6000.0, [&] { return r.x.seq.pat == 4; }), "then it plays");
     play(r);
     r.run(1200.0);

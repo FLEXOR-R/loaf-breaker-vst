@@ -283,7 +283,7 @@ void SheetHead::look()
         if (t.isEmpty()) t = juce::String(m.kpre);   // (the one it came from)
         if (t.isEmpty()) t = c.proc.library->proposed(LibSound::Kick, memory());
     } else if (h.kind == Hand::Drum) t = juce::String(m.dpre[juce::jlimit(0, 2, h.n - 1)]);
-    else if (h.kind == Hand::Break) t = juce::String(m.brk);
+    else if (h.kind == Hand::Break) t = c.x.heardBrk, repaint();   // (the one whose slices are drawn; the one that waits: beside it)
     else if (h.kind == Hand::BrkSeq) {
         t = juce::String(c.x.bseq.name);
         if (auto* b = dynamic_cast<Button*>(part("heard"))) b->on(! c.x.bseq.off);
@@ -348,6 +348,7 @@ void SheetHead::paint(juce::Graphics& g)
     auto z = juce::Rectangle<float>((float) name->getRight() + 10.0f, 0.0f, x1 - (float) name->getRight() - 20.0f, r.getHeight());
     juce::String s = said;
     if (h.kind == Hand::BrkSeq) s = c.x.bseq.at == 0 ? "NOTHING CUTS THE BREAK" : c.x.bseq.off ? "NOT HEARD: YOUR BREAK STEPS ARE" : "IT IS HEARD; YOUR BREAK STEPS WAIT";
+    if (h.kind == Hand::Break && c.x.nextBrk().isNotEmpty()) s = "NEXT: " + c.x.nextBrk();
     if (h.kind == Hand::Break && s.isEmpty() && c.x.page[3].nsl > 0) s = "CUT IN " + juce::String((int) c.x.page[3].nsl) + " SLICES";
     if (s.isEmpty()) return;
     const auto brief = saidOf + ": " + was + ", NOW " + s.fromLastOccurrenceOf("NOW ", false, false);

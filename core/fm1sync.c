@@ -1042,38 +1042,44 @@ static const char *sy_kick_name(const sy_kick_t *c, uint32_t n)
 
 /* (25 Dec 2026, the new LOAF BREAKER) a kick in words: one that MAKE made, its BASE and its DIRT, each read back from the settings MAKE's lists
  * write (make2.c; one turned by hand since: OWN), else the built-in it came from, as before. st: where each of its stores is, in make2.c's
- * order (MS_KICK ..). A new FM-1's KICK 12-20 are made ones: their save names the built-in under them */
-static uint32_t sy_half(const uint8_t *const *st, uint32_t h)   /* h 0 the BASE, 1 the DIRT: 1 + its place in the list, 0 none of them */
+ * order (MS_KICK ..). A new FM-1's KICK 12-20 are made ones: their save names the built-in under them.
+ * (29 Dec 2026, FLEXOR's pictures: TERROR + HEAVY, its END and its DRIVE turned, was TERROR + OWN with HEAVY lit, its HIT too: ROTTERDAM, the
+ * built-in under it.) A few settings turned by hand, it keeps its name: off, how many of the half's own may differ */
+#define SY_NEAR 3u
+static uint32_t sy_half(const uint8_t *const *st, uint32_t h, uint32_t off)   /* h 0 the BASE, 1 the DIRT: 1 + its place in the list, 0 none of them */
 {
+    uint32_t best = 0, least = off + 1u;
     const uint8_t *t = h ? MK_DIRT : MK_BASE;
     const uint16_t *at = h ? MK_DIRT_AT : MK_BASE_AT;
     uint32_t n, f, lo = h ? MKB_N : 0u, hi = h ? MK_N : MKB_N;
     for (n = 0; n < MK_NB(h); n++) {
         int16_t want[MK_N];
+        uint32_t bad = 0;
         for (f = lo; f < hi; f++)
             want[f] = MK[f].st & MK_MID ? 50 : 0;
         for (f = at[n]; f < at[n + 1u]; f += 2u)
             want[t[f]] = (int8_t)t[f + 1u];
-        for (f = lo; f < hi; f++) {
+        for (f = lo; f < hi && bad < least; f++) {
             const uint8_t *p = st[MK[f].st & 15u] + MK[f].off;
             if ((f == MKB_RBST || f == MKB_RBCV) && !st[MS_BASS][1])
                 continue;                /* (REV BASS OFF: its START and its CURVE where they rest) */
             if (MK[f].st & MK_F) {
                 float v, w = (float)want[f] * 0.01f;
                 memcpy(&v, p, 4);
-                if (v - w > 0.003f || w - v > 0.003f)
-                    break;
-            } else if (*p != (uint8_t)want[f])
-                break;
+                bad += v - w > 0.003f || w - v > 0.003f;
+            } else
+                bad += *p != (uint8_t)want[f];
         }
-        if (f == hi)
-            return n + 1u;
+        if (bad < least)
+            best = n + 1u, least = bad;
     }
-    return 0;
+    return best;
 }
 static void sy_kick_words(const uint8_t *const *st, const char *built, char *o, uint32_t cap)
 {
-    uint32_t b = sy_half(st, 0u), d = sy_half(st, 1u);
+    uint32_t b = sy_half(st, 0u, 0u), d = sy_half(st, 1u, 0u), nb = b ? b : sy_half(st, 0u, SY_NEAR), nd = d ? d : sy_half(st, 1u, SY_NEAR);
+    if (b || d > 1u || (nb && nd > 1u))  /* (made for sure, or near one on both sides) */
+        b = nb, d = nd;
     const kick_src_t *q = (const kick_src_t *)(const void *)st[MS_SRC];
     if (b || d > 1u)                     /* (a DIRT at CLEAN by itself: any kick with none) */
         snprintf(o, cap, "%s + %s", b ? MK_BASE_NAME[b - 1u] : "OWN", d ? MK_DIRT_NAME[d - 1u] : "OWN");
@@ -1336,6 +1342,11 @@ int lb_fm1_list(const uint8_t *img, uint32_t n, lb_list_t *o)
         o->trk[i] = (uint8_t)(sy_trk_get(side, i, &c) ? sy_trk_len(&c) : 0);
     }
     return 0;
+}
+
+int lb_fm1_owns(const uint8_t *img, uint32_t n)
+{
+    return sy_parse(img, n) ? 0 : (sy_sc(1) != 0) | (sy_s2pbp(1) != 0) << 1;
 }
 
 /* VST -> FM-1: the picks written into an FM-1 backup (fetched just before), the rest of it as it was: the new image

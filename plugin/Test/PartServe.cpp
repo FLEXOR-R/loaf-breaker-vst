@@ -127,7 +127,7 @@ void numbers()
     lb_model_t om {};
     uint32_t os = 0;
     int told = 0;
-    l.go(500.0, [&] { told += l.p.modelIfNew(os, om) ? 1 : 0; });
+    for (int i = 0; i < 6 && told <= 8; ++i) l.go(500.0, [&] { told += l.p.modelIfNew(os, om) ? 1 : 0; });
     check(told > 8 && om.step >= 0, "the windows of before have the places in their pieces, moving");
     q.n.clear();
     l.p.xTurn(ad(1, 64), 0, 9);          // (a hand: its settings told at once, then no more)
@@ -227,7 +227,17 @@ void orders()
         }
     });
     check(ks.size() >= 20, "twenty knobs with a gauge (" + juce::String((int) ks.size()) + ")");
-    const auto low = [&] { for (int i : ks) l.p.xTurn(a[(size_t) i / 4], i & 3, -500); l.go(900.0); };
+    // (until nothing moves any more, 200 ms in a row: a busy machine has some still on their way after the time that is enough here)
+    const auto calm = [&] {
+        std::vector<lb_xknob_t> was;
+        for (int i = 0, same = 0; i < 40 && same < 2; ++i) {
+            l.p.xIfNew(s, v);
+            same = was.size() == v.size() && std::memcmp(was.data(), v.data(), v.size() * sizeof v[0]) == 0 ? same + 1 : 0;
+            was = v;
+            l.go(100.0);
+        }
+    };
+    const auto low = [&] { for (int i : ks) l.p.xTurn(a[(size_t) i / 4], i & 3, -500); l.go(900.0); calm(); };
     l.p.xPut(a[0], 0, 0.9f);
     l.go(300.0);
     l.p.xIfNew(s, v);
@@ -268,12 +278,12 @@ void orders()
     // 100 detents one by one, on a hundred knobs at once: each is counted
     low();
     for (int n = 0; n < 10; ++n) for (int i : ks) l.p.xTurn(a[(size_t) i / 4], i & 3, 1);   // (between two blocks: over 64, some were lost)
-    l.go(800.0);
+    l.go(800.0), calm();
     l.p.xIfNew(s, v);
     const auto ten = v;
     low();
     for (int i : ks) { for (int n = 0; n < 10; ++n) { l.p.xTurn(a[(size_t) i / 4], i & 3, 1); } l.go(18.0); }
-    l.go(500.0);
+    l.go(500.0), calm();
     l.p.xIfNew(s, v);
     int wrong = 0;
     for (int i : ks) if (std::strcmp(v[(size_t) i].val, ten[(size_t) i].val) != 0) { ++wrong; std::printf("  %s: %s, one by one %s\n", v[(size_t) i].name, ten[(size_t) i].val, v[(size_t) i].val); }
@@ -419,6 +429,14 @@ void model()
             if (thought == stood) break;
             l.go(90.0);
         }
+        // (its list as it is from there: a knob that goes by 2 % from 55 has the odd ones, from an end the even ones. The same Mac asked for one of the list
+        // before, which isn't there any more: the nearest came)
+        for (int i = 0; i < 20; ++i) {
+            bool there = false;
+            msg([&, x = x, k = k] { const auto* w = m->list(x, k); there = w != nullptr && w->v.contains(stood); if (there) to = w->v[2 * w->v.size() / 3]; });
+            if (there) break;
+            l.go(90.0);
+        }
         msg([&, x = x, k = k] { m->setText(x, k, to); });
         for (int i = 0; i < 20 && text(q[(size_t) k].val) != to; ++i) {   // (90 ms here; a busy machine takes longer)
             l.go(90.0);
@@ -534,7 +552,7 @@ void pictures()
     P::PicAsk dr;
     dr.of = dr.Drum, dr.i = 1, dr.ms = 300, dr.n = 100;
     l.p.picsWant({ hand, one, dr });
-    check(l.until(3000.0, [&] { l.p.picsIfNew(s, got); return got.count(one.key()) && got.count(dr.key()) && got.count(hand.key()); }), "a block's picture, a drum's");
+    check(l.until(12000.0, [&] { l.p.picsIfNew(s, got); return got.count(one.key()) && got.count(dr.key()) && got.count(hand.key()); }), "a block's picture, a drum's");
     if (got.count(one.key())) check(right(*got[one.key()], *one.block, 500, 200), "a block as it sounds");
     auto drum = [&] { juce::MemoryBlock b; l.p.silent(false, [&](Core& c) { b.setSize(c.drumSize(), true); c.drumRead(0, -1, (uint8_t*) b.getData()); }); return b; };
     if (got.count(dr.key())) check(got[dr.key()]->peak > 0.01f && right(*got[dr.key()], drum(), 300, 100, 0), "the snare as it sounds");

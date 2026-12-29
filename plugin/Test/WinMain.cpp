@@ -145,6 +145,13 @@ static void inFront(juce::Component& k)
     }();
     juce::ignoreUnused(once);
     if (auto* peer = k.getPeer()) {
+        // its own mouse is deaf to it: one that moves by itself has no button down, and lets go of what the check holds
+        static Class deaf = nullptr;
+        if (Class k2 = object_getClass((id) peer->getNativeHandle()); k2 != deaf) {
+            deaf = k2;
+            for (auto* n : { "mouseMoved:", "mouseEntered:", "mouseExited:", "mouseDragged:", "mouseDown:", "mouseUp:", "flagsChanged:" })
+                class_replaceMethod(k2, sel_registerName(n), (IMP) +[](id, SEL, id) {}, "v@:@");
+        }
         const id window = ((id (*)(id, SEL)) objc_msgSend)((id) peer->getNativeHandle(), sel_registerName("window"));
         frontNumber = ((long (*)(id, SEL)) objc_msgSend)(window, sel_registerName("windowNumber"));
     }
@@ -246,6 +253,7 @@ double Rig::cpu() const
 static bool looksAtAll() { static const bool on = juce::SystemStats::getEnvironmentVariable("LBWIN_EYES", {}).isNotEmpty(); return on; }
 juce::File Rig::png(const juce::String& name, float scale)
 {
+    if (const char* e = std::getenv("LBWIN_SCALE")) scale *= juce::jlimit(1.0f, 4.0f, (float) std::atof(e));   // (pictures a person looks at: 2)
     if (dir == juce::File()) return {};
     const auto f = dir.getChildFile(name + ".png");
     msg([&] {

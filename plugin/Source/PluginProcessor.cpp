@@ -105,6 +105,7 @@ bool LoafBreakerProcessor::boot()
     coreMsDone = 0;
     fifoN = 0;
     tailN = tailAt = 0;
+    lateN = lateAt = given = 0;
     clockRunning = false;
     hostWasPlaying = false;
     coreScreenWrites = 0xFFFFFFFFu;
@@ -249,6 +250,9 @@ void LoafBreakerProcessor::coreMs()
     if (frame) core.eyes(juce::Time::getMillisecondCounterHiRes() - screenAsked.load() < 1000.0 ? 1 : 0);   // (the FM-1's screen: its pictures only while somebody looks)
     core.ms(frame ? 1 : 0);
     coreMsDone++;
+    given = 0;                           // (the core has read what it was given)
+    while (lateAt < lateN && given < ROOM) { core.midiIn(late[(size_t) lateAt++]); ++given; }
+    if (lateAt == lateN) lateAt = lateN = 0;
     if (frame) {                         // the screen and the LEDs, copied when the core drew
         uint32_t w = core.screen(nullptr);
         if (w != coreScreenWrites) {
@@ -309,6 +313,10 @@ void LoafBreakerProcessor::sendMidi(uint32_t pkt)
     const uint32_t b = pkt >> 8 & 0xFFu;
     if (b == 0xF8u) ahead.tick = (uint64_t) ++tickN << 44 | (coreFrames & 0xFFFFFFFFFFFull);
     else if (b >= 0xFAu) { aheadRt++; ahead.stop(); }   // (it starts again, elsewhere: the loop that plays, until the next beat)
+    // (29 Dec 2026) more at once than the FM-1's cable holds, 256 (a DAW's panic: an end for every note of every channel): the rest was lost, a held note's end
+    // with it. It waits for the next millisecond; the clock never does
+    if (b < 0xF8u && (lateN != 0 || given >= ROOM)) { if (lateN < (int) late.size()) late[(size_t) lateN++] = pkt; return; }
+    ++given;
     core.midiIn(pkt);
 }
 
@@ -661,11 +669,9 @@ void LoafBreakerProcessor::block(juce::AudioBuffer<float>& buffer, juce::MidiBuf
     }
     int done = 0;
     auto it = events.cbegin();
-    while (done < n) {
-        // the events due now, to the core; then the samples up to the next one
-        int until = n;
+    const auto due = [&](int at) {       // the events up to there, to the core
         bool begins = false;
-        while (it != events.cend() && (*it).samplePosition <= done) {
+        while (it != events.cend() && (*it).samplePosition <= at) {
             const auto msg = (*it).getMessage();
             const auto* d = msg.getRawData();
             const int len = msg.getRawDataSize();
@@ -682,8 +688,13 @@ void LoafBreakerProcessor::block(juce::AudioBuffer<float>& buffer, juce::MidiBuf
             ++it;
         }
         if (begins) coreMs();            // (its START, its STOP heard now, before its next block)
+    };
+    while (done < n) {
+        // the events due now; then the samples up to the next one
+        int until = n;
+        due(done);
         if (it != events.cend())
-            until = juce::jmax(done + 1, (*it).samplePosition);
+            until = juce::jmin(n, juce::jmax(done + 1, (*it).samplePosition));   // (29 Dec 2026: an event past the end: the sound was written past the DAW's block)
         // (26 Nov 2026, FLEXOR: "compatible avec Ableton et FL Studio": FL Studio, among others, may hand a block longer
         // than prepareToPlay's; the buffers are sized for that one: the samples worked out a prepared block at a time)
         until = juce::jmin(until, done + juce::jmax(16, blockSize.load()));
@@ -726,6 +737,7 @@ void LoafBreakerProcessor::block(juce::AudioBuffer<float>& buffer, juce::MidiBuf
         }
         done = until;
     }
+    due(std::numeric_limits<int>::max());   // (29 Dec 2026: a block of no sample, an event past the end: a note's end was lost and the note held for ever)
     if (dawTo != 1.0f || dawGain != 1.0f) {   // (DAW mode: in and out over 5 ms, no click)
         const float st = (float) (1.0 / (0.005 * hostRate));
         for (int i = 0; i < n; ++i) {
@@ -1160,7 +1172,7 @@ void LoafBreakerProcessor::drainX()
     static constexpr int MOST = 32;      // (turned at once: 60 us)
     const auto until = juce::Time::getHighResolutionTicks() + juce::Time::secondsToHighResolutionTicks(0.00015);
     int done = 0;
-    while (done < xRun.n && juce::Time::getHighResolutionTicks() < until) {
+    for (bool first = true; done < xRun.n && (first || juce::Time::getHighResolutionTicks() < until); first = false) {   // (one at the least, whatever the block has cost)
         XOp& o = xRun.o[(size_t) done];
         if (o.abs == 1) {
             lb_xknob_t at {};

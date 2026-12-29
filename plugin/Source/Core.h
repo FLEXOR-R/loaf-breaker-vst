@@ -69,6 +69,7 @@ public:
     int (*edition)() = nullptr;          // 0 everybody's, 1 FLEXOR's own (core/lbcore.h)
     int (*fm1Import)(const uint8_t* img, uint32_t n, char* report, uint32_t rcap) = nullptr;
     int (*fm1List)(const uint8_t* img, uint32_t n, lb_list_t* o) = nullptr;
+    int (*fm1Owns)(const uint8_t* img, uint32_t n) = nullptr;
     int (*fm1Diff)(const uint8_t* a, uint32_t na, const uint8_t* b, uint32_t nb, lb_diff_t* o) = nullptr;   // what differs between two backups
     uint32_t (*fm1Mix)(const uint8_t* a, uint32_t na, const uint8_t* b, uint32_t nb, uint32_t mask, uint8_t* out, uint32_t cap) = nullptr;
     uint32_t (*fm1Put)(const uint8_t* fm1, uint32_t n, const lb_pick_t* p, int np, uint8_t* out, uint32_t cap, char* rep, uint32_t rcap) = nullptr;
