@@ -303,7 +303,7 @@ void effects(Rig& r, SheetView& v)
     check(r.until(4000.0, [&] { return r.x.val(k3, 0) == "COMP" && r.x.val(k1, 0) == "EMPTY" && r.x.val(s3, 0) == was; }), "COMP carried to the third: " + r.x.val(k1, 0) + ", " + r.x.val(k3, 0) + " " + r.x.val(s3, 0) + " for " + was);
 }
 
-// ---- what is said of each setting: a sentence of its own, not its page's (29 Dec 2026) ----
+// ---- what is said of each setting: a sentence of its own, not its page's; a column's name stays its name (29 Dec 2026) ----
 void said(Rig& r, SheetView& v)
 {
     const auto in = placed();
@@ -349,6 +349,38 @@ void said(Rig& r, SheetView& v)
     for (auto& s : none) lost.add(s);
     check(lost.isEmpty(), juce::String(lost.size()) + " settings without a sentence of their own: " + lost.joinIntoString("; "));
 
+    // a setting that isn't heard, pointed at: the help line says why, its column keeps its name
+    msg([&] { w.hide(); r.go.h = hand(Hand::Kick, 0, "TAIL"); v.show(r.go.h); });
+    r.show(v, 1140, 260);
+    r.run(150.0);
+    int deaf = 0;
+    for (const auto key : in) {
+        const Ad a { (uint8_t) (key >> 32), (uint8_t) (key >> 24), (uint8_t) (key >> 16), (uint8_t) (key >> 8) };
+        Control* k = nullptr;
+        msg([&] { k = v.find(a, (int) (key & 0xFF)); if (k != nullptr && (! k->isShowing() || k->v->state() != 1)) k = nullptr; });
+        if (k == nullptr) continue;
+        auto titles = [&] { juce::String s; msg([&] { for (auto* c : v.getChildren()) if (c->getName() == "title" && c->isVisible()) { const auto im = c->createComponentSnapshot(c->getLocalBounds()); juce::int64 q = 0;
+                                for (int y = 0; y < im.getHeight(); ++y) for (int x = 0; x < im.getWidth(); ++x) q = q * 31 + im.getPixelAt(x, y).getARGB(); s << q << " "; } }); return s; };
+        r.move(v, { 1.0f, 255.0f });
+        r.run(30.0);
+        const auto was = titles();
+        r.move(*k, { (float) k->getWidth() * 0.5f, (float) k->getHeight() * 0.5f });
+        r.run(40.0);
+        check(titles() == was, at(a, (int) (key & 0xFF)) + " pointed at changes a column's name");
+        juce::String why, line;
+        msg([&] { why = k->v->why(); line = k->helpNow().why; });
+        check(why.isNotEmpty() && line == why, at(a, (int) (key & 0xFF)) + " isn't heard, and the help line says \"" + line + "\"");
+        if (deaf == 0) {                 // .. and says it with the help switched off
+            bool helped = false;
+            msg([&] { helped = HelpLine::isOn(); r.help.on(false); });
+            r.run(60.0);
+            int inks = 0;
+            msg([&] { const auto im = r.help.createComponentSnapshot(r.help.getLocalBounds()); std::set<juce::uint32> cs; for (int y = 0; y < im.getHeight(); ++y) for (int x = 0; x < im.getWidth(); ++x) cs.insert(im.getPixelAt(x, y).getARGB()); inks = (int) cs.size(); r.help.on(helped); });
+            check(inks > 4, "the help off: why it isn't heard is still said (" + juce::String(inks) + " colours in its line)");
+        }
+        if (++deaf >= 6) break;
+    }
+    check(deaf > 0, "settings not heard were pointed at");
 }
 
 // ---- a mix copied, everything of it moved, pasted: as it was, in one step ----
