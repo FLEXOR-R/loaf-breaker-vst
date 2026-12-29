@@ -76,7 +76,7 @@ juce::String ExchangeView::itemLabel(int i) const
 juce::String ExchangeView::itemName(int deck, int i) const
 {
     if (deck == D_LIB)
-        return i >= 0 && i < (int) lib.size() ? lib[(size_t) i].file.getFileNameWithoutExtension() : juce::String();
+        return i >= 0 && i < (int) lib.size() ? lib[(size_t) i].name() : juce::String();
     return Fm1Desk::name(deck == D_FM1 ? desk.list() : vst, kind, i);
 }
 
@@ -464,8 +464,8 @@ void ExchangeView::mouseDoubleClick(const juce::MouseEvent& e)
         const int i = itemAt(side, e.position);
         if (i < 0 || hearBtn(itemRect(side, i)).contains(e.position)) continue;
         const auto en = lib[(size_t) i];
-        auto* w = new juce::AlertWindow("Rename", en.file.getFileNameWithoutExtension(), juce::MessageBoxIconType::NoIcon);
-        w->addTextEditor("n", en.file.getFileNameWithoutExtension());
+        auto* w = new juce::AlertWindow("Rename", en.name(), juce::MessageBoxIconType::NoIcon);
+        w->addTextEditor("n", en.name());
         w->addButton("OK", 1, juce::KeyPress(juce::KeyPress::returnKey));
         w->addButton("Cancel", 0);
         juce::Component::SafePointer<ExchangeView> self(this);
@@ -473,9 +473,10 @@ void ExchangeView::mouseDoubleClick(const juce::MouseEvent& e)
             if (! self || ! r) return;
             const auto n = juce::File::createLegalFileName(w->getTextEditorContents("n").trim());
             if (n.isEmpty()) return;
-            en.file.moveFileTo(en.file.getSiblingFile(n + (en.folder ? "" : ".lbkick")));
+            const auto why = ui::movedTo(en.file, en.file.getSiblingFile(n + (en.folder ? "" : ".lbkick")));
             self->sel.clear();
             self->scanLib();
+            if (why.isNotEmpty()) self->say(why);
         }), true);
         return;
     }
@@ -507,23 +508,25 @@ void ExchangeView::libMenu(const Entry& en)
     m.showMenuAsync(juce::PopupMenu::Options(), [self, en, dirs](int r) {
         if (! self || ! r) return;
         if (r == 1) {
-            auto* w = new juce::AlertWindow("Rename", en.file.getFileNameWithoutExtension(), juce::MessageBoxIconType::NoIcon);
-            w->addTextEditor("n", en.file.getFileNameWithoutExtension());
+            auto* w = new juce::AlertWindow("Rename", en.name(), juce::MessageBoxIconType::NoIcon);
+            w->addTextEditor("n", en.name());
             w->addButton("OK", 1, juce::KeyPress(juce::KeyPress::returnKey));
             w->addButton("Cancel", 0);
             w->enterModalState(true, juce::ModalCallbackFunction::create([self, w, en](int ok) {
                 if (! self || ! ok) return;
                 const auto n = juce::File::createLegalFileName(w->getTextEditorContents("n").trim());
-                if (n.isNotEmpty()) en.file.moveFileTo(en.file.getSiblingFile(n + (en.folder ? "" : ".lbkick")));
+                const auto why = n.isEmpty() ? juce::String() : ui::movedTo(en.file, en.file.getSiblingFile(n + (en.folder ? "" : ".lbkick")));
                 self->scanLib();
+                if (why.isNotEmpty()) self->say(why);
             }), true);
         } else if (r == 2) {
             if (en.folder) { if (! en.file.deleteFile()) self->say("The folder is not empty."); }
             else en.file.moveToTrash() || en.file.deleteFile();
             self->scanLib();
         } else if (r >= 100) {
-            en.file.moveFileTo(dirs[(size_t) (r - 100)].getChildFile(en.file.getFileName()));
+            const auto why = ui::movedTo(en.file, dirs[(size_t) (r - 100)].getChildFile(en.file.getFileName()));
             self->scanLib();
+            if (why.isNotEmpty()) self->say(why);
         }
     });
 }
@@ -552,6 +555,6 @@ void ExchangeView::apply()
     chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
         [self](const juce::FileChooser& fc) {
             const auto f = fc.getResult();
-            if (self) self->desk.apply(f == juce::File() ? f : f.withFileExtension("bak"));
+            if (self) self->desk.apply(ui::savedAs(f, "bak"));
         });
 }

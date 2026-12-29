@@ -439,10 +439,10 @@ void Fm1Panel::saveBackup()
     chooser = std::make_unique<juce::FileChooser>("Save an FM-1 backup", juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("LOAF BREAKER.bak"), "*.bak");
     chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
         [me = juce::Component::SafePointer<Fm1Panel>(this), img, gone](const juce::FileChooser& fc) {
-            const auto f = fc.getResult();
+            const auto f = ui::savedAs(fc.getResult(), "bak");
             if (me == nullptr || f == juce::File()) return;
-            const bool ok = f.withFileExtension("bak").replaceWithData(img->getData(), img->getSize());
-            me->c.go.say(ok ? "Saved: " + f.getFileNameWithoutExtension() + ".bak" + (gone.isEmpty() ? juce::String() : ". " + gone[0] + ".") : "It could not be written there.", ok ? Tone::Good : Tone::Bad);
+            const bool ok = f.replaceWithData(img->getData(), img->getSize());
+            me->c.go.say(ok ? "Saved: " + f.getFileName() + (gone.isEmpty() ? juce::String() : ". " + gone[0] + ".") : "It could not be written there.", ok ? Tone::Good : Tone::Bad);
         });
 }
 int Fm1Panel::screens() const { return mine->shownScreens(); }

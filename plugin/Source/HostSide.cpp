@@ -691,6 +691,7 @@ void HostSide::settings(Core& c, double ms)
 
 void HostSide::opened(Core& c)
 {
+    unheard = true;                              // (29 Dec 2026: a project put in while the DAW plays, its UNDO, its presets: silent until the DAW's next PLAY. From its next bar)
     if (c.xPut == nullptr || c.fn == nullptr) return;
     set->reset();
     for (int i = 0; i < N; ++i) set->p[(size_t) i]->asked = false;

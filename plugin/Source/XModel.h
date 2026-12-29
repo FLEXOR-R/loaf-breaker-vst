@@ -55,6 +55,9 @@ public:
     void reread(uint32_t pieces);        // told again as they are (a panel that drew an edit before the core said it)
 
     // ---- the pieces, as they were last told ----
+    uint32_t heardWave = 0;
+    juce::String heardBrk;               // the break that is heard: m.brk moves as another is asked for, its wave as that one comes in, at the loop's end
+    juce::String nextBrk() const { return heardBrk != juce::String(m.brk) ? juce::String(m.brk) : juce::String(); }   // the one that waits, "" none
     lb_model_t m {};                     // (the header, the pads' names: its places are the beat's)
     P::Beat beat;
     lb_seq_t seq {};
