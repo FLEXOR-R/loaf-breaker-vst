@@ -474,7 +474,7 @@ int hands(const juce::StringArray& a)
     r.key(esc), r.run(100.0);
     check(w.kindIs(Hand::Kick), "ESC: the kick again");
     // UNDO's right click: the steps
-    { auto* k = w.bar("UNDO"); r.right(*k, { 10.0f, 10.0f }); r.run(100.0); int n = 0; msg([&] { n = Menu::now() != nullptr ? Menu::now()->size() : 0; }); check(n >= 1, "UNDO's right click lists the steps"); w.png("m_undo"); r.key(esc); }
+    { auto* k = w.bar("UNDO"); r.right(*k, { 10.0f, 10.0f }); r.run(100.0); int n = 0; msg([&] { n = Menu::now() != nullptr ? Menu::now()->size() : 0; }); check(n >= 1, "UNDO's right click lists the steps"); w.png("m_undo"); r.key(esc); msg([&] { n = Menu::now() != nullptr; }); check(n == 0, "ESC shuts the list of the steps"); }
     // the tempo typed
     r.key(esc), r.run(80.0);
     w.choose(dynamic_cast<Control*>(w.bar("FROM")), "OWN TEMPO"), r.run(200.0);
@@ -579,9 +579,46 @@ int load(const juce::StringArray& a)
     }
     return 0;
 }
+// a break and a kick taken while it plays, a knob touched before they come: two steps all the same
+int undos(const juce::StringArray& a)
+{
+    Player w(a);
+    auto& r = w.r;
+    auto& x = w.m().ctx().x;
+    auto steps = [&] { juce::StringArray l; msg([&] { l = r.p.histNames(true, 1000); }); return l; };
+    auto undo = [&] { msg([&] { r.p.history(P::HistUndo); }); r.run(900.0); };
+    r.key(juce::KeyPress(juce::KeyPress::spaceKey)), r.run(700.0);
+    w.lane(Player::BREAK);
+    const juce::String brk = x.m.brk;
+    const int n0 = steps().size();
+    w.thing(5);
+    r.run(3500.0);
+    const juce::String other = x.m.brk;
+    check(other != brk, "another break plays: " + other);
+    check(steps().size() == n0 + 1, "a break taken while it plays is a step: " + steps().joinIntoString(", "));
+    undo();
+    r.until(4000.0, [&] { return juce::String(x.m.brk) == brk; });
+    check(juce::String(x.m.brk) == brk, "UNDO: the break of before (" + juce::String(x.m.brk) + ")");
+    w.thing(7), w.value(w.find(XModel::ad(3, 5, 0), 0), 30.0f);
+    r.run(3500.0);
+    check(steps().size() > n0, "a break taken, a knob turned before it came: steps: " + steps().joinIntoString(", "));   // (one when it lands under the hand)
+    while (steps().size() > n0) undo();
+    r.until(4000.0, [&] { return juce::String(x.m.brk) == brk; });
+    check(juce::String(x.m.brk) == brk, "UNDO back there: the break of before (" + juce::String(x.m.brk) + ")");
+    w.lane(Player::KICK);
+    const int k0 = x.m.kslot, n1 = steps().size();
+    w.thing(8);
+    r.run(3500.0);
+    check(x.m.kslot != k0, "another kick in hand");
+    check(steps().size() == n1 + 1, "a kick taken while it plays is a step: " + steps().joinIntoString(", "));
+    undo();
+    check(r.until(4000.0, [&] { return x.m.kslot == k0; }), "UNDO: the kick of before");
+    return 0;
+}
 int gestures(const juce::StringArray& a)
 {
     const int seed = a.size() > 1 ? a[1].getIntValue() : 7, n = a.size() > 2 ? a[2].getIntValue() : 200;
+    const double pace = a.size() > 3 ? a[3].getDoubleValue() : 480.0;   // (a hand's: closer than 450 ms, several are one step)
     Player w(a);
     auto& r = w.r;
     juce::Random rnd(seed);
@@ -609,7 +646,7 @@ int gestures(const juce::StringArray& a)
         const double b0 = nowMs();
         r.block();
         took.push_back(nowMs() - b0);
-        r.run(25.0);
+        r.run(pace);
         if (i % 5 == 4) r.key(juce::KeyPress(juce::KeyPress::escapeKey));
         bool alive = true;
         msg([&] { alive = w.e->main() != nullptr; });
@@ -623,7 +660,9 @@ int gestures(const juce::StringArray& a)
     if (r.until(10.0, [&] { return w.m().ctx().x.beat.playing != 0; })) r.key(juce::KeyPress(juce::KeyPress::spaceKey));
     r.run(1200.0);
     int back = 0;
-    for (; back < 2000; ++back) { int left = 0; msg([&] { left = r.p.histNames(true, 1000).size(); }); if (left <= steps0) break; msg([&] { r.p.history(P::HistUndo); }); const int was = left; r.until(1500.0, [&] { return r.p.histNames(true, 1000).size() < was; }); }
+    for (; back < 2000; ++back) { int left = 0; msg([&] { left = r.p.histNames(true, 1000).size(); }); if (left <= steps0) break;
+        if (std::getenv("LB_SAY")) msg([&] { std::printf("   undo %s: P%d, BRK SEQ %d\n", r.p.histNames(true, 1)[0].toRawUTF8(), (int) w.m().ctx().x.seq.pat + 1, (int) w.m().ctx().x.bseq.cur); });
+        msg([&] { r.p.history(P::HistUndo); }); const int was = left; r.until(1500.0, [&] { return r.p.histNames(true, 1000).size() < was; }); }
     r.run(500.0);
     state(s1);
     uint32_t d = 1;
@@ -636,6 +675,7 @@ int gestures(const juce::StringArray& a)
 static wins::Test tHands { "allhands", hands };
 static wins::Test tNoCore { "allnocore", nocore };
 static wins::Test tLoad { "allload", load };
+static wins::Test tUndos { "allundos", undos };
 static wins::Test tGestures { "allgestures", gestures };
 static wins::Test tSizes { "allsizes", sizes };
 static wins::Test tOpen { "allopen", open };

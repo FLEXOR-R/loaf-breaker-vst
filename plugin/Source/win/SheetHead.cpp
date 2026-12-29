@@ -249,7 +249,7 @@ void SheetHead::changes(const XModel::Moved& m)
         if (k.isNotEmpty() && v.isNotEmpty() && c.x.state(i.s.a, i.s.k) < 3) { ch.push_back({ &i, k, v }); if (! i.row) ++n; }
         k = v;
     }
-    if (ch.empty() || t < quiet) return;
+    if (ch.empty() || (t < quiet && c.proc.handsOn.load() == 0)) return;   // (a hand already on a knob: said)
     if (heardBefore && c.proc.handsOn.load() > 0) before(false);   // (a hand on it: what it does is heard)
     const Ch* one = nullptr;
     for (auto& q : ch) if (q.i->row && (one == nullptr || ! one->i->row)) one = &q;

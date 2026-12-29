@@ -393,6 +393,9 @@ private:
     juce::CriticalSection histLock;      // hist and what follows: the worker, the message thread (after twinLock when both)
     std::vector<uint8_t> stRaw, stPlain, stOut, stA, stB, stC, stD;
     bool histOpen = false, histLate = false, histMade = false;
+    std::atomic<int> askedBreak { -1 };                       // (29 Dec 2026) a break taken by hand: it comes at the loop's end, after its gesture, and is a step of its own
+    std::atomic<double> askedAt { 0.0 };
+    bool breakCame(uint32_t d) const;
     uint32_t histExt = 0;
     double histAt = 0.0;
     StateFull histBefore;
