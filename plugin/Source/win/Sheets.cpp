@@ -655,9 +655,11 @@ void SheetView::lay()
         const int beside = headed || pic ? x1 : x - 4, blocks = juce::jmax(1, (there0 + n - 1) / juce::jmax(1, n));
         int j = 0, xl = whole ? beside : x - 4, wl = whole ? juce::jmin(190, (W - beside - 6) / blocks - 8) : x1 - x + 1;
         bool foldedNow = false;
+        juce::StringArray twice;         // (a KIND can give two addresses the same setting: WOOD's FALL. Once is enough)
         for (auto& r : k->rows) {
             auto* z = r.comp();
-            const bool there = r.k == nullptr || shows(r.s, isSlot(q));
+            bool there = r.k == nullptr || shows(r.s, isSlot(q));
+            if (there && r.k != nullptr && r.s.kind == Set::Line && r.s.k < 4) { const auto n2 = c.x.name(r.s.a, r.s.k) + "\n" + c.x.val(r.s.a, r.s.k); if (c.x.name(r.s.a, r.s.k).isNotEmpty() && ! twice.addIfNotAlreadyThere(n2)) there = false; }
             if (whole && there && j >= n) j = 0, xl += wl + 8;
             const bool in = there && j < n;
             foldedNow = foldedNow || (there && ! in);

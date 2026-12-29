@@ -159,6 +159,7 @@ Main::Main(P& p) : proc(p), x(p), line(std::make_unique<HelpLine>()), c { p, x, 
     lanes = std::make_unique<Grid>(c);
     pats = std::make_unique<Patterns>(c);
     foot = std::make_unique<Keys>(c);
+    strip->figures(false);                            // (the top bar says them)
     lanes->outStrip(strip.get());
     for (auto* k : { (juce::Component*) list.get(), (juce::Component*) soundHead.get(), (juce::Component*) pats.get(), (juce::Component*) lanes.get(), (juce::Component*) foot.get(), (juce::Component*) line.get(), (juce::Component*) top.get() }) addAndMakeVisible(k);
     for (auto* k : { (juce::Component*) kickV.get(), (juce::Component*) breakV.get(), (juce::Component*) drumV.get(), outV.get(), (juce::Component*) choice.get(), (juce::Component*) columns.get(), (juce::Component*) seqs.get(), (juce::Component*) eqs.get(), (juce::Component*) machine.get() }) addChildComponent(k);
@@ -239,7 +240,7 @@ void Main::take(const Hand& to)
     dropping = false;
     text.reset();
     h = next;
-    if (sound) was = h;
+    if (sound) was = h; else place = InSound;        // (ESC shuts what has just opened first)
     show();
 }
 void Main::group(const juce::String& g)

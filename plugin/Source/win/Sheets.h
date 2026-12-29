@@ -139,6 +139,7 @@ private:
     std::shared_ptr<Own> seqValue;
     Button *back = nullptr, *dice = nullptr, *all = nullptr;
     Control* tilt = nullptr;
+    juce::Component* title = nullptr;    // BRK SEQ's: it opens its steps
     Board board;
     JUCE_DECLARE_NON_COPYABLE(ChoiceRows)
 };

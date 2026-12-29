@@ -132,6 +132,7 @@ struct Player : Whole                    // .. and what a hand does in it, by th
     juce::Component* bar(const char* n) { return m().bar().named(n); }
     void press(const char* n) { Whole::click(m().bar().named(n)); }
     void tool(const char* n) { juce::Component* k = nullptr; msg([&] { k = m().grid().tool(n); }); check(k != nullptr, juce::String("no tool ") + n); if (k != nullptr) Whole::click(k); }
+    int black(int i) { int n = 0; for (int k = 0, b = 0; k < 27; ++k) if (keyAt(k).black) { if (b++ == i) n = k; } return n; }   // the FM-1's 27 have it there
     void whole() { r.until(20000.0, [&] { return r.p.library->list()->whole && ! r.p.library->busy(); }); r.run(80.0); }
 };
 
@@ -172,9 +173,11 @@ int scenes(const juce::StringArray& a)
     r.key(juce::KeyPress(juce::KeyPress::escapeKey)), r.run(200.0);
     // 7: a pattern: BARS 4 ..
     w.start();
-    w.choose(dynamic_cast<Control*>(w.m().patterns().named("BARS")), "4");
-    w.job(7, 5);
-    r.down(w.m().grid().lanes(), w.step(0, 12)), r.drag(w.m().grid().lanes(), w.step(0, 15), 8), r.up(), r.run(200.0);
+    { juce::Component* k = nullptr; msg([&] { k = w.m().grid().tool("BARS"); }); w.choose(dynamic_cast<Control*>(k), "4"); }
+    w.tool("4X4");
+    r.down(w.m().grid().lanes(), w.step(0, 60), SHIFT), r.drag(w.m().grid().lanes(), w.step(0, 63), 8), r.up(), r.run(200.0), ++w.clicks;
+    { juce::Component* k = nullptr; msg([&] { k = w.m().grid().tool("HITS IN THE STEP"); }); w.choose(dynamic_cast<Control*>(k), "3"); }
+    w.job(7, 4);
     r.run(300.0);
     w.png("4_pattern");
     // 5_fm1
@@ -185,7 +188,7 @@ int scenes(const juce::StringArray& a)
     check(w.kindIs(Hand::Kick), "ESC goes back from the FM-1's page to the kick");
     // 6: a black key: its settings
     w.start();
-    w.click(&w.m().keys().key(6)), r.run(400.0);
+    w.click(&w.m().keys().key(w.black(5))), r.run(400.0);
     check(w.kindIs(Hand::Keys), "a click on a black key takes the keys in hand");
     w.png("6_live");
     // 8: the snare
@@ -198,13 +201,16 @@ int scenes(const juce::StringArray& a)
     check(w.kindIs(Hand::Break), "the break's head takes the break in hand");
     w.png("10_break");
     // 13: BRK SEQ
-    w.click(w.m().rows().part("brk seq")), r.run(500.0);
+    w.choose(dynamic_cast<Control*>(w.m().rows().part("brk seq")), "JUNGLE");
+    w.click(w.m().rows().part("brk seq title")), r.run(3300.0);
+    check(w.kindIs(Hand::BrkSeq), "BRK SEQ's title opens its rows");
     w.png("13_brkseq");
     // 11: OUT
     w.lane(Player::OUT), r.run(400.0);
     check(w.kindIs(Hand::Out), "OUT's head takes what goes out in hand");
     w.png("11_mix");
     // 12: what is looked for
+    w.lane(Player::KICK);
     r.key(juce::KeyPress('f', CTRL, 0)), r.run(200.0), r.type("HARD"), r.run(500.0);
     w.png("12_find");
     r.key(juce::KeyPress(juce::KeyPress::escapeKey)), r.key(juce::KeyPress(juce::KeyPress::escapeKey)), r.run(200.0);
@@ -234,7 +240,7 @@ int hands(const juce::StringArray& a)
     r.key(space);
     check(r.until(3000.0, [&] { return w.m().ctx().x.beat.playing == 0; }), "SPACE again stops");
     juce::String undo;
-    msg([&] { undo = w.m().ctx().x.hist.undoWhat; });
+    r.until(1500.0, [&] { return (undo = w.m().ctx().x.hist.undoWhat).isNotEmpty(); });
     check(undo.isNotEmpty(), "something to take back");
     r.key(juce::KeyPress('z', CTRL, 0));
     check(r.until(2000.0, [&] { return w.m().ctx().x.hist.redo; }), "CTRL Z takes it back");
@@ -300,6 +306,7 @@ int hands(const juce::StringArray& a)
     r.key(esc), r.run(200.0);
     { bool on = true; txt.replaceWithText("x"); msg([&] { on = w.m().isInterestedInFileDrag(juce::StringArray(txt.getFullPathName())); }); check(! on, "a text isn't taken"); }
     tmp.deleteRecursively();
+    w.lane(Player::KICK);
     // ---- the zoom, the DAW's scale ----
     msg([&] { zoom::set(150); w.m().outside.zoomed(); }), r.run(200.0), w.png("z_150");
     msg([&] { zoom::set(0); w.m().outside.zoomed(); w.e->setScaleFactor(1.5f); }), r.run(200.0);
@@ -326,6 +333,7 @@ int hands(const juce::StringArray& a)
         r.run(600.0);
         w.lane(Player::SNARE);
         bool alone = true;
+        msg([&] { for (auto& e : es) std::printf("   another one: %d\n", (int) static_cast<win::Editor*>(e.get())->main()->hand().kind); });
         msg([&] { for (auto& e : es) alone = alone && static_cast<win::Editor*>(e.get())->main()->hand().kind == Hand::Break; });
         check(alone, "what is in hand in one isn't in the others");
         msg([&] { es.clear(); ps.clear(); });

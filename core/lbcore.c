@@ -671,7 +671,7 @@ void lb_model(lb_model_t *m)
             m->klev[i] = set.kick.l[i].level;
         m->klev[4] = (float)kx2_at(set.kslot)->tok * 0.01f;
         for (i = 0; i < 3u; i++) {
-            lb_copy(m->dpre[i], pp_name(i, perc_x(i)[PX_PRE]), sizeof m->dpre[i]);
+            lb_copy(m->dpre[i], pp_now(i), sizeof m->dpre[i]);   /* (29 Dec 2026: a 909 was called BREAK 1, the four hits of the break counted twice) */
             m->dlev[i] = perc_voice(i)->level;
         }
     }
