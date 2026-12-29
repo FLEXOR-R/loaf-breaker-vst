@@ -309,5 +309,6 @@ bool Menu::keyPressed(const juce::KeyPress& k)
 juce::Rectangle<int> Menu::line(int i) const { const auto& b = *boxes.back(); return b.item(i) == nullptr ? juce::Rectangle<int>() : b.cell(i).translated(b.getX(), b.getY()); }
 int Menu::lit() const { return boxes.back()->lit; }
 int Menu::size() const { return (int) boxes.back()->items.size(); }
+juce::String Menu::textOf(int i) const { const auto& b = *boxes.back(); return i >= 0 && i < (int) b.items.size() ? b.items[(size_t) i].text : juce::String(); }
 std::unique_ptr<juce::AccessibilityHandler> Menu::createAccessibilityHandler() { return std::make_unique<juce::AccessibilityHandler>(*this, juce::AccessibilityRole::popupMenu); }
 } // namespace win

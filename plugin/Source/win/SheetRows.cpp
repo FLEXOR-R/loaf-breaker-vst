@@ -57,6 +57,34 @@ struct AllButton : Button                // ALL and the arrow of a list
     }
 };
 }
+// ---- the row's title: a click, and its steps are in hand (as a column's title opens its group; 29 Dec 2026: nothing led to them) ----
+namespace
+{
+struct SeqTitle : Touch
+{
+    bool open = false;
+    SeqTitle(Ctx& cc, bool b) : Touch(cc), open(b)
+    {
+        setName("brk seq's title");
+        help = { "BRK SEQ", b ? "Back to the break." : "Its steps by hand: a row each for the kick, the snare, the hat, the loop, the effects.", {}, { "CLICK", b ? "SHUTS IT" : "OPENS IT" }, {} };
+        // (after the click: another sound in hand makes this row anew)
+        onClick = [this] { juce::MessageManager::callAsync([me = juce::Component::SafePointer<SeqTitle>(this)] {
+            if (me == nullptr) return;
+            const int cur = me->c.x.bseq.cur;
+            auto& go = me->c.go;
+            go.take(me->open ? Hand { Hand::Break } : Hand { Hand::BrkSeq, cur < 16 ? cur : -1 });
+        }); };
+    }
+    void paint(juce::Graphics& g) override
+    {
+        painted(*this);
+        auto r = getLocalBounds().toFloat();
+        icon(g, open ? Icon::up : Icon::right, iconIn(open ? Icon::up : Icon::right, r.removeFromRight(10.0f)), col(over || open ? Role::ink : Role::mid));
+        text(g, "BRK SEQ", r.withTrimmedLeft(6.0f), 14.0f, Bold, Role::ink);
+        if (ringed()) ring(g, getLocalBounds().toFloat());
+    }
+};
+}
 // ---- DARK to RAW: which way what is made goes ----
 struct ChoiceRows::Tilt : Control
 {
@@ -110,7 +138,7 @@ void ChoiceRows::make()
 {
     board.clear();
     sets.clear();
-    seq = nullptr, seqValue = nullptr, back = dice = all = nullptr, tilt = nullptr;
+    seq = nullptr, seqValue = nullptr, back = dice = all = nullptr, tilt = nullptr, title = nullptr;
     const auto v = rowSets(h.kind == Hand::BrkSeq ? Hand::Break : h.kind, h.n);
     if (h.kind == Hand::Kick) {
         put(v[0], "BASE", 44);
@@ -138,8 +166,9 @@ void ChoiceRows::make()
         seqValue = own("BRK SEQ", {}, [this] { for (size_t i = 0; i < places.size(); ++i) if (places[i] == c.x.bseq.at) return (int) i; return -1; },
                        [this](int i) { if (i >= 0 && i < (int) places.size()) seqTo(c, places[(size_t) i]); });
         seqValue->says = "What cuts the break again: its own order, a ready one, or one of yours. While it plays it comes in at the bar's end.";
-        seq = &board.add<Choice>(seqValue, "BRK SEQ");
-        seq->labelWidth = 66;
+        seq = &board.add<Choice>(seqValue, "");
+        seq->labelWidth = 72;
+        title = &board.add<SeqTitle>(h.kind == Hand::BrkSeq);
         seq->most = 1;
         all = &board.add<AllButton>("ALL", nullptr);
         all->onClick = [this] { Menu::open(*all, seqMenu(c), &c.help); };
@@ -160,7 +189,7 @@ void ChoiceRows::strip()
     juce::StringArray n;
     if (seq == nullptr || seqPlaces(c, n) <= CHAINS) return;
     const int at = c.x.bseq.at;
-    float room = (float) seq->getWidth() - 68.0f;
+    float room = (float) seq->getWidth() - 74.0f;
     auto w = [&](int i) { return width(n[i], seq->size, Bold) + 13.0f; };
     std::vector<int> bps, ready;
     for (int i = 0; i < 4; ++i) bps.push_back(BP + i);
@@ -219,6 +248,7 @@ void ChoiceRows::resized()
     } else if (h.kind == Hand::Break || h.kind == Hand::BrkSeq) {
         seq->row = row, seq->size = big ? 14.0f : 13.0f;
         seq->setBounds(cell(0, 0, W - 58));
+        title->setBounds(cell(0, 0, 68)), title->toFront(false);
         all->setBounds(cell(0, W - 56, 56));
         const int t = small ? 330 : juce::roundToInt((float) W * 0.37f);
         place(sets[0].second, cell(1, 0, t));
@@ -244,7 +274,7 @@ Control* ChoiceRows::find(XModel::Ad a, int k) const
 }
 juce::Component* ChoiceRows::part(const juce::String& n) const
 {
-    return n == "dice" ? (juce::Component*) dice : n == "back" ? back : n == "all" ? all : n == "brk seq" ? (juce::Component*) seq : n == "tilt" ? tilt : nullptr;
+    return n == "dice" ? (juce::Component*) dice : n == "back" ? back : n == "all" ? all : n == "brk seq" ? (juce::Component*) seq : n == "tilt" ? tilt : n == "brk seq title" ? title : nullptr;
 }
 
 // ---- BRK SEQ's five rows ----

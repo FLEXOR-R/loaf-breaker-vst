@@ -65,6 +65,12 @@ public:
         if (steps.size() > MAX_STEPS) steps.erase(steps.begin());
         at = steps.size();
     }
+    juce::StringArray names(bool undo, int most) const   // (the next one first)
+    {
+        juce::StringArray a;
+        for (size_t i = 0; (int) i < most && (undo ? i < at : at + i < steps.size()); ++i) a.add(steps[undo ? at - 1 - i : at + i]->what);
+        return a;
+    }
     void undone() { --at; }
     void redone() { ++at; }
     void clear() { steps.clear(); at = 0; }

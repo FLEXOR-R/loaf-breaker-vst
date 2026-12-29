@@ -614,6 +614,7 @@ void SheetView::lay()
             const juce::Rectangle<int> z(x, y + 1, w, q.lines.empty() ? H - y - 7 : fold.dial - 1);   // (BREAK STEPS: the whole of its column)
             k->hole = z.withTrimmedRight(2);
             if (k->tile != nullptr) k->tile->setBounds(z.withTrimmedRight(2));
+            else if (k->pic != nullptr && q.lines.empty() && ! headed) { k->pic->getProperties().set("band", y + 1); k->pic->setBounds(z.withTop(0).withTrimmedRight(2)); }   // (its two buttons are beside the title)
             else if (k->pic != nullptr) k->pic->setBounds(z.withTrimmedRight(2));
             if (headed) {
                 if (q.head.kind == Set::Dial) k->head->setBounds(x - 2, y, w + 2, fold.dial); else k->head->setBounds(x - 4, y + (fold.dial - 24) / 2, w + 6, 24);
@@ -654,9 +655,11 @@ void SheetView::lay()
         const int beside = headed || pic ? x1 : x - 4, blocks = juce::jmax(1, (there0 + n - 1) / juce::jmax(1, n));
         int j = 0, xl = whole ? beside : x - 4, wl = whole ? juce::jmin(190, (W - beside - 6) / blocks - 8) : x1 - x + 1;
         bool foldedNow = false;
+        juce::StringArray twice;         // (a KIND can give two addresses the same setting: WOOD's FALL. Once is enough)
         for (auto& r : k->rows) {
             auto* z = r.comp();
-            const bool there = r.k == nullptr || shows(r.s, isSlot(q));
+            bool there = r.k == nullptr || shows(r.s, isSlot(q));
+            if (there && r.k != nullptr && r.s.kind == Set::Line && r.s.k < 4) { const auto n2 = c.x.name(r.s.a, r.s.k) + "\n" + c.x.val(r.s.a, r.s.k); if (c.x.name(r.s.a, r.s.k).isNotEmpty() && ! twice.addIfNotAlreadyThere(n2)) there = false; }
             if (whole && there && j >= n) j = 0, xl += wl + 8;
             const bool in = there && j < n;
             foldedNow = foldedNow || (there && ! in);

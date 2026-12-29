@@ -1129,6 +1129,19 @@ bool Library::readText(const juce::String& text, LibSound& out, juce::String& sa
     return true;
 }
 
+bool Library::fromFile(const juce::File& f, LibSound& out, juce::String& said)
+{
+    Raw r;
+    r.s.kind = kindOfFile(f);
+    if (r.s.kind != LibSound::Kick && r.s.kind != LibSound::Drum && r.s.kind != LibSound::Pattern) { said = "This isn't a kick, a drum nor a pattern."; return false; }
+    if (f.getSize() > 65536 || ! f.loadFileAsData(r.s.block)) { said = "This file can't be read."; return false; }
+    if (! proc.silent(false, [&](Core& c) { describe(c, r); })) { said = "The engine isn't ready: try again."; return false; }
+    if (! r.good) { said = "This file holds something this LOAF BREAKER doesn't know."; return false; }
+    if (r.s.name.isEmpty()) r.s.name = f.getFileNameWithoutExtension();
+    out = r.s;
+    return true;
+}
+
 bool Library::fromText(const juce::String& text, LibSound& out, juce::String& said)
 {
     if (! readText(text, out, said)) return false;

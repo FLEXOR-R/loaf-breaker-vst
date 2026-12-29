@@ -29,9 +29,31 @@ public:
         setMouseClickGrabsKeyboardFocus(true);
         help.name = "STEPS";
         addChildComponent(head);
+        // (29 Dec 2026) nothing in the four lanes: a kick on every beat is one click away, where the ear waits for it
+        offer.setName("+ 4X4 KICK");
+        offer.help.name = "+ 4X4 KICK", offer.help.sentence = "A kick on every beat, in this pattern.";
+        offer.face.edge = Role::kick;
+        offer.onClick = [this] {
+            Plan p;
+            for (int i = 0; i < s.len(Steps::Kick); i += 4) { auto v = s.pen; v.on = true; p.put(Steps::Kick, i, v); }
+            s.write("KICK 4X4", p);
+        };
+        addChildComponent(offer);
+    }
+    bool offers() const { for (auto& l : s.q.mask) for (auto m : l) if (m != 0) return false; return g.shown == Steps::Break || g.shown == Steps::Kick; }
+    void offerNow()
+    {
+        const bool on = c.x.seq.pat >= 0 && offers();
+        const auto r = laneRow(0);
+        const int x = n() >= 64 ? X(4) : X(1), w = juce::jmax(X(4) - X(1), offer.wantedWidth());
+        offer.setBounds(x, r.getY() + 1, w, juce::jmin(28, r.getHeight() - 2));
+        if (on == offer.isVisible()) return;
+        offer.setVisible(on);
+        repaint(r);
     }
     Grid& g;
     Steps& s;
+    Button offer { g.c, "+ 4X4 KICK" };
     Playhead head;
     Still still[Rows], ruled;
     enum Mode : uint8_t { None, Draw, Frame, Held, OnBreak, Pitch } mode = None;
@@ -73,7 +95,7 @@ public:
             h = hashOf(h, s.q.mask[l], sizeof s.q.mask[l]), h = hashOf(h, s.q.sb[l], 64), h = hashOf(h, s.q.bars[l]);
             if (l == 0) { h = hashOf(h, s.q.note, 64), h = hashOf(h, pic.get()), h = hashOf(h, x.m.bpm); }
             if (l == 2) h = hashOf(h, s.q.hopen, 32);
-            return hashOf(h, s.hand == l);
+            return hashOf(hashOf(h, s.hand == l), l == 0 && offers());
         }
         if (l == Steps::Break) {
             h = hashOf(h, g.bseqRows);
@@ -109,6 +131,10 @@ public:
         if (l == Out) { if (g.strip == nullptr) text(q, "WHAT GOES OUT IS DRAWN HERE", R(6.0f, 0.0f, w, h), 13.0f, Medium, Role::dim); return; }
         if (l == Steps::Break) { g.bseqRows ? rows(q, w, h) : brk(q, w, h); return; }
         ground(q, h);
+        if (l == 0 && offers()) {        // (where they would go)
+            q.setColour(win::mix(col(Role::panel), col(Role::kick), 0.75f));
+            for (int i = 0; i < n(); i += 4) { const float D[2] = { 3.0f, 3.0f }; const auto b = R((float) X(i) + 0.5f, 0.5f, (float) (X(i + 1) - X(i)) - 2.0f, h - 1.0f); for (auto e : { juce::Line<float>(b.getTopLeft(), b.getTopRight()), juce::Line<float>(b.getTopRight(), b.getBottomRight()), juce::Line<float>(b.getBottomLeft(), b.getBottomRight()), juce::Line<float>(b.getTopLeft(), b.getBottomLeft()) }) q.drawDashedLine(e, D, 2, 1.0f); }
+        }
         const auto c0 = col(Steps::role(l)), well = col(Role::well);
         const int len = s.len(l);
         // the hits there are, in sight: each kick's sound behind it, until the next
@@ -362,9 +388,13 @@ public:
     }
     void take(int l)
     {
-        const bool other = s.hand != l;
         s.take(l);
-        if (other) c.go.take(l == Steps::Kick ? Hand { Hand::Kick, juce::jmax(0, c.x.m.kslot - 1), 0, {} } : l < 4 ? Hand { Hand::Drum, l, 0, {} } : Hand { Hand::Break, 0, 0, {} });
+    }
+    // (its name clicked: its sound in hand too; a step never does that)
+    void sound(int l)
+    {
+        if (l < Out) take(l);
+        c.go.take(l == Out ? Hand { Hand::Out } : l == Steps::Kick ? Hand { Hand::Kick, juce::jmax(0, c.x.m.kslot - 1), 0, {} } : l < 4 ? Hand { Hand::Drum, l, 0, {} } : Hand { Hand::Break, 0, 0, {} });
     }
     bool pulls() const override { return true; }
     void drawTo(int st)
@@ -523,6 +553,7 @@ public:
         const int st = stepAt(p.x) & 31;
         auto v = s.brk(st);
         v.slice = (uint8_t) juce::jlimit(2, 65, k.index + 2);
+        if (k.sub > 0) v.flags = (uint8_t) (k.sub - 1);   // (from BREAK STEPS: backwards, how many times)
         Plan q;
         q.put(st, v);
         take(Steps::Break);
@@ -551,7 +582,7 @@ public:
     Head(Grid& gg, int lane) : Touch(gg.c), g(gg), l(lane)
     {
         setName("head");
-        onClick = [this] { g.area->take(l); };
+        onClick = [this] { g.area->sound(l); };
         onTwice = [this] { g.raise(g.tall == l ? -1 : l); };
         auto lv = [&](XModel::Ad a, int k, Role r, const juce::StringArray& names, const juce::String& part) {
             auto t = std::make_unique<Level>(c, knob(c, a, k), r);
@@ -565,9 +596,9 @@ public:
         else if (l == Steps::Break) { lv(mix(0), 0, soft, { "" }, "BREAK LEVEL"); lv(mix(3), 0, Role::kick, { "DUCK" }, ""); lv(mix(3), 1, soft, { "RELEASE", "REL" }, "DUCK"); }
         else { lv(mix(2), 1, soft, { "MAX OUT", "MAX" }, ""); lv(mix(0), 3, soft, { "FX" }, "FX LEVEL"); }
         help.name = Steps::name(l);
-        help.sentence = l == Out ? "All of it, as it goes out." : "A click: it is in hand, the tools and the sheet are its.";
+        help.sentence = l == Out ? "All that leaves: its effects, the room, the duck." : "A click: it is in hand, the tools and the sheet are its.";
         if (l != Out) help.key = { "DOUBLE CLICK", "HIGHER", "RIGHT CLICK", "ITS LANE" };
-        if (l != Out) acts = [this] { return menu(); }; else { onClick = nullptr; onTwice = nullptr; }
+        if (l != Out) acts = [this] { return menu(); }; else onTwice = nullptr;
     }
     Grid& g;
     int l;
@@ -594,7 +625,7 @@ public:
     }
     void lit()
     {
-        const bool on = g.steps.hand == l;
+        const bool on = g.lit(l);
         for (auto& k : levels) if (const auto r = on ? fill() : Role::N; k->onFill != r) { k->onFill = r; k->repaint(); }
         repaint();
     }
@@ -604,7 +635,7 @@ public:
     {
         painted(*this);
         const auto r = getLocalBounds().toFloat();
-        const bool on = g.steps.hand == l;
+        const bool on = g.lit(l);
         const auto c0 = Steps::role(l);
         q.setColour(on ? col(fill()) : win::mix(col(Role::panel), col(Role::ink), over ? 0.06f : 0.0f));
         q.fillRoundedRectangle(r, 3.0f);
@@ -1051,6 +1082,13 @@ void Grid::raise(int l)
     resized();
     repaint();
 }
+bool Grid::lit(int l) const { return shown < -1 ? steps.hand == l : shown == l; }
+void Grid::inHand(const Hand& h)
+{
+    const int l = h.kind == Hand::Kick ? (int) Steps::Kick : h.kind == Hand::Drum ? h.n : h.kind == Hand::Break || h.kind == Hand::BrkSeq ? (int) Steps::Break : h.kind == Hand::Out ? (int) Out : -1;
+    if (l >= 0 && l < Out) steps.take(l);
+    if (l != shown) { shown = l; for (auto& k : heads) k->lit(); area->offerNow(); area->repaint(area->laneRow(0)); }
+}
 void Grid::outStrip(juce::Component* s) { strip = s; if (s != nullptr) { addAndMakeVisible(*s); s->toFront(false); } resized(); area->repaint(); }
 juce::Rectangle<int> Grid::row(int l) const { return { left + 8, y[l], getWidth() - left - 8, h[l] - 2 }; }
 juce::Rectangle<int> Grid::cell(int l, int s) const { const int i = s - from; return { left + 8 + area->X(i), y[l], area->X(i + 1) - area->X(i), h[l] - 2 }; }
@@ -1079,6 +1117,7 @@ void Grid::resized()
     if (strip != nullptr) strip->setBounds(row(Out));
     tools->lay();
     area->beat();
+    area->offerNow();
 }
 void Grid::paint(juce::Graphics&) { painted(*this); }
 void Grid::lookAndFeelChanged() { repaint(); }
@@ -1095,13 +1134,14 @@ void Grid::told(const XModel::Moved& m)
     if (m.has(P::PcLevels)) { heads[0]->levels[0]->heard(x.level[2]), heads[(size_t) Steps::Break]->levels[0]->heard(x.level[4]); }
     for (auto& k : heads) for (auto& v : k->levels) if (v->v->concerns(m)) v->refresh();
     if (drums->level->v->concerns(m)) drums->level->refresh();
-    if (m.has(P::PcSeq | P::PcModel)) drums->told();
+    if (m.has(P::PcSeq | P::PcModel)) drums->told(), area->offerNow();
 }
 void Grid::again()
 {
     tools->show();
     for (auto& k : heads) k->lit();
     area->repaint();
+    area->offerNow();
     area->tell();
 }
 

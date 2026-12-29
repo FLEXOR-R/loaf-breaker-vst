@@ -117,16 +117,18 @@ void Rig::show(juce::Component& part, int pw, int ph, float z)
     });
     run(60.0);
 }
-void Rig::skin(int i) { msg([&] { ui::setSkin(i); win::skinChanged(*w); }); }
+juce::Component& Rig::front() { return other != nullptr ? *other : *w; }
+void Rig::drive(juce::Component* o) { msg([&] { other = o; w->setVisible(o == nullptr); if (o != nullptr) x.clock(false); else x.clock(true); }); at = {}; held = 0; }
+void Rig::skin(int i) { msg([&] { ui::setSkin(i); win::skinChanged(front()); }); }
 
-juce::Point<float> Rig::place(juce::Component& k, juce::Point<float> q) { juce::Point<float> r; msg([&] { r = w->getLocalPoint(&k, q); }); return r; }
+juce::Point<float> Rig::place(juce::Component& k, juce::Point<float> q) { juce::Point<float> r; msg([&] { r = front().getLocalPoint(&k, q); }); return r; }
 void Rig::mouse(juce::Point<float> q, int buttons, int mods)
 {
     msg([&] {
         clock += 12;
         at = q;
         juce::ModifierKeys::currentModifiers = juce::ModifierKeys(mods | buttons);
-        if (auto* peer = w->getPeer()) peer->handleMouseEvent(juce::MouseInputSource::InputSourceType::mouse, q, juce::ModifierKeys(mods | buttons), 0.0f, 0.0f, clock);
+        if (auto* peer = front().getPeer()) peer->handleMouseEvent(juce::MouseInputSource::InputSourceType::mouse, q, juce::ModifierKeys(mods | buttons), 0.0f, 0.0f, clock);
     });
 }
 void Rig::move(juce::Component& k, juce::Point<float> q) { mouse(place(k, q), held, shift); }
@@ -164,15 +166,15 @@ void Rig::wheel(juce::Component& k, juce::Point<float> q, float by)
     mouse(z, 0, 0);
     msg([&] {
         juce::MouseWheelDetails d { 0.0f, by, false, false, false };
-        if (auto* peer = w->getPeer()) peer->handleMouseWheel(juce::MouseInputSource::InputSourceType::mouse, z, ++clock, d);
+        if (auto* peer = front().getPeer()) peer->handleMouseWheel(juce::MouseInputSource::InputSourceType::mouse, z, ++clock, d);
     });
 }
 void Rig::key(const juce::KeyPress& kp)
 {
     msg([&] {
-        if (juce::Component::getCurrentlyFocusedComponent() == nullptr) w->grabKeyboardFocus();   // (no window manager gives it here)
+        if (juce::Component::getCurrentlyFocusedComponent() == nullptr) front().grabKeyboardFocus();   // (no window manager gives it here)
         juce::ModifierKeys::currentModifiers = kp.getModifiers();
-        if (auto* peer = w->getPeer()) peer->handleKeyPress(kp);
+        if (auto* peer = front().getPeer()) peer->handleKeyPress(kp);
         juce::ModifierKeys::currentModifiers = {};
     });
 }
@@ -209,7 +211,7 @@ juce::File Rig::png(const juce::String& name, float scale)
     msg([&] {
         auto* keep = win::paintCount;    // (a picture isn't a paint of the window)
         win::paintCount = nullptr;
-        const auto i = w->createComponentSnapshot(w->getLocalBounds(), true, scale);
+        const auto i = front().createComponentSnapshot(front().getLocalBounds(), true, scale);
         win::paintCount = keep;
         f.deleteFile();
         if (juce::FileOutputStream o(f); o.openedOk()) juce::PNGImageFormat().writeImageToStream(i, o);

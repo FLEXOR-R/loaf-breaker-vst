@@ -17,6 +17,7 @@ public:
     static int wantedHeight(bool tall) { return tall ? 28 + 18 + 240 : 24 + 18 + 160; }   // what the drawings give it (tall: a window 900 high)
     static int leastHeight() { return 24 + 18 + 147; }
     void outStrip(juce::Component* s);   // what goes out, drawn by its own part: laid in the last lane (not owned)
+    void inHand(const Hand&);            // the window's: whose lane is filled; the tools are its (a step put elsewhere takes the tools there, not the sound in hand)
     Steps steps;
     int sight = 0;                       // steps in sight: 16, 32, 64; 0 as long as the pattern
     int from = 0;                        // the first one seen
@@ -48,6 +49,8 @@ private:
     std::unique_ptr<Drums> drums;
     std::vector<std::unique_ptr<Head>> heads;
     juce::Component* strip = nullptr;
+    bool lit(int lane) const;
+    int shown = -2;                      // the lane whose sound is in hand (-1: none of them; -2: nobody says, the tools' own)
     int ty = 0, th = 24, ry = 0, y[Rows] {}, h[Rows] {};
     JUCE_DECLARE_NON_COPYABLE(Grid)
 };
