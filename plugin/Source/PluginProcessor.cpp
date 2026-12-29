@@ -368,9 +368,9 @@ void LoafBreakerProcessor::echoNote(int st, int note, int vel)
     const bool on = (st & 0xF0) == 0x90 && vel > 0;
     int n = note == 44 ? 42 : note;      // (44: the core plays the hat, reported as 42)
     if (! ((n >= 48 && n < 64) || n == 36 || n == 38 || n == 39 || n == 42 || n == 46)) return;
-    if (! on && n < 48) return;          // (a drum's own off comes with its on)
-    echoN[on ? 0 : 1][n]++;
-    echoT[on ? 0 : 1][n] = hostSamples;
+    if (! on) return;                    // (its end: perfDrain, as its start went)
+    echoN[n]++;
+    echoT[n] = hostSamples;
 }
 
 // the player's notes since, into the block's MIDI out: each at its place in [from, until) (the core's frames back from the
@@ -385,15 +385,18 @@ void LoafBreakerProcessor::perfDrain(int from, int until, double ratio)
         const bool on = (st & 0xF0) == 0x90;
         if (! on && note < 48) {         // a drum's off, right after its on: dropped with it
             if (echoDrop[note]) { echoDrop[note] = false; continue; }
+        } else if (! on) {               // (29 Dec 2026) an end goes out if its start did, whoever let go: a key held as the DAW stopped (its own ends sent then)
+            if (! perfOn[note]) continue;   // lost the end of its note, on for good in the DAW
+            perfOn[note] = false;
         } else {
-            const int w = on ? 0 : 1;
-            if (echoN[w][note] > 0 && hostSamples - echoT[w][note] > keep)
-                echoN[w][note] = 0;
-            if (echoN[w][note] > 0) {    // the host's own note, back from the core: not sent again
-                echoN[w][note]--;
-                if (on && note < 48) echoDrop[note] = true;
+            if (echoN[note] > 0 && hostSamples - echoT[note] > keep)
+                echoN[note] = 0;
+            if (echoN[note] > 0) {       // the host's own note, back from the core: not sent again
+                echoN[note]--;
+                if (note < 48) echoDrop[note] = true;
                 continue;
             }
+            if (note >= 48) perfOn[note] = true;
         }
         const int at = juce::jlimit(from, juce::jmax(from, until - 1), until - 1 - (int) ((double) ago / ratio));
         const int ch = (st & 0x0F) + 1;
@@ -801,7 +804,8 @@ void LoafBreakerProcessor::block(juce::AudioBuffer<float>& buffer, juce::MidiBuf
         ;
     // (9 Dec 2026) what the player played, out to the DAW: Ableton records it on a MIDI track whose MIDI From is this one
     if (! bypassed) midi.addEvents(perfMidi, 0, n, 0);
-    perfMidi.clear();
+    else for (const auto e : perfMidi) if (e.getMessage().isNoteOff()) midi.addEvent(e.getMessage(), e.samplePosition);   // (what it had started ends)
+    if (n > 0) perfMidi.clear();         // (a block of nothing takes none)
     hostSamples += n;
     gestureTick();
     runJob();                            // (what the silent core asks: a copy of this one's state, a state put in)
@@ -845,9 +849,12 @@ void LoafBreakerProcessor::idlePump()
         fifoN = 0;
         left -= m;
     }
-    uint32_t msg, ago;                   // (no host to hear them: the player's notes dropped)
+    uint32_t msg, ago;                   // (no host to hear them: the player's notes dropped, but the end of one it has, for its next block)
     if (core.perfOut != nullptr)
-        while (core.perfOut(&msg, &ago)) {}
+        while (core.perfOut(&msg, &ago)) {
+            const int note = (int) (msg >> 8 & 0x7F);
+            if ((msg & 0xF0) == 0x80 && perfOn[note]) perfOn[note] = false, perfMidi.addEvent(juce::MidiMessage::noteOff((int) (msg & 0x0F) + 1, note), 0);
+        }
     gestureTick();
     runJob();
 }
