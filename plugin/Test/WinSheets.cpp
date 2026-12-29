@@ -3,6 +3,7 @@
 // the picture, BRK SEQ's steps; what is painted when nothing moves.
 #include "Win.h"
 #include "../Source/win/Sheets.h"
+#include "../Source/win/TopBar.h"
 #include "../Source/Fm1Desk.h"
 #include "../Source/Library.h"
 
@@ -410,6 +411,84 @@ void said(Rig& r, SheetView& v)
     check(deaf > 0, "settings not heard were pointed at");
 }
 
+// ---- what stands in the window is what the core has, whatever moved it (29 Dec 2026): value, gauge, heard or not and why, and each control's own picture up to date ----
+void asTheCore(Rig& r, SheetView& v)
+{
+    const auto in = placed();
+    std::vector<Ad> ads;
+    for (const auto key : in) { const Ad a { (uint8_t) (key >> 32), (uint8_t) (key >> 24), (uint8_t) (key >> 16), (uint8_t) (key >> 8) }; if (ads.empty() || XModel::adKey(ads.back()) != XModel::adKey(a)) ads.push_back(a); }
+    XModel::View w(r.x, nullptr), hist(r.x, nullptr);
+    msg([&] { w.show(ads, 0); hist.show({}, XModel::P::PcHist); });
+    r.run(400.0);
+    int n = 0;
+    auto look = [&](const juce::String& when) {
+        std::vector<lb_xknob_t> k(ads.size() * 4);
+        std::vector<lb_xsay_t> y(ads.size());
+        juce::StringArray d;
+        r.p.silent(false, [&](Core& q) { q.xRead(ads.data(), (int) ads.size(), k.data()); q.xSay(ads.data(), (int) ads.size(), y.data()); });
+        msg([&] {
+            for (size_t i = 0; i < ads.size(); ++i)
+                for (int j = 0; j < 4; ++j) {
+                    const auto& c = k[i * 4 + (size_t) j];
+                    if (in.count(XModel::knobKey(ads[i], j)) == 0 || c.name[0] == 0) continue;
+                    ++n;
+                    const auto t = r.x.val(ads[i], j), wy = r.x.why(ads[i], j);
+                    const auto core = juce::String::fromUTF8(c.val);
+                    if (t != core) d.add(at(ads[i], j) + " " + c.name + " says " + t + ", the core " + core);
+                    else if (c.norm >= 0.0f && std::abs(r.x.norm(ads[i], j) - c.norm) > 0.002f) d.add(at(ads[i], j) + " " + c.name + " stands at " + juce::String(r.x.norm(ads[i], j)) + ", the core " + juce::String(c.norm));
+                    else if (r.x.state(ads[i], j) != y[i].st[j] || (y[i].st[j] && wy != juce::String::fromUTF8(y[i].why[j]))) d.add(at(ads[i], j) + " " + c.name + " is " + juce::String(r.x.state(ads[i], j)) + " \"" + wy + "\", the core " + juce::String(y[i].st[j]) + " \"" + juce::String::fromUTF8(y[i].why[j]) + "\"");
+                    if (auto* q = v.find(ads[i], j); q != nullptr && q->isShowing() && q->refresh()) d.add(at(ads[i], j) + " " + c.name + " wasn't painted again");
+                }
+        });
+        check(d.isEmpty(), when + ": " + juce::String(d.size()) + " not as the core has it: " + d.joinIntoString("; ").substring(0, 700));
+    };
+    auto sheet = [&](Hand h) { msg([&] { r.go.h = h; v.show(h); }); r.show(v, 1140, 260); r.run(250.0); };
+    const auto DRV = ad(1, 80), TL = ad(1, 77), SUB = ad(1, 71), DUCK = ad(3, 5, 3);
+    sheet(hand(Hand::Kick));
+    look("as it opens");
+    auto hands = [&](Ad a, int k, const char* typed) {
+        Control* q = nullptr;
+        msg([&] { q = v.find(a, k); });
+        check(q != nullptr, at(a, k) + " is on the sheet");
+        if (q == nullptr) return;
+        const Pt p((float) q->getWidth() * 0.5f, (float) q->getHeight() * 0.5f);
+        r.pull(*q, p, { 40.0f, 0.0f }, 0, 6);
+        r.run(250.0), look(at(a, k) + " turned");
+        msg([&] { r.x.begin(a, k); r.x.setText(a, k, typed); r.x.end(a, k); });
+        r.run(250.0), look(at(a, k) + ", " + typed + " typed");
+        r.twice(*q, { (float) q->getWidth() * 0.5f, 6.0f });
+        msg([&] { if (q->isTyping()) q->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)); });
+        r.run(250.0), look(at(a, k) + " clicked twice");
+    };
+    hands(DRV, 0, "40"), hands(SUB, 2, "300 MS");
+    r.undo(), r.run(250.0), look("UNDO");
+    // the DAW's hand, its curve, while it plays; then another kick, another pattern
+    msg([&] { press(r.p, LB_PLAY); });
+    auto* daw = [&] { juce::AudioProcessorParameter* f = nullptr; for (auto* q : r.p.getParameters()) if (q->getName(40) == "KICK LEVEL") f = q; return f; }();
+    check(daw != nullptr, "the DAW's KICK LEVEL");
+    sheet(hand(Hand::Out));
+    for (int i = 0; daw != nullptr && i < 12; ++i) { msg([&] { daw->beginChangeGesture(); daw->setValueNotifyingHost(0.9f - 0.06f * (float) i); daw->endChangeGesture(); }); r.run(30.0); }
+    r.run(300.0), look("the DAW moved KICK LEVEL");
+    msg([&] { r.x.begin(DUCK, 0); r.x.step(DUCK, 0, 6); r.x.end(DUCK, 0); });
+    r.run(300.0), look("DUCK on");
+    sheet(hand(Hand::Kick));
+    juce::MemoryBlock project;
+    msg([&] { r.p.getStateInformation(project); r.p.step(5, 1, 0, 0, 0); });
+    r.run(4500.0), look("another pattern, while it plays");
+    msg([&] { r.x.step(ad(1, 64), 0, 5); r.x.step(TL, 0, 3); });
+    r.run(400.0), look("a whole kick picked");
+    msg([&] { r.p.setStateInformation(project.getData(), (int) project.getSize()); });
+    r.run(1500.0), look("the project opened again");
+    msg([&] { press(r.p, LB_PLAY); });
+    r.run(300.0);
+    sheet(hand(Hand::Drum, 1)), look("the snare's sheet");
+    msg([&] { r.x.set(ad(2, 11, 1), 0, 8); });
+    r.run(400.0), look("a snare picked");
+    r.undo(), r.run(300.0), look("UNDO of the snare");
+    check(n > 3000, "settings compared: " + juce::String(n));
+    msg([&] { w.hide(); hist.hide(); });
+}
+
 // ---- a mix copied, everything of it moved, pasted: as it was, in one step ----
 void mixCopied(Rig& r)
 {
@@ -598,6 +677,7 @@ int go(const juce::StringArray& args)
         part("rows", [&] { rowsAll(r); });
         part("steps", [&] { steps(r); });
         part("said", [&] { said(r, *v); });
+        part("core", [&] { asTheCore(r, *v); });
         msg([&] { s.reset(); v.reset(); });
     }
     Fm1Desk::homeAt = homeWas;
