@@ -675,10 +675,10 @@ void mixPart(Rig& r)
         r.run(60.0);
         const float g1 = gauge(r, a, 0);
         check(g1 > g0 && g1 - g0 < 0.08f, "SHIFT: 40 pixels are 4, " + juce::String(g0, 3) + " to " + juce::String(g1, 3));
+        juce::String start;              // (known some seconds after a window opens: a core started for that alone)
+        r.until(15000.0, [&] { start = r.x.startVal(a, 1); return start.isNotEmpty(); });
         r.twice(*q, mid(*q->back));
         r.run(100.0);
-        juce::String start;
-        r.until(3000.0, [&] { start = r.x.startVal(a, 1); return start.isNotEmpty(); });
         same(val(r, a, 1), start, "two clicks on RELEASE: as it came");
         put(r, a, 2, "ALL");
         juce::String seen;
