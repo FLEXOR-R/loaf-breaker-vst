@@ -526,11 +526,10 @@ struct HostSide::Settings : private juce::Timer
         if (other) proc.updateHostDisplay(juce::AudioProcessorListener::ChangeDetails().withParameterInfoChanged(true));
     }
 
-    void list(Core& c, int i)                    // what it writes at each place, read
+    bool writes(Core& c, int i, lb_xlist_t& l) { const auto& q = *p[(size_t) i]; return q.readFrom() && c.xList(q.d.a, q.d.knob, &l) > 0; }   // what it writes at each place, read
+    void keep(int i, const lb_xlist_t& l)        // .. and kept: never by whoever makes the sound (it asks for memory)
     {
         auto& q = *p[(size_t) i];
-        static thread_local lb_xlist_t l;
-        if (! q.readFrom() || c.xList(q.d.a, q.d.knob, &l) <= 0) return;
         auto t = std::make_unique<Texts>();
         for (int k = 0; k < l.o.n; ++k)
             if (l.at[k] > -0.5f) { t->at.push_back(juce::jmin(1.0f, l.at[k] / q.d.top)); t->t.add(juce::String::fromUTF8(l.o.v[k])); }
@@ -559,10 +558,13 @@ struct HostSide::Settings : private juce::Timer
         }
         if (n == 0) return;
         staleAt = t + 500.0;
-        if (proc.twinState.load() == 1)          // (in the silent core, when there is one; else in the one that plays, a few microseconds each)
-            proc.silent(false, [&](Core& c) { for (int k = 0; k < n; ++k) list(c, which[k]); });
-        else
-            for (int k = 0; k < n; ++k) { auto f = [&](Core& c) { list(c, which[k]); }; proc.onCore(f); }
+        const auto l = std::make_unique<lb_xlist_t>();
+        const bool silent = proc.twinState.load() == 1;   // (in the silent core, when there is one; else in the one that plays, a few microseconds each)
+        for (int k = 0; k < n; ++k) {
+            bool ok = false;
+            auto f = [&](Core& c) { ok = writes(c, which[k], *l); };
+            if ((silent ? proc.silent(false, f) : proc.onCore(f)) && ok) keep(which[k], *l);
+        }
     }
 };
 
@@ -683,7 +685,8 @@ void HostSide::opened(Core& c)
     for (int i = 0; i < N; ++i) set->p[(size_t) i]->asked = false;
     set->read(c, true, set->first);              // (just made: nothing to tell)
     set->first = false;
-    for (int i = 0; i < N; ++i) set->list(c, i);
+    const auto l = std::make_unique<lb_xlist_t>();
+    for (int i = 0; i < N; ++i) if (set->writes(c, i, *l)) set->keep(i, *l);
 }
 
 void HostSide::heldNow(uint8_t* b) const

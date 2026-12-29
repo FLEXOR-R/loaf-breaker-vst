@@ -3,6 +3,14 @@
 #include "../Source/HostSide.h"
 #include "../Source/HostTable.h"
 #include <cmath>
+#include <cstdlib>
+#include <new>
+
+// (29 Dec 2026) what is asked of the memory while the sound is made: counted, on that thread alone, between two words
+static thread_local int newsCounted = -1;
+void* operator new(std::size_t n) { if (newsCounted >= 0) ++newsCounted; if (auto* p = std::malloc(n > 0 ? n : 1)) return p; throw std::bad_alloc(); }
+void operator delete(void* p) noexcept { if (newsCounted >= 0 && p != nullptr) ++newsCounted; std::free(p); }
+void operator delete(void* p, std::size_t) noexcept { if (newsCounted >= 0 && p != nullptr) ++newsCounted; std::free(p); }
 
 namespace
 {
@@ -324,9 +332,8 @@ void ownPlay()
     // the setting in the project, and a project without it
     juce::MemoryBlock m;
     r.d.p.getStateInformation(m);
-    LoafBreakerProcessor q;
-    q.setRateAndBufferSizeDetails(44100.0, 512);
-    q.prepareToPlay(44100.0, 512);
+    Rig o;                               // (29 Dec 2026: made and undone on the message thread, as a DAW does it: here, its timer could be in it as it went)
+    auto& q = o.p;
     check(q.hostSide->dawPlays() && ! q.hostSide->asBefore(), "a new project: the DAW's PLAY starts it");
     q.setStateInformation(m.getData(), (int) m.getSize());
     check(! q.hostSide->dawPlays(), "the setting is in the project");
@@ -544,6 +551,31 @@ void cost()
     });
 }
 
+// no window, no silent core: the texts of a setting that has become another thing (an effect just put) are read in the core that plays, at the end of a block. That
+// block makes the sound: nothing is asked of the memory in it
+void quiet()
+{
+    Rig r;
+    r.run(50);
+    int most = 0;
+    const auto go = [&](double ms) {
+        for (const double t0 = nowMs(); nowMs() - t0 < ms; wait(4)) {
+            r.buf.clear(), r.midi.clear();
+            newsCounted = 0;
+            r.p.processBlock(r.buf, r.midi);
+            most = juce::jmax(most, std::exchange(newsCounted, -1));
+        }
+    };
+    go(1200.0);                                  // (all it had to say at the start said)
+    most = 0;
+    auto* fx = r.p.hostSide->setting(HostSide::named({ 3, 2, 0, 0 }, 3));
+    const auto was = fx->getText(0.5f, 100);
+    r.p.xTurn({ 3, 2, 0, 0 }, 4, 3);
+    go(1800.0);
+    check(fx->getText(0.5f, 100) != was, "an effect put in FX 1: its AMOUNT is written as that effect writes it, \"" + was + "\" until then");
+    check(most == 0, "a block that asks " + juce::String(most) + " times for memory, or gives it back");
+}
+
 // heard: at the next block; a value no block has taken yet is in the project all the same; nothing for UNDO
 void heardAndKept()
 {
@@ -626,6 +658,7 @@ int parts::partHost(const juce::StringArray& args)
     heardAndKept();
     told();
     cost();
+    quiet();
     if (args.contains("s")) return 0;
     transport();
     loops();
