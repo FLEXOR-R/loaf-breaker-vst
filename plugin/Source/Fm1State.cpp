@@ -400,6 +400,13 @@ void Fm1State::run()
     }
 }
 
+bool Fm1State::caughtUp() const
+{
+    LoafBreakerProcessor::HistView h;
+    auto s = histSeen;
+    return still() && (proc.windowsOpen() <= 0 || ! isThere || (moved <= 0.0 && ! proc.histIfNew(s, h)));   // (no window, no FM-1: nobody looks, nothing to catch up)
+}
+
 void Fm1State::whenStill(std::function<void()> f, bool again)
 {
     if (again) { const juce::ScopedLock sl(c); push({ Job::Compare }); moved = 0.0; }

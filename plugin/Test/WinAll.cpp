@@ -410,7 +410,7 @@ int jobs(const juce::StringArray& a)
     w.png("j_fm1_new");                  // (one this project never met: it is read once)
     { juce::Component* b = nullptr; msg([&] { b = w.m().fm1().named("READ AGAIN"); }); w.click(b); }
     r.until(5000.0, [&] { return p.desk.busy(); });
-    r.until(60000.0, [&] { return ! p.desk.busy() && ! p.link.busy() && p.fm1State->still() && w.m().fm1().settled(); }), r.run(300.0);
+    r.until(60000.0, [&] { return ! p.desk.busy() && ! p.link.busy() && p.fm1State->caughtUp() && w.m().fm1().settled(); }), r.run(300.0);
     w.png("j_fm1");
     if (p.fm1State->now().at != Fm1State::At::Same) {        // (it has what this project has: what isn't the same)
         juce::MemoryBlock now;
@@ -423,7 +423,7 @@ int jobs(const juce::StringArray& a)
     r.key(juce::KeyPress(juce::KeyPress::escapeKey)), r.run(200.0);
     w.lane(Player::KICK);
     w.thing(4), w.value(w.find(K(77), 0), -50.0f), r.run(400.0);
-    r.until(20000.0, [&] { return p.fm1State->still() && w.m().fm1().settled(); }), r.run(400.0);
+    r.until(20000.0, [&] { return p.fm1State->caughtUp() && w.m().fm1().settled(); }), r.run(400.0);
     w.start();                           // 14, 15: what is changed is seen on the tile and on the sign; one click sends
     w.press("FM-1"), r.run(500.0);
     w.png("j_fm1_changed");

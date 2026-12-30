@@ -491,7 +491,7 @@ void machineToo(Tour& t, bool whole)
     auto& r = t.r;
     auto& p = r.p;
     const auto is = [&](At a, double ms) { return r.until(ms, [&] { return p.fm1State->now().at == a; }); };
-    const auto rest = [&] { r.until(60000.0, [&] { return ! p.desk.busy() && ! p.link.busy() && p.fm1State->still() && t.m().fm1().settled(); }), r.run(300.0); };
+    const auto rest = [&] { r.until(60000.0, [&] { return ! p.desk.busy() && ! p.link.busy() && p.fm1State->caughtUp() && t.m().fm1().settled(); }), r.run(300.0); };
     juce::MemoryBlock plain;
     juce::String rep;
     msg([&] { p.setController(false); p.link.use(std::make_unique<Wire>()); p.exportFm1(plain, rep); });

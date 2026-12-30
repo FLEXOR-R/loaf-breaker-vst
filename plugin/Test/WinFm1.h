@@ -38,9 +38,16 @@ struct Fm1Test
     bool is(At a, double ms = 20000.0) { const bool ok = r.until(ms, [&] { return r.p.fm1State->now().at == a; }); return ok; }
     bool rest(double ms = 30000.0)       // nothing under way, all of it compared
     {
+        // (30 Dec 2026: at rest the window looks for a change five times a second. On a busy Mac this was over before it had seen the kick just put: the click that
+        // followed found no button. Caught up, a moment, and still so)
+        const auto all = [&] { return ! r.p.desk.busy() && ! r.p.link.busy() && r.p.fm1State->caughtUp() && page->settled(); };
+        bool ok = false;
         r.run(60.0);
-        const bool ok = r.until(ms, [&] { return ! r.p.desk.busy() && ! r.p.link.busy() && r.p.fm1State->still() && page->settled(); });
-        r.run(80.0);
+        for (const double end = nowMs() + ms * wins::slowness(); ! ok && nowMs() < end;) {
+            if (! r.until(ms, all)) break;
+            r.run(80.0);
+            msg([&] { ok = all(); });
+        }
         return ok;
     }
     int toSend() { int n = 0; msg([&] { n = page->toSend(); }); return n; }

@@ -410,7 +410,7 @@ void live(Rig& r)
         Open w(r, 1200, 750);
         w.take({ Hand::Kick, 4 });
         r.until(20000.0, [&] { return p.fm1State->now().at != Fm1State::At::None; });
-        r.until(60000.0, [&] { return ! p.desk.busy() && ! p.link.busy() && p.fm1State->still(); });
+        r.until(60000.0, [&] { return ! p.desk.busy() && ! p.link.busy() && p.fm1State->caughtUp(); });
         w.play(true);
         for (const bool on : { false, true }) {
             if (on) {
@@ -418,7 +418,7 @@ void live(Rig& r)
                 r.run(500.0);
                 msg([&] { p.desk.read(); });
                 r.run(300.0);
-                r.until(60000.0, [&] { return ! p.desk.busy() && ! p.link.busy() && p.fm1State->still(); });
+                r.until(60000.0, [&] { return ! p.desk.busy() && ! p.link.busy() && p.fm1State->caughtUp(); });
                 msg([&] { p.fm1Live->on(); });
                 const bool ok = r.until(90000.0, [&] { return p.fm1Live->now().at == Fm1Live::At::Same; });
                 juce::String s;

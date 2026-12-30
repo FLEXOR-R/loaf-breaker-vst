@@ -86,7 +86,7 @@ static void live(P& p, juce::String& text, Holds holds, Kick kick)
         for (bool b = true; b; juce::Thread::sleep(3)) msg([&] { b = p.desk.busy() || p.link.busy(); text = p.desk.text; });
     };
     msg([&] { p.desk.getAll(); });
-    until([&] { bool b = false; msg([&] { b = p.desk.busy() || p.link.busy() || ! p.fm1State->still(); }); return ! b; });
+    until([&] { bool b = false; msg([&] { b = p.desk.busy() || p.link.busy() || ! p.fm1State->caughtUp(); }); return ! b; });
     const int k = now();
 
     // it doesn't start

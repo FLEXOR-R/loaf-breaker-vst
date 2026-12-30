@@ -60,6 +60,7 @@ public:
     struct Memory { int edition = 0; juce::String version; juce::int64 when = 0; juce::MemoryBlock z; };   // (z: its backup, deflated)
     std::vector<Memory> memories() const { const juce::ScopedLock sl(c); return mem; }
     bool still() const { return working.load() == 0; }       // nothing being worked out
+    bool caughtUp() const;                                   // still, and the last change made here is in what is said (the message thread; the checks')
     void whenStill(std::function<void()> f, bool again = false);   // done once it is (the message thread; again: compared once more first)
     Image lastExchange(juce::String& when) const;            // what the last exchange left on the FM-1, and here; none
     void hear(const juce::MemoryBlock& block);               // a kick's or a pattern's (kickRead, patRead), over the output; rendered on this thread
