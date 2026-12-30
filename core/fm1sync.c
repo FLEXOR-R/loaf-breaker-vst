@@ -233,13 +233,16 @@ static void sy_report_export(void)
 
 /* the break fields of the three objects that hold some, in place: dir 0 the VST's to the FM-1's, 1 back */
 static uint32_t sy_map(uint32_t b, int dir) { return dir ? sy_to_vst(b) : sy_to_fm1(b); }
+/* (30 Dec 2026) a drop's BREAK that is a break: 0 the same one, 0xFF NEXT, and the firmware's VERSION 43's 0xFE RANDOM aren't (never a number: 16 on an FM-1, 128 and
+ * some here): kept as they are both ways, or RANDOM came back as the first break */
+static int sy_dbrk(uint32_t d) { return d && d < 0xF0u; }
 static void sy_settings(uint8_t *p, uint32_t n, int dir)
 {
     if (n > offsetof(settings_t, brk))
         p[offsetof(settings_t, brk)] = (uint8_t)sy_map(p[offsetof(settings_t, brk)], dir);
     if (n > offsetof(settings_t, drop_brk)) {
         uint32_t d = p[offsetof(settings_t, drop_brk)];
-        if (d && d != DBRK_NEXT)
+        if (sy_dbrk(d))
             p[offsetof(settings_t, drop_brk)] = (uint8_t)(sy_map(d - 1u, dir) + 1u);
     }
 #if LB_BHIT                              /* (28 Dec 2026: a SNARE's, a HAT's hit out of a break, app.c un_swap's) */
@@ -267,7 +270,7 @@ static void sy_steps(uint8_t *p, uint32_t n, const uint8_t *pt, uint32_t pn, int
             }
     if (n >= offsetof(steps_t, dsel))
         for (d = 0; d < NDROPS; d++)    /* (each DROP's break, dm_put's [2]) */
-            if (s->dm[d][2] && s->dm[d][2] != DBRK_NEXT)
+            if (sy_dbrk(s->dm[d][2]))
                 s->dm[d][2] = (uint8_t)(sy_map(s->dm[d][2] - 1u, dir) + 1u);
 }
 static uint16_t sy_keys_row[BRK_KEYS];   /* (the keys playing, for the breaks with none of their own) */
@@ -513,6 +516,22 @@ static void sy_heard(int fm1, int put);
 static void sy_marks(int fm1, int put);
 /* (28 Dec 2026) fm1: the backup of the FM-1 it goes to, read just before (0: none known): which firmware it is on, so whose break numbers, and its
  * own breaks, each found by its name; one the VST hasn't keeps its keys and its split there */
+/* (30 Dec 2026) a firmware newer than this plugin: what it has added at the end of an object, which the plugin knows nothing of, goes back to it as it was (VERSION
+ * 43's DROP: EFFECT, BANK, VARY were lost in a whole save) */
+static void sy_more(const uint8_t *fm1, uint32_t fn)
+{
+    uint32_t at = 16u, i, c = fm1 ? sy_r16(fm1 + 6) : 0u;
+    for (; c-- && at + 12u <= fn; ) {    /* (sound: read by sy_parse just before) */
+        const uint32_t obj = sy_r16(fm1 + at), len = sy_r16(fm1 + at + 2), full = obj == OBJ_DX ? sizeof(dx_t) : obj == OBJ_KX2 ? sizeof(kx2_fm1_t) :
+                                       obj == OBJ_KLAB ? sizeof(klab_obj_t) + sizeof set2 : 0u;
+        for (i = 0; full && i < SY_N; i++)
+            if (SY_OBJS[i] == obj && sy_len[i] == (int32_t)full && len > full && len <= PLAT_STORE_MAX) {
+                memcpy(sy_buf[i] + full, fm1 + at + 8u + full, len - full);
+                sy_len[i] = (int32_t)len;
+            }
+        at += 8u + len;
+    }
+}
 uint32_t lb_fm1_export_for(const uint8_t *fm1, uint32_t fn, uint8_t *out, uint32_t cap, char *report, uint32_t rcap)
 {
     uint32_t i, at;
@@ -571,6 +590,7 @@ uint32_t lb_fm1_export_for(const uint8_t *fm1, uint32_t fn, uint8_t *out, uint32
     }
     sy_heard(fm1 != 0, 1);
     sy_marks(fm1 != 0, 1);
+    sy_more(fm1, fn);
     if (cap < 20u)
         return 0;
     memcpy(out, "LBRK", 4);

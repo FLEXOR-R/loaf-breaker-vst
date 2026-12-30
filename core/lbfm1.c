@@ -226,10 +226,10 @@ static void pz_said(uint32_t mask)       /* (the breaks these pieces name, the V
     uint32_t i;
     if (S && mask >> PZ_BREAK & 1u)
         sy_to_fm1(S->brk);
-    if (S && mask >> PZ_DROP & 1u && S->drop_brk && S->drop_brk != DBRK_NEXT)
+    if (S && mask >> PZ_DROP & 1u && sy_dbrk(S->drop_brk))
         sy_to_fm1(S->drop_brk - 1u);
     for (i = 0; T && i < NDROPS && mask >> PZ_DROP & 1u; i++)
-        if (T->dm[i][2] && T->dm[i][2] != DBRK_NEXT)
+        if (sy_dbrk(T->dm[i][2]))
             sy_to_fm1(T->dm[i][2] - 1u);
 #if LB_BHIT
     for (i = 0; S && i < 2u * PERC_MEMS && mask >> PZ_DRUM & 1u; i++) {

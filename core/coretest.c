@@ -177,6 +177,27 @@ static const uint8_t *klab(const uint8_t *b)   /* its last object (OBJ_KLAB: set
         at += 8u + (b[at + 2] | (uint32_t)b[at + 3] << 8);
     return b + at + 8;
 }
+/* (30 Dec 2026) a backup as a firmware newer than this core makes one: dx 72 bytes longer, the drop now and DROP 1 bringing in a break RANDOM (0xFE) */
+static uint32_t longer(const uint8_t *b, uint8_t *o)
+{
+    uint32_t at = 16, w = 16, i, j;
+    memcpy(o, b, 16);
+    for (i = 0; i < 20u; i++) {
+        uint32_t n = b[at + 2] | (uint32_t)b[at + 3] << 8, m = i == 17u ? n + 72u : n;
+        memcpy(o + w, b + at, 2), memcpy(o + w + 8, b + at + 8, n);
+        for (j = n; j < m; j++)
+            o[w + 8 + j] = (uint8_t)(j * 7u + 1u);
+        if (i == 0u)
+            o[w + 8 + 2411] = 0xFEu;
+        if (i == 2u)
+            o[w + 8 + 3726] = 0xFEu;
+        o[w + 2] = (uint8_t)m, o[w + 3] = (uint8_t)(m >> 8);
+        w32(o + w + 4, crc(o + w + 8, m));
+        at += 8u + n, w += 8u + m;
+    }
+    w32(o + w, crc(o, w));
+    return w + 4u;
+}
 static uint32_t shorter(const uint8_t *b, uint8_t *o)   /* a backup as LOAF BREAKER 0.9.137 makes one: kfxm, dx, set2 end sooner */
 {
     uint32_t at = 16, w = 16, i;
@@ -250,6 +271,17 @@ static int trip(const char *file)
         check(m && !r && m2 == m && !memcmp(two, out, m) && lb_fm1_edition(out, m) == lb_fm1_edition(in, n), "for the FM-1 it came from: the same twice, its firmware's numbers");
         /* (29 Dec 2026) the same FM-1 on 0.9.137, its save shorter (its own lengths): its breaks' names are still read, still there */
         lb_diff_t d;
+        {                                /* (30 Dec 2026) the same FM-1 on a newer firmware: all of its save back, what isn't known here with it */
+            static uint8_t nw[80000], bk[80000];
+            const uint32_t l = longer(out, nw);
+            r = lb_fm1_import(nw, l, rep, sizeof rep);
+            lb_flash_set(flash, lb_flash_get(flash, lb_flash_size()));
+            lb_init(0);
+            for (i = 0; i < 1500; i++)
+                lb_ms(i % 15u == 0u);
+            m2 = lb_fm1_export_for(nw, l, bk, sizeof bk, rep, sizeof rep);
+            check(!r && m2 == l && !memcmp(bk, nw, l), "for an FM-1 on a newer firmware: nothing of it lost, a drop's RANDOM break still RANDOM");
+        }
         m = n, n = shorter(in, two);
         check(lb_fm1_diff(in, m, two, n, &d) == 0 && !d.pat[0] && !d.pat[1] && !d.rest, "for an FM-1 on 0.9.137: the same backup, its patterns and settings the same");
         m = lb_fm1_export_for(two, n, out, sizeof out, rep, sizeof rep);
