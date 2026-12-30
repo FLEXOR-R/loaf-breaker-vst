@@ -306,7 +306,8 @@ void hands(Rig& r)
             }
             own.say((s + "a dial pulled: itself").toRawUTF8()), wave.say((s + "a dial pulled: the kick's wave").toRawUTF8());
             own2.say((s + "the picture pulled: itself").toRawUTF8()), wave2.say((s + "the picture pulled: the wave").toRawUTF8());
-            check(wave.lost + wave2.lost <= times / 2 && wave.q(0.5) < 400.0 && wave2.q(0.5) < 400.0, s + "the wave follows the hand");
+            check(wave.lost + wave2.lost <= times / 2 && wave.q(0.5) < 400.0 && wave2.q(0.5) < 400.0, s + "the wave follows the hand: median " + juce::String(wave.q(0.5), 0) + " and " + juce::String(wave2.q(0.5), 0) + " ms, "
+                      + juce::String(wave.lost + wave2.lost) + " of " + juce::String(2 * times) + " never seen");
             // the dial left elsewhere: a step of UNDO is made, the twenty kicks' names are read again
             Many stood;
             Still still;
