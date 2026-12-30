@@ -56,6 +56,19 @@ static int it_load(const uint8_t *img, uint32_t n, it_side_t *o)   /* its kicks 
         k.S->pitch = 0, k.S->bta_on = 0, k.S->mel_vol = 0, k.S->tut = 0,
         k.S->kslot = 0, k.S->pattern = 0, k.S->pgrp = 0;   /* (29 Dec 2026: the kick and the pattern in hand: looked at, not changed. A click on P2 said
                                           * TEMPO AND SETTINGS weren't the same; they still go across with the settings) */
+    {                                    /* (30 Dec 2026) KICK KEYS' four banks: a save that hasn't them is one that has them as BASE, which the FM-1 makes
+                                          * of it as it starts (kkb_fix) */
+        kx2_fm1_t *x = (kx2_fm1_t *)sy_ob(1, OBJ_KX2, FM1_KX2_PX);
+        if (x && x->kkb_tag != KKB_TAG) {
+            x->kkb_tag = KKB_TAG, x->kkb_sel = 0u;
+            for (i = 0; sy_len[sy_at(OBJ_KX2)] >= (int32_t)sizeof *x && i < KKB_N; i++) {
+                memset(&x->kkb[i], 0, sizeof x->kkb[i]);
+                kkb_base(&x->kkb[i]);    /* (its key 16, that save's own) */
+                x->kkb[i].k16[0] = (uint8_t)(x->rsv[K16_RSV] == K16_TAG ? x->rsv[K16_RSV + 1u] & 15u : 0u);
+                x->kkb[i].k16[1] = (uint8_t)(x->rsv[K16_RSV] == K16_TAG && x->rsv[K16_RSV + 2u] <= 24u ? x->rsv[K16_RSV + 2u] : 12u);
+            }
+        }
+    }
     {
         uint8_t *b = sy_ob(1, OBJ_KLAB, sizeof(klab_obj_t) + offsetof(set2_t, ltok) + 1u);   /* (29 Dec 2026: shorter on 0.9.137 and before; asked whole,
                                           * its marks and its breaks' names stayed in: "its settings" were never the same. What is after its end isn't compared) */

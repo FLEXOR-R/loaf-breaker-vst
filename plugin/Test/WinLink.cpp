@@ -50,6 +50,22 @@ struct Link : Fm1Test
 
     juce::MemoryBlock here(const juce::MemoryBlock& fm1) { juce::MemoryBlock b; juce::String s; msg([&] { p.exportFm1(b, s, &fm1); }); return b; }   // this project, as that FM-1 would have it
     juce::MemoryBlock pat(const juce::MemoryBlock* i, int k) { juce::MemoryBlock b; msg([&] { b = p.patRead(i, k); }); return b; }
+    // (30 Dec 2026) the same save: a table cut before KICK KEYS' banks (id 0x14, from byte 2170) is made whole by LOAF BREAKER as it restarts; not a byte else may differ
+    static bool same(const juce::MemoryBlock& a, const juce::MemoryBlock& b)
+    {
+        const auto rd = [](const juce::MemoryBlock& m, size_t at) { return (size_t) (uint8_t) m[(int) at] | (size_t) (uint8_t) m[(int) at + 1] << 8; };
+        size_t x = 16, y = 16;
+        if (a.getSize() < 20 || b.getSize() < 20 || std::memcmp(a.getData(), b.getData(), 16) != 0) return false;
+        for (size_t n = rd(a, 6); n-- > 0;) {
+            if (x + 8 > a.getSize() || y + 8 > b.getSize() || rd(a, x) != rd(b, y)) return false;
+            const size_t la = rd(a, x + 2), lb = rd(b, y + 2);
+            if (x + 8 + la > a.getSize() || y + 8 + lb > b.getSize()) return false;
+            if (la != lb && (rd(a, x) != 0x14 || juce::jmin(la, lb) < 2170)) return false;
+            if (std::memcmp(static_cast<const char*>(a.getData()) + x + 8, static_cast<const char*>(b.getData()) + y + 8, la != lb ? 2170 : la) != 0) return false;
+            x += 8 + la, y += 8 + lb;
+        }
+        return true;
+    }
     juce::String differ(const juce::MemoryBlock& a, const juce::MemoryBlock& b) { juce::String s; msg([&] { s = p.desk.differs(a, b); }); return s; }
     juce::String text() { juce::String s; msg([&] { s = p.desk.text; }); return s; }
     juce::String line() { juce::String s; msg([&] { s = p.fm1State->now().line; }); return s; }
@@ -214,7 +230,7 @@ int run()
         check(t.its() == had && t.here(had) == was, "the same on both sides as before");
         t.pressed(1);
         r.click(t.sign->button());
-        check(t.ends() && t.now().sent && t.its() == was, "and SEND AGAIN sends it: " + t.text());
+        check(t.ends() && t.now().sent && t.same(t.its(), was), "and SEND AGAIN sends it: " + t.text());
     });
 
     // ---- SEL never pressed, HOME pressed: nothing changed, what it had before the last send is still one press away
@@ -225,6 +241,7 @@ int run()
         r.click(t.sign->button());
         check(t.ends() && t.now().sent, "sent once: " + t.text());
         const auto now = t.its();
+        check(! t.same(now, had), "it has something else than before");
         for (int k : { 0, 2 }) {
             r.until(1000.0, [&] { return ! p.desk.busy(); });
             msg([&] { t.page->prepare({ D::Way::PutBack }); });
@@ -242,7 +259,7 @@ int run()
         msg([&] { t.page->letGo(); t.page->prepare({ D::Way::PutBack }); });
         r.until(8000.0, [&] { return t.page->lists().ok; });
         r.click(t.sign->button());
-        check(t.ends() && t.its() == had, "then SEL: it has it back: " + t.text());
+        check(t.ends() && t.same(t.its(), had), "then SEL: it has it back: " + t.text());
     });
 
     // ---- the FM-1 playing: told, stopped by the player's own word; one that can't say it plays, stopped in the middle: what it hasn't saved is not lost
@@ -390,7 +407,7 @@ int run()
                 t.ends();
                 const auto now = t.its();
                 const juce::String of = juce::String(w.name) + (when == Fm1Link::Reading ? ", a project opened as it is read: " : ", a project opened as it goes: ");
-                check(now == had || (w.sends && now == shown), of + "it has what it had, or what was shown: " + t.differ(now, had) + " / " + t.differ(now, shown) + ": " + t.text());
+                check(t.same(now, had) || (w.sends && t.same(now, shown)), of + "it has what it had, or what was shown: " + t.differ(now, had) + " / " + t.differ(now, shown) + ": " + t.text());
                 if (w.way != D::Way::GetKick) check(t.here(had) == opened, of + "the project opened is as it was: " + t.differ(t.here(had), opened) + ": " + t.text());
                 bool same_ = false;
                 msg([&] { juce::String day; auto e = p.fm1State->lastExchange(day); same_ = e == nullptr || *e == knew; });
@@ -527,7 +544,7 @@ int run()
         r.until(8000.0, [&] { return t.page->lists().ok; });
         msg([&] { p.fm1State->ask(); looking = p.link.where() == Fm1Link::Looking; t.page->go(); check(p.desk.busy(), "SEND ALL waits its turn"); p.fm1Live->on(); check(! p.fm1Live->isOn(), "LIVE is told: " + p.fm1Live->now().text); });
         check(looking, "the plugin asks by itself");
-        check(t.ends() && t.its() == want, "then it goes: " + t.text());
+        check(t.ends() && t.same(t.its(), want), "then it goes: " + t.text());
         // the window shut, the project changed, the cable pulled as it waits
         t.kickHere(14, 4);
         t.rest();
@@ -537,13 +554,13 @@ int run()
         M.plugged = true;
         r.until(8000.0, [&] { return p.fm1State->now().at != At::None; });
         t.rest();
-        check(t.its() == want, "nothing sent");
+        check(t.same(t.its(), want), "nothing sent");
         // LIVE asked for the port in it, then something sent: the one word said is the true one, LIVE isn't lost
         msg([&] { p.fm1State->ask(); bool ok = true; juce::String s; p.link.live([](bool, const juce::String&, const juce::MemoryBlock&) {}); p.desk.sendAll(); ok = ! p.desk.busy(); s = p.desk.text; check(ok && p.desk.failed, "one thing waits, not two: " + s); });
         check(r.until(8000.0, [&] { return p.link.where() == Fm1Link::Live; }), "the first that waited has it");
         msg([&] { p.link.cancel(); });
         t.rest();
-        check(t.its() == want, "and nothing was sent");
+        check(t.same(t.its(), want), "and nothing was sent");
     });
 
     // ---- the project saved, opened in another plugin: what the last exchange left is known there

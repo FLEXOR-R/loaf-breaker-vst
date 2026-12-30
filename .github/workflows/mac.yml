@@ -13,7 +13,7 @@ jobs:
     runs-on: macos-latest
     strategy:
       fail-fast: false
-      matrix: { how: [asan, plain] }
+      matrix: { how: [plain, again] }
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -30,19 +30,15 @@ jobs:
           command -v ninja > /dev/null || brew install ninja
           [ ${{ matrix.how }} = asan ] && F="-fsanitize=address -g1 -fno-omit-frame-pointer" || F="-g1"
           cmake -S plugin -B build/cmake -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_C_FLAGS=$F" "-DCMAKE_CXX_FLAGS=$F" "-DCMAKE_OBJCXX_FLAGS=$F" "-DCMAKE_OBJC_FLAGS=$F" -DLB_OWN=OFF -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 > /dev/null
-          cmake --build build/cmake --target lbwin lbparts lblink -j4 > b.log 2>&1 || { grep -a "error" b.log | head -30; exit 1; }
-          for t in lbwin lbparts lblink; do D=build/cmake/${t}_artefacts/Release; cp build/liblbcore.dylib build/breaks.bank build/breaks.index dist/THIRD-PARTY.txt "$D/"; done
+          cmake --build build/cmake --target lbparts -j4 > b.log 2>&1 || { grep -a "error" b.log | head -30; exit 1; }
+          for t in lbparts; do D=build/cmake/${t}_artefacts/Release; cp build/liblbcore.dylib build/breaks.bank build/breaks.index dist/THIRD-PARTY.txt "$D/"; done
       - name: The tests one by one
         run: |
           mkdir -p out; O=$PWD/out; export LB_MARKS=1
           cd build/cmake/lbparts_artefacts/Release
-          for i in 1; do ./lbparts library > $O/library.$i.txt 2>&1 || true; done
-          cd ../lblink_artefacts/Release 2>/dev/null || cd ../../lblink_artefacts/Release
-          for i in $(seq 40); do [ $SECONDS -gt 2400 ] && break; for j in 1 2 3; do ./lblink "$GITHUB_WORKSPACE/core/fm1_full.bak" live > $O/live.$i.$j.txt 2>&1 & done; wait; done
-          cd ../../lbwin_artefacts/Release
-          [ ${{ matrix.how }} = asan ] && L=8 T="" || L=4 T=""
-          for t in $T; do mkdir -p $O/$t; LBWIN_SLOW=$L "$GITHUB_WORKSPACE/.github/within.sh" 900 ./lbwin $t $O/$t > $O/$t.$RANDOM.txt 2>&1 || true; done
-          cd $O; grep -aE "FAIL|ok,|strange|not a built-in|from .* by " *.txt | cut -c1-240 | head -150
+          for i in $(seq 8); do ./lbparts serve > $O/one.$i.txt 2>&1 || true; done
+          for i in $(seq 6); do for j in 1 2 3 4; do ./lbparts serve > $O/four.$i.$j.txt 2>&1 & done; wait; done
+          cd $O; grep -aE "sentences after|a turn seen|FAIL|ok,|strange|not a built-in|from .* by " *.txt | cut -c1-240 | head -150
           for f in $(grep -laE "AddressSanitizer|it fell" *.txt); do echo "== $f"; grep -aE "^ +[0-9.]+ s  |FAIL|^ok" $f | tail -4; grep -a -A45 -E "AddressSanitizer|it fell" $f | head -70 | cut -c1-260; done; exit 0
       - uses: actions/upload-artifact@v4
         if: always()

@@ -176,6 +176,8 @@ static int pz_into(int fm1, uint32_t mask)
         uint8_t *a = fm1 ? sy_buf[i] : sy_vbuf[i];
         int32_t *an = fm1 ? &sy_len[i] : &sy_vlen[i];
         uint32_t z, n = (uint32_t)(pz.n[i] > 0 ? pz.n[i] : 0);
+        if (SY_OBJS[i] == OBJ_KX2 && n < sizeof(kx2_fm1_t) && n > offsetof(kx2_fm1_t, kkb_tag))
+            n = offsetof(kx2_fm1_t, kkb_tag);   /* (30 Dec 2026: a save cut before KICK KEYS' banks says nothing of them: this side's stay) */
         if (!r || !n || *an <= 0 || (!fm1 && (SY_OBJS[i] == OBJ_KX2 || SY_OBJS[i] == OBJ_KFXM)))
             continue;
         if ((uint32_t)*an < n)
@@ -226,10 +228,10 @@ static void pz_said(uint32_t mask)       /* (the breaks these pieces name, the V
     uint32_t i;
     if (S && mask >> PZ_BREAK & 1u)
         sy_to_fm1(S->brk);
-    if (S && mask >> PZ_DROP & 1u && S->drop_brk && S->drop_brk != DBRK_NEXT)
+    if (S && mask >> PZ_DROP & 1u && sy_dbrk(S->drop_brk))
         sy_to_fm1(S->drop_brk - 1u);
     for (i = 0; T && i < NDROPS && mask >> PZ_DROP & 1u; i++)
-        if (T->dm[i][2] && T->dm[i][2] != DBRK_NEXT)
+        if (sy_dbrk(T->dm[i][2]))
             sy_to_fm1(T->dm[i][2] - 1u);
 #if LB_BHIT
     for (i = 0; S && i < 2u * PERC_MEMS && mask >> PZ_DRUM & 1u; i++) {

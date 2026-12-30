@@ -177,6 +177,27 @@ static const uint8_t *klab(const uint8_t *b)   /* its last object (OBJ_KLAB: set
         at += 8u + (b[at + 2] | (uint32_t)b[at + 3] << 8);
     return b + at + 8;
 }
+/* (30 Dec 2026) a backup as a firmware newer than this core makes one: dx 72 bytes longer, the drop now and DROP 1 bringing in a break RANDOM (0xFE) */
+static uint32_t longer(const uint8_t *b, uint8_t *o)
+{
+    uint32_t at = 16, w = 16, i, j;
+    memcpy(o, b, 16);
+    for (i = 0; i < 20u; i++) {
+        uint32_t n = b[at + 2] | (uint32_t)b[at + 3] << 8, m = i == 17u ? n + 72u : n;
+        memcpy(o + w, b + at, 2), memcpy(o + w + 8, b + at + 8, n);
+        for (j = n; j < m; j++)
+            o[w + 8 + j] = (uint8_t)(j * 7u + 1u);
+        if (i == 0u)
+            o[w + 8 + 2411] = 0xFEu;
+        if (i == 2u)
+            o[w + 8 + 3726] = 0xFEu;
+        o[w + 2] = (uint8_t)m, o[w + 3] = (uint8_t)(m >> 8);
+        w32(o + w + 4, crc(o + w + 8, m));
+        at += 8u + n, w += 8u + m;
+    }
+    w32(o + w, crc(o, w));
+    return w + 4u;
+}
 static uint32_t shorter(const uint8_t *b, uint8_t *o)   /* a backup as LOAF BREAKER 0.9.137 makes one: kfxm, dx, set2 end sooner */
 {
     uint32_t at = 16, w = 16, i;
@@ -250,6 +271,17 @@ static int trip(const char *file)
         check(m && !r && m2 == m && !memcmp(two, out, m) && lb_fm1_edition(out, m) == lb_fm1_edition(in, n), "for the FM-1 it came from: the same twice, its firmware's numbers");
         /* (29 Dec 2026) the same FM-1 on 0.9.137, its save shorter (its own lengths): its breaks' names are still read, still there */
         lb_diff_t d;
+        {                                /* (30 Dec 2026) the same FM-1 on a newer firmware: all of its save back, what isn't known here with it */
+            static uint8_t nw[80000], bk[80000];
+            const uint32_t l = longer(out, nw);
+            r = lb_fm1_import(nw, l, rep, sizeof rep);
+            lb_flash_set(flash, lb_flash_get(flash, lb_flash_size()));
+            lb_init(0);
+            for (i = 0; i < 1500; i++)
+                lb_ms(i % 15u == 0u);
+            m2 = lb_fm1_export_for(nw, l, bk, sizeof bk, rep, sizeof rep);
+            check(!r && m2 == l && !memcmp(bk, nw, l), "for an FM-1 on a newer firmware: nothing of it lost, a drop's RANDOM break still RANDOM");
+        }
         m = n, n = shorter(in, two);
         check(lb_fm1_diff(in, m, two, n, &d) == 0 && !d.pat[0] && !d.pat[1] && !d.rest, "for an FM-1 on 0.9.137: the same backup, its patterns and settings the same");
         m = lb_fm1_export_for(two, n, out, sizeof out, rep, sizeof rep);
@@ -887,6 +919,45 @@ int main(int argc, char **argv)          /* coretest: the core; coretest core/fm
     }
     addresses();
     pieces();
+    {                                    /* (30 Dec 2026) KICK KEYS in an FM-1's save: never banks said to be there and cut off, the mode chosen kept */
+        static uint8_t o[2][200000], w2[200000];
+        static const char *const S[2] = { "new", "the banks made, all as BASE" };
+        char rep[1024], say[160];
+        uint32_t n[2], at[2], len[2], k, i2;
+        lb_diff_t d;
+        lb_init(500);
+        for (k = 0; k < 3u; k++) {
+            uint8_t *q = k < 2u ? o[k] : w2;
+            uint32_t a2 = 16, m2, l2;
+            if (k)
+                lb_kkeys_do(k == 1u ? 3 : 4, k == 1u ? 0 : lb_edition() ? 4 : 5, 0);   /* (then CHAIN, the last mode of each edition) */
+            m2 = lb_fm1_export(q, 200000, rep, sizeof rep);
+            for (i2 = 0; i2 < 18u; i2++)
+                a2 += 8u + (q[a2 + 2] | (uint32_t)q[a2 + 3] << 8);
+            l2 = q[a2 + 2] | (uint32_t)q[a2 + 3] << 8;
+            if (k < 2u) {
+                n[k] = m2, at[k] = a2, len[k] = l2;
+                snprintf(say, sizeof say, "KICK KEYS, %s: a save cut before the banks doesn't say they are there", S[k]);
+                check(q[a2] == 0x14 && l2 == 2172u && !q[a2 + 8 + 2170] && !q[a2 + 8 + 2171], say);
+                continue;
+            }
+            check(l2 == 2312u && q[a2 + 8 + 2172] == 0xC4u, "KICK KEYS: the mode chosen goes to the FM-1");
+            q += a2 + 8u;                /* (its last 142 bytes: the banks as BASE, as the FM-1 makes them as it starts) */
+            q[2172] = 0;
+            for (i2 = 0; i2 < 2u; i2++) {
+                static uint8_t b2[200000];
+                const uint32_t e = at[i2] + 8u + len[i2], z = n[i2] + 140u;
+                memcpy(b2, o[i2], at[i2] + 8u + 2170u);
+                memcpy(b2 + at[i2] + 8u + 2170u, q + 2170, 142);
+                memcpy(b2 + e + 140u, o[i2] + e, n[i2] - e);
+                b2[at[i2] + 2] = 2312 & 255, b2[at[i2] + 3] = 2312 >> 8;
+                w32(b2 + at[i2] + 4, crc(b2 + at[i2] + 8, 2312u));
+                w32(b2 + z - 4u, crc(b2, z - 4u));
+                snprintf(say, sizeof say, "KICK KEYS, %s: the banks the FM-1 makes by itself aren't a difference", S[i2]);
+                check(lb_fm1_diff(o[i2], n[i2], b2, z, &d) == 0 && !d.kick && !d.rest, say);
+            }
+        }
+    }
     printf("%s\n", bad ? "FAILED" : "OK");
     return bad != 0;
 }
