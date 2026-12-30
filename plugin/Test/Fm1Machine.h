@@ -106,7 +106,8 @@ static struct Brain
     void says(const std::vector<uint8_t>& v)
     {
         static uint8_t o[65536];
-        play(M.playing);
+        bool was = M.playing;                                // (a hand that starts or stops it while this is answered is the one that counts: it was written over, 30 Dec 2026)
+        play(was);
         const uint32_t t = mMs();                            // (its own clock goes on between two questions)
         run((int) juce::jlimit(0u, 400u, t - at)), at = t;
         ++heard;
@@ -122,7 +123,7 @@ static struct Brain
         if (odd && v[3] == 7) for (uint32_t i = 0; i + 5 < n; ++i) if (std::memcmp(o + i, "PUNCH", 5) == 0) o[i] = 'L';
         for (uint32_t i = 0, a = 0; i < n; ++i) if (o[i] == 0xF7) { mSend(o + a, i + 1 - a); a = i + 1; }
         run(8);
-        M.playing = c.playing() != 0;
+        M.playing.compare_exchange_strong(was, c.playing() != 0);
         if (v.size() > 5 && v[3] == 9 && v[5] == 3) { run(60); saved(); }
     }
 } B;

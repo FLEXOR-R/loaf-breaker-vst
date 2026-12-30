@@ -6,7 +6,7 @@
 </p>
 
 <h1 align="center">LOAF BREAKER VST</h1>
-<p align="center"><b>The FM-1's firmware in your DAW: hardcore kicks and breakbeats, with a big screen for everything.</b><br>HARDCORE - GABBER - BREAKCORE - TERROR - SPEEDCORE</p>
+<p align="center"><b>The FM-1's firmware in your DAW: hardcore kicks and breakbeats, with everything in sight.</b><br>HARDCORE - GABBER - BREAKCORE - TERROR - SPEEDCORE</p>
 
 <p align="center">
 <a href="../../releases/latest"><b>Download (Windows, Mac)</b></a> ·
@@ -16,88 +16,80 @@
 <a href="https://flexor-r.github.io/loaf-breaker/manual/">Manual</a>
 </p>
 
-<p align="center"><img src="https://flexor-r.github.io/loaf-breaker/vst/sequencer.png" alt="The sequencer" width="900"></p>
+<p align="center"><img src="docs/img/kick.png" alt="A kick in hand: its picture, its settings, the pattern under it" width="900"></p>
 
-> **On LOAF BREAKER 1.0 since 0.9.138**: the new kick engine and the FM-1's new menus. Free. VST3 and Standalone on
-> Windows; VST3, AU and Standalone on a Mac (Apple Silicon and Intel). Keep a backup of what matters.
+Free. VST3 and a program of its own on Windows; VST3, AU and a program of its own on a Mac (Apple Silicon and Intel). In
+Ableton, FL Studio, Logic, Bitwig, or without a DAW.
 
 LOAF BREAKER is FLEXOR's firmware for the M-VAVE FM-1. This plugin is not a remake: the firmware itself
-([`firmware/`](https://github.com/FLEXOR-R/loaf-breaker), as a submodule) runs inside it, built for the PC. The same
-kicks, breaks and effects as the machine, the very same code, so what you build sounds the same on both. In Ableton,
-FL Studio, Logic, Bitwig or on its own.
+([`firmware/`](https://github.com/FLEXOR-R/loaf-breaker), as a submodule) runs inside it, built for the computer. The same
+kicks, breaks and effects as the machine, from the same code: what you make here is made for the FM-1 too. You don't need
+an FM-1 to use it.
 
-## What you do with it
+## One window
 
-| Shape your kick | Program the beat | Build the set |
-|---|---|---|
-| <img src="https://flexor-r.github.io/loaf-breaker/vst/dist.jpg" width="280"> | <img src="https://flexor-r.github.io/loaf-breaker/vst/sequencer.png" width="280"> | <img src="https://flexor-r.github.io/loaf-breaker/vst/song.jpg" width="280"> |
-| The kick drawn big as you turn it, every setting of a page on screen at once. Twenty kicks in the project, a library on your disk. | The break's 32 steps with their own waveforms, the kick's 64, the snare, hat and clap: click or paint, each step's hits, chance and nudge. | Your patterns on eight tracks like in a DAW: stretch them, drop builds and drops between them, play the track. Or play it all live from the pads. |
+Click a sound's name (KICK, SNARE, HAT, CLAP, BREAK, OUT): its list comes at the left, its picture and its settings beside
+it. Under it the patterns, the chain and the steps; at the foot, the FM-1's keys. Nothing moves by itself, the wheel never
+changes a setting, and the last line always says what is under the mouse.
 
-## Sound design: the whole kick engine, laid out
+## Make a kick
 
-<img src="https://flexor-r.github.io/loaf-breaker/vst/dist.jpg" alt="KICK › DIST" width="900">
+<img src="docs/img/kick_deep.png" alt="A group of the kick opened: everything it has" width="900">
 
-Each tab of the FM-1's KICK menu as one page: PRESET, ATTACK, BODY, TAIL, DIST, EQ, FX.
+- **Twenty kicks** in the project, from 909 to DOOMCORE: take one, and pull its picture. How long, how high, how hard
+- **Built from parts**: a SUB, a PUNCH and a HIT to choose; or a BASE pushed through a DIRT, and dice
+- **All of its dirt**: DRIVE and its tables of curves, DISTO, SCREAM, HARMONICS, WRECK; XSUB keeps the lows clean under it
+- **Three EQs**, before the dirt, inside it and after it: points you drag on the curve
+- **A library on your computer**: your kicks, drums, patterns and breaks by word or by tag, heard in the beat before you take one
+- The snare, the hat and the clap the same way, each with a LAB to build your own
 
-- **SOUND and MAKE**: 12 SUB, 7 PUNCH and 5 HIT to build from; or a BASE pushed through a DIRT, twelve of each, and dice
-- **DIST**: DRIVE and its four tables of nine curves, DISTO, SCREAM, HARMONICS, WRECK, XSUB (the sub kept clean under it all)
-- **EQ**: the PRE EQ into the distortion, the MID EQ inside it, the KICK EQ after it; as curves you drag in the X window
-- Twenty kicks to start from, 909 to DOOMCORE and nine made of a BASE and a DIRT; four layers (SUB, PUNCH, GRIT, HIT) and TOK
-- **The drums**: snare, hat and clap, each with its LAB (SNARE LAB, HAT LAB, CLAP LAB) to build your own
+## Write a pattern
 
-| EQ | Drums |
-|---|---|
-| <img src="https://flexor-r.github.io/loaf-breaker/vst/eq.jpg" width="440"> | <img src="https://flexor-r.github.io/loaf-breaker/vst/drums.jpg" width="440"> |
+<img src="docs/img/pattern.png" alt="The lanes of a pattern" width="900">
 
-## Breaks: 134 breakbeats in CD quality
+- A lane for each sound: click a step, draw a line of them, frame several and move them. Hits, rolls, pitch, chance
+- **64 patterns**, copied by dragging one onto another; chains of 4 or 8 that play one after the other
+- A pattern can have a kick, a break and a break sequence of its own
+- **DROP**: the build rolls faster and faster, then everything comes back. Eight drops to set, each with its effect, the
+  kicks it may bring and what is left to chance
+- **UNDO of every act**, and two versions of the whole project, A and B, to compare
 
-<img src="https://flexor-r.github.io/loaf-breaker/vst/breaks.jpg" alt="Breaks" width="900">
+## Break it
 
-- The whole library at 44.1 kHz, 16-bit, on an even grid (the FM-1 holds six, compressed)
-- Click the break's name: every break by category, FLEXOR's own, the Amen packs, the classics, yours
-- A playlist in your order, saved with the project: `<` and `>` under the break's name
-- The break always drawn with its slices; a click plays one. Waveforms RGB, SERATO, 3 BAND, BLUE or the FM-1's
-- **CHAOS**, **SHRED** and **BRK SEQ** (a sequencer of the break's own kick, snare and hat slices) to make it yours
+<img src="docs/img/break.png" alt="A break, slice by slice" width="900">
 
-## Locked to your DAW
+- **134 breakbeats** at 44.1 kHz, cut on an even grid, each slice known as a kick, a snare or a hat
+- **Your own**: drop a sound file on the list, its tempo and its bars are found; it stays with the project
+- **BRK SEQ**: a sequencer of the break's own kicks, snares and hats. **CHAOS** and **SHRED** vary it for you
+- The black keys: rolls, reverse, gate, freeze, vinyl stop, echo, and more, on the break or on the break and the drums
 
-<img src="https://flexor-r.github.io/loaf-breaker/vst/master.jpg" alt="The master" width="900">
+## In your DAW
 
-- Follows your DAW's tempo and transport at once, playing or stopped; a bounce faster than real time stays in time
-- **DAW mode**: it plays only when a MIDI clip plays, the rest of the time it waits in time
-- **Three more outputs**: KICK, DRUMS and BREAK on their own mixer channels
-- **Eight macros**, automatable, each on a knob function of your choice
-- Drag a pattern into your DAW as a MIDI clip; presets of the whole plugin
-- LUFS and true peak meters on the master, its waveform in the header or in a window of its own
-- MIDI in: notes 48-63 the slices, 36 / 38 / 42 / 39 the kick, snare, hat and clap
-- **MIDI out: what you play, recorded by your DAW**: the slices you play (white keys, from the window, the computer
-  keyboard or your FM-1) come out as notes 48-63, the black keys as notes 64-74 (held as long as the key; played
-  back in, they press the key again: a roll, an ARP, KIL ...), the drums you hit by hand (KCK SNR HAT CLP, a REC drum lane) as 36 /
-  38 / 42 / 46 / 39 on channel 10; the sequencer's own hits stay inside. In Ableton: a new MIDI track, MIDI From the
-  LOAF BREAKER track (then "LOAF BREAKER"), Monitor Off, arm it and record; to play the clip back, set that track's
-  MIDI To the LOAF BREAKER track
+- Follows its tempo, its PLAY and its bars; an export faster than real time stays in time
+- Its main settings **automated by name**, and eight macros on the knobs you choose
+- **Pull AUDIO or MIDI out of the window**, onto a track: the whole loop, or KICK, DRUMS and BREAK apart
+- Three more outputs: KICK, DRUMS and BREAK on their own mixer channels
+- Notes 48 to 63 play the slices, 36 the kick, 38 the snare, 39 the clap, 42 the hat; what you play goes out as MIDI, for your
+  DAW to record
+- The DAW's project keeps everything: kicks, patterns, chains, your own breaks
 
-## Your FM-1 and the plugin, together
+## With your FM-1
 
-<img src="https://flexor-r.github.io/loaf-breaker/vst/manager.png" alt="The manager" width="900">
+<img src="docs/img/fm1.png" alt="What differs between the plugin and the FM-1" width="900">
 
-- **The manager**: read your FM-1 over USB, hear its kicks, send or take kicks, patterns and tracks one by one, the
-  rest of the machine left as it was
-- A kick library on your computer: named, filed in folders, heard before it goes anywhere
-- **Play the plugin with your FM-1**: its keys, knobs and buttons drive the VST, its lights follow it
-- The FM-1's own screen in a corner, or in a window of its own
-- **Both up to date**: an FM-1 on 1.0 wants the plugin 0.9.138 or newer (0.9.136 loses what a kick has of the new engine)
+- Plugged in over USB, it is read and compared: what differs is listed, and each thing goes the way you say, **SEND** or **GET**
+- Nothing is lost: what the FM-1 had is kept first, with its date, and what was sent is read again and checked
+- **Hear it as the FM-1 will play it** before you send it, with the FM-1's own breaks
+- **LIVE**: the kick you turn here is heard on the FM-1. Its keys can play the plugin too
+- An FM-1 on an older LOAF BREAKER keeps less of a kick or of a drop: the window says what. Update it from
+  [the site](https://flexor-r.github.io/loaf-breaker/install/)
 
 ## And also
 
-| LIVE | EFFECTS |
-|---|---|
-| <img src="https://flexor-r.github.io/loaf-breaker/vst/live.jpg" width="440"> | <img src="https://flexor-r.github.io/loaf-breaker/vst/effects.jpg" width="440"> |
-
-- **Skins**: LOAF LORD's black and bone, BLOOD, TOXIC, ICE, RUST, PAPER, the FM-1's 24, or your own
-- **Any screen**: any window size, full screen or borderless
-- **Keyboard first**: every action a key, remappable. SPACE play, F1-F8 the pages, TAB the tabs, arrows and ENTER in
-  the sequencer, CTRL+S save, CTRL+Z undo, CTRL+B the breaks, CTRL+G the manager, F9 the FM-1's screen
+- **Skins**: LOAF LORD's black and bone, BLOOD, TOXIC, ICE, RUST, PAPER, the FM-1's, or your own; the waves in the colours you like
+- **Any size** from 1000 x 650 up, with a zoom
+- **The computer's keys**: SPACE plays, CTRL+Z takes back, CTRL+F finds, the letters play the FM-1's keys; change them in MENU
+- The window of before is still there, in MENU, on the same project
 
 ## Install
 
