@@ -920,5 +920,24 @@ int main(int argc, char **argv)          /* coretest: the core; coretest core/fm
     addresses();
     pieces();
     printf("%s\n", bad ? "FAILED" : "OK");
+    {                                    /* (30 Dec 2026) KICK KEYS in an FM-1's save: never banks said to be there and cut off, the mode chosen kept */
+        static uint8_t o[200000];
+        char rep[1024];
+        int k;
+        lb_init(500);
+        for (k = 0; k < 3; k++) {
+            uint32_t at = 16, j2, len;
+            const uint8_t *x;
+            if (k)
+                lb_kkeys_do(k == 1 ? 3 : 4, k == 1 ? 0 : lb_edition() ? 4 : 5, 0);   /* (the banks made, all as BASE; then CHAIN, the last of each edition) */
+            lb_fm1_export(o, sizeof o, rep, sizeof rep);
+            for (j2 = 0; j2 < 18u; j2++)
+                at += 8u + (o[at + 2] | (uint32_t)o[at + 3] << 8);
+            len = o[at + 2] | (uint32_t)o[at + 3] << 8, x = o + at + 8;
+            check(o[at] == 0x14 && len >= 2172u && (len == 2312u || (!x[2170] && !x[2171])), "KICK KEYS: a save cut before the banks doesn't say they are there");
+            if (k == 2)
+                check(len == 2312u && x[2172] == 0xC4u, "KICK KEYS: the mode chosen goes to the FM-1");
+        }
+    }
     return bad != 0;
 }

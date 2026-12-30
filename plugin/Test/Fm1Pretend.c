@@ -177,9 +177,9 @@ static void start(void)
         st_save(OBJ_SETTINGS, b, (uint32_t)n);
     }
     memset(b, 0, sizeof b);
-    n = st_load(OBJ_DX, b, sizeof b);
+    n = st_load(OBJ_KX2, b, sizeof b);   /* (30 Dec 2026: it said OBJ_DX, which no firmware makes longer than its own) */
     if (n > 0 && n < 2312)
-        st_save(OBJ_DX, b, 2312u);
+        st_save(OBJ_KX2, b, 2312u);
 }
 int fp_run(const fp_world_t *w)
 {

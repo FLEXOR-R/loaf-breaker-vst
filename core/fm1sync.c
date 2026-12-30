@@ -363,6 +363,8 @@ static void sy_kx2_from_fm1(const kx2_fm1_t *o, uint32_t n)
         memcpy(kx2.px, o->px, sizeof kx2.px);
         memcpy(kx2.px_rsv, o->px_rsv, sizeof kx2.px_rsv);
     }
+    if (n >= sizeof *o)
+        kx2.kkb_rsv[0] = o->kkb_rsv[0];  /* (KICK KEYS' mode: its own mark, banks made or not) */
     if (n >= sizeof *o && o->kkb_tag == KKB_TAG) {   /* (KICK KEYS' banks; before: made from BASE, kkb_fix) */
         kx2.kkb_tag = o->kkb_tag;
         kx2.kkb_sel = o->kkb_sel;
@@ -573,8 +575,14 @@ uint32_t lb_fm1_export_for(const uint8_t *fm1, uint32_t fn, uint8_t *out, uint32
         sy_steps(sy_buf[st], (uint32_t)sy_len[st], sy_buf[ps], (uint32_t)sy_len[ps], 0);
     i = (uint32_t)sy_at(OBJ_KX2);
     sy_kx2_to_fm1((kx2_fm1_t *)sy_buf[i]);
-    sy_len[i] = (int32_t)(sy_kkb_any() || sy_its_kkb() ? sizeof(kx2_fm1_t) :
-                          sy_px_any(kx2.px, KICK_MEMS) || kx2.px_rsv[0] ? FM1_KX2_PX : FM1_KX2_OLD);
+    /* (30 Dec 2026: whole for an FM-1 whose own is, and for KICK KEYS' mode chosen when none is known; cut, the banks are no longer said to be there: the FM-1
+     * makes them from BASE, where it had taken four empty ones) */
+    if (sy_kkb_any() || sy_itsn[0] >= (int32_t)sizeof(kx2_fm1_t) || (!fm1 && kx2.kkb_rsv[0]))
+        sy_len[i] = (int32_t)sizeof(kx2_fm1_t);
+    else {
+        ((kx2_fm1_t *)sy_buf[i])->kkb_tag = ((kx2_fm1_t *)sy_buf[i])->kkb_sel = 0u;
+        sy_len[i] = (int32_t)(sy_px_any(kx2.px, KICK_MEMS) || kx2.px_rsv[0] ? FM1_KX2_PX : FM1_KX2_OLD);
+    }
     i = (uint32_t)sy_at(OBJ_KFXM);
     if (sy_len[i] > 0)
         sy_len[i] = (int32_t)sy_kfxm_to_fm1(sy_buf[i]);
