@@ -176,6 +176,8 @@ static int pz_into(int fm1, uint32_t mask)
         uint8_t *a = fm1 ? sy_buf[i] : sy_vbuf[i];
         int32_t *an = fm1 ? &sy_len[i] : &sy_vlen[i];
         uint32_t z, n = (uint32_t)(pz.n[i] > 0 ? pz.n[i] : 0);
+        if (SY_OBJS[i] == OBJ_KX2 && n < sizeof(kx2_fm1_t) && n > offsetof(kx2_fm1_t, kkb_tag))
+            n = offsetof(kx2_fm1_t, kkb_tag);   /* (30 Dec 2026: a save cut before KICK KEYS' banks says nothing of them: this side's stay) */
         if (!r || !n || *an <= 0 || (!fm1 && (SY_OBJS[i] == OBJ_KX2 || SY_OBJS[i] == OBJ_KFXM)))
             continue;
         if ((uint32_t)*an < n)

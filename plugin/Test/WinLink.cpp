@@ -50,7 +50,7 @@ struct Link : Fm1Test
 
     juce::MemoryBlock here(const juce::MemoryBlock& fm1) { juce::MemoryBlock b; juce::String s; msg([&] { p.exportFm1(b, s, &fm1); }); return b; }   // this project, as that FM-1 would have it
     juce::MemoryBlock pat(const juce::MemoryBlock* i, int k) { juce::MemoryBlock b; msg([&] { b = p.patRead(i, k); }); return b; }
-    // (30 Dec 2026) the same save: LOAF BREAKER makes one table longer by itself as it restarts, with zeros at its end; not a byte else may differ
+    // (30 Dec 2026) the same save: a table cut before KICK KEYS' banks (id 0x14, from byte 2170) is made whole by LOAF BREAKER as it restarts; not a byte else may differ
     static bool same(const juce::MemoryBlock& a, const juce::MemoryBlock& b)
     {
         const auto rd = [](const juce::MemoryBlock& m, size_t at) { return (size_t) (uint8_t) m[(int) at] | (size_t) (uint8_t) m[(int) at + 1] << 8; };
@@ -60,8 +60,8 @@ struct Link : Fm1Test
             if (x + 8 > a.getSize() || y + 8 > b.getSize() || rd(a, x) != rd(b, y)) return false;
             const size_t la = rd(a, x + 2), lb = rd(b, y + 2);
             if (x + 8 + la > a.getSize() || y + 8 + lb > b.getSize()) return false;
-            for (size_t i = 0; i < juce::jmax(la, lb); ++i)
-                if ((i < la ? a[(int) (x + 8 + i)] : (char) 0) != (i < lb ? b[(int) (y + 8 + i)] : (char) 0)) return false;
+            if (la != lb && (rd(a, x) != 0x14 || juce::jmin(la, lb) < 2170)) return false;
+            if (std::memcmp(static_cast<const char*>(a.getData()) + x + 8, static_cast<const char*>(b.getData()) + y + 8, la != lb ? 2170 : la) != 0) return false;
             x += 8 + la, y += 8 + lb;
         }
         return true;

@@ -919,25 +919,45 @@ int main(int argc, char **argv)          /* coretest: the core; coretest core/fm
     }
     addresses();
     pieces();
-    printf("%s\n", bad ? "FAILED" : "OK");
     {                                    /* (30 Dec 2026) KICK KEYS in an FM-1's save: never banks said to be there and cut off, the mode chosen kept */
-        static uint8_t o[200000];
-        char rep[1024];
-        int k;
+        static uint8_t o[2][200000], w2[200000];
+        static const char *const S[2] = { "new", "the banks made, all as BASE" };
+        char rep[1024], say[160];
+        uint32_t n[2], at[2], len[2], k, i2;
+        lb_diff_t d;
         lb_init(500);
-        for (k = 0; k < 3; k++) {
-            uint32_t at = 16, j2, len;
-            const uint8_t *x;
+        for (k = 0; k < 3u; k++) {
+            uint8_t *q = k < 2u ? o[k] : w2;
+            uint32_t a2 = 16, m2, l2;
             if (k)
-                lb_kkeys_do(k == 1 ? 3 : 4, k == 1 ? 0 : lb_edition() ? 4 : 5, 0);   /* (the banks made, all as BASE; then CHAIN, the last of each edition) */
-            lb_fm1_export(o, sizeof o, rep, sizeof rep);
-            for (j2 = 0; j2 < 18u; j2++)
-                at += 8u + (o[at + 2] | (uint32_t)o[at + 3] << 8);
-            len = o[at + 2] | (uint32_t)o[at + 3] << 8, x = o + at + 8;
-            check(o[at] == 0x14 && len >= 2172u && (len == 2312u || (!x[2170] && !x[2171])), "KICK KEYS: a save cut before the banks doesn't say they are there");
-            if (k == 2)
-                check(len == 2312u && x[2172] == 0xC4u, "KICK KEYS: the mode chosen goes to the FM-1");
+                lb_kkeys_do(k == 1u ? 3 : 4, k == 1u ? 0 : lb_edition() ? 4 : 5, 0);   /* (then CHAIN, the last mode of each edition) */
+            m2 = lb_fm1_export(q, 200000, rep, sizeof rep);
+            for (i2 = 0; i2 < 18u; i2++)
+                a2 += 8u + (q[a2 + 2] | (uint32_t)q[a2 + 3] << 8);
+            l2 = q[a2 + 2] | (uint32_t)q[a2 + 3] << 8;
+            if (k < 2u) {
+                n[k] = m2, at[k] = a2, len[k] = l2;
+                snprintf(say, sizeof say, "KICK KEYS, %s: a save cut before the banks doesn't say they are there", S[k]);
+                check(q[a2] == 0x14 && l2 == 2172u && !q[a2 + 8 + 2170] && !q[a2 + 8 + 2171], say);
+                continue;
+            }
+            check(l2 == 2312u && q[a2 + 8 + 2172] == 0xC4u, "KICK KEYS: the mode chosen goes to the FM-1");
+            q += a2 + 8u;                /* (its last 142 bytes: the banks as BASE, as the FM-1 makes them as it starts) */
+            q[2172] = 0;
+            for (i2 = 0; i2 < 2u; i2++) {
+                static uint8_t b2[200000];
+                const uint32_t e = at[i2] + 8u + len[i2], z = n[i2] + 140u;
+                memcpy(b2, o[i2], at[i2] + 8u + 2170u);
+                memcpy(b2 + at[i2] + 8u + 2170u, q + 2170, 142);
+                memcpy(b2 + e + 140u, o[i2] + e, n[i2] - e);
+                b2[at[i2] + 2] = 2312 & 255, b2[at[i2] + 3] = 2312 >> 8;
+                w32(b2 + at[i2] + 4, crc(b2 + at[i2] + 8, 2312u));
+                w32(b2 + z - 4u, crc(b2, z - 4u));
+                snprintf(say, sizeof say, "KICK KEYS, %s: the banks the FM-1 makes by itself aren't a difference", S[i2]);
+                check(lb_fm1_diff(o[i2], n[i2], b2, z, &d) == 0 && !d.kick && !d.rest, say);
+            }
         }
     }
+    printf("%s\n", bad ? "FAILED" : "OK");
     return bad != 0;
 }
