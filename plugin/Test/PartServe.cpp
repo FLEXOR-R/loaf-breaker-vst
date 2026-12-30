@@ -449,20 +449,11 @@ void model()
         }
         // (its list as it is from there: a knob that goes by 2 % from 55 has the odd ones, from an end the even ones. The same Mac asked for one of the list
         // before, which isn't there any more: the nearest came)
-        // (30 Dec 2026: having the value in it wasn't enough: two places one apart both say 54%, and only one of them has a 67% on its way. The core's own)
+        // (30 Dec 2026: the core's, then. The window's keeps the odd place the knob stood at before, 67% among the even ones, until it is asked again:
+        // from 54% there is no way to that one any more)
         auto now = std::make_unique<lb_xlist_t>();
         l.p.silent(false, [&, x = x, k = k](Core& c) { c.xList(x, k, now.get()); });
-        for (int i = 0; i < 40; ++i) {
-            bool there = false;
-            msg([&, x = x, k = k] {
-                const auto* w = m->list(x, k);
-                there = w != nullptr && w->v.size() == now->o.n;
-                for (int j = 0; there && j < now->o.n; ++j) there = w->v[j] == text(now->o.v[j]);
-                if (there) to = w->v[2 * w->v.size() / 3];
-            });
-            if (there) break;
-            l.go(90.0);
-        }
+        to = text(now->o.v[2 * now->o.n / 3]);
         msg([&, x = x, k = k] { m->setText(x, k, to); });
         for (int i = 0; i < 20 && text(q[(size_t) k].val) != to; ++i) {   // (90 ms here; a busy machine takes longer)
             l.go(90.0);
