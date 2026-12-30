@@ -673,6 +673,45 @@ void many(Rig& r)
     LBW(m.reset());
 }
 
+// a setting whose list comes while a hand pulls it, the engine not there yet (GitHub's Macs, 30 Dec 2026): it goes as far as if the list had been there
+struct Tardy : Value
+{
+    juce::StringArray l;
+    int in = 40, hand = -1;              // what the engine has; what the hand asked of its list
+    float gauge = 0.4f;
+    bool there = true;
+    Tardy() { for (int i = 0; i <= 100; ++i) l.add(juce::String(i) + "%"); }
+    juce::String name() override { return "TARDY"; }
+    juce::String text() override { return l[hand >= 0 ? hand : in]; }
+    float at() override { return hand >= 0 ? (float) hand * 0.01f : gauge; }
+    const juce::StringArray* list() override { return there ? &l : nullptr; }
+    int index() override { return ! there ? -1 : hand >= 0 ? hand : in; }
+    void set(int i) override { hand = juce::jlimit(0, 100, i); }
+    void put(float f) override { gauge = f; }
+    void step(int n) override { set(index() + n); }
+};
+void tardy(Rig& r)
+{
+    int went[3] {};
+    for (int k = 0; k < 3; ++k) {        // its list there; there half way, the engine still behind; .. the engine half way too
+        auto v = std::make_shared<Tardy>();
+        v->there = k == 0;
+        wins::Kept<Dial> d;
+        LBW(d = std::make_unique<Dial>(r.c, v, Role::hit, Dial::Under));
+        r.show(*d, 72, 100);
+        const Pt a { 36.0f, 36.0f };
+        r.down(*d, a);
+        r.drag(*d, a + Pt(0.0f, -30.0f), 5);
+        LBW(v->there = true; if (k == 2) v->in = 48);
+        r.drag(*d, a + Pt(0.0f, -48.0f), 3);
+        r.up();
+        LBW(went[k] = v->hand);
+        LBW(d.reset());
+    }
+    check(went[0] > 55, "a setting pulled up from 40%: " + juce::String(went[0]) + "%");
+    for (int k = 1; k < 3; ++k) check(std::abs(went[k] - went[0]) <= 1, "its list came under the hand: " + juce::String(went[k]) + "%, " + juce::String(went[0]) + "% when it was there");
+}
+
 int go(const juce::StringArray& args)
 {
     const juce::File dir = args.isEmpty() ? juce::File() : juce::File(args[0]);
@@ -713,6 +752,7 @@ int go(const juce::StringArray& args)
     r.png("look_paper_700_zoom150");
     LBW(for (int i = (int) Role::ink; i < (int) Role::N; ++i) if (i != (int) Role::faint && i != (int) Role::onAccent && i != (int) Role::accent) check(contrast(col((Role) i), col(Role::panel)) >= 4.45f, "on PAPER a colour reads against the panel: " + juce::String(i) + " " + juce::String(contrast(col((Role) i), col(Role::panel)), 2)));
     r.skin(0);
+    tardy(r);
     many(r);
     LBW(pg.reset());
     Control::hidesMouse = hid;

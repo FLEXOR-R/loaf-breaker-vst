@@ -162,6 +162,8 @@ private:
     juce::Point<float> last, screen;                 // the hand's last place; where it went down
     float place = 0.0f;                              // where the hand is between its values, 0..1
     int count = 0;                                   // the values it went by (0: its gauge)
+    juce::String from;                               // what it said when the hand took it
+    float went = 0.0f;                               // how far the hand went since, in pixels
 };
 
 class Dial : public Control              // 40, 56, 72 (or any): an arc in its colour, its value beside, under or inside

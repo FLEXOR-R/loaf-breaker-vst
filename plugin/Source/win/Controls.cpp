@@ -247,7 +247,7 @@ void Control::grab()
     if (held) return;
     held = true;
     v->begin();
-    count = 0;
+    count = 0, went = 0.0f, from = v->text();
     const auto* l = v->list();
     if (l != nullptr && l->size() > 1 && v->index() >= 0) { count = l->size(); place = (float) v->index() / (float) (count - 1); } else place = juce::jmax(0.0f, v->at());
 }
@@ -275,7 +275,13 @@ void Control::pull(const juce::MouseEvent& e)
     const auto d = e.position - last;
     last = e.position;
     const auto* l = v->list();
-    if (count == 0 && l != nullptr && l->size() > 1 && v->index() >= 0) { count = l->size(); place = (float) v->index() / (float) (count - 1); }   // (its list came meanwhile)
+    if (count == 0 && l != nullptr && l->size() > 1 && v->index() >= 0) {
+        // (its list came meanwhile. 30 Dec 2026: the engine may not have followed yet, and what the hand had done was lost: from where it took it, all of its way)
+        count = l->size();
+        const int i = l->indexOf(from);
+        place = (float) (i >= 0 ? i : v->index()) / (float) (count - 1) + (i >= 0 ? went / juce::jmax(1.0f, reach(count)) : 0.0f);
+    }
+    went += (d.x - d.y) * (e.mods.isShiftDown() ? 0.1f : 1.0f);
     float r = juce::jmax(1.0f, reach(count));
     if (e.mods.isShiftDown()) r = count > 1 ? juce::jmax(r, juce::jmin(r * 10.0f, 40.0f * (float) (count - 1))) : r * 10.0f;
     place = juce::jlimit(0.0f, 1.0f, place + (d.x - d.y) / r);
