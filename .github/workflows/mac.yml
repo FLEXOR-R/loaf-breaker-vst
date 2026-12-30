@@ -13,7 +13,7 @@ jobs:
     runs-on: macos-latest
     strategy:
       fail-fast: false
-      matrix: { how: [plain, again] }
+      matrix: { how: [low, normal] }
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -26,6 +26,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: core, path: build, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
       - run: |
+          [ ${{ matrix.how }} = normal ] && sed -i '' 's/Thread::Priority::low/Thread::Priority::normal/' plugin/Source/Silent.cpp; grep -n 'startThread' plugin/Source/Silent.cpp
           core/build_core.sh build/liblbcore.dylib clang
           command -v ninja > /dev/null || brew install ninja
           [ ${{ matrix.how }} = asan ] && F="-fsanitize=address -g1 -fno-omit-frame-pointer" || F="-g1"
@@ -37,7 +38,7 @@ jobs:
           mkdir -p out; O=$PWD/out; export LB_MARKS=1
           cd build/cmake/lbparts_artefacts/Release
           for i in $(seq 8); do ./lbparts serve > $O/one.$i.txt 2>&1 || true; done
-          for i in $(seq 6); do for j in 1 2 3 4; do ./lbparts serve > $O/four.$i.$j.txt 2>&1 & done; wait; done
+          for i in $(seq 3); do for j in 1 2 3 4; do ./lbparts serve > $O/four.$i.$j.txt 2>&1 & done; wait; done
           cd $O; grep -aE "sentences after|a turn seen|FAIL|ok,|strange|not a built-in|from .* by " *.txt | cut -c1-240 | head -150
           for f in $(grep -laE "AddressSanitizer|it fell" *.txt); do echo "== $f"; grep -aE "^ +[0-9.]+ s  |FAIL|^ok" $f | tail -4; grep -a -A45 -E "AddressSanitizer|it fell" $f | head -70 | cut -c1-260; done; exit 0
       - uses: actions/upload-artifact@v4
