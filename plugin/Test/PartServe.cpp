@@ -369,13 +369,16 @@ void model()
     }
     // the sentences of the values
     int said = 0, unlike = 0;
-    msg([&] { for (auto& [x, k] : ks) m->valueSentence(x, k); });
-    l.go(1100.0);
+    std::vector<juce::String> cores;
     for (auto& [x, k] : ks) {
         char t[128] {};
         l.p.silent(false, [&, x = x, k = k](Core& c) { if (c.xVsay(x, k, t, (int) sizeof t) <= 0) t[0] = 0; });
-        msg([&, x = x, k = k] { said += t[0] != 0; unlike += m->valueSentence(x, k) != text(t); });
+        cores.push_back(text(t));
+        said += t[0] != 0;
     }
+    const double asked = parts::nowMs();     // (30 Dec 2026: they come when the worker has them; a second wasn't always enough for one of GitHub's Macs)
+    l.until(8000.0, [&] { msg([&] { unlike = 0; for (size_t i = 0; i < ks.size(); ++i) unlike += m->valueSentence(ks[i].first, ks[i].second) != cores[i]; }); return unlike == 0; });
+    std::printf("the values' sentences after %.0f ms\n", parts::nowMs() - asked);
     check(unlike == 0, "the values' sentences are the core's (" + juce::String(said) + " of them, " + juce::String(unlike) + " not)");
     check(wrong == 0, "every list is the core's (" + juce::String(wrong) + " not, of " + juce::String((int) ks.size()) + ")");
     if (juce::SystemStats::getEnvironmentVariable("LB_TIMES", {}).isNotEmpty())   // (by hand: what each order costs the audio thread)
