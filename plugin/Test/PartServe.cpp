@@ -449,9 +449,17 @@ void model()
         }
         // (its list as it is from there: a knob that goes by 2 % from 55 has the odd ones, from an end the even ones. The same Mac asked for one of the list
         // before, which isn't there any more: the nearest came)
-        for (int i = 0; i < 20; ++i) {
+        // (30 Dec 2026: having the value in it wasn't enough: two places one apart both say 54%, and only one of them has a 67% on its way. The core's own)
+        auto now = std::make_unique<lb_xlist_t>();
+        l.p.silent(false, [&, x = x, k = k](Core& c) { c.xList(x, k, now.get()); });
+        for (int i = 0; i < 40; ++i) {
             bool there = false;
-            msg([&, x = x, k = k] { const auto* w = m->list(x, k); there = w != nullptr && w->v.contains(stood); if (there) to = w->v[2 * w->v.size() / 3]; });
+            msg([&, x = x, k = k] {
+                const auto* w = m->list(x, k);
+                there = w != nullptr && w->v.size() == now->o.n;
+                for (int j = 0; there && j < now->o.n; ++j) there = w->v[j] == text(now->o.v[j]);
+                if (there) to = w->v[2 * w->v.size() / 3];
+            });
             if (there) break;
             l.go(90.0);
         }
