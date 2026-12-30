@@ -39,7 +39,8 @@ A PATTERN
   its pitch.
 - COPY and PASTE for a whole pattern; a pattern dragged onto another is copied there; dragged into the chain, it
   plays after the others. A chain plays 4 or 8 patterns: with fewer, the last one goes on, marked AUTO.
-- DROP: the break is cut, then everything comes back with the pattern it says.
+- DROP: the break is cut, then everything comes back with the pattern it says. A right click on it has the eight drops:
+  how each one builds, its effect, where it lands, the kicks it may bring.
 - AUDIO and MIDI are pulled out of the window, onto a track of your DAW or into a folder.
 
 YOUR OWN BREAK

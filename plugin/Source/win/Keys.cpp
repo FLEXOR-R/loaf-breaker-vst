@@ -330,6 +330,7 @@ public:
             a = "INTO " + juce::String(m.pat).upToFirstOccurrenceOf(" ", false, false) + ",", b = "STEP " + juce::String(m.ch_drop + 1) + ": " + pat;
         if (d.state == 1) a = "AT THE NEXT BAR";
         const bool e = d.empty != 0 && d.state == 0;
+        if (d.chance) a = "INTO ANY", b = "PATTERN";   // (AFTER, PATTERN on RANDOM: drawn as it is asked)
         if (e) b = b.isEmpty() ? juce::String("EMPTY") : pat + " IS EMPTY", a = a.trimCharactersAtEnd(",") + ",";
         if (a != l1 || b != l2 || e != empty || on != (d.state != 0)) { l1 = a, l2 = b, empty = e, on = d.state != 0; repaint(); tell(); }
         fill();
@@ -346,7 +347,7 @@ public:
         Help h { "DROP " + juce::String(d.sel + 1), {}, {}, { "RIGHT CLICK", "THE EIGHT DROPS" }, {} };
         const auto n = d.bars == 0 ? juce::String("The next bar drops") : "The music builds for " + juce::String(d.bars) + (d.bars == 1 ? " bar, then drops" : " bars, then drops");
         const bool chained = c.x.m.ch_n > 0 && c.x.m.ch_drop >= 0 && juce::String(c.x.m.pat).startsWithChar('C');   // (a chain's drop waits for its place: one more press changes nothing)
-        h.sentence = d.state == 2 && ! chained ? "One more press: sooner, at the loop's end. STOP: no drop." : d.state != 0 ? "It is coming. STOP: no drop." : n + " into P" + juce::String(d.to + 1) + ".";
+        h.sentence = d.state == 2 && ! chained ? "One more press: sooner, at the loop's end. STOP: no drop." : d.state != 0 ? "It is coming. STOP: no drop." : n + (d.chance ? juce::String(" into any pattern.") : " into P" + juce::String(d.to + 1) + ".");
         if (d.empty && d.state == 0) h.why = "P" + juce::String(d.to + 1) + " IS EMPTY";
         return h;
     }

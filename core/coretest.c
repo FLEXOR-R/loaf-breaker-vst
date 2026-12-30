@@ -34,7 +34,7 @@ static void addresses(void)
 {
     static const uint8_t PAGE[][2] = {{0, 0}, {11, 0}, {1, 0}, {2, 0}, {2, 1}, {2, 2}, {2, 3}, {2, 4}, {2, 5}, {2, 6}, {3, 0}, {3, 1},
                                       {3, 2}, {3, 3}, {5, 0}, {5, 1}, {5, 2}, {5, 3}, {5, 4}, {5, 5}, {5, 6}, {8, 2}, {8, 4}, {8, 6},
-                                      {8, 8}, {9, 0}, {9, 1}, {9, 2}, {12, 1}, {12, 2}, {13, 1}, {13, 2}, {13, 3}};
+                                      {8, 8}, {8, 10}, {8, 11}, {8, 12}, {9, 0}, {9, 1}, {9, 2}, {12, 1}, {12, 2}, {13, 1}, {13, 2}, {13, 3}};
     static const uint8_t NOT[] = {21, 22, 23, 24, 25, 27, 31, 43, 47};   /* (a KICK's parts gone since: their knobs elsewhere) */
     lb_model_t a, b;
     int kind, i, k, n = 0, lost = 0, extra = 0, moved = 0;
@@ -177,16 +177,16 @@ static const uint8_t *klab(const uint8_t *b)   /* its last object (OBJ_KLAB: set
         at += 8u + (b[at + 2] | (uint32_t)b[at + 3] << 8);
     return b + at + 8;
 }
-/* (30 Dec 2026) a backup as a firmware newer than this core makes one: dx 72 bytes longer, the drop now and DROP 1 bringing in a break RANDOM (0xFE) */
+/* (30 Dec 2026) a backup as a firmware newer than this core makes one: dx 72 bytes longer than this core's, the drop now and DROP 1 bringing in a break RANDOM (0xFE) */
 static uint32_t longer(const uint8_t *b, uint8_t *o)
 {
     uint32_t at = 16, w = 16, i, j;
     memcpy(o, b, 16);
     for (i = 0; i < 20u; i++) {
-        uint32_t n = b[at + 2] | (uint32_t)b[at + 3] << 8, m = i == 17u ? n + 72u : n;
+        uint32_t n = b[at + 2] | (uint32_t)b[at + 3] << 8, m = i == 17u ? 1344u + 72u : n;
         memcpy(o + w, b + at, 2), memcpy(o + w + 8, b + at + 8, n);
         for (j = n; j < m; j++)
-            o[w + 8 + j] = (uint8_t)(j * 7u + 1u);
+            o[w + 8 + j] = j < 1344u ? 0u : (uint8_t)(j * 7u + 1u);   /* (1272 to 1344: the drops' EFFECT, BANK, VARY, none) */
         if (i == 0u)
             o[w + 8 + 2411] = 0xFEu;
         if (i == 2u)
@@ -197,6 +197,53 @@ static uint32_t longer(const uint8_t *b, uint8_t *o)
     }
     w32(o + w, crc(o, w));
     return w + 4u;
+}
+/* (30 Dec 2026) the drops' EFFECT, BANK, VARY: at the end of dx, which an FM-1 on 1.0.1 has 72 bytes shorter; `in` its save (its own numbers) */
+static uint32_t dx_len(const uint8_t *b)
+{
+    uint32_t at = 16, i;
+    for (i = 0; i < 17u; i++)
+        at += 8u + (b[at + 2] | (uint32_t)b[at + 3] << 8);
+    return b[at + 2] | (uint32_t)b[at + 3] << 8;
+}
+static void drops2(const uint8_t *in, uint32_t n)
+{
+    static uint8_t plain[90000], set[90000], out[90000];
+    static const lb_xaddr_t FXP = {3, 8, 10, 0}, VRY = {3, 8, 12, 0};
+    uint8_t *flash = malloc(lb_flash_size());
+    const lb_pick_t p = {LB_PICK_PIECE, LB_PIECE_DROPS, LB_PIECE_DROPS, 0};
+    char rep[600];
+    lb_xknob_t k;
+    lb_diff_t d;
+    uint32_t m, w, o;
+    boot_from(0);
+    lb_flash_get(flash, lb_flash_size());
+    lb_fm1_import(in, n, rep, sizeof rep);   /* (a new one's DROP 8 is on RANDOM all through: it has some) */
+    boot_from(0);
+    m = lb_fm1_export_for(in, n, plain, sizeof plain, rep, sizeof rep);
+    check(dx_len(in) == 1272u && dx_len(plain) == 1272u, "DROP 2: none set, a save as long as 1.0.1's");
+    lb_x_pick(FXP, 0, "REVERSE", &k), lb_x_turn(VRY, 1, 5, &k), lb_drop_bank(6, 1);
+    w = lb_fm1_export_for(in, n, set, sizeof set, rep, sizeof rep);
+    check(w == m + 72u && dx_len(set) == 1344u, "DROP 2: set, they are in it");
+    check(rest_of(plain, m, set, w) == 1u << LB_PIECE_DROPS && rest_of(set, w, plain, m) == 1u << LB_PIECE_DROPS, "DROP 2: a difference of the drops', whichever is shorter");
+    o = lb_fm1_put(in, n, &p, 1, out, sizeof out, rep, sizeof rep);
+    check(o && dx_len(out) == 1344u && !(rest_of(out, o, set, w) >> LB_PIECE_DROPS & 1u), "DROP 2: the drops alone, across");
+    o = lb_fm1_export_for(set, w, out, sizeof out, rep, sizeof rep);
+    check(o == w && !memcmp(out, set, w), "DROP 2: for an FM-1 that has them: the same twice");
+    check(lb_fm1_take(plain, m, &p, 1, rep, sizeof rep) == 1, "DROP 2: 1.0.1's drops taken");
+    boot_from(0);
+    o = lb_fm1_export_for(in, n, out, sizeof out, rep, sizeof rep);
+    check(!rest_of(out, o, plain, m), "DROP 2: .. and no EFFECT, BANK, VARY of ours on them");
+    check(lb_fm1_take(set, w, &p, 1, rep, sizeof rep) == 1, "DROP 2: a newer FM-1's drops taken");
+    boot_from(0);
+    {
+        lb_xknob_t q[4];
+        lb_drop_t a;
+        lb_x_read(&FXP, 1, q), lb_drop(&a);
+        check(!strcmp(q[0].val, "REVERSE") && a.bank == 1u << 6, "DROP 2: .. EFFECT and BANK as they were there");
+    }
+    boot_from(flash);
+    free(flash);
 }
 static uint32_t shorter(const uint8_t *b, uint8_t *o)   /* a backup as LOAF BREAKER 0.9.137 makes one: kfxm, dx, set2 end sooner */
 {
@@ -231,7 +278,7 @@ static int trip(const char *file)
     if (g) fclose(g);
     lb_init(0);
     if (n)
-        across(in, n);
+        across(in, n), drops2(in, n);
     r = n ? lb_fm1_import(in, n, rep, sizeof rep) : -1;
     check(r == 0, "an FM-1's backup in");
     printf("     %s\n", rep);

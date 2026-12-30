@@ -283,6 +283,7 @@ const std::vector<Left>& leftOut()
         add(G(5, 0), 1, "on its lane's head"), add(G(5, 0), 2, "on its lane's head"), add(G(5, 0), 3, "on its lane's head");
         add(G(5, 1), -1, "5, 0 again"), add(G(5, 4), -1, "5, 2 again"), add(G(12, 2), -1, "12, 1 again"), add(G(13, 0), -1, "13, 1 again");
         for (int b = 0; b <= 6; ++b) if (b != 1 && b != 3 && b != 5) add(G(8, b), -1, "DROP and the chains: the drops' page, the patterns' row");
+        for (int b = 10; b <= 12; ++b) add(G(8, b), -1, "DROP and the chains: the drops' page, the patterns' row");
         add(G(8, 8), -1, "DROP and the chains: the drops' page, the patterns' row");
         for (int b = 0; b <= 3; ++b) add(G(9, b), -1, "the keys: the keys' page");
         add(G(9, 9), -1, "the keys: the keys' page");

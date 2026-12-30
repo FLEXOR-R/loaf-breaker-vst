@@ -37,6 +37,7 @@ private:
     void lay_();
     void setKey(int black, int white, int layer);
     void setMode(int);
+    bool ownChoice() const;              // the key in hand has one: ARP's effect, the note; what GATE, DUB, REVERSE, FREEZE, HALF SPEED, RANDOM take
     int rollKey() const;                 // the key whose own choice is shown: what a roll takes, ARP's effect, the note
     void picture(juce::Graphics&, juce::Rectangle<float>) const;
     juce::String title() const;
@@ -71,7 +72,7 @@ public:
     ~Drops() override;
     void handMoved();
     void tab(int);                       // 0 DROPS, 1 ARP EFFECTS
-    void part(int);                      // 0 AS IT BUILDS, 1 WHERE IT LANDS
+    void part(int);                      // 0 BUILD, 1 EFFECT, 2 LANDS, 3 KICKS (its bank, and how far each drop's kick moves)
     void take(int drop);                 // that one in hand, 0..7
     juce::Component& tile(int i) const;  // (tests: the tab shown's)
     juce::Component* named(const juce::String&) const;
@@ -79,6 +80,7 @@ public:
     void paint(juce::Graphics&) override;
 private:
     class Tile;
+    class Kicks;
     void told(const XModel::Moved&);
     void look();
     Ctx& c;
@@ -86,10 +88,11 @@ private:
     Board board;
     Tabs *tabs, *parts, *pages;
     std::vector<std::unique_ptr<Tile>> tiles[2];
-    std::vector<Control*> builds, lands, arp, shown;
+    std::vector<Control*> builds, lands, ends, vary, arp, shown;
+    Kicks* kicks = nullptr;
     uint32_t histAt = 0;
     std::vector<std::pair<juce::String, juce::Component*>> names;
-    int at = 0, side = 0, page = 0, titleY = 0, fx = 0;
+    int at = 0, side = 0, page = 0, titleY = 0, fx = 0, underY = 0;
     juce::String words;
     JUCE_DECLARE_NON_COPYABLE(Drops)
 };

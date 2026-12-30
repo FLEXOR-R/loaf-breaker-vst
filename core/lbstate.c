@@ -217,7 +217,11 @@ static const st_kind_t ST_KIND[] = {     /* (the settings' fields by kind; the r
     K_(kx2.wk, BREAK), K_(kx2.wks, BREAK), K_(kx2.px, KICK), K_(kx2.kkb_sel, KEYS), K_(kx2.kkb, KEYS),
     K_(pats.p, 0), K_(pats.kn, 0), K_(pats.hits, 0), K_(pats.trk, PATTERN), K_(pats.mem, FX), K_(pats.kfm, KICK), K_(pats.kfm_ok, KICK),
     K_(steps.b, 0), K_(steps.tb, PATTERN), K_(steps.tk, PATTERN), K_(steps.kx, KICK), K_(steps.kxh, KICK), K_(steps.kpre, KEYS), K_(steps.dm, DROP),
-    K_(steps.dsel, DROP), K_(kmo, KICK), K_(dx.b, PATTERN), K_(dx.airl, 0), K_(dx, KICK),
+    K_(steps.dsel, DROP), K_(kmo, KICK), K_(dx.b, PATTERN), K_(dx.airl, 0),
+#if LB_DP2
+    K_(dx.dp, DROP),
+#endif
+    K_(dx, KICK),
     K_(kfxm.k, KICK), K_(kfxm.bchn, BRKSEQ), K_(kfxm.spg, BREAK), K_(kfxm.spd, BREAK), K_(kfxm.spl, BREAK), K_(kfxm.spc, BREAK),
     K_(kfxm.kwv, KICK), K_(kfxm.kme, KICK), K_(kfxm.sck, PATTERN), K_(kfxm.scb, PATTERN), K_(kfxm.cth, PATTERN), K_(kfxm, KEYS),
     K_(set, SETUP), K_(kls, SETUP), K_(kx2, SETUP), K_(pats, SETUP), K_(steps, SETUP),

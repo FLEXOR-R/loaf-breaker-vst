@@ -182,13 +182,13 @@ juce::MemoryBlock Fm1Desk::asItKeeps(const juce::MemoryBlock& sent, const juce::
     return cut ? o : sent;
 }
 
-juce::String Fm1Desk::differs(const juce::MemoryBlock& x, const juce::MemoryBlock& y)
+juce::String Fm1Desk::differs(const juce::MemoryBlock& x, const juce::MemoryBlock& y, uint32_t but)
 {
     const auto d = diff(x, y);
     juce::StringArray s;
     for (int i = 0; i < 20; ++i) if (d.kick >> i & 1u) s.add(label(0, i));
     for (int i = 0; i < 64; ++i) if (d.pat[i >> 5] >> (i & 31) & 1u) s.add(label(1, i));
-    for (int i = 0; i < LB_PIECES; ++i) if (d.rest >> i & 1u) s.add(label(3, i));
+    for (int i = 0; i < LB_PIECES; ++i) if ((d.rest & ~but) >> i & 1u) s.add(label(3, i));
     const int n = s.size();
     if (n > 8) { s.removeRange(7, n - 7); s.add(juce::String(n - 7) + " more"); }
     return s.joinIntoString(", ");
@@ -529,7 +529,8 @@ void Fm1Desk::itsAge(Lists& l)
     if (l.out == nullptr || l.on == nullptr) return;
     const auto kept = asItKeeps(*l.out, *l.on);
     const bool keeps = keepsBreaks(*l.on, proc), young = proc.link.who().number >= 1000000;   // (1.0.0 and later: a save as short as an older one's is from before its update)
-    if (const auto less = differs(*l.out, kept); less.isNotEmpty() && (keeps || ! young))
+    // (30 Dec 2026: from 1.0.2 on it knows a drop's EFFECT, BANK, VARY, even with a save from before its update)
+    if (const auto less = differs(*l.out, kept, proc.link.who().number > 1000001 ? 1u << LB_PIECE_DROPS : 0u); less.isNotEmpty() && (keeps || ! young))
         l.changed.add("This FM-1's LOAF BREAKER is older and doesn't keep all of " + less + ": what it lacks isn't heard there. Updated from the site, it keeps it all");
     juce::StringArray own;                                   // (a pattern's own KICK, BREAK, BRK SEQ, newer than its firmware: left out as the save was put together, so in no difference)
     const auto look = [&](int from, int to) {

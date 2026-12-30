@@ -53,6 +53,9 @@ static const char *x_plain(const char *w)
         {"LEVEL IS OFF", "TOK IS OFF"}, {"TYPE IS OFF", "WRECK IS OFF"}, {"MODE IS OFF", "ENV IS OFF"}, {"ATTACK IS OFF", "ATTACK FROM IS OFF"}, {"X FREQ IS OFF", "XSUB IS OFF"},
         {"DB IS AT 0", "THIS BAND IS AT 0 DB"}, {NH_AMOUNT, "CROSS IS OFF"}, {NH_WHEN, "BRK MIX IS OFF: WHEN SWITCHES IT ON"}, {NH_FLT, "NO FILTER IS ON, BREAK NOR DRUMS"},
         {CN_PLAYS, "A CHAIN PLAYS ONCE IT HAS 4 PATTERNS, OR 8"}, {"TURN BREAK FIRST", "PICK A BREAK FIRST"}, {"NO LAB IN THIS SOUND YET", "NOTHING IS MADE YET: PRESS MAKE"},
+#if LB_DP2
+        {NH_DFX, "THIS DROP HAS NO EFFECT"}, {NH_ROOM, "THE GAP TAKES THE WHOLE BUILD"}, {NH_BANK, "THEN KICK ISN'T ON BANK"},
+#endif
         {"THE VERY END. CLIP'S PUSH: IN MORE", "THE VERY END"}};
     size_t i;
     for (i = 0; w && i < sizeof T / sizeof T[0]; i++)
@@ -754,18 +757,45 @@ LB_API void lb_drop(lb_drop_t *o)
     o->prog = o->state == 2 ? brk_c01(build_p) : 0.0f;
     o->bars = o->state ? build_bars : DROP_BARS[set.drop_bars % 5u];
     to = o->state && ui.drop_pat < NPAT_ALL ? ui.drop_pat : drop_lands();
+    o->chance = 0;
+#if LB_DP2
+    o->chance = !o->state && drop_prnd();
+#endif
     if (!o->state && st.playing) {       /* (a chain playing: one of its own places, drop_start_k's) */
         uint16_t cat = 0u;
         int r;
         ch_drow = ch_dc = -1;
         r = chain_land(o->bars ? 16u * (uint32_t)o->bars : 1u, &cat);
         if (r >= 0 && r < 8)
-            to = (uint32_t)set2.chn[ch_dc >= 0 ? ch_dc : ch_run][r] - 1u;
+            to = (uint32_t)set2.chn[ch_dc >= 0 ? ch_dc : ch_run][r] - 1u, o->chance = 0;
         ch_drow = dr, ch_dc = dc;
     }
     o->to = (int)(to % NPAT_ALL);
     o->empty = !pat_wrote((uint32_t)o->to);
+    o->banked = o->kick = 0, o->bank = 0u;
+#if LB_DP2
+    if (o->chance)
+        o->empty = 0;
+    o->bank = bank_in(), o->banked = set.drop_accel == (AKICK_TAG | AKICK_BANK), o->kick = o->banked ? bank_k : 0;
+#endif
     memcpy(pfull, full, sizeof full);
+}
+LB_API uint32_t lb_drop_bank(int kick, int in)
+{
+#if LB_DP2
+    const uint8_t was = bk_at;
+    uint32_t i;
+    for (i = 0; i < KICK_MEMS; i++)
+        if (kick < 0 || (uint32_t)kick == i) {
+            bk_at = (uint8_t)i;
+            if ((int)(bank_in() >> i & 1u) != (kick >= 0 && in))
+                dp2_turn(17u, kick >= 0 && in ? 1 : -1);
+        }
+    bk_at = was, ui.redraw |= RG_ALL;
+    return bank_in();
+#else
+    return 0u;
+#endif
 }
 
 /* ---- a black key's function by itself. The firmware asks its keys "who does f, is it down" (ui/common.c bkf_mask), and counts two more than the FM-1 has:

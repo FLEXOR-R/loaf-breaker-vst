@@ -6,9 +6,10 @@ namespace win
 using P = LoafBreakerProcessor;
 namespace
 {
-const XModel::Ad BU = XModel::ad(3, 8, 4), SO = XModel::ad(3, 8, 6), AF = XModel::ad(3, 8, 2);
+const XModel::Ad EN = XModel::ad(3, 8, 10), BU = XModel::ad(3, 8, 4), SO = XModel::ad(3, 8, 6), AF = XModel::ad(3, 8, 2);
 juce::Colour faint(float t) { return mix(col(Role::well), col(Role::ink), t); }
-int gap16(const juce::String& s) { return s == "1/16" ? 1 : s == "1/8" ? 2 : s == "1 BEAT" ? 4 : s == "1/2 BAR" ? 8 : s == "1 BAR" ? 16 : 0; }
+int gap16(const juce::String& s) { return s == "1/16" ? 1 : s == "1/8" ? 2 : s == "1 BEAT" || s == "RANDOM" ? 4 : s == "1/2 BAR" ? 8 : s == "1 BAR" ? 16 : 0; }
+int fx16(const juce::String& s) { return s == "1 BEAT" ? 4 : s == "1/2 BAR" ? 8 : s == "1 BAR" ? 16 : s == "2 BARS" ? 32 : 128; }   // (drop2.c, DF_LEN)
 }
 std::vector<Struck> DropCurve::roll(const juce::String& style, int len, int gap)
 {
@@ -33,7 +34,7 @@ DropCurve::DropCurve(Ctx& cc, Form f) : Curve(cc, "drop", f, f == Form::Full ? (
                                         here([](juce::Graphics& g, juce::Rectangle<float> r) { g.setColour(col(Role::ink)); g.fillRect(r.withSizeKeepingCentre(2.0f, r.getHeight())); })
 {
     help = { "DROP", "The bars before the drop, then what it brings.", {}, {}, {} };
-    watch(BU), watch(SO), watch(AF);
+    watch(BU), watch(SO), watch(AF), watch(EN);
     addChildComponent(here);
     if (! full()) return;
     auto upIn = [this](int r) { return [this, r](juce::Point<float> p) { const auto q = row(r); return juce::jlimit(0.0f, 1.0f, (q.getBottom() - p.y) / q.getHeight()); }; };
@@ -86,6 +87,13 @@ void DropCurve::read(std::vector<float>& d)
     for (int i = 0; i <= 64; ++i) d.push_back(len > 0 ? (float) sweepHz(sw, i / 64.0) : 0.0f);
     d.push_back(at(SO, 1)), d.push_back(at(AF, 3)), d.push_back((float) c.x.drop.to), d.push_back(c.x.drop.empty ? 1.0f : 0.0f), d.push_back((float) c.x.drop.state);
     d.push_back((float) (style + br + sw + keep + c.x.val(AF, 0) + c.x.val(AF, 1) + c.x.val(AF, 2)).hashCode() * 1.0e-6f);
+    // (30 Dec 2026) its EFFECT, up to the GAP: how long (0 none); the FAKE's hit in the GAP: how long, 1 it is sure; the pattern by chance; its bank's kick
+    const auto fx = c.x.val(EN, 0), fake = c.x.val(EN, 2);
+    const bool some = fx.isNotEmpty() && fx != "NONE", faked = gp > 0 && (fake == "ON" || fake == "RANDOM");
+    d.push_back(some ? (float) juce::jlimit(0, juce::jmax(0, len - gp - 1), fx16(c.x.val(EN, 1))) : 0.0f);
+    d.push_back(! faked ? 0.0f : gp > 7 ? 4.0f : juce::jmax(1.0f, (float) (gp / 2))), d.push_back(fake == "ON" ? 1.0f : 0.0f);
+    d.push_back(c.x.drop.chance ? 1.0f : 0.0f), d.push_back(c.x.drop.banked ? (float) (1 + c.x.drop.kick) : 0.0f);
+    d.push_back((float) (fx + c.x.val(EN, 3)).hashCode() * 1.0e-6f);
     if (riser != nullptr) riser->setVisible(len > 0);
 }
 void DropCurve::draw(juce::Graphics& g, juce::Rectangle<float> r)
@@ -99,6 +107,9 @@ void DropCurve::draw(juce::Graphics& g, juce::Rectangle<float> r)
     const float rise = sw[65], cr = sw[66];
     const int to = (int) sw[67];
     const bool empty = sw[68] > 0.5f, going = sw[69] > 0.5f, asked = going && sw[69] < 1.5f;
+    const float fxl = sw[71], fkl = sw[72];
+    const bool sure = sw[73] > 0.5f, chance = sw[74] > 0.5f;
+    const int bank = (int) sw[75];           // (0: no bank; 1: nothing drawn; else 1 + the kick)
     auto xs = [&](float t) { return a + (b - a) * t / (float) juce::jmax(1, len); };
     if (full()) {
         static const char* const NM[3] = { "DRUMS", "BREAK", "SWEEP" };
@@ -136,6 +147,18 @@ void DropCurve::draw(juce::Graphics& g, juce::Rectangle<float> r)
             const juce::Rectangle<float> q(xs((float) (len - gp)), full() ? 20.0f : 2.0f, b - xs((float) (len - gp)), h - (full() ? 22.0f : 4.0f));
             g.setColour(faint(0.25f)); g.fillRect(q.getX() - 1.0f, q.getY(), 1.0f, q.getHeight());
         }
+        if (fkl > 0.0f) { g.setColour(sure ? col(Role::kick) : wash(Role::kick, 0.5f)); g.fillRect(xs((float) (len - gp)), r0.getY(), juce::jmax(2.0f, px * fkl - 1.0f), r0.getHeight()); }
+        if (fxl > 0.0f) {                    // (its effect: a strip under the build, its name in it, else before it)
+            const float e = xs((float) (len - gp)), f = xs((float) len - (float) gp - fxl), sh = juce::jmin(full() ? 17.0f : 5.0f, r2.getHeight());
+            const juce::Rectangle<float> q(f, r2.getBottom() - sh, e - f, sh);
+            g.setColour(col(Role::accent)); g.fillRect(q);
+            if (full() && sh > 14.0f) {
+                const auto t = c.x.val(EN, 0) == "RANDOM" ? juce::String("ANY EFFECT") : c.x.val(EN, 0);
+                const float tw0 = width(t, 13.0f, Bold) + 8.0f;
+                if (tw0 <= q.getWidth()) text(g, t, q, 13.0f, Bold, onto(col(Role::well), col(Role::accent)), juce::Justification::centred);
+                else if (f - a > tw0) { const juce::Rectangle<float> p(f - tw0, q.getY(), tw0, sh); g.setColour(col(Role::well)); g.fillRect(p); text(g, t, p, 13.0f, Bold, Role::accent, juce::Justification::centred); }
+            }
+        }
         for (int k = 0; full() && k < len / 16; ++k) {
             const float x = xs((float) (k * 16)), bw = (b - a) / (float) (len / 16);
             g.setColour(faint(k ? 0.22f : 0.0f)); g.fillRect(std::round(x), 20.0f, 1.0f, h - 22.0f);
@@ -155,10 +178,10 @@ void DropCurve::draw(juce::Graphics& g, juce::Rectangle<float> r)
     if (! full()) return;
     const float tx = b + 10.0f, tw = w - tx - 4.0f;
     text(g, asked ? "ASKED" : "DROP", { b, 1.0f, tw, 18.0f }, 14.0f, Bold, going ? Role::accent : Role::ink, juce::Justification::centredLeft);
-    text(g, fit({ "PATTERN " + juce::String(to + 1), "P" + juce::String(to + 1) }, tw, 15.0f, Bold), { tx, row(0).getY(), tw, 18.0f }, 15.0f, Bold, Role::value, juce::Justification::centredLeft);
+    text(g, fit(chance ? juce::StringArray { "ANY PATTERN", "RANDOM", "ANY" } : juce::StringArray { "PATTERN " + juce::String(to + 1), "P" + juce::String(to + 1) }, tw, 15.0f, Bold), { tx, row(0).getY(), tw, 18.0f }, 15.0f, Bold, Role::value, juce::Justification::centredLeft);
     if (row(1).getHeight() < 16.0f) return;
-    juce::String s = empty ? juce::String("EMPTY") : c.x.val(AF, 1) != "SAME" ? c.x.val(AF, 1) : c.x.val(AF, 2) != "SAME" ? c.x.val(AF, 2) : juce::String("SAME KICK");
-    text(g, fit({ s, "" }, tw, 13.0f, Semi), { tx, row(1).getY(), tw, 17.0f }, 13.0f, Semi, empty ? Role::bad : Role::mid, juce::Justification::centredLeft);
+    juce::String s = empty ? juce::String("EMPTY") : bank > 0 ? (bank > 1 ? "BANK: KICK " + juce::String(bank - 1) : juce::String("A BANK KICK")) : c.x.val(AF, 1) != "SAME" ? c.x.val(AF, 1) : c.x.val(AF, 2) != "SAME" ? c.x.val(AF, 2) : juce::String("SAME KICK");
+    text(g, fit({ s, s.fromFirstOccurrenceOf("BANK: ", false, false), "" }, tw, 13.0f, Semi), { tx, row(1).getY(), tw, 17.0f }, 13.0f, Semi, empty ? Role::bad : Role::mid, juce::Justification::centredLeft);
 }
 
 std::unique_ptr<juce::Component> picture(Ctx& c, const juce::String& k, XModel::Ad a, Form f)

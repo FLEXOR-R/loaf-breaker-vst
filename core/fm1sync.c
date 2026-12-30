@@ -518,6 +518,15 @@ static void sy_heard(int fm1, int put);
 static void sy_marks(int fm1, int put);
 /* (28 Dec 2026) fm1: the backup of the FM-1 it goes to, read just before (0: none known): which firmware it is on, so whose break numbers, and its
  * own breaks, each found by its name; one the VST hasn't keeps its keys and its split there */
+#if LB_DP2
+static uint32_t sy_dp_any(const uint8_t *d)   /* (a dx whole: one of its eight drops has an EFFECT, a BANK, a VARY) */
+{
+    uint32_t i, a = 0u;
+    for (i = offsetof(dx_t, dp); i < sizeof(dx_t); i++)
+        a |= d[i];
+    return a;
+}
+#endif
 /* (30 Dec 2026) a firmware newer than this plugin: what it has added at the end of an object, which the plugin knows nothing of, goes back to it as it was (VERSION
  * 43's DROP: EFFECT, BANK, VARY were lost in a whole save) */
 static void sy_more(const uint8_t *fm1, uint32_t fn)
@@ -538,6 +547,7 @@ uint32_t lb_fm1_export_for(const uint8_t *fm1, uint32_t fn, uint8_t *out, uint32
 {
     uint32_t i, at;
     int ps = sy_at(OBJ_PAT), ss = sy_at(OBJ_SETTINGS), st = sy_at(OBJ_STEP), known;
+    int32_t its_dx;
     uint8_t six;
     sy_rep = report, sy_repn = rcap, report[0] = 0;
     store_all();                         /* (everything as it is now) */
@@ -560,6 +570,7 @@ uint32_t lb_fm1_export_for(const uint8_t *fm1, uint32_t fn, uint8_t *out, uint32
         if (sy_itsn[i] > 0)
             memcpy(sy_was[i], sy_buf[k], (uint32_t)sy_itsn[i]);
     }
+    its_dx = fm1 ? sy_len[sy_at(OBJ_DX)] : 0;
     sy_heard(fm1 != 0, 0);
     sy_marks(fm1 != 0, 0);
     six = (uint8_t)(known ? sy_six : !sy_black);
@@ -586,6 +597,13 @@ uint32_t lb_fm1_export_for(const uint8_t *fm1, uint32_t fn, uint8_t *out, uint32
     i = (uint32_t)sy_at(OBJ_KFXM);
     if (sy_len[i] > 0)
         sy_len[i] = (int32_t)sy_kfxm_to_fm1(sy_buf[i]);
+#if LB_DP2
+    /* (30 Dec 2026) the drops' EFFECT, BANK, VARY (the firmware's VERSION 43) are at dx's end: there when one is set, or when that FM-1 has them; else dx as
+     * long as LOAF BREAKER 1.0.1 makes it (which reads a longer one up to there) */
+    i = (uint32_t)sy_at(OBJ_DX);
+    if (sy_len[i] == (int32_t)sizeof(dx_t) && its_dx < (int32_t)sizeof(dx_t) && !sy_dp_any(sy_buf[i]))
+        sy_len[i] = (int32_t)offsetof(dx_t, dp);
+#endif
     i = (uint32_t)sy_at(OBJ_KLAB);
     if (sy_len[i] >= (int32_t)(sizeof(klab_obj_t) + sizeof set2)) {   /* (the numbers are an FM-1's with none of its own: the sixth
                                           * right after the first five; one that has some moves it, app.c un_fix) */

@@ -57,7 +57,7 @@ typedef struct {
 } lb_model_t;
 enum { LB_FX, LB_SEL, LB_ENV, LB_LFO, LB_EDIT, LB_GLO, LB_HOME, LB_SAVE, LB_ARP, LB_SEQ, LB_PLAY, LB_REC, LB_OCTDN, LB_OCTUP };
 enum { LB_SELECT, LB_ALGO, LB_PRESET, LB_K1, LB_K2, LB_K3, LB_K4 };
-#define LB_ABI 38
+#define LB_ABI 39
 LB_API int lb_abi(void);
 /* boot (with the saved flash image given before, or a new FM-1's), then run up to `ms` simulated milliseconds silently
  * (the start screen; the mode question answered EXPERT) */
@@ -453,8 +453,13 @@ LB_API int lb_look_keep(void);
 typedef struct {
     int sel, to, empty;                  /* the drop in hand (0..7), the pattern it lands on (0..63), 1: nobody wrote anything there */
     int bars, state; float prog;         /* its build in bars; 0 nothing, 1 asked, 2 building; how far (0..1) */
+    int chance;                          /* (ABI 39) 1: its pattern is drawn as the drop is asked for (AFTER, PATTERN on RANDOM): to says nothing until then */
+    uint32_t bank;                       /* the kicks put in its BANK, a bit each (0: none, all twenty come) */
+    int banked, kick;                    /* 1: AFTER, KICK is on BANK, so it draws from it; the kick it drew, 1..20, for the build going on or the last drop (0 none) */
 } lb_drop_t;
 LB_API void lb_drop(lb_drop_t *o);
+/* HAND: (ABI 39) kick 0..19 put in the bank of the drop in hand (in 1) or taken out (0); -1: all of them out, so all twenty come. The bank after it */
+LB_API uint32_t lb_drop_bank(int kick, int in);
 /* A black key's function f (BKF_*, lb_view 1's fname order) by itself, whatever key it is on, or none. HAND: pressed (down 1) and let go (0), as its key
  * would (held or latched, its own settings), at the next millisecond; two down at once, ARP and NTE beside them; 1 done. 0: it isn't in this
  * edition; the FM-1 hears it only where a key has it, and none does (DST, DRV, SUB, HRM to CLK, MEQ, MOD, RSB, the drums' switches latched, ARP

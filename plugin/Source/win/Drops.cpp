@@ -8,7 +8,7 @@ using P = LoafBreakerProcessor;
 using R = juce::Rectangle<float>;
 static R bx(float x, float y, float w, float h) { return { x, y, w, h }; }
 static const auto RIGHT = juce::Justification::centredRight;
-static const XModel::Ad ARPFX = XModel::ad(3, 9, 0), ARPFX2 = XModel::ad(3, 9, 9), BUILD = XModel::ad(3, 8, 4), LANDS = XModel::ad(3, 8, 2), SOUND = XModel::ad(3, 8, 6);
+static const XModel::Ad ARPFX = XModel::ad(3, 9, 0), ARPFX2 = XModel::ad(3, 9, 9), BUILD = XModel::ad(3, 8, 4), LANDS = XModel::ad(3, 8, 2), SOUND = XModel::ad(3, 8, 6), ENDS = XModel::ad(3, 8, 10), BANK = XModel::ad(3, 8, 11), VARY = XModel::ad(3, 8, 12);
 
 // ================ the eight
 std::shared_ptr<DropBank> DropBank::of(XModel& m)
@@ -82,7 +82,7 @@ void DropBank::timerCallback()
 }
 static float gapOf(const juce::String& s, int bars)   // of the build
 {
-    const float beats = s == "1/16" ? 0.25f : s == "1/8" ? 0.5f : s == "1 BEAT" ? 1.0f : s == "1/2 BAR" ? 2.0f : s == "1 BAR" ? 4.0f : 0.0f;
+    const float beats = s == "1/16" ? 0.25f : s == "1/8" ? 0.5f : s == "1 BEAT" || s == "RANDOM" ? 1.0f : s == "1/2 BAR" ? 2.0f : s == "1 BAR" ? 4.0f : 0.0f;
     return bars > 0 ? juce::jmin(0.9f, beats / (4.0f * (float) bars)) : 0.0f;
 }
 void buildPicture(juce::Graphics& g, R r, const DropBank::Look& d)
@@ -200,7 +200,8 @@ public:
         else {
             t = juce::String(b) + (b == 1 ? " bar" : " bars") + (s.l.roll.startsWith("SWEEP") ? " of filter sweep" : s.l.roll == "STUTTER" ? ", the break stutters" : s.l.roll == "RANDOM" ? " of hits at random" : ", the " + rollName(s.l.roll).toLowerCase().replace(" + ", " and the ") + (s.l.roll.startsWith("KICK+") ? " roll" : " rolls")) + " faster and faster";
             if (s.l.roll.startsWith("SWEEP") || s.l.roll == "RANDOM") t = t.upToLastOccurrenceOf(" faster and faster", false, false);
-            if (s.l.gap != "NONE") t += ", " + s.l.gap.toLowerCase() + " of silence";
+            if (s.l.gap == "RANDOM") t += ", a silence of any length";
+            else if (s.l.gap != "NONE") t += ", " + s.l.gap.toLowerCase() + " of silence";
             t += ", then the drop.";
         }
         return { "DROP " + juce::String(n + 1), t, {}, { "CLICK", "IT IS THE ONE DROP PLAYS", "RIGHT CLICK", "COPY, PASTE" }, {} };
@@ -240,12 +241,90 @@ public:
     }
 };
 
+// ================ its bank: the twenty kicks, those the drop may bring (30 Dec 2026)
+class Drops::Kicks : public Touch
+{
+public:
+    explicit Kicks(Ctx& cc) : Touch(cc)
+    {
+        setName("bank");
+        acts = [this] {
+            MenuAsk a;
+            if (c.x.drop.bank != 0) a.items.push_back({ "TAKE THEM ALL OUT", "ALL TWENTY COME", [this] { c.proc.hand("BANK EMPTIED", [](Core& k) { k.dropBank(-1, 0); return true; }); } });
+            return a;
+        };
+    }
+    int cols = 5;
+    R cell(int i) const
+    {
+        const int rows = 20 / cols;
+        const float w = ((float) getWidth() + 2.0f) / (float) cols, h = ((float) getHeight() + 2.0f) / (float) rows;
+        const float x = std::round((float) (i % cols) * w), y = std::round((float) (i / cols) * h);
+        return bx(x, y, std::round((float) (i % cols + 1) * w) - x - 2.0f, std::round((float) (i / cols + 1) * h) - y - 2.0f);
+    }
+    void look() { if (const auto s = said(); s != was) { was = s; repaint(); tell(); } }
+    void put(int i)
+    {
+        if (i < 0 || i > 19) return;
+        const bool in = ! (c.x.drop.bank >> i & 1u);
+        const auto n = "KICK " + juce::String(i + 1);
+        c.proc.hand(n + (in ? " IN THE BANK" : " OUT OF THE BANK"), [i, in](Core& k) { k.dropBank(i, in ? 1 : 0); return true; });
+        if (in && ! c.x.drop.banked) c.go.say(n + " IS IN. IT COMES ONCE THEN KICK IS ON BANK");
+    }
+    juce::Rectangle<int> spot(int i) const { return cell(i).toNearestInt(); }
+    Help helpNow() override
+    {
+        const auto& d = c.x.drop;
+        const auto n = "KICK " + juce::String(at + 1);
+        const bool in = (d.bank >> at & 1u) != 0;
+        auto s = d.bank == 0 ? juce::String("None is in: the drop draws from all twenty.") : in ? juce::String("The drop may bring it.") : juce::String("The drop never brings it.");
+        if (! d.banked) s = in || d.bank == 0 ? "Not heard: THEN KICK isn't on BANK." : s;
+        return { at < 0 ? juce::String("BANK") : n, at < 0 ? juce::String("The kicks this drop draws from.") : s, at < 0 ? juce::String() : juce::String(in ? "IN" : "OUT"), { "CLICK", in ? "OUT" : "IN", "RIGHT CLICK", "ALL OUT" }, {} };
+    }
+    void mouseMove(const juce::MouseEvent& e) override { aim(find(e.getPosition())); }
+    void mouseExit(const juce::MouseEvent& e) override { aim(-1); Touch::mouseExit(e); }
+    bool keyPressed(const juce::KeyPress& k) override
+    {
+        const int by = k.isKeyCode(juce::KeyPress::rightKey) ? 1 : k.isKeyCode(juce::KeyPress::leftKey) ? -1 : k.isKeyCode(juce::KeyPress::downKey) ? cols : k.isKeyCode(juce::KeyPress::upKey) ? -cols : 0;
+        if (! keyboard) return Touch::keyPressed(k);
+        if (by != 0) { aim((juce::jmax(0, at) + (at < 0 ? 0 : by) + 20) % 20); return true; }
+        if (k.isKeyCode(juce::KeyPress::returnKey)) { put(at); return true; }
+        return Touch::keyPressed(k);
+    }
+    void paint(juce::Graphics& g) override
+    {
+        painted(*this);
+        const auto& d = c.x.drop;
+        for (int i = 0; i < 20; ++i) {
+            const auto r = cell(i);
+            const bool in = (d.bank >> i & 1u) != 0, came = d.banked && d.kick == i + 1;
+            box(g, r, in ? Role::kick : Role::raised, came ? Role::accent : i == at ? Role::ink : Role::N, 3.0f, came ? 2.0f : 1.0f);
+            text(g, juce::String(i + 1), r, 13.0f, in ? Bold : Semi, in ? onto(col(Role::well), col(Role::kick)) : col(d.bank == 0 ? Role::ink : Role::mid), juce::Justification::centred);
+        }
+        if (ringed()) ring(g, getLocalBounds().toFloat());
+    }
+protected:
+    void click(const juce::MouseEvent& e) override { put(find(e.getPosition())); }
+    juce::String said() override
+    {
+        const auto& d = c.x.drop;
+        juce::StringArray s;
+        for (int i = 0; i < 20; ++i) if (d.bank >> i & 1u) s.add(juce::String(i + 1));
+        return "BANK: " + (s.isEmpty() ? juce::String("ALL TWENTY") : s.joinIntoString(", ")) + (d.banked && d.kick > 0 ? ", LAST KICK " + juce::String(d.kick) : juce::String()) + (d.banked ? "" : ", THEN KICK NOT ON BANK");
+    }
+private:
+    int find(juce::Point<int> p) const { for (int i = 0; i < 20; ++i) if (cell(i).expanded(1.0f).contains(p.toFloat())) return i; return -1; }
+    void aim(int i) { if (at != i) { at = i; repaint(); tell(); } }
+    int at = -1;
+    juce::String was;
+};
+
 // ================ the list
 Drops::Drops(Ctx& cc) : c(cc), bank(DropBank::of(cc.x)), board(cc, *this, P::PcHist | P::PcDrop | P::PcView << 5 | P::PcView << 1 | P::PcView << 7)
 {
     setName("drops");
     tabs = &board.add<Tabs>(juce::StringArray { "DROPS", "ARP EFFECTS" }, [this](int i) { tab(i); });
-    parts = &board.add<Tabs>(juce::StringArray { "AS IT BUILDS", "WHERE IT LANDS" }, [this](int i) { part(i); });
+    parts = &board.add<Tabs>(juce::StringArray { "BUILD", "EFFECT", "LANDS", "KICKS" }, [this](int i) { part(i); });
     pages = &board.add<Tabs>(juce::StringArray { "EFFECTS 1", "EFFECTS 2" }, [this](int i) { page = i; pages->show(i); fx = -1; look(); resized(); });
     parts->size = pages->size = 13.0f;
     for (int i = 0; i < 8; ++i) tiles[0].push_back(std::make_unique<Tile>(*this, false, i));
@@ -259,7 +338,12 @@ Drops::Drops(Ctx& cc) : c(cc), bank(DropBank::of(cc.x)), board(cc, *this, P::PcH
     };
     line(builds, BUILD, 0, "BARS", true), line(builds, BUILD, 1, "BUILD", true), line(builds, BUILD, 2, "BREAK", true), line(builds, BUILD, 3, "GAP", true);
     line(builds, SOUND, 0, "SWEEP", true), line(builds, SOUND, 1, "RISER", false), line(builds, LANDS, 3, "CRASH", false), line(builds, SOUND, 2, "GAP KEEPS", true), line(builds, SOUND, 3, "BUILD KICK", true);
-    line(lands, LANDS, 0, "PATTERN", true), line(lands, LANDS, 1, "THEN KICK", true), line(lands, LANDS, 2, "THEN BREAK", true);
+    line(ends, ENDS, 0, "EFFECT", true), line(ends, ENDS, 1, "EFFECT LENGTH", true), line(ends, ENDS, 2, "FAKE DROP", true);
+    line(lands, LANDS, 0, "PATTERN", true), line(lands, LANDS, 1, "THEN KICK", true), line(lands, LANDS, 2, "THEN BREAK", true), line(lands, ENDS, 3, "FIRST BARS", true);
+    kicks = &board.add<Kicks>();
+    line(vary, BANK, 2, "BANK ORDER", true);
+    line(vary, VARY, 0, "VARY PITCH", false), line(vary, VARY, 1, "VARY LENGTH", false), line(vary, VARY, 2, "VARY DRIVE", false), line(vary, VARY, 3, "VARY TONE", false);
+    names.emplace_back("BANK", kicks);
     for (int k = 0; k < 4; ++k) { Control& q = k ? static_cast<Control&>(board.add<Pick>(knob(c, ARPFX, k))) : static_cast<Control&>(board.add<Line>(knob(c, ARPFX, k))); arp.push_back(&q); names.emplace_back("ARP " + juce::String(k), &q); }
     names.emplace_back("TABS", tabs), names.emplace_back("PARTS", parts), names.emplace_back("PAGES", pages);
     board.told = [this](const XModel::Moved& m) { told(m); };
@@ -271,7 +355,7 @@ Drops::~Drops() = default;
 juce::Component& Drops::tile(int i) const { return *tiles[at][(size_t) juce::jlimit(0, (int) tiles[at].size() - 1, i)]; }
 juce::Component* Drops::named(const juce::String& n) const { for (auto& q : names) if (q.first == n) return q.second; return nullptr; }
 void Drops::tab(int i) { at = juce::jlimit(0, 1, i); tabs->show(at); resized(); look(); board.fresh(); repaint(); }
-void Drops::part(int i) { side = juce::jlimit(0, 1, i); parts->show(side); resized(); board.fresh(); repaint(); }
+void Drops::part(int i) { side = juce::jlimit(0, 3, i); parts->show(side); resized(); board.fresh(); repaint(); }
 void Drops::take(int n) { bank->take(n); c.go.take({ Hand::Drops, n, 0, {} }); look(); }
 void Drops::handMoved()
 {
@@ -304,7 +388,8 @@ void Drops::look()
     const auto w = "DROP " + juce::String(bank->shown() + 1);
     const auto q = juce::String::fromUTF8(v.ar_name[juce::jlimit(0, 15, v.ar_last)]).trim();
     const auto& d = x.drop;
-    const auto l = "P" + juce::String(d.to + 1) + (d.empty ? ", EMPTY" : "");
+    const auto l = d.chance ? juce::String("RANDOM") : "P" + juce::String(d.to + 1) + (d.empty ? ", EMPTY" : "");
+    kicks->look();
     if (const auto k = w + q + l; k != words) { words = k; repaint(0, titleY - 2, getWidth(), getHeight() - titleY + 2); }
 }
 void Drops::resized()
@@ -318,11 +403,18 @@ void Drops::resized()
     std::vector<Control*> show;
     if (at == 1) show = arp;
     else if (side == 0) for (int i = 0; i < nb; ++i) show.push_back(builds[(size_t) i]);
-    else { show = lands; for (int i = nb; i < 9; ++i) show.push_back(builds[(size_t) i]); }
-    for (auto* v : { &builds, &lands, &arp }) for (auto* q : *v) if (std::find(show.begin(), show.end(), q) == show.end()) q->setVisible(false);
+    else if (side == 1) { show = ends; for (int i = juce::jmax(7, nb); i < 9; ++i) show.push_back(builds[(size_t) i]); }   // (small: GAP KEEPS, BUILD KICK here, CRASH where it lands)
+    else if (side == 2) { show = lands; if (nb < 7) show.push_back(builds[6]); }
+    else { show = vary; if (nb < 9) show.erase(show.begin()); }
+    for (auto* v : { &builds, &lands, &ends, &vary, &arp }) for (auto* q : *v) if (std::find(show.begin(), show.end(), q) == show.end()) q->setVisible(false);
     const int rows = at == 1 ? 4 : nb, sy = h - 6 - rows * lh;
     titleY = sy - 20;
-    for (size_t i = 0; i < show.size(); ++i) { show[i]->setBounds(8, sy + (int) i * lh, w - 16, lh); show[i]->setVisible(true); }
+    const bool bankIn = at == 0 && side == 3;
+    const int first = ! bankIn ? 0 : nb < 9 ? 2 : 4;     // (rows the twenty kicks take)
+    kicks->setVisible(bankIn);
+    if (bankIn) { kicks->cols = nb < 9 ? 10 : 5; kicks->setBounds(8, sy + 1, w - 16, first * lh - 3); }
+    underY = sy + (first + (int) show.size()) * lh;
+    for (size_t i = 0; i < show.size(); ++i) { show[i]->setBounds(8, sy + (first + (int) i) * lh, w - 16, lh); show[i]->setVisible(true); }
     parts->setVisible(at == 0);
     parts->setBounds(small ? 48 : 60, titleY - 1, w - (small ? 52 : 64), 20);
     const bool two = at == 1 && c.x.page[1].ar_pages > 1;
@@ -346,11 +438,15 @@ void Drops::paint(juce::Graphics& g)
         return;
     }
     text(g, "DROP " + juce::String(bank->shown() + 1), R(8.0f, y, 60.0f, 18.0f), 14.0f, Bold, Role::ink);
-    if (side == 1) {
+    if (side == 2) {
         const auto& d = c.x.drop;
-        const bool tall = getHeight() >= 480, small = getWidth() < 230;
-        const float lh = tall ? 26.0f : small ? 19.0f : 21.0f, y1 = y + 20.0f + lh * (small && ! tall ? 6.0f : 3.0f) + 6.0f;
+        const float y1 = (float) underY + 6.0f;
         if (y1 + 40.0f > r.getHeight()) return;
+        if (d.chance) {
+            const auto L = lines("It lands on another written pattern each time, by chance.", w - 16.0f, 13.0f, Medium, 3);
+            for (int i = 0; i < L.size(); ++i) text(g, L[i], R(8.0f, y1 + 16.0f * (float) i, w - 16.0f, 16.0f), 13.0f, Medium, Role::mid);
+            return;
+        }
         const float e = run(g, R(8.0f, y1, w - 16.0f, 18.0f), { { "IT LANDS ON", 13.0f, Semi, Role::mid, 5.0f }, { "P" + juce::String(d.to + 1), 14.0f, Bold, Role::ink, 0.0f } });
         if (d.empty) {
             text(g, "EMPTY", R(e + 6.0f, y1, 60.0f, 18.0f), 14.0f, Bold, Role::bad);

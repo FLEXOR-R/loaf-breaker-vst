@@ -2,8 +2,8 @@
 
 FLEXOR's private plugin (24 Nov 2026: "transformer LOAF BREAKER en VST ... propre, pas dépendre d'un écran de 240x240,
 un séquenceur plus grand, plus de possibilités"; private at first, public since: FLEXOR, 4 Dec 2026, "vst qui est publique";
-README.md its public page, in English with the site's VST pictures (https://flexor-r.github.io/loaf-breaker/vst/*:
-linked, not committed, so no build): keep it in step with the site's vst page; its banner the firmware README's own, linked from the firmware's loaf branch, docs/img/banner.png and
+README.md its public page, in English; since 30 Dec 2026 its pictures are the one window's, in docs/img, taken from the PUBLIC edition
+by `LBWIN_SCALE=2 lbwin allscenes|alljobs DIR` (never the BLACK's: it may show FLEXOR's own settings), made 1600 wide and 256 colours; the site's vst page still shows the window of before; its banner the firmware README's own, linked from the firmware's loaf branch, docs/img/banner.png and
 banner-light.png: 7 Dec 2026, FLEXOR: "exactement pareil que sur le GitHub du firmware", not the face and LOAF LORD
 title in black boxes). Reply in French.
 
@@ -34,6 +34,10 @@ title in black boxes). Reply in French.
   LBWIN_POINTER=1 (Linux): the screen's arrow follows the checks' mouse. `lbwin rough - SEED N MS`: hands at random. A check's own page is deleted on the message thread (`wins::Kept`, not `std::unique_ptr`), never on the check's.
 - *A copy of the engine refused* (29 Dec 2026, Core.cpp `load`): with the machine very busy, a fresh copy of the core couldn't be opened, three times in a thousand or so, why is not known (7,200 bare dlopen in a program of its own: never): four copies are tried, a few ms apart, then the system's own words are said. `Core::refuse` plays it (`lbwin nodisk`).
 - *Lists* (29 Dec 2026, win/Menu.cpp `point`): a list that opens under the pointer at rest does nothing by itself: a branch opens once the pointer has gone 5 points from the click. A chain's acts begin from what the core has (`Patterns::byHand(true)`), not from what the window shows.
+- *The firmware's VERSION 44 inside* (30 Dec 2026, firmware/ at 95d8b8d0, LB_ABI 39). New here: a drop's EFFECT, BANK and VARY (addresses {3, 8, 10..12}, `lb_drop_bank`, `lb_drop_t`'s chance, bank, banked, kick), its four
+  tabs BUILD, EFFECT, LANDS, KICKS (win/Drops.cpp, the curve in DropCurve.cpp); TAKES for GATE, DUB, REVERSE, FREEZE, HALF SPEED, RANDOM, one choice for the six (win/Live.cpp `drumsToo`); a PATTERN on RANDOM is said "INTO ANY PATTERN".
+  *The object OBJ_DX grew* (1272 to 1344 bytes): an FM-1 on 1.0.1 reads the front alone, so an export cuts it to 1272 when that FM-1's own is shorter AND no drop uses the new part (else "nothing moved" was false for each one:
+  fm1sync.c `its_dx`, `sy_dp_any`); when one does, the whole goes and the exchange says it isn't kept there (Fm1Desk `itsAge`, on 1.0.1 and before). A shorter DX coming in is filled with zeros before it is compared or put (lbitem.c, lbfm1.c).
 - *Where the machine is said to be slow* (LBWIN_SLOW > 1) `val` in WinCurves reads a value once it stands still a quarter of a second.
 - *LIVE and an FM-1 that answers late* (29 Dec 2026, `Fm1Link::inTurn`): the FM-1 answers in order. A question without its answer in 0.7 s has INFO asked after it: its own answer first, it was only late; INFO's first, it was never heard; neither in 2.1 s, it is gone. A late answer was the next question's before ("doesn't have the same knobs", a knob said apart). lblink's `M.late`. The KICK EQ's eight values may be one 65535th apart (a detent at a time here, all at once there): not heard.
 - *LIVE, a knob being mended when the hand goes on* (29 Dec 2026, `Fm1Live::next`): its page is looked at again after (it was forgotten, "PARTED" for good). Seen on GitHub's slow Macs, 5 of 105 runs; lblink does it on purpose now.

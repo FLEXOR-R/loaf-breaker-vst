@@ -14,6 +14,8 @@ static const XModel::Ad HOME = XModel::ad(3, PgHome, 0), ARPFX = XModel::ad(3, P
                         BUILD = XModel::ad(3, PgTrack, 4), LANDS = XModel::ad(3, PgTrack, 2), SOUND = XModel::ad(3, PgTrack, 6);
 static XModel::Ad keyAd(int layer, int key) { return XModel::ad(3, PgOvl, 1 + juce::jlimit(0, 2, layer), key); }
 static bool chooses(const juce::String& fn) { return fn == "ARP" || fn == "NOTE"; }
+// (30 Dec 2026, the firmware's VERSION 42) one choice for these six: the break alone, or the break and the drums
+static bool drumsToo(const juce::String& fn) { for (auto* q : { "GATE", "DUB", "REVERSE", "FREEZE", "HALF SPEED", "RANDOM" }) if (fn == q) return true; return false; }
 static juce::String keyName(int b) { return b == 11 ? "OCT-" : b == 12 ? "OCT+" : "KEY " + juce::String(b + 1); }
 
 // ================ a key's own settings: the machine turns them by detents and shows one key at a time; their values are read in the silent core
@@ -486,7 +488,8 @@ KeysPage::KeysPage(Ctx& cc) : c(cc), job(WhiteJob::of(cc.x)), play(cc), board(cc
             words(g, r, title() == "ARP" ? arpSays(c.x.val(*a, 3)) : fnSentence("NOTE"));
             return;
         }
-        const auto t = c.x.val(keyAd(0, rollKey()), 3);
+        const auto* ra = rolls->v->address();
+        const auto t = ra != nullptr ? c.x.val(*ra, 3) : juce::String();
         const bool k = t.contains("KICK") || t == "ALL", b = t.contains("BR") || t == "ALL", d = t.contains("DRUMS") || t == "ALL";
         std::vector<Role> w;
         if (k) w.push_back(Role::kick);
@@ -572,9 +575,14 @@ juce::Component* KeysPage::named(const juce::String& n) const
 }
 juce::Rectangle<int> KeysPage::cellOf(int fn) const { for (int i = 0; i < 50; ++i) if (table->fnAt(i) == fn && fn != Table::NONE) return table->cell(i) + table->getPosition(); return {}; }
 juce::Rectangle<int> KeysPage::stepOf(int k, int s) const { return (s < 0 ? editor->row(k) : s > 15 ? editor->tri(k) : editor->step(k, s)) + editor->getPosition(); }
+bool KeysPage::ownChoice() const
+{
+    const int f = lay < 3 ? fnOf(c.x, black, lay) : -1;
+    return black < 11 && f >= 0 && ((lay == 1 && chooses(fnName(c.x, f))) || drumsToo(fnName(c.x, f)));
+}
 int KeysPage::rollKey() const
 {
-    if (black < 11 && lay == 1 && fnOf(c.x, black, lay) >= 0 && chooses(fnName(c.x, fnOf(c.x, black, lay)))) return black;
+    if (ownChoice()) return black;
     if (black < 11 && lay == 0 && rollFn(fnOf(c.x, black, 0))) return black;
     for (int b = 0; b < 11; ++b) if (rollFn(fnOf(c.x, b, 0))) return b;
     return -1;
@@ -671,7 +679,7 @@ void KeysPage::look()
     if (kicks && k.chn > 0 && s.startsWith("UP TO")) { s = "KEYS "; for (int i = 0; i < juce::jmin(4, k.chn); ++i) s += (i ? ", THEN " : "") + juce::String(k.chain[i] + 1); }
     // ---- the columns
     const int rk = rollKey();
-    const bool one = lay == 1 && rk == black && chooses(title());   // (alone, they are among its settings)
+    const bool one = ownChoice();   // (alone, they are among its settings)
     const auto ra = keyAd(one ? lay : 0, juce::jmax(0, rk));
     if (rk >= 0 && (rolls->v->address() == nullptr || ! (XModel::adKey(*rolls->v->address()) == XModel::adKey(ra)))) rolls->turns(knob(c, ra, 3)), board.fresh();
     const auto shown = [&](int co, bool b) { if (col_[co].shown != b) { col_[co].shown = b; lay2 = true; } };
@@ -682,7 +690,7 @@ void KeysPage::look()
     const auto t4 = "KEY " + juce::String(white + 1) + ", KICKS";
     bool words = false;
     const auto put = [&](int co, const juce::String& t) { if (col_[co].title != t) { col_[co].title = t; words = true; } };
-    put(ColKey, t1), put(ColSlice, t2), put(ColArp, t3), put(ColRoll, ! one ? juce::String("A ROLL TAKES") : "KEY " + juce::String(black + 1) + (title() == "ARP" ? " HOLDS" : " PLAYS")), put(ColKicks, t4);
+    put(ColKey, t1), put(ColSlice, t2), put(ColArp, t3), put(ColRoll, ! one ? juce::String("A ROLL TAKES") : drumsToo(title()) ? title() + " TAKES" : "KEY " + juce::String(black + 1) + (title() == "ARP" ? " HOLDS" : " PLAYS")), put(ColKicks, t4);
     // a key's settings are the machine's only where it has the function alone: elsewhere they are said to be
     for (int b = 0; b < 2; ++b) {
         const bool here = (b == 1) == fn && (b == 0 || (lay == 0 && black < 11));
@@ -748,7 +756,7 @@ void KeysPage::resized()
 }
 void KeysPage::lay_()
 {
-    col_[ColRoll].shown = view == Functions && rollKey() >= 0 && (! small || (lay == 1 && chooses(title())));
+    col_[ColRoll].shown = view == Functions && rollKey() >= 0 && (! small || ownChoice());
     float sum = 0.0f, a = 0.0f;
     for (auto& k : col_) if (k.shown) sum += k.w;
     const int w = getWidth(), h = getHeight() - sheetY, pw0 = small ? 6 : 8;

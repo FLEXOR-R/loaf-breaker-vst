@@ -94,7 +94,11 @@ static const pz_row_t PZ_KLAB[] = {
     PZ_S2(ohd, ohl, PZ_DRUM), PZ_S2(slab, cl_style, PZ_DRUM), PZ_S2(pl, plx, PZ_BSEQ), PZ_S2(plpk, plpk, PZ_BSEQ), PZ_S2(chn, chn_off, PZ_CHAIN),
     PZ_S2(chp, chp, PZ_CHAIN), {0, 0, PZ_SET}};
 #if LB_KM2
-static const pz_row_t PZ_DX[] = {PZ_R(dx_t, air, mofn, PZ_KEYS), {0, 0, PZ_OWN}};
+static const pz_row_t PZ_DX[] = {PZ_R(dx_t, air, mofn, PZ_KEYS),
+#if LB_DP2
+                                 PZ_R(dx_t, dp, dp, PZ_DROP),
+#endif
+                                 {0, 0, PZ_OWN}};
 #endif
 #define PZ_KX2(t) PZ_R(t, selk, rsv, PZ_KEYS), PZ_R(t, sp_tag, ch_sw, PZ_BREAK), PZ_R(t, selrec, selrec, PZ_KEYS), PZ_R(t, px_rsv, px_rsv, PZ_KEYS), PZ_R(t, kkb_tag, kkb, PZ_KEYS)
 static const pz_row_t PZ_KX2F[] = {PZ_KX2(kx2_fm1_t), {offsetof(kx2_fm1_t, wk[FM1_WK_NB]), 2u * BRK_KEYS, PZ_KEYS},   /* (EFFECTS 2's settings in that row) */
@@ -178,6 +182,10 @@ static int pz_into(int fm1, uint32_t mask)
         uint32_t z, n = (uint32_t)(pz.n[i] > 0 ? pz.n[i] : 0);
         if (SY_OBJS[i] == OBJ_KX2 && n < sizeof(kx2_fm1_t) && n > offsetof(kx2_fm1_t, kkb_tag))
             n = offsetof(kx2_fm1_t, kkb_tag);   /* (30 Dec 2026: a save cut before KICK KEYS' banks says nothing of them: this side's stay) */
+#if LB_DP2
+        if (SY_OBJS[i] == OBJ_DX && n < sizeof(dx_t) && n >= offsetof(dx_t, dp))   /* (30 Dec 2026: drops of 1.0.1 have no EFFECT, BANK, VARY: this side's go) */
+            memset(pz.b[i] + n, 0, sizeof(dx_t) - n), n = sizeof(dx_t);
+#endif
         if (!r || !n || *an <= 0 || (!fm1 && (SY_OBJS[i] == OBJ_KX2 || SY_OBJS[i] == OBJ_KFXM)))
             continue;
         if ((uint32_t)*an < n)

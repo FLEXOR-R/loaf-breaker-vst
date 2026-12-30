@@ -1995,6 +1995,12 @@ static int lb_x_enter(lb_xaddr_t x)
         pg_put(R_CN, 0u);
         return 1;
     }
+#if LB_DP2
+    if (x.kind == 3u && x.a == PG_TRACK && x.b >= 10u && x.b <= 12u) {   /* (30 Dec 2026) a drop's EFFECT, BANK, VARY: the VST's own numbers */
+        pg_put(R_DP, x.b - 7u);
+        return 1;
+    }
+#endif
     if (x.kind != 3u || !(e = edx_at(x.a, x.b)))   /* a page by the Studio's numbers (EDX_DOOR; never RESET) */
         return 0;
     pg_put(EDX_DOOR[e - 1u].row, EDX_DOOR[e - 1u].part);

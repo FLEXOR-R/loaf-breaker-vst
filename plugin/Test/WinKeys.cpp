@@ -113,6 +113,14 @@ int go(const juce::StringArray& args)
     r.count();
     r.run(700.0);
     check(r.paints() == 0, "nothing moves, nothing is painted: " + r.painted());
+    { const auto land = XModel::ad(3, 8, 2);   // (30 Dec 2026) its PATTERN left to chance: the button says so
+      r.until(3000.0, [&] { return r.x.list(land, 0) != nullptr; });
+      const auto words = [&] { juce::String w; msg([&] { if (auto a = h.box("DROP").createAccessibilityHandler()) w = a->getTitle(); }); return w; };
+      msg([&] { r.x.begin(land, 0); r.x.setText(land, 0, "RANDOM"); r.x.end(land, 0); });
+      check(r.until(1500.0, [&] { return words() == "DROP INTO ANY PATTERN"; }), "a drop into any pattern: " + words());
+      r.png("keys_drop_any");
+      msg([&] { r.x.begin(land, 0); r.x.setText(land, 0, "SAME"); r.x.end(land, 0); });
+      check(r.until(1500.0, [&] { return words().startsWith("DROP INTO P"); }), "and into the same one: " + words()); }
 
     // the other sizes, zooms and skins
     msg([&] { k->left = 216; });

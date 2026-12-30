@@ -119,7 +119,7 @@ public:
     static juce::String when(const juce::File& copy);        // "28 Dec 2026  18:42"
     static juce::StringArray notThere(const juce::String& report);   // exportFm1's report: the breaks the FM-1 doesn't have, and what plays there instead
     static juce::MemoryBlock asItKeeps(const juce::MemoryBlock& sent, const juce::MemoryBlock& back);   // what was sent, as long as the FM-1's own firmware keeps it
-    juce::String differs(const juce::MemoryBlock& a, const juce::MemoryBlock& b);   // "K4, P12, its settings"; empty: the same
+    juce::String differs(const juce::MemoryBlock& a, const juce::MemoryBlock& b, uint32_t butRest = 0);   // "K4, P12, its settings"; empty: the same
 
 private:
     void tell(const juce::String& t, int pct = -1, bool bad = false);

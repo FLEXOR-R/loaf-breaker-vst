@@ -110,6 +110,24 @@ int go(const juce::StringArray& args)
       r.undo();
       check(r.until(1000.0, [&] { return val() == e; }), "UNDO: " + e);
       p.hand(keyNo(true, 5)); }
+    // (30 Dec 2026) GATE, DUB, REVERSE, FREEZE, HALF SPEED, RANDOM: one choice for the six, the drums too or not
+    { const int gate = p.number("GATE"), was8 = fnOf(r.x, 7, 0);
+      p.hand(keyNo(true, 7));
+      msg([&] { r.p.viewEdit(1, 2, 7, 0, gate); });
+      check(r.until(1500.0, [&] { return fnOf(r.x, 7, 0) == gate; }), "GATE on key 8");
+      const auto q = XModel::ad(3, 9, 1, 7);
+      r.until(3000.0, [&] { return r.x.list(q, 3) != nullptr; });
+      check(p.seen("ROLLS") && r.x.val(q, 3) == "BREAK", "GATE in hand: it takes " + r.x.val(q, 3));
+      r.png("live_gate");
+      msg([&] { r.x.begin(q, 3); r.x.setText(q, 3, "BRK+DRUMS"); r.x.end(q, 3); });
+      check(r.until(1500.0, [&] { return r.x.val(q, 3) == "BRK+DRUMS"; }), ".. the drums too");
+      r.run(150.0);
+      r.png("live_gate_drums");
+      juce::String s; msg([&] { s = says(q, 3, "TAKES"); });
+      check(s.startsWith("GATE, DUB"), "its sentence: " + s);
+      msg([&] { r.x.begin(q, 3); r.x.setText(q, 3, "BREAK"); r.x.end(q, 3); r.p.viewEdit(1, 2, 7, 0, was8); });
+      r.until(1500.0, [&] { return fnOf(r.x, 7, 0) == was8; });
+      p.hand(keyNo(true, 5)); }
     // LAYOUT, K1's dial
     { const auto lay = XModel::ad(3, 9, 1, 0);
       std::array<int, 11> k0 {}, k1 {};
@@ -267,9 +285,52 @@ int drops(const juce::StringArray& args)
       r.down(f, f.getLocalBounds().toFloat().getCentre()); r.drag(f, to, 10); r.run(60.0); r.png("drops_carried"); r.up();
       check(r.until(6000.0, [&] { return b->d[5] == b->d[4]; }), "drop 5 carried onto drop 6: the same build");
       r.run(300.0); }
-    r.click(named("PARTS"), { 150.0f, 9.0f });
-    r.run(100.0);
-    r.png("drops_lands");
+    // (30 Dec 2026) its four parts: every row in the panel, none over another; EFFECT, the bank of kicks, how far each drop's kick moves
+    const auto partIs = [&](int i, const char* png) {
+        juce::Point<float> at;
+        msg([&] { auto& t = dynamic_cast<Tabs&>(*d->named("PARTS")); at = t.cell(i).toFloat().getCentre(); });
+        r.click(named("PARTS"), at);
+        r.run(100.0);
+        r.png(png);
+        juce::String bad;
+        msg([&] {
+            std::vector<juce::Component*> v;
+            for (auto* k : d->getChildren()) if (k->isVisible()) v.push_back(k);
+            for (size_t a = 0; a < v.size(); ++a) {
+                if (! d->getLocalBounds().contains(v[a]->getBounds())) bad << "out " << v[a]->getBounds().toString() << "; ";
+                for (size_t b = a + 1; b < v.size(); ++b) if (v[a]->getBounds().intersects(v[b]->getBounds())) bad << v[a]->getBounds().toString() << " over " << v[b]->getBounds().toString() << "; ";
+            }
+        });
+        check(bad.isEmpty(), juce::String(png) + ": its rows apart and in the panel " + bad);
+    };
+    for (int h : { 415, 560 }) {
+        if (h > 500) r.show(*d, 300, h);
+        for (int i = 0; i < 4; ++i) partIs(i, (juce::String(h > 500 ? "drops_tall_" : "drops_part_") + juce::String(i)).toRawUTF8());
+    }
+    r.show(*d, 200, 380);
+    for (int i = 0; i < 4; ++i) partIs(i, ("drops_small_" + juce::String(i)).toRawUTF8());
+    r.show(*d, 244, 415);
+    { r.click(tile(2)), r.until(3000.0, [&] { return r.x.drop.sel == 2; }), r.until(2500.0, [&] { return WhiteJob::of(r.x)->now() == WhiteJob::Slices; });
+      r.run(700.0);
+      partIs(3, "drops_kicks");
+      auto& k = named("BANK");
+      const auto kick = [&](int i) { return juce::Point<float>(((float) (i % 5) + 0.5f) * (float) k.getWidth() / 5.0f, ((float) (i / 5) + 0.5f) * (float) k.getHeight() / 4.0f); };
+      for (int i : { 6, 13, 19 }) r.click(k, kick(i));
+      check(r.until(1500.0, [&] { return r.x.drop.bank == (1u << 6 | 1u << 13 | 1u << 19); }), "KICK 7, 14 and 20 in the bank");
+      r.run(700.0);
+      r.click(k, kick(13));
+      check(r.until(1500.0, [&] { return r.x.drop.bank == (1u << 6 | 1u << 19); }), "KICK 14 out of it");
+      r.png("drops_kicks_in");
+      check(! r.x.drop.banked, "nothing else switched on: THEN KICK as it was");
+      r.run(700.0);
+      r.undo();
+      check(r.until(1500.0, [&] { return r.x.drop.bank == (1u << 6 | 1u << 13 | 1u << 19); }), "UNDO: 14 back in it");
+      const auto a = XModel::ad(3, 8, 2), e = XModel::ad(3, 8, 10);
+      r.until(3000.0, [&] { return r.x.list(a, 1) != nullptr && r.x.list(e, 0) != nullptr; });
+      msg([&] { r.x.begin(a, 1); r.x.setText(a, 1, "BANK"); r.x.end(a, 1); r.x.begin(e, 0); r.x.setText(e, 0, "REVERSE"); r.x.end(e, 0); });
+      check(r.until(1500.0, [&] { return r.x.drop.banked != 0 && r.x.val(e, 0) == "REVERSE"; }), "THEN KICK on BANK, EFFECT on REVERSE");
+      r.run(700.0); }
+    partIs(2, "drops_lands");
     // the effects
     r.click(named("TABS"), { 180.0f, 12.0f });
     r.run(150.0);
