@@ -30,11 +30,13 @@ int lb_tap_perc_pic_step(uint32_t ticks);
                                           * plugin's, tries each in a copy of the process: Windows has no fork, and the library didn't link) */
 #define fork lb_no_fork
 #define waitpid lb_no_waitpid
+#define WORD lb_fw_word                  /* (31 Dec 2026: the firmware's table of a drop's words, ui/drop2.c; windows.h, lbsnap.c, has a type of that name) */
 #endif
 #include "rfm1.c"
 #ifdef _WIN32
 #undef fork
 #undef waitpid
+#undef WORD
 int lb_no_fork(void) { return -1; }
 int lb_no_waitpid(int p, int *st, int o) { (void)p; (void)o; *st = 0; return -1; }
 #endif
