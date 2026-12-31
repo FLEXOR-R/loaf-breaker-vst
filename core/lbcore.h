@@ -57,7 +57,7 @@ typedef struct {
 } lb_model_t;
 enum { LB_FX, LB_SEL, LB_ENV, LB_LFO, LB_EDIT, LB_GLO, LB_HOME, LB_SAVE, LB_ARP, LB_SEQ, LB_PLAY, LB_REC, LB_OCTDN, LB_OCTUP };
 enum { LB_SELECT, LB_ALGO, LB_PRESET, LB_K1, LB_K2, LB_K3, LB_K4 };
-#define LB_ABI 39
+#define LB_ABI 40
 LB_API int lb_abi(void);
 /* boot (with the saved flash image given before, or a new FM-1's), then run up to `ms` simulated milliseconds silently
  * (the start screen; the mode question answered EXPERT) */
@@ -453,13 +453,29 @@ LB_API int lb_look_keep(void);
 typedef struct {
     int sel, to, empty;                  /* the drop in hand (0..7), the pattern it lands on (0..63), 1: nobody wrote anything there */
     int bars, state; float prog;         /* its build in bars; 0 nothing, 1 asked, 2 building; how far (0..1) */
-    int chance;                          /* (ABI 39) 1: its pattern is drawn as the drop is asked for (AFTER, PATTERN on RANDOM): to says nothing until then */
-    uint32_t bank;                       /* the kicks put in its BANK, a bit each (0: none, all twenty come) */
-    int banked, kick;                    /* 1: AFTER, KICK is on BANK, so it draws from it; the kick it drew, 1..20, for the build going on or the last drop (0 none) */
+    int chance;                          /* (ABI 39) 1: its pattern is drawn as the drop is asked for (several may come): to says nothing until then */
+    /* (ABI 40, the firmware's VERSION 45) what may come, list by list (LB_DR_*): how many are lit; 0 always that one, 1 by chance and not known yet, 2 by chance
+     * and drawn (the build going on, or AGAIN); which (its place on its card) and its words, unless it isn't known; 0 RANDOM, 1 IN TURN, 2 AGAIN */
+    uint8_t on[10], know[10], place[10], order[10];
+    char word[10][16];
 } lb_drop_t;
 LB_API void lb_drop(lb_drop_t *o);
-/* HAND: (ABI 39) kick 0..19 put in the bank of the drop in hand (in 1) or taken out (0); -1: all of them out, so all twenty come. The bank after it */
-LB_API uint32_t lb_drop_bank(int kick, int in);
+/* (ABI 40) A drop's ten lists: the roll, the sweep, the gap, the pattern, the kick, the break, the effect, what is heard in the gap, how it lands; then which of the
+ * eight drops comes. One lit: always that one; several: one of them each time */
+enum { LB_DR_ROLL, LB_DR_SWEEP, LB_DR_GAP, LB_DR_PATTERN, LB_DR_KICK, LB_DR_BREAK, LB_DR_EFFECT, LB_DR_IN_GAP, LB_DR_ENTRY, LB_DR_DROPS, LB_DR_N };
+typedef struct {
+    char name[12];
+    int n, none, chance, order;          /* its boxes; 1: the first means nothing (SAME, NONE, ALL, NOTHING) and comes back as the last one goes; 1: by chance */
+    int only;                            /* BREAK: the place it is on, when that break is in none of the boxes (0 not so) */
+    uint32_t lit, there;                 /* a bit a box: it may come; it is there (a pattern somebody wrote) */
+    uint8_t place[32];                   /* its place on its card: PATTERN 2 + 0..63, BREAK 2 + its number, KICK 1..20, DROPS 0..7 */
+    char box[32][16];
+} lb_dlist_t;
+LB_API int lb_drop_list(int l, lb_dlist_t *o);   /* READ: of the drop in hand; 1 done */
+/* HAND: the place v of a list put in, taken out, alone; ANY: whatever it may be, as RANDOM on a new FM-1; ORDER v 0..2 (the drops' own, the nine others' together).
+ * 1 done; 0 refused: an empty pattern, the last one of a list that can't be empty, a 30th break (29 at most, the eight drops together) */
+enum { LB_DR_OUT, LB_DR_IN, LB_DR_ONLY, LB_DR_ANY, LB_DR_ORDER };
+LB_API int lb_drop_do(int l, int op, int v);
 /* A black key's function f (BKF_*, lb_view 1's fname order) by itself, whatever key it is on, or none. HAND: pressed (down 1) and let go (0), as its key
  * would (held or latched, its own settings), at the next millisecond; two down at once, ARP and NTE beside them; 1 done. 0: it isn't in this
  * edition; the FM-1 hears it only where a key has it, and none does (DST, DRV, SUB, HRM to CLK, MEQ, MOD, RSB, the drums' switches latched, ARP

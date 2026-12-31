@@ -47,15 +47,14 @@ static const char *x_plain(const char *w)
 {
     static const char *const T[][2] = {{FX_OFF, "THIS EFFECT IS OFF"}, {SP_MUTED, "THE EFFECTS ARE MUTED"}, {SP_FADER, "THE FX FADER IS AT 0"},
         {FX_NONE, "PICK AN EFFECT FOR THIS SLOT"}, {NH_BARS, "BUILD HAS NO BARS"}, {NH_GAP, "BUILD HAS NO GAP"}, {NH_CHAOS, "CHAOS IS OFF"},
-        {NH_FILL, "FILL IS OFF"}, {KY_FIRST, "PICK THE LAYOUT YOURS FIRST"}, {KQ_BASE, "BASE STAYS AS IT IS: PICK A BANK"}, {DP_WSTUT, "STUTTER ROLLS IT"},
+        {NH_FILL, "FILL IS OFF"}, {KY_FIRST, "PICK THE LAYOUT YOURS FIRST"}, {KQ_BASE, "BASE STAYS AS IT IS: PICK A BANK"},
         {DP_LINE, "A BUILD, THEN THE DROP"}, {KN_LINE, "WHAT THE FOUR KNOBS TURN WITH SEL OR REC"}, {CH_NEVER, "IT NEVER COMES"}, {"THE VOICE ALWAYS PLAYS: K4", "THE VOICE ALWAYS PLAYS"},
         /* (29 Dec 2026) "TYPE IS OFF": whose? On the FM-1 its page says it. In a window, the name over that column */
         {"LEVEL IS OFF", "TOK IS OFF"}, {"TYPE IS OFF", "WRECK IS OFF"}, {"MODE IS OFF", "ENV IS OFF"}, {"ATTACK IS OFF", "ATTACK FROM IS OFF"}, {"X FREQ IS OFF", "XSUB IS OFF"},
         {"DB IS AT 0", "THIS BAND IS AT 0 DB"}, {NH_AMOUNT, "CROSS IS OFF"}, {NH_WHEN, "BRK MIX IS OFF: WHEN SWITCHES IT ON"}, {NH_FLT, "NO FILTER IS ON, BREAK NOR DRUMS"},
         {CN_PLAYS, "A CHAIN PLAYS ONCE IT HAS 4 PATTERNS, OR 8"}, {"TURN BREAK FIRST", "PICK A BREAK FIRST"}, {"NO LAB IN THIS SOUND YET", "NOTHING IS MADE YET: PRESS MAKE"},
-#if LB_DP2
-        {NH_DFX, "THIS DROP HAS NO EFFECT"}, {NH_ROOM, "THE GAP TAKES THE WHOLE BUILD"}, {NH_BANK, "THEN KICK ISN'T ON BANK"},
-#endif
+        {NH_DFX, "THIS DROP HAS NO EFFECT"}, {NH_ROOM, "THE GAP TAKES THE WHOLE BUILD"}, {NH_NOK, "NO KICK ROLLS IN THIS BUILD"}, {NH_ONE, "NOTHING COMES BY CHANCE"},
+        {DP_EMPTY, "NOBODY WROTE ANYTHING THERE"}, {DP_LAST, "ONE STAYS IN"},
         {"THE VERY END. CLIP'S PUSH: IN MORE", "THE VERY END"}};
     size_t i;
     for (i = 0; w && i < sizeof T / sizeof T[0]; i++)
@@ -749,18 +748,17 @@ LB_API void lb_drop(lb_drop_t *o)
     uint8_t full[sizeof pfull];
     const int8_t dc = ch_dc;
     const int8_t dr = ch_drow;
-    uint32_t to;
+    uint32_t to, l;
+    sy_boxes_there();
     brk_status(&st);
     memcpy(full, pfull, sizeof full);
+    memset(o, 0, sizeof *o);
     o->sel = (int)drop_sel();
     o->state = build_p >= 0.0f ? 2 : build_wait ? 1 : 0;
     o->prog = o->state == 2 ? brk_c01(build_p) : 0.0f;
     o->bars = o->state ? build_bars : DROP_BARS[set.drop_bars % 5u];
     to = o->state && ui.drop_pat < NPAT_ALL ? ui.drop_pat : drop_lands();
-    o->chance = 0;
-#if LB_DP2
-    o->chance = !o->state && drop_prnd();
-#endif
+    o->chance = !o->state && rt_state(L_PAT) == 1u;
     if (!o->state && st.playing) {       /* (a chain playing: one of its own places, drop_start_k's) */
         uint16_t cat = 0u;
         int r;
@@ -771,31 +769,121 @@ LB_API void lb_drop(lb_drop_t *o)
         ch_drow = dr, ch_dc = dc;
     }
     o->to = (int)(to % NPAT_ALL);
-    o->empty = !pat_wrote((uint32_t)o->to);
-    o->banked = o->kick = 0, o->bank = 0u;
-#if LB_DP2
-    if (o->chance)
-        o->empty = 0;
-    o->bank = bank_in(), o->banked = set.drop_accel == (AKICK_TAG | AKICK_BANK), o->kick = o->banked ? bank_k : 0;
-#endif
+    o->empty = !o->chance && !pat_wrote((uint32_t)o->to);
+    for (l = 0; l < RT_N; l++) {         /* (what may come, what is said to come) */
+        const uint32_t v = rt_now(l);
+        o->know[l] = (uint8_t)rt_state(l);
+        o->on[l] = (uint8_t)bits_of(rt_set(l));
+        o->order[l] = (uint8_t)(rt_ord(l) - 1u);
+        if (o->know[l] != 1u) {
+            char t[24];
+            o->place[l] = (uint8_t)v;
+            t[0] = 0;
+            dp_text(RT_Q[l], v, t);
+            lb_copy(o->word[l], t, sizeof o->word[l]);
+        }
+    }
     memcpy(pfull, full, sizeof full);
 }
-LB_API uint32_t lb_drop_bank(int kick, int in)
+LB_API int lb_drop_list(int l, lb_dlist_t *o)
 {
-#if LB_DP2
-    const uint8_t was = bk_at;
-    uint32_t i;
-    for (i = 0; i < KICK_MEMS; i++)
-        if (kick < 0 || (uint32_t)kick == i) {
-            bk_at = (uint8_t)i;
-            if ((int)(bank_in() >> i & 1u) != (kick >= 0 && in))
-                dp2_turn(17u, kick >= 0 && in ? 1 : -1);
-        }
-    bk_at = was, ui.redraw |= RG_ALL;
-    return bank_in();
-#else
-    return 0u;
-#endif
+    uint8_t full[sizeof pfull];
+    uint32_t q, i, n, s, may;
+    memset(o, 0, sizeof *o);
+    if (l < 0 || l >= (int)RT_N)
+        return 0;
+    sy_boxes_there();
+    memcpy(full, pfull, sizeof full);
+    q = RT_Q[l], n = rt_n(q), s = rt_set((uint32_t)l), may = rt_all(q);
+    lb_copy(o->name, q == Q_DROP ? "DROPS" : DP_NAME[q], sizeof o->name);
+    o->none = !(RT_ONE >> l & 1u);
+    o->chance = rt_on((uint32_t)l);
+    o->order = (int)rt_ord((uint32_t)l) - 1;
+    if (q == Q_BRK && !o->chance && !s && dp_get(q) < 256u)   /* (the break it is on isn't in the table: told alone) */
+        o->only = (int)dp_get(q);
+    for (i = 0; i < n && i < 32u; i++) {
+        char t[24];
+        const uint32_t v = rt_place(q, i);
+        if (q == Q_BRK && !(may >> i & 1u))
+            continue;                    /* (a hole in the table) */
+        t[0] = 0;
+        dp_text(q, v, t);
+        lb_copy(o->box[o->n], t, sizeof o->box[0]);
+        o->place[o->n] = (uint8_t)v;
+        o->lit |= (s >> i & 1u) << o->n;
+        o->there |= (may >> i & 1u) << o->n;
+        o->n++;
+    }
+    memcpy(pfull, full, sizeof full);
+    return 1;
+}
+/* (31 Dec 2026) the box of the break b (its place on the card, 2 + its number) in the table: there, or put in it, over one no drop has lit; 0: 29 breaks are lit */
+static uint32_t rt_room(uint32_t v, uint32_t keep)
+{
+    uint32_t i, d, use = kfxm.rtd | keep, m = rt_bit(Q_BRK, v);
+    if (m || v < 2u || v - 2u >= n_breaks)
+        return m;
+    for (d = 0; d < NDROPS; d++)         /* (a drop on one break keeps its old choice: only while there is room) */
+        if ((d == drop_sel() ? set.drop_brk : steps.dm[d][2]) == DBRK_RND)
+            use |= dx.rt[d].m[L_BRK];
+    for (i = 0; i < sizeof kfxm.rtb && kfxm.rtb[i]; i++)
+        ;
+    if (i == sizeof kfxm.rtb)
+        for (i = 0; i < sizeof kfxm.rtb && use >> (i + 2u) & 1u; i++)
+            ;
+    if (i == sizeof kfxm.rtb)
+        return 0u;
+    for (d = 0; d < NDROPS; d++)         /* (a bit left there by a break gone) */
+        dx.rt[d].m[L_BRK] &= ~(4u << i);
+    kfxm.rtd &= ~(4u << i);
+    kfxm.rtb[i] = (uint8_t)(v - 1u);
+    return 4u << i;
+}
+LB_API int lb_drop_do(int l, int op, int v)
+{
+    uint8_t full[sizeof pfull];
+    const uint8_t rl = rt_l;
+    uint32_t q, s, b, none, last = 0u;
+    int r = 1;
+    if (l < 0 || l >= (int)RT_N)
+        return 0;
+    sy_boxes_there();
+    memcpy(full, pfull, sizeof full);
+    q = RT_Q[l], none = ~(RT_ONE >> l) & 1u;
+    if (op == LB_DR_ORDER) {
+        rt_l = (uint8_t)l;
+        if ((r = v >= 0 && v < 3) != 0)
+            dp_put(Q_ORDER, (uint32_t)v);
+        rt_l = rl;
+    } else if (op == LB_DR_ANY) {        /* (as its RANDOM is on a new one: every kind heard, the patterns written, the twenty kicks, the FM-1's breaks) */
+        rt_at((uint32_t)l)->m[l] = l == L_KICK ? rt_all(q) & ~1u : 0u;
+        rt_left[rt_row((uint32_t)l)][l] = 0u;
+        dp_put(q, dp_n(q));
+    } else {
+        if (q == Q_BRK && v > 1) {       /* (the one it is on, first: it stays in) */
+            if (!rt_on((uint32_t)l) && dp_get(q) > 1u)
+                last = rt_room(dp_get(q), 0u);
+            b = rt_room((uint32_t)v, last);   /* (its box isn't another's room) */
+        } else
+            b = v < 0 ? 0u : rt_bit(q, (uint32_t)v);
+        if (b && op == LB_DR_IN && !(b & rt_all(q)))
+            b = 0u;                      /* (a pattern nobody wrote) */
+        s = rt_set((uint32_t)l);
+        if (op == LB_DR_IN && !(s &= rt_all(q)))   /* (it was on a pattern nobody wrote: the first one put in takes its place) */
+            s = none;
+        if (!b)
+            r = 0;
+        else if (op == LB_DR_IN)
+            rt_put((uint32_t)l, s == none ? b : s | b);
+        else if (op == LB_DR_OUT)
+            rt_put((uint32_t)l, s & ~b ? s & ~b : none ? none : s), r = (rt_set((uint32_t)l) & b) == 0u || b == none;
+        else
+            rt_put((uint32_t)l, b);
+    }
+    memcpy(pfull, full, sizeof full);
+    changed();
+    ui.redraw |= RG_ALL;
+    return r;
 }
 
 /* ---- a black key's function by itself. The firmware asks its keys "who does f, is it down" (ui/common.c bkf_mask), and counts two more than the FM-1 has:

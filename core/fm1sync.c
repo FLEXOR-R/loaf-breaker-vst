@@ -273,6 +273,52 @@ static void sy_steps(uint8_t *p, uint32_t n, const uint8_t *pt, uint32_t pn, int
             if (sy_dbrk(s->dm[d][2]))
                 s->dm[d][2] = (uint8_t)(sy_map(s->dm[d][2] - 1u, dir) + 1u);
 }
+/* (31 Dec 2026, the firmware's VERSION 45) A drop's BREAK by chance: its boxes, a bit each (dx.rt), are the FM-1's breaks by their number, and here those of a table
+ * of 29 (kfxm.rtb, the VST's alone), whatever break of the library each holds. An FM-1's save in: the table is its own breaks in their order, the same bits
+ * mean the same breaks, those the VST hasn't stay lit unseen */
+static void sy_boxes(void)               /* (after sy_who) */
+{
+    uint32_t f;
+    memset(kfxm.rtb, 0, sizeof kfxm.rtb);
+    kfxm.rtd = 0u;
+    for (f = 0; f < sizeof kfxm.rtb; f++) {
+        const int32_t v = sy_fv(f);
+        if (v >= 0)
+            kfxm.rtb[f] = (uint8_t)(v + 1), kfxm.rtd |= 4u << f;
+    }
+    if (!kfxm.rtd)
+        kfxm.rtd = 4u;                   /* (no bank at all: said, not to be asked again) */
+}
+static void sy_who(int image);
+static void sy_boxes_there(void)         /* (a new project, one of before, RESET ALL: an FM-1's own) */
+{
+    if (!kfxm.rtd)
+        sy_who(0), sy_boxes();
+}
+static uint8_t sy_last[NDROPS];          /* (the FM-1 it goes to: the break that came last in each) */
+static void sy_dx(uint8_t *d, int32_t n, int dir, int known)   /* the same for OBJ_DX: dir 0 the VST's to the FM-1's (known: that very one), 1 back */
+{
+    dx_t *x = (dx_t *)(void *)d;
+    uint32_t i, j;
+    if (n < (int32_t)sizeof(dx_t))
+        return;
+    for (i = 0; i < NDROPS; i++) {
+        const uint32_t m = x->rt[i].m[RT_BRK], l = x->rt[i].last[RT_BRK];
+        const int32_t t = l < 3u ? -1 : dir ? sy_fv(l - 3u) : l - 3u < sy_nv ? (int32_t)sy_to_fm1(l - 3u) : -1;
+        x->rt[i].last[RT_BRK] = (uint8_t)(l < 3u ? l : t < 0 ? 0 : t + 3);
+        if (dir)
+            continue;
+        if (!l && known && sy_last[i] > 2u && sy_fv(sy_last[i] - 3u) < 0)
+            x->rt[i].last[RT_BRK] = sy_last[i];   /* (one of its own, which the VST hasn't) */
+        x->rt[i].m[RT_BRK] = m & 3u;
+        for (j = 0; j < sizeof kfxm.rtb; j++)
+            if (m >> (j + 2u) & 1u) {
+                const uint32_t f = kfxm.rtb[j] ? sy_to_fm1(kfxm.rtb[j] - 1u) : j;
+                if (f < sizeof kfxm.rtb && (kfxm.rtb[j] || (known && sy_fv(j) < 0 && j < sy_nf + sy_unn)))
+                    x->rt[i].m[RT_BRK] |= 4u << f;
+            }
+    }
+}
 static uint16_t sy_keys_row[BRK_KEYS];   /* (the keys playing, for the breaks with none of their own) */
 static void sy_keys_now(const settings_t *st)
 {
@@ -473,6 +519,7 @@ static void sy_kfxm_from_fm1(const uint8_t *b, uint32_t n)   /* the FM-1's objec
         return;
     }
     memset(&kfxm, 0, sizeof kfxm);
+    sy_boxes();
     memcpy(&kfxm, b, KFXM_SPL);
     for (v = 0; v < WK_NB; v++) {
         int32_t ff = sy_vf(v);
@@ -518,15 +565,22 @@ static void sy_heard(int fm1, int put);
 static void sy_marks(int fm1, int put);
 /* (28 Dec 2026) fm1: the backup of the FM-1 it goes to, read just before (0: none known): which firmware it is on, so whose break numbers, and its
  * own breaks, each found by its name; one the VST hasn't keeps its keys and its split there */
-#if LB_DP2
-static uint32_t sy_dp_any(const uint8_t *d)   /* (a dx whole: one of its eight drops has an EFFECT, a BANK, a VARY) */
+static uint32_t sy_dx_end(const uint8_t *d, int32_t its)   /* (30 Dec 2026) how long a dx goes to an FM-1 whose own is `its`: LOAF BREAKER 1.0.1's has no EFFECT nor
+                                          * VARY for its drops (VERSION 43), VERSION 44's nothing that may come (VERSION 45): there when that FM-1 has them, or when
+                                          * one is set; it reads a longer one up to what it knows */
 {
-    uint32_t i, a = 0u;
-    for (i = offsetof(dx_t, dp); i < sizeof(dx_t); i++)
-        a |= d[i];
-    return a;
+    const dx_t *x = (const dx_t *)(const void *)d;
+    uint32_t i, a = 0u, b = 0u;
+    for (i = 0; i <= NDROPS; i++) {
+        uint32_t k;
+        for (k = 0; k < RT_N; k++)
+            b |= x->rt[i].m[k];
+        b |= x->rt[i].ord;
+    }
+    for (i = 0; i < sizeof x->dp; i++)
+        a |= ((const uint8_t *)x->dp)[i];
+    return b || its >= (int32_t)sizeof(dx_t) ? sizeof(dx_t) : a || its >= (int32_t)offsetof(dx_t, rt) ? offsetof(dx_t, rt) : offsetof(dx_t, dp);
 }
-#endif
 /* (30 Dec 2026) a firmware newer than this plugin: what it has added at the end of an object, which the plugin knows nothing of, goes back to it as it was (VERSION
  * 43's DROP: EFFECT, BANK, VARY were lost in a whole save) */
 static void sy_more(const uint8_t *fm1, uint32_t fn)
@@ -549,6 +603,7 @@ uint32_t lb_fm1_export_for(const uint8_t *fm1, uint32_t fn, uint8_t *out, uint32
     int ps = sy_at(OBJ_PAT), ss = sy_at(OBJ_SETTINGS), st = sy_at(OBJ_STEP), known;
     int32_t its_dx;
     uint8_t six;
+    sy_boxes_there();
     sy_rep = report, sy_repn = rcap, report[0] = 0;
     store_all();                         /* (everything as it is now) */
     if (fm1 && sy_parse(fm1, fn)) {
@@ -571,6 +626,8 @@ uint32_t lb_fm1_export_for(const uint8_t *fm1, uint32_t fn, uint8_t *out, uint32
             memcpy(sy_was[i], sy_buf[k], (uint32_t)sy_itsn[i]);
     }
     its_dx = fm1 ? sy_len[sy_at(OBJ_DX)] : 0;
+    for (i = 0; i < NDROPS; i++)
+        sy_last[i] = its_dx >= (int32_t)sizeof(dx_t) ? ((const dx_t *)(const void *)sy_buf[sy_at(OBJ_DX)])->rt[i].last[RT_BRK] : 0u;
     sy_heard(fm1 != 0, 0);
     sy_marks(fm1 != 0, 0);
     six = (uint8_t)(known ? sy_six : !sy_black);
@@ -597,13 +654,11 @@ uint32_t lb_fm1_export_for(const uint8_t *fm1, uint32_t fn, uint8_t *out, uint32
     i = (uint32_t)sy_at(OBJ_KFXM);
     if (sy_len[i] > 0)
         sy_len[i] = (int32_t)sy_kfxm_to_fm1(sy_buf[i]);
-#if LB_DP2
-    /* (30 Dec 2026) the drops' EFFECT, BANK, VARY (the firmware's VERSION 43) are at dx's end: there when one is set, or when that FM-1 has them; else dx as
-     * long as LOAF BREAKER 1.0.1 makes it (which reads a longer one up to there) */
     i = (uint32_t)sy_at(OBJ_DX);
-    if (sy_len[i] == (int32_t)sizeof(dx_t) && its_dx < (int32_t)sizeof(dx_t) && !sy_dp_any(sy_buf[i]))
-        sy_len[i] = (int32_t)offsetof(dx_t, dp);
-#endif
+    if (sy_len[i] == (int32_t)sizeof(dx_t)) {
+        sy_dx(sy_buf[i], sy_len[i], 0, known);
+        sy_len[i] = (int32_t)sy_dx_end(sy_buf[i], its_dx);
+    }
     i = (uint32_t)sy_at(OBJ_KLAB);
     if (sy_len[i] >= (int32_t)(sizeof(klab_obj_t) + sizeof set2)) {   /* (the numbers are an FM-1's with none of its own: the sixth
                                           * right after the first five; one that has some moves it, app.c un_fix) */
@@ -690,6 +745,8 @@ int lb_fm1_import(const uint8_t *img, uint32_t n, char *report, uint32_t rcap)
         sy_settings(sy_buf[ss], (uint32_t)sy_len[ss], 1);
     if (st >= 0 && ps >= 0)
         sy_steps(sy_buf[st], (uint32_t)sy_len[st], sy_buf[ps], (uint32_t)sy_len[ps], 1);
+    i = (uint32_t)sy_at(OBJ_DX);
+    sy_dx(sy_buf[i], sy_len[i], 1, 1);
     for (i = 0; i < SY_N; i++) {
         if (SY_OBJS[i] == OBJ_KX2) {
             sy_kx2_from_fm1((const kx2_fm1_t *)sy_buf[i], (uint32_t)sy_len[i]);

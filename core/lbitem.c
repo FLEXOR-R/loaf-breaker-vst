@@ -69,13 +69,26 @@ static int it_load(const uint8_t *img, uint32_t n, it_side_t *o)   /* its kicks 
             }
         }
     }
-#if LB_DP2
-    {                                    /* (30 Dec 2026) a save of 1.0.1: its drops have no EFFECT, BANK, VARY, which isn't nothing said of them */
+    {                                    /* (30 Dec 2026) a save of 1.0.1: its drops have no EFFECT, no choice by chance, which isn't nothing said of them */
         const int d = sy_at(OBJ_DX);
+        dx_t *x = (dx_t *)(void *)sy_buf[d];
+        steps_t *s = (steps_t *)(void *)sy_ob(1, OBJ_STEP, sizeof(steps_t));
+        settings_t *S = (settings_t *)(void *)sy_ob(1, OBJ_SETTINGS, sizeof(settings_t));
         if (sy_len[d] >= (int32_t)offsetof(dx_t, dp) && sy_len[d] < (int32_t)sizeof(dx_t))
             memset(sy_buf[d] + sy_len[d], 0, sizeof(dx_t) - (uint32_t)sy_len[d]), sy_len[d] = (int32_t)sizeof(dx_t);
+        for (i = 0; sy_len[d] >= (int32_t)sizeof(dx_t) && i <= NDROPS; i++)   /* (what came last, what was drawn: they move as it plays) */
+            memset(x->rt[i].last, 0, sizeof x->rt[i].last), memset(x->rt[i].dv, 0, sizeof x->rt[i].dv);
+        if (s && S && s->dtag == DM_TAG) {   /* (the DROP in hand: looked at, or come by chance, not changed) */
+            static uint8_t was[1][sizeof(settings_t)];
+            memcpy(was[0], &set, sizeof set);
+            memcpy(&set, S, sizeof set);
+            dm_put(s->dm[s->dsel % NDROPS]);
+            s->dsel = 0u;
+            dm_get(s->dm[0]);
+            memcpy(S, &set, sizeof set);
+            memcpy(&set, was[0], sizeof set);
+        }
     }
-#endif
     {
         uint8_t *b = sy_ob(1, OBJ_KLAB, sizeof(klab_obj_t) + offsetof(set2_t, ltok) + 1u);   /* (29 Dec 2026: shorter on 0.9.137 and before; asked whole,
                                           * its marks and its breaks' names stayed in: "its settings" were never the same. What is after its end isn't compared) */

@@ -82,6 +82,7 @@ static void st_settle(void)              /* (the silent core: everything to its 
 {
     if ((apply_due || apply_kick) && set2.kps[ks_now()].old[3])   /* (its kick changed, not yet with the engine: to be heard again, ag_sent's mark) */
         set2.kps[ks_now()].old[3] |= 128u, set2.kps[ks_now()].old[5] = 0u;
+    sy_boxes_there();
     lu_all_stop();
     if (drop_kick_back)
         kick_mem_go(drop_kick_back - 1u);
@@ -174,6 +175,8 @@ void lb_state_get(uint8_t *raw, uint8_t *plain)
         const int32_t k = (int32_t)ks_now(), b = (int32_t)set.brk, p = (int32_t)pat_cur(), q = st_chain ? -1 : (int32_t)pl_in();
         st_head_t h;
         st_nav(0, 0, 0);
+        if (rt_on(L_DROP))               /* (31 Dec 2026: one of eight by chance: which one came is nobody's choice) */
+            drop_go(0u);
         (void)store_all();
         st_blank_groups();
         st_copy(plain, 1u);
@@ -218,9 +221,11 @@ static const st_kind_t ST_KIND[] = {     /* (the settings' fields by kind; the r
     K_(pats.p, 0), K_(pats.kn, 0), K_(pats.hits, 0), K_(pats.trk, PATTERN), K_(pats.mem, FX), K_(pats.kfm, KICK), K_(pats.kfm_ok, KICK),
     K_(steps.b, 0), K_(steps.tb, PATTERN), K_(steps.tk, PATTERN), K_(steps.kx, KICK), K_(steps.kxh, KICK), K_(steps.kpre, KEYS), K_(steps.dm, DROP),
     K_(steps.dsel, DROP), K_(kmo, KICK), K_(dx.b, PATTERN), K_(dx.airl, 0),
-#if LB_DP2
-    K_(dx.dp, DROP),
-#endif
+    K_(dx.rt[0].last, 0), K_(dx.rt[1].last, 0), K_(dx.rt[2].last, 0), K_(dx.rt[3].last, 0), K_(dx.rt[4].last, 0),   /* (what came last, what VARY drew) */
+    K_(dx.rt[5].last, 0), K_(dx.rt[6].last, 0), K_(dx.rt[7].last, 0), K_(dx.rt[8].last, 0),
+    K_(dx.rt[0].dv, 0), K_(dx.rt[1].dv, 0), K_(dx.rt[2].dv, 0), K_(dx.rt[3].dv, 0), K_(dx.rt[4].dv, 0),
+    K_(dx.rt[5].dv, 0), K_(dx.rt[6].dv, 0), K_(dx.rt[7].dv, 0), K_(dx.rt[8].dv, 0),
+    K_(dx.dp, DROP), K_(dx.rt, DROP), K_(kfxm.rtb, DROP), K_(kfxm.rtd, DROP),
     K_(dx, KICK),
     K_(kfxm.k, KICK), K_(kfxm.bchn, BRKSEQ), K_(kfxm.spg, BREAK), K_(kfxm.spd, BREAK), K_(kfxm.spl, BREAK), K_(kfxm.spc, BREAK),
     K_(kfxm.kwv, KICK), K_(kfxm.kme, KICK), K_(kfxm.sck, PATTERN), K_(kfxm.scb, PATTERN), K_(kfxm.cth, PATTERN), K_(kfxm, KEYS),

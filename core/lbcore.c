@@ -185,6 +185,7 @@ void lb_init(uint32_t ms)
         set2.ltok[0] = (uint8_t)(0x10u + r % 0xF0u);
         set2.ltok[1] = (uint8_t)(r >> 8);
     }
+    sy_boxes_there();
     (void)lb_snap_ready();               /* (28 Dec 2026: the room lb_x_pick looks ahead with, on the audio thread: never asked for there) */
 }
 void lb_roles(int as_fm1) { brk_roles_half = (uint8_t)(LB_BIGX || as_fm1); }
@@ -1995,12 +1996,10 @@ static int lb_x_enter(lb_xaddr_t x)
         pg_put(R_CN, 0u);
         return 1;
     }
-#if LB_DP2
-    if (x.kind == 3u && x.a == PG_TRACK && x.b >= 10u && x.b <= 12u) {   /* (30 Dec 2026) a drop's EFFECT, BANK, VARY: the VST's own numbers */
+    if (x.kind == 3u && x.a == PG_TRACK && x.b >= 10u && x.b <= 11u) {   /* (30 Dec 2026) a drop's EFFECT, ROTATION: the VST's own numbers */
         pg_put(R_DP, x.b - 7u);
         return 1;
     }
-#endif
     if (x.kind != 3u || !(e = edx_at(x.a, x.b)))   /* a page by the Studio's numbers (EDX_DOOR; never RESET) */
         return 0;
     pg_put(EDX_DOOR[e - 1u].row, EDX_DOOR[e - 1u].part);

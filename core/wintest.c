@@ -3,7 +3,7 @@
 #define ALL(X) X(lb_bank) X(lb_init) X(lb_ms) X(lb_audio_ex) X(lb_abi) X(lb_key) X(lb_button) X(lb_turn) X(lb_step) X(lb_set) X(lb_tempo) X(lb_break_go) \
     X(lb_breaks) X(lb_bseq_edit) X(lb_sk_n) X(lb_sk_set) X(lb_x_parts) X(lb_x_read) X(lb_x_turn) X(lb_x_step) X(lb_x_options) X(lb_x_say) X(lb_x_vsay) \
     X(lb_x_list) X(lb_x_put) X(lb_x_pick) X(lb_x_fx_list) X(lb_x_curve) X(lb_pic) X(lb_pic_sig) X(lb_twin_size) X(lb_twin_take) X(lb_twin_put) X(lb_twin_serial) \
-    X(lb_state_size) X(lb_state_get) X(lb_state_at) X(lb_state_diff) X(lb_look) X(lb_look_keep) X(lb_drop) X(lb_drop_bank) X(lb_model) X(lb_view) X(lb_view_edit) X(lb_fn) X(lb_fn_on) X(lb_key_index) X(lb_flash_get) X(lb_flash_size) X(lb_drum_hit) X(lb_drum_size) X(lb_drum_read) X(lb_drum_render) X(lb_seq) X(lb_state_step) X(lb_state_put) X(lb_roles)
+    X(lb_state_size) X(lb_state_get) X(lb_state_at) X(lb_state_diff) X(lb_look) X(lb_look_keep) X(lb_drop) X(lb_drop_list) X(lb_drop_do) X(lb_get) X(lb_model) X(lb_view) X(lb_view_edit) X(lb_fn) X(lb_fn_on) X(lb_key_index) X(lb_flash_get) X(lb_flash_size) X(lb_drum_hit) X(lb_drum_size) X(lb_drum_read) X(lb_drum_render) X(lb_seq) X(lb_state_step) X(lb_state_put) X(lb_roles)
 #include "testcore.h"
 #include <stddef.h>
 static core_t C, S;                      /* the one that plays; the silent one, which says what a SAVE keeps */
@@ -666,42 +666,84 @@ static void drops(void)
             printf("   P%d, state %d after %d\n", md.pattern, b.state, i);
     }
     C.lb_twin_put_(LB_TWIN_STATE, NEW);
-    {                                    /* (30 Dec 2026) its bank, a kick put in or taken out; the page's own K2 says the same */
-        static const lb_xaddr_t BNK = {3, 8, 11, 0}, FXP = {3, 8, 10, 0}, VRY = {3, 8, 12, 0};
+    {                                    /* (31 Dec 2026, VERSION 45) what may come: each list's boxes in and out, the page's own words the same, then drops asked */
+        static const lb_xaddr_t FXP = {3, 8, 10, 0};
+        static const struct { lb_xaddr_t a; int k; } ON[9] = {{{3, 8, 4, 0}, 1}, {{3, 8, 4, 0}, 2}, {{3, 8, 4, 0}, 3}, {{3, 8, 2, 0}, 0}, {{3, 8, 2, 0}, 1}, {{3, 8, 2, 0}, 2},
+                                                              {{3, 8, 10, 0}, 0}, {{3, 8, 10, 0}, 2}, {{3, 8, 10, 0}, 3}};
         lb_xknob_t k[4];
         lb_drop_t a;
-        uint32_t want = 0;
+        lb_dlist_t l;
+        uint32_t want;
+        char w[48];
+        int q, n;
         C.lb_drop_(&a);
-        ok(!a.bank && !a.banked && !a.kick && !a.chance, "no bank, nothing drawn", "DROP 1");
-        for (i = 0; i < 200; i++) {
-            const int q = R(20), in = R(2);
-            uint32_t m = C.lb_drop_bank_(q, in);
-            want = in ? want | 1u << q : want & ~(1u << q);
-            C.lb_drop_(&a);
-            ok(m == want && a.bank == want, "a kick in the bank, or out", "DROP 1");
+        ok(!a.chance && !a.sel, "DROP 1: nothing by chance", "DROP 1");
+        for (q = 0; q < LB_DR_DROPS; q++) {
+            C.lb_drop_list_(q, &l);
+            snprintf(w, sizeof w, "DROP 1, %s", l.name);
+            ok(l.n > 1 && l.n <= 32 && !l.chance && l.lit && !(l.lit & (l.lit - 1u)), "one lit", w);
+            C.lb_x_read_(&ON[q].a, 1, k);
+            for (i = 0; !(l.lit >> i & 1u); i++)
+                ;
+            ok(!strcmp(k[ON[q].k].name, l.name) && !strcmp(k[ON[q].k].val, l.box[i]), "the card's name and word", w);
+            for (n = 0; n < 200; n++) {
+                const int b = R(l.n), op = R(8) ? R(2) : LB_DR_ONLY;
+                const uint32_t bit = 1u << b, none = l.none && l.place[0] == 0 ? 1u : 0u;
+                const int there = (l.there >> b & 1u) != 0;
+                int r = C.lb_drop_do_(q, op, l.place[b]);
+                want = op == LB_DR_ONLY ? bit : op == LB_DR_IN ? (l.lit == none || !(l.lit & l.there) ? bit : (l.lit & l.there) | bit) : l.lit & ~bit ? l.lit & ~bit : none ? none : l.lit;
+                if (!there && op == LB_DR_IN)
+                    ok(!r, "an empty pattern refused", w), want = l.lit;
+                C.lb_drop_list_(q, &l);
+                if (there || op == LB_DR_IN)
+                    ok(l.lit == want && l.chance == ((l.lit & (l.lit - 1u)) != 0u), "in, out, alone", w);
+                C.lb_x_read_(&ON[q].a, 1, k);
+                if (l.chance) {
+                    char t[24];
+                    snprintf(t, sizeof t, "RANDOM %d", __builtin_popcount(l.lit));
+                    ok(!strcmp(k[ON[q].k].val, t), "how many, on its card", w);
+                }
+            }
+            ok(C.lb_drop_do_(q, LB_DR_ANY, 0) == 1, "whatever it may be", w);
+            C.lb_drop_list_(q, &l);
+            ok(l.chance || (q == LB_DR_PATTERN && l.lit == 1u), "by chance then", w);
+            ok(C.lb_drop_do_(q, LB_DR_ORDER, 1) == 1 && (C.lb_drop_list_(q, &l), l.order == 1), "IN TURN", w);
+            C.lb_drop_do_(q, LB_DR_ORDER, 0);
         }
-        ok(C.lb_drop_bank_(-1, 0) == 0u, "all out", "DROP 1");
-        C.lb_drop_bank_(6, 1), C.lb_drop_bank_(13, 1);
-        ok(C.lb_x_pick_(AFT, 1, "BANK", k) != 0, "THEN KICK on BANK", "DROP 1");
-        ok(C.lb_x_pick_(AFT, 0, "RANDOM", k) != 0, "PATTERN on RANDOM", "DROP 1");
+        C.lb_twin_put_(LB_TWIN_STATE, NEW);
+        for (i = 0, n = 0; i < 40; i++)  /* (breaks of the whole library: as many as there is room for) */
+            n += C.lb_drop_do_(LB_DR_BREAK, LB_DR_IN, 2 + 40 + 2 * i);
+        C.lb_drop_list_(LB_DR_BREAK, &l);
+        ok(n >= 20 && n <= 29 && __builtin_popcount(l.lit) == n && l.chance, "breaks of the library", "DROP 1, BREAK");
+        for (i = 0; i < l.n; i++)
+            if (l.lit >> i & 1u)
+                ok(l.place[i] >= 42 && l.place[i] <= 120 && !(l.place[i] & 1), "those put in", "DROP 1, BREAK");
+        ok(!C.lb_drop_do_(LB_DR_BREAK, LB_DR_IN, 131), "no room for another", "DROP 1, BREAK");
+        ok(C.lb_drop_do_(LB_DR_BREAK, LB_DR_ONLY, 0) && C.lb_drop_do_(LB_DR_BREAK, LB_DR_IN, 131), "room again once they are out", "DROP 1, BREAK");
+        ok(C.lb_x_pick_(AFT, 2, "SAME", k) != 0, "SAME", "DROP 1, BREAK");
+        C.lb_twin_put_(LB_TWIN_STATE, NEW);
+        C.lb_drop_do_(LB_DR_KICK, LB_DR_ONLY, 7), C.lb_drop_do_(LB_DR_KICK, LB_DR_IN, 14);
+        C.lb_drop_do_(LB_DR_BREAK, LB_DR_ONLY, 2 + 60), C.lb_drop_do_(LB_DR_BREAK, LB_DR_IN, 2 + 90);
+        ok(C.lb_drop_do_(LB_DR_PATTERN, LB_DR_ANY, 0) == 1, "PATTERN: any", "DROP 1");
         ok(C.lb_x_pick_(FXP, 0, "REVERSE", k) != 0 && !strcmp(k[0].name, "EFFECT") && !strcmp(k[0].val, "REVERSE"), "EFFECT on REVERSE", "DROP 1");
-        ok(C.lb_x_turn_(VRY, 0, 4, k) != 0, "VARY's PITCH", "DROP 1");
-        C.lb_x_read_(&BNK, 1, k);
-        ok(!strcmp(k[1].name, "IN BANK"), "BANK's page", "DROP 1");
         pick(BLD, 0, 1);
         C.lb_drop_(&a);
-        ok(a.banked && a.chance && !a.empty && a.bank == (1u << 6 | 1u << 13), "said before it is asked", "DROP 1");
+        ok(a.know[LB_DR_KICK] == 1 && a.know[LB_DR_EFFECT] == 0 && !a.empty && a.on[LB_DR_KICK] == 2 && !strcmp(a.word[LB_DR_EFFECT], "REVERSE"), "said before it is asked", "DROP 1");
         for (r = 0; r < 6; r++) {
+            int kick = 0, brk = 0;
             C.lb_button_(LB_PLAY, 1), C.lb_button_(LB_PLAY, 0), run(&C, 20000);
             C.lb_view_edit_(6, 2, 0, 0, 0);
             for (i = 0; i < 600; i++) {
                 run(&C, 441);
                 C.lb_drop_(&a);
+                if (a.state == 2 && a.know[LB_DR_KICK] == 2)
+                    kick = a.place[LB_DR_KICK], brk = a.place[LB_DR_BREAK];
                 if (!a.state && i > 20)
                     break;
             }
             C.lb_model_(&md);
-            ok((a.kick == 7 || a.kick == 14) && md.kslot == a.kick, "the drop's kick: one of the bank's", "DROP 1");
+            ok((kick == 7 || kick == 14) && md.kslot == kick, "the drop's kick: one of the two, the one said", "DROP 1");
+            ok((brk == 62 || brk == 92) && C.lb_get_(0) == brk - 2, "its break too", "DROP 1");
             C.lb_button_(LB_PLAY, 1), C.lb_button_(LB_PLAY, 0), run(&C, 20000);
         }
         C.lb_twin_put_(LB_TWIN_STATE, NEW);

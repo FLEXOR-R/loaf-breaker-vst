@@ -95,9 +95,7 @@ static const pz_row_t PZ_KLAB[] = {
     PZ_S2(chp, chp, PZ_CHAIN), {0, 0, PZ_SET}};
 #if LB_KM2
 static const pz_row_t PZ_DX[] = {PZ_R(dx_t, air, mofn, PZ_KEYS),
-#if LB_DP2
-                                 PZ_R(dx_t, dp, dp, PZ_DROP),
-#endif
+                                 PZ_R(dx_t, dp, rt, PZ_DROP),
                                  {0, 0, PZ_OWN}};
 #endif
 #define PZ_KX2(t) PZ_R(t, selk, rsv, PZ_KEYS), PZ_R(t, sp_tag, ch_sw, PZ_BREAK), PZ_R(t, selrec, selrec, PZ_KEYS), PZ_R(t, px_rsv, px_rsv, PZ_KEYS), PZ_R(t, kkb_tag, kkb, PZ_KEYS)
@@ -108,7 +106,7 @@ static const pz_row_t PZ_KFXMF[] = {PZ_R(kfxm_t, bchn, bchn, PZ_CHAIN), {KFXM_SP
 static const pz_row_t PZ_KX2V[] = {PZ_R(kx2_t, selk, rsv, PZ_KEYS), PZ_R(kx2_t, ch_tag, ch_sw, PZ_BREAK), PZ_R(kx2_t, selrec, selrec, PZ_KEYS),   /* (the VST's: the splits */
                                    PZ_R(kx2_t, px_rsv, px_rsv, PZ_KEYS), PZ_R(kx2_t, kkb_tag, kkb, PZ_KEYS), {0, 0, PZ_OWN}};                    /* break by break) */
 static const pz_row_t PZ_KFXMV[] = {PZ_R(kfxm_t, bchn, bchn, PZ_CHAIN), PZ_R(kfxm_t, spc, spc, PZ_BREAK), PZ_R(kfxm_t, cth, cth, PZ_CHAIN), PZ_R(kfxm_t, myk, myk, PZ_KEYS),
-                                    PZ_R(kfxm_t, bk4, o2k, PZ_KEYS), {0, 0, PZ_OWN}};
+                                    PZ_R(kfxm_t, bk4, o2k, PZ_KEYS), PZ_R(kfxm_t, rtb, rtd, PZ_DROP), {0, 0, PZ_OWN}};
 
 static uint32_t pz_of(const pz_row_t *r, uint32_t at)
 {
@@ -182,10 +180,8 @@ static int pz_into(int fm1, uint32_t mask)
         uint32_t z, n = (uint32_t)(pz.n[i] > 0 ? pz.n[i] : 0);
         if (SY_OBJS[i] == OBJ_KX2 && n < sizeof(kx2_fm1_t) && n > offsetof(kx2_fm1_t, kkb_tag))
             n = offsetof(kx2_fm1_t, kkb_tag);   /* (30 Dec 2026: a save cut before KICK KEYS' banks says nothing of them: this side's stay) */
-#if LB_DP2
-        if (SY_OBJS[i] == OBJ_DX && n < sizeof(dx_t) && n >= offsetof(dx_t, dp))   /* (30 Dec 2026: drops of 1.0.1 have no EFFECT, BANK, VARY: this side's go) */
+        if (SY_OBJS[i] == OBJ_DX && n < sizeof(dx_t) && n >= offsetof(dx_t, dp))   /* (30 Dec 2026: drops of 1.0.1 have no EFFECT, no choice by chance: this side's go) */
             memset(pz.b[i] + n, 0, sizeof(dx_t) - n), n = sizeof(dx_t);
-#endif
         if (!r || !n || *an <= 0 || (!fm1 && (SY_OBJS[i] == OBJ_KX2 || SY_OBJS[i] == OBJ_KFXM)))
             continue;
         if ((uint32_t)*an < n)
@@ -241,6 +237,14 @@ static void pz_said(uint32_t mask)       /* (the breaks these pieces name, the V
     for (i = 0; T && i < NDROPS && mask >> PZ_DROP & 1u; i++)
         if (sy_dbrk(T->dm[i][2]))
             sy_to_fm1(T->dm[i][2] - 1u);
+    {                                    /* (those that may come in a drop) */
+        const dx_t *D = (const dx_t *)(const void *)sy_ob(0, OBJ_DX, sizeof(dx_t));
+        uint32_t j;
+        for (i = 0; D && i < NDROPS && mask >> PZ_DROP & 1u; i++)
+            for (j = 0; j < sizeof kfxm.rtb; j++)
+                if (D->rt[i].m[RT_BRK] >> (j + 2u) & 1u && kfxm.rtb[j])
+                    sy_to_fm1(kfxm.rtb[j] - 1u);
+    }
 #if LB_BHIT
     for (i = 0; S && i < 2u * PERC_MEMS && mask >> PZ_DRUM & 1u; i++) {
         const uint8_t *x = (const uint8_t *)S->smem + i * PX_N;
@@ -259,12 +263,15 @@ static void pz_take(uint32_t mask)       /* (sy_buf the FM-1's, sy_vbuf the VST'
         sy_keys_now((const settings_t *)sy_buf[ss]);
     sy_settings(sy_buf[ss], (uint32_t)sy_len[ss], 1);
     sy_steps(sy_buf[st], (uint32_t)sy_len[st], sy_buf[ps], (uint32_t)sy_len[ps], 1);
+    sy_dx(sy_buf[sy_at(OBJ_DX)], sy_len[sy_at(OBJ_DX)], 1, 1);
     sy_kx2_from_fm1((const kx2_fm1_t *)sy_buf[x], (uint32_t)sy_len[x]);
     if (sy_len[f] >= (int32_t)FM1_KFXM_WV)
         sy_kfxm_from_fm1(sy_buf[f], (uint32_t)sy_len[f]);
     else {                               /* (before the splits: its chains alone) */
         memset(&kfxm, 0, sizeof kfxm);
         memcpy(&kfxm, sy_buf[f], (uint32_t)(sy_len[f] > 0 ? sy_len[f] : 0));
+        if (!kfxm.rtd)
+            sy_boxes();
     }
     pz.kx = kx2, pz.kf = kfxm;
     kx2 = pz.kx0, kfxm = pz.kf0;
