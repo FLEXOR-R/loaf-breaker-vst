@@ -50,8 +50,8 @@ changes a setting, and the last line always says what is under the mouse.
 - A lane for each sound: click a step, draw a line of them, frame several and move them. Hits, rolls, pitch, chance
 - **64 patterns**, copied by dragging one onto another; chains of 4 or 8 that play one after the other
 - A pattern can have a kick, a break and a break sequence of its own
-- **DROP**: the build rolls faster and faster, then everything comes back. Eight drops to set, each with its effect, the
-  kicks it may bring and what is left to chance
+- **DROP**: the build rolls faster and faster, then everything comes back. Eight drops to set, each with its effect;
+  light several kicks, breaks, patterns or effects and one of them comes each time
 - **UNDO of every act**, and two versions of the whole project, A and B, to compare
 
 ## Break it

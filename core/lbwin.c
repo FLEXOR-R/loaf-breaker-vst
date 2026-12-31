@@ -742,6 +742,7 @@ LB_API int lb_look_keep(void)
     app_say("WRITTEN IN", t);
     return cant;
 }
+LB_API int lb_drop_list(int l, lb_dlist_t *o);
 LB_API void lb_drop(lb_drop_t *o)
 {
     brk_status_t st;
@@ -783,6 +784,9 @@ LB_API void lb_drop(lb_drop_t *o)
             lb_copy(o->word[l], t, sizeof o->word[l]);
         }
     }
+    o->turns = rt_on(L_DROP) ? rt_set(L_DROP) : 0u;
+    o->list = (int)(rt_l % RT_N);
+    lb_drop_list(o->list, &o->of);
     memcpy(pfull, full, sizeof full);
 }
 LB_API int lb_drop_list(int l, lb_dlist_t *o)
@@ -850,7 +854,10 @@ LB_API int lb_drop_do(int l, int op, int v)
     sy_boxes_there();
     memcpy(full, pfull, sizeof full);
     q = RT_Q[l], none = ~(RT_ONE >> l) & 1u;
-    if (op == LB_DR_ORDER) {
+    if (op == LB_DR_TAKE) {
+        if ((r = l == LB_DR_DROPS && v >= 0 && v < (int)NDROPS) != 0)
+            drop_go((uint32_t)v);
+    } else if (op == LB_DR_ORDER) {
         rt_l = (uint8_t)l;
         if ((r = v >= 0 && v < 3) != 0)
             dp_put(Q_ORDER, (uint32_t)v);

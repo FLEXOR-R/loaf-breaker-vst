@@ -529,7 +529,7 @@ void Fm1Desk::itsAge(Lists& l)
     if (l.out == nullptr || l.on == nullptr) return;
     const auto kept = asItKeeps(*l.out, *l.on);
     const bool keeps = keepsBreaks(*l.on, proc), young = proc.link.who().number >= 1000000;   // (1.0.0 and later: a save as short as an older one's is from before its update)
-    // (30 Dec 2026: from 1.0.2 on it knows a drop's EFFECT, BANK, VARY, even with a save from before its update)
+    // (30 Dec 2026: from 1.0.2 on it knows a drop's EFFECT, VARY and what may come, even with a save from before its update)
     if (const auto less = differs(*l.out, kept, proc.link.who().number > 1000001 ? 1u << LB_PIECE_DROPS : 0u); less.isNotEmpty() && (keeps || ! young))
         l.changed.add("This FM-1's LOAF BREAKER is older and doesn't keep all of " + less + ": what it lacks isn't heard there. Updated from the site, it keeps it all");
     juce::StringArray own;                                   // (a pattern's own KICK, BREAK, BRK SEQ, newer than its firmware: left out as the save was put together, so in no difference)

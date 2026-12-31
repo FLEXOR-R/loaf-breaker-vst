@@ -72,15 +72,16 @@ public:
     ~Drops() override;
     void handMoved();
     void tab(int);                       // 0 DROPS, 1 ARP EFFECTS
-    void part(int);                      // 0 BUILD, 1 EFFECT, 2 LANDS, 3 KICKS (its bank, and how far each drop's kick moves)
+    void part(int);                      // 0 BUILD, 1 EFFECT, 2 LANDS, 3 CHANCE (what may come, list by list; how far each drop's kick moves)
     void take(int drop);                 // that one in hand, 0..7
     juce::Component& tile(int i) const;  // (tests: the tab shown's)
+    juce::Rectangle<int> boxAt(int i) const;   // (tests: CHANCE's, in the boxes)
     juce::Component* named(const juce::String&) const;
     void resized() override;
     void paint(juce::Graphics&) override;
 private:
     class Tile;
-    class Kicks;
+    class Boxes;
     void told(const XModel::Moved&);
     void look();
     Ctx& c;
@@ -88,8 +89,8 @@ private:
     Board board;
     Tabs *tabs, *parts, *pages;
     std::vector<std::unique_ptr<Tile>> tiles[2];
-    std::vector<Control*> builds, lands, ends, vary, arp, shown;
-    Kicks* kicks = nullptr;
+    std::vector<Control*> builds, lands, ends, may, arp, shown;
+    Boxes* boxes = nullptr;
     uint32_t histAt = 0;
     std::vector<std::pair<juce::String, juce::Component*>> names;
     int at = 0, side = 0, page = 0, titleY = 0, fx = 0, underY = 0;
@@ -97,26 +98,28 @@ private:
     JUCE_DECLARE_NON_COPYABLE(Drops)
 };
 
-// ---- the eight drops: the machine shows one at a time and turns PRESETS on its page to go to another. The others are read in the silent core ----
+// what rolls in a build, by the machine's word (ROLL): its hits; or by chance
+struct Rolls { bool snare = false, kick = false, brk = false, stutter = false, climb = false, chance = false; };
+Rolls rollsOf(const juce::String& word);
+bool byChance(const juce::String& word);     // "RANDOM 4", "IN TURN 4", "AGAIN"
+// ---- the eight drops: the machine shows the one in hand. The others are read in the silent core ----
 class DropBank : private juce::Timer
 {
 public:
-    struct Look { juce::String bars, roll, gap; bool operator==(const Look&) const = default; };
+    struct Look { juce::String bars, roll, sweep, gap; bool operator==(const Look&) const = default; };
     explicit DropBank(XModel& m) : x(m) {}
     static std::shared_ptr<DropBank> of(XModel&);
     Look d[8];
     bool have = false;
     void read();                         // all eight again
     void seen();                         // the model moved: the one in hand as it is now
-    void take(int n, std::function<void()> then = {});
+    void take(int n, std::function<void()> then = {});   // in hand (then: at once)
     int shown() const { return want >= 0 ? want : x.drop.sel; }
     std::function<void()> moved;
 private:
-    void timerCallback() override;
+    void timerCallback() override { stopTimer(); want = -1; if (moved) moved(); }
     XModel& x;
-    int want = -1, tries = 0, wait = 0;
-    WhiteJob::Job back = WhiteJob::Slices;
-    std::function<void()> then;
+    int want = -1;                       // (taken, the model hasn't seen it yet)
 };
 juce::String arpSays(const juce::String& effect);   // one of ARP's effects, in a sentence
 // a drop's build drawn: what rolls, thicker and thicker, the silence before it, the drop

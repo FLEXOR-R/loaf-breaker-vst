@@ -1,5 +1,6 @@
 // The drop in hand, bar by bar (Curves.h), and the pictures by their names.
 #include "Curves.h"
+#include "Live.h"
 
 namespace win
 {
@@ -8,14 +9,15 @@ namespace
 {
 const XModel::Ad EN = XModel::ad(3, 8, 10), BU = XModel::ad(3, 8, 4), SO = XModel::ad(3, 8, 6), AF = XModel::ad(3, 8, 2);
 juce::Colour faint(float t) { return mix(col(Role::well), col(Role::ink), t); }
-int gap16(const juce::String& s) { return s == "1/16" ? 1 : s == "1/8" ? 2 : s == "1 BEAT" || s == "RANDOM" ? 4 : s == "1/2 BAR" ? 8 : s == "1 BAR" ? 16 : 0; }
+int gap16(const juce::String& s) { return s == "1/16" ? 1 : s == "1/8" ? 2 : s == "1 BEAT" || byChance(s) ? 4 : s == "1/2 BAR" ? 8 : s == "1 BAR" ? 16 : 0; }
 int fx16(const juce::String& s) { return s == "1 BEAT" ? 4 : s == "1/2 BAR" ? 8 : s == "1 BAR" ? 16 : s == "2 BARS" ? 32 : 128; }   // (drop2.c, DF_LEN)
 }
 std::vector<Struck> DropCurve::roll(const juce::String& style, int len, int gap)
 {
     std::vector<Struck> v;
-    if (style == "SWEEP ONLY" || style == "STUTTER" || len <= 0) return v;
-    const bool k = style == "KICK ROLL", both = style == "KICK+SNARE";
+    const auto w = rollsOf(style);
+    if ((! w.snare && ! w.kick) || len <= 0) return v;
+    const bool k = ! w.snare, both = w.snare && w.kick;
     for (int s = 0; s < len; ++s) {
         const int q = s * 4 / len, div = q < 1 ? 4 : q < 2 ? 2 : 1;
         if (s % div || len - s <= gap) continue;
@@ -38,13 +40,13 @@ DropCurve::DropCurve(Ctx& cc, Form f) : Curve(cc, "drop", f, f == Form::Full ? (
     addChildComponent(here);
     if (! full()) return;
     auto upIn = [this](int r) { return [this, r](juce::Point<float> p) { const auto q = row(r); return juce::jlimit(0.0f, 1.0f, (q.getBottom() - p.y) / q.getHeight()); }; };
-    riser = &handle(nullptr, knob(c, SO, 1), Role::fx, "DROP", { "RISER" });
+    riser = &handle(nullptr, knob(c, SO, 0), Role::fx, "DROP", { "RISER" });
     riser->before = true;                // (the drop and its crash are at its right)
     riser->help.sentence = "How loud the noise that climbs with the build is.";
     // (on its climb, where the gap begins)
     auto till = [this] { const auto& d = data(); return d.size() > 2 && d[0] > 0.0f ? (d[0] - d[1]) / d[0] : 1.0f; };
     riser->toY = [this, till](juce::Point<float> p) { const auto q = row(2); return juce::jlimit(0.0f, 1.0f, (q.getBottom() - p.y) / (q.getHeight() * juce::jmax(0.1f, till() * till()))); };
-    riser->where = [this, till] { const auto q = row(2); const float t = till(); return juce::Point<float>(juce::jmin(x1() - 12.0f, x0() + t * (x1() - x0())), q.getBottom() - at(SO, 1) * t * t * q.getHeight()); };
+    riser->where = [this, till] { const auto q = row(2); const float t = till(); return juce::Point<float>(juce::jmin(x1() - 12.0f, x0() + t * (x1() - x0())), q.getBottom() - at(SO, 0) * t * t * q.getHeight()); };
     crash = &handle(nullptr, knob(c, AF, 3), Role::ink, "DROP", { "CRASH" });
     crash->help.sentence = "How loud the crash on the drop is.";
     crash->toY = upIn(2);
@@ -67,14 +69,18 @@ void DropCurve::told(const XModel::Moved& m)
 void DropCurve::read(std::vector<float>& d)
 {
     bars = c.x.val(BU, 0).getIntValue();
-    const int len = bars * 16, gp = juce::jmin(len, gap16(c.x.val(BU, 3)));
-    const auto style = c.x.val(BU, 1), br = c.x.val(BU, 2), sw = c.x.val(SO, 0), keep = c.x.val(SO, 2);
+    // (31 Dec 2026) by chance: what was drawn, once it is said (a build going on)
+    const auto& o = c.x.drop;
+    const auto said = [&](int l, XModel::Ad a, int k) { return o.know[l] == 2 ? juce::String::fromUTF8(o.word[l]).trim() : c.x.val(a, k); };
+    const auto style = said(LB_DR_ROLL, BU, 1), sw = said(LB_DR_SWEEP, BU, 2), gap = said(LB_DR_GAP, BU, 3), keep = said(LB_DR_IN_GAP, EN, 2);
+    const int len = bars * 16, gp = juce::jmin(len, gap16(gap));
+    const auto rolls = rollsOf(style);
     d.push_back((float) len), d.push_back((float) gp);
-    const auto h = roll(style, len, keep == "DRUMS" ? 0 : gp);
+    const auto h = roll(style, len, keep == "DRUMS" || keep == "FAKE+DRUMS" ? 0 : gp);
     d.push_back((float) h.size());
     for (const auto& s : h) d.push_back(s.at), d.push_back((float) s.lane);
-    // the break's: as it is (an eighth each), or rolled with them from the start, the half, the last quarter; STUTTER the break itself
-    const int from = style == "STUTTER" || br == "ROLLS" ? 0 : br == "ROLLS 1/2" ? len / 2 : br == "ROLLS 1/4" ? len * 3 / 4 : len, stop = keep == "BREAK" ? len : len - gp;
+    // the break's: as it is (an eighth each), or rolled with them; STUTTER the break itself
+    const int from = rolls.stutter || rolls.brk ? 0 : len, stop = keep == "BREAK" || keep == "FAKE+BRK" ? len : len - gp;
     std::vector<float> b;
     for (int s = 0; s < stop; ++s) {
         const int q = len > 0 ? s * 4 / len : 0, div = s < from ? 2 : q < 1 ? 4 : q < 2 ? 2 : 1;
@@ -85,15 +91,15 @@ void DropCurve::read(std::vector<float>& d)
     d.push_back((float) b.size());
     d.insert(d.end(), b.begin(), b.end());
     for (int i = 0; i <= 64; ++i) d.push_back(len > 0 ? (float) sweepHz(sw, i / 64.0) : 0.0f);
-    d.push_back(at(SO, 1)), d.push_back(at(AF, 3)), d.push_back((float) c.x.drop.to), d.push_back(c.x.drop.empty ? 1.0f : 0.0f), d.push_back((float) c.x.drop.state);
-    d.push_back((float) (style + br + sw + keep + c.x.val(AF, 0) + c.x.val(AF, 1) + c.x.val(AF, 2)).hashCode() * 1.0e-6f);
-    // (30 Dec 2026) its EFFECT, up to the GAP: how long (0 none); the FAKE's hit in the GAP: how long, 1 it is sure; the pattern by chance; its bank's kick
-    const auto fx = c.x.val(EN, 0), fake = c.x.val(EN, 2);
-    const bool some = fx.isNotEmpty() && fx != "NONE", faked = gp > 0 && (fake == "ON" || fake == "RANDOM");
+    d.push_back(at(SO, 0)), d.push_back(at(AF, 3)), d.push_back((float) c.x.drop.to), d.push_back(c.x.drop.empty ? 1.0f : 0.0f), d.push_back((float) c.x.drop.state);
+    d.push_back((float) (style + sw + keep + c.x.val(AF, 0) + c.x.val(AF, 1) + c.x.val(AF, 2)).hashCode() * 1.0e-6f);
+    // (30 Dec 2026) its EFFECT, up to the GAP: how long (0 none); the FAKE's hit in the GAP: how long, 1 it is sure; the pattern by chance; the kick by chance, and which once it is drawn
+    const auto fx = said(LB_DR_EFFECT, EN, 0);
+    const bool some = fx.isNotEmpty() && fx != "NONE", faked = gp > 0 && (keep.startsWith("FAKE") || byChance(keep));
     d.push_back(some ? (float) juce::jlimit(0, juce::jmax(0, len - gp - 1), fx16(c.x.val(EN, 1))) : 0.0f);
-    d.push_back(! faked ? 0.0f : gp > 7 ? 4.0f : juce::jmax(1.0f, (float) (gp / 2))), d.push_back(fake == "ON" ? 1.0f : 0.0f);
-    d.push_back(c.x.drop.chance ? 1.0f : 0.0f), d.push_back(c.x.drop.banked ? (float) (1 + c.x.drop.kick) : 0.0f);
-    d.push_back((float) (fx + c.x.val(EN, 3)).hashCode() * 1.0e-6f);
+    d.push_back(! faked ? 0.0f : gp > 7 ? 4.0f : juce::jmax(1.0f, (float) (gp / 2))), d.push_back(byChance(keep) ? 0.0f : 1.0f);
+    d.push_back(o.chance ? (float) o.on[LB_DR_PATTERN] : 0.0f), d.push_back(o.know[LB_DR_KICK] == 0 ? 0.0f : o.know[LB_DR_KICK] == 1 ? 1.0f : 1.0f + (float) o.place[LB_DR_KICK]);
+    d.push_back((float) (fx + said(LB_DR_ENTRY, EN, 3) + juce::String((int) o.on[LB_DR_KICK]) + "/" + juce::String((int) o.on[LB_DR_ROLL]) + "/" + juce::String((int) o.on[LB_DR_EFFECT])).hashCode() * 1.0e-6f);
     if (riser != nullptr) riser->setVisible(len > 0);
 }
 void DropCurve::draw(juce::Graphics& g, juce::Rectangle<float> r)
@@ -109,7 +115,7 @@ void DropCurve::draw(juce::Graphics& g, juce::Rectangle<float> r)
     const bool empty = sw[68] > 0.5f, going = sw[69] > 0.5f, asked = going && sw[69] < 1.5f;
     const float fxl = sw[71], fkl = sw[72];
     const bool sure = sw[73] > 0.5f, chance = sw[74] > 0.5f;
-    const int bank = (int) sw[75];           // (0: no bank; 1: nothing drawn; else 1 + the kick)
+    const int any = (int) sw[74], drawn = (int) sw[75];   // (0: always its one; 1: not drawn yet; else 1 + the kick)
     auto xs = [&](float t) { return a + (b - a) * t / (float) juce::jmax(1, len); };
     if (full()) {
         static const char* const NM[3] = { "DRUMS", "BREAK", "SWEEP" };
@@ -129,6 +135,8 @@ void DropCurve::draw(juce::Graphics& g, juce::Rectangle<float> r)
             g.setColour(col(k ? Role::kick : Role::snare));
             g.fillRect(xs(hits[i * 2]), k ? r0.getY() + y * 0.3f : r0.getY(), bw, k ? y * 0.7f : y);
         }
+        if (const auto& o = c.x.drop; full() && o.know[LB_DR_ROLL] == 1)   // (not drawn yet: how many it draws from)
+            text(g, fit({ "ONE OF " + juce::String((int) o.on[LB_DR_ROLL]) + " ROLLS, DRAWN AS IT BEGINS", "ONE OF " + juce::String((int) o.on[LB_DR_ROLL]) + " ROLLS" }, xs((float) (len - gp)) - a - 8.0f, 13.0f, Semi), r0.withRight(xs((float) (len - gp))), 13.0f, Semi, Role::ink, juce::Justification::centred);
         g.setColour(col(Role::brk));
         for (int i = 0; i < nb; ++i) { const float q = r1.getHeight() * (0.55f + 0.45f * (float) (((int) brk[i] * 7) % 5) / 4.0f); g.fillRect(xs(brk[i]), r1.getBottom() - q, juce::jlimit(1.0f, 5.0f, px * 0.45f - 0.2f), q); }
         // the noise that climbs, the filter over it
@@ -153,7 +161,8 @@ void DropCurve::draw(juce::Graphics& g, juce::Rectangle<float> r)
             const juce::Rectangle<float> q(f, r2.getBottom() - sh, e - f, sh);
             g.setColour(col(Role::accent)); g.fillRect(q);
             if (full() && sh > 14.0f) {
-                const auto t = c.x.val(EN, 0) == "RANDOM" ? juce::String("ANY EFFECT") : c.x.val(EN, 0);
+                const auto& o = c.x.drop;
+                const auto t = o.know[LB_DR_EFFECT] == 1 ? "ONE OF " + juce::String((int) o.on[LB_DR_EFFECT]) : juce::String::fromUTF8(o.word[LB_DR_EFFECT]).trim();
                 const float tw0 = width(t, 13.0f, Bold) + 8.0f;
                 if (tw0 <= q.getWidth()) text(g, t, q, 13.0f, Bold, onto(col(Role::well), col(Role::accent)), juce::Justification::centred);
                 else if (f - a > tw0) { const juce::Rectangle<float> p(f - tw0, q.getY(), tw0, sh); g.setColour(col(Role::well)); g.fillRect(p); text(g, t, p, 13.0f, Bold, Role::accent, juce::Justification::centred); }
@@ -178,10 +187,10 @@ void DropCurve::draw(juce::Graphics& g, juce::Rectangle<float> r)
     if (! full()) return;
     const float tx = b + 10.0f, tw = w - tx - 4.0f;
     text(g, asked ? "ASKED" : "DROP", { b, 1.0f, tw, 18.0f }, 14.0f, Bold, going ? Role::accent : Role::ink, juce::Justification::centredLeft);
-    text(g, fit(chance ? juce::StringArray { "ANY PATTERN", "RANDOM", "ANY" } : juce::StringArray { "PATTERN " + juce::String(to + 1), "P" + juce::String(to + 1) }, tw, 15.0f, Bold), { tx, row(0).getY(), tw, 18.0f }, 15.0f, Bold, Role::value, juce::Justification::centredLeft);
+    text(g, fit(chance ? any > 1 ? juce::StringArray { "ONE OF " + juce::String(any) + " PATTERNS", "ONE OF " + juce::String(any), "ANY" } : juce::StringArray { "RANDOM", "ANY" } : juce::StringArray { "PATTERN " + juce::String(to + 1), "P" + juce::String(to + 1) }, tw, 15.0f, Bold), { tx, row(0).getY(), tw, 18.0f }, 15.0f, Bold, Role::value, juce::Justification::centredLeft);
     if (row(1).getHeight() < 16.0f) return;
-    juce::String s = empty ? juce::String("EMPTY") : bank > 0 ? (bank > 1 ? "BANK: KICK " + juce::String(bank - 1) : juce::String("A BANK KICK")) : c.x.val(AF, 1) != "SAME" ? c.x.val(AF, 1) : c.x.val(AF, 2) != "SAME" ? c.x.val(AF, 2) : juce::String("SAME KICK");
-    text(g, fit({ s, s.fromFirstOccurrenceOf("BANK: ", false, false), "" }, tw, 13.0f, Semi), { tx, row(1).getY(), tw, 17.0f }, 13.0f, Semi, empty ? Role::bad : Role::mid, juce::Justification::centredLeft);
+    juce::String s = empty ? juce::String("EMPTY") : drawn > 1 ? "KICK " + juce::String(drawn - 1) : drawn > 0 ? "ONE OF " + juce::String((int) c.x.drop.on[LB_DR_KICK]) + " KICKS" : c.x.val(AF, 1) != "SAME" ? c.x.val(AF, 1) : c.x.val(AF, 2) != "SAME" ? c.x.val(AF, 2) : juce::String("SAME KICK");
+    text(g, fit({ s, s.replace("ONE OF ", ""), "" }, tw, 13.0f, Semi), { tx, row(1).getY(), tw, 17.0f }, 13.0f, Semi, empty ? Role::bad : Role::mid, juce::Justification::centredLeft);
 }
 
 std::unique_ptr<juce::Component> picture(Ctx& c, const juce::String& k, XModel::Ad a, Form f)

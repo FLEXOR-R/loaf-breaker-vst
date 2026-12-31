@@ -116,7 +116,7 @@ int go(const juce::StringArray& args)
     { const auto land = XModel::ad(3, 8, 2);   // (30 Dec 2026) its PATTERN left to chance: the button says so
       r.until(3000.0, [&] { return r.x.list(land, 0) != nullptr; });
       const auto words = [&] { juce::String w; msg([&] { if (auto a = h.box("DROP").createAccessibilityHandler()) w = a->getTitle(); }); return w; };
-      msg([&] { r.x.begin(land, 0); r.x.setText(land, 0, "RANDOM"); r.x.end(land, 0); });
+      msg([&] { r.p.hand("ANY", [](Core& k) { return k.dropDo(LB_DR_PATTERN, LB_DR_ANY, 0) != 0; }); });
       check(r.until(1500.0, [&] { return words() == "DROP INTO ANY PATTERN"; }), "a drop into any pattern: " + words());
       r.png("keys_drop_any");
       msg([&] { r.x.begin(land, 0); r.x.setText(land, 0, "SAME"); r.x.end(land, 0); });

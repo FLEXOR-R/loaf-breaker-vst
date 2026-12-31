@@ -128,7 +128,7 @@ public:
     int (*look)(lb_look_t* o) = nullptr;
     int (*lookKeep)() = nullptr;
     void (*drop)(lb_drop_t* o) = nullptr;
-    uint32_t (*dropBank)(int kick, int in) = nullptr;
+    int (*dropDo)(int list, int op, int v) = nullptr;
     int (*fn)(int f, int down) = nullptr;
     int (*fnOn)(uint8_t* on, int max) = nullptr;
     uint32_t (*patSize)() = nullptr;

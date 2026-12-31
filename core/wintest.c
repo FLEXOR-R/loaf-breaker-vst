@@ -121,6 +121,7 @@ static void same(const char *what, const char *where)   /* nothing of the state 
     back();
 }
 
+static void kept(int i);
 /* ---- READ: nothing moves ---- */
 static lb_xlist_t L, M;
 static double t_list, t_worst;
@@ -183,6 +184,11 @@ static void reads(void)
             C.lb_look_(&lk);
         t_look += ms_now() - t, n_look += 10;
         same("lb_look", "it");
+        kept(0);
+        C.lb_drop_(&dr);                 /* (the last break's name written is kept by the firmware's own words: from the second time on, nothing) */
+        kept(1);
+        ok(!C.lb_state_diff_(plain[0], plain[1]), "lb_drop changes nothing", "the first time");
+        take(A);
         C.lb_drop_(&dr);
         same("lb_drop", "it");
         {
@@ -428,6 +434,14 @@ static void hands(void)
         if (tries == 4)
             continue;
         snprintf(w, sizeof w, "%s, K%d", AD[i].name, k + 1);
+        {
+            static lb_drop_t dr;
+            C.lb_drop_(&dr);
+            if (dr.state) {              /* (a hand before this one left a drop building: it would land, with its own pattern and BRK SEQ, in the middle of the count) */
+                back();
+                C.lb_x_list_(a, k, &L);
+            }
+        }
         kept(0);
         if (!C.lb_x_pick_(a, k, L.o.v[(L.o.cur + 1 + R(L.o.n - 1)) % L.o.n], 0))
             continue;

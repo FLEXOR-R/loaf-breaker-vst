@@ -450,16 +450,6 @@ LB_API int lb_look(lb_look_t *o);
  * a pattern can't say as they are (a silence, a cut, a tape stop, a roll that climbs or falls), -1 nothing done: the pattern says it all already */
 LB_API int lb_look_keep(void);
 /* READ: the drop as it will be if it is asked now */
-typedef struct {
-    int sel, to, empty;                  /* the drop in hand (0..7), the pattern it lands on (0..63), 1: nobody wrote anything there */
-    int bars, state; float prog;         /* its build in bars; 0 nothing, 1 asked, 2 building; how far (0..1) */
-    int chance;                          /* (ABI 39) 1: its pattern is drawn as the drop is asked for (several may come): to says nothing until then */
-    /* (ABI 40, the firmware's VERSION 45) what may come, list by list (LB_DR_*): how many are lit; 0 always that one, 1 by chance and not known yet, 2 by chance
-     * and drawn (the build going on, or AGAIN); which (its place on its card) and its words, unless it isn't known; 0 RANDOM, 1 IN TURN, 2 AGAIN */
-    uint8_t on[10], know[10], place[10], order[10];
-    char word[10][16];
-} lb_drop_t;
-LB_API void lb_drop(lb_drop_t *o);
 /* (ABI 40) A drop's ten lists: the roll, the sweep, the gap, the pattern, the kick, the break, the effect, what is heard in the gap, how it lands; then which of the
  * eight drops comes. One lit: always that one; several: one of them each time */
 enum { LB_DR_ROLL, LB_DR_SWEEP, LB_DR_GAP, LB_DR_PATTERN, LB_DR_KICK, LB_DR_BREAK, LB_DR_EFFECT, LB_DR_IN_GAP, LB_DR_ENTRY, LB_DR_DROPS, LB_DR_N };
@@ -471,10 +461,24 @@ typedef struct {
     uint8_t place[32];                   /* its place on its card: PATTERN 2 + 0..63, BREAK 2 + its number, KICK 1..20, DROPS 0..7 */
     char box[32][16];
 } lb_dlist_t;
+typedef struct {
+    int sel, to, empty;                  /* the drop in hand (0..7), the pattern it lands on (0..63), 1: nobody wrote anything there */
+    int bars, state; float prog;         /* its build in bars; 0 nothing, 1 asked, 2 building; how far (0..1) */
+    int chance;                          /* (ABI 39) 1: its pattern is drawn as the drop is asked for (several may come): to says nothing until then */
+    /* (ABI 40, the firmware's VERSION 45) what may come, list by list (LB_DR_*): how many are lit; 0 always that one, 1 by chance and not known yet, 2 by chance
+     * and drawn (the build going on, or AGAIN); which (its place on its card) and its words, unless it isn't known; 0 RANDOM, 1 IN TURN, 2 AGAIN */
+    uint8_t on[10], know[10], place[10], order[10];
+    char word[10][16];
+    uint32_t turns;                      /* the drops that come by chance, a bit each (0: always the one in hand) */
+    int list;                            /* the list in hand (ROTATION's K1, the machine's own), and it */
+    lb_dlist_t of;
+} lb_drop_t;
+LB_API void lb_drop(lb_drop_t *o);
 LB_API int lb_drop_list(int l, lb_dlist_t *o);   /* READ: of the drop in hand; 1 done */
 /* HAND: the place v of a list put in, taken out, alone; ANY: whatever it may be, as RANDOM on a new FM-1; ORDER v 0..2 (the drops' own, the nine others' together).
+ * TAKE: the drop v in hand, whatever comes by chance staying so (DROPS alone; ONLY v: in hand and always that one).
  * 1 done; 0 refused: an empty pattern, the last one of a list that can't be empty, a 30th break (29 at most, the eight drops together) */
-enum { LB_DR_OUT, LB_DR_IN, LB_DR_ONLY, LB_DR_ANY, LB_DR_ORDER };
+enum { LB_DR_OUT, LB_DR_IN, LB_DR_ONLY, LB_DR_ANY, LB_DR_ORDER, LB_DR_TAKE };
 LB_API int lb_drop_do(int l, int op, int v);
 /* A black key's function f (BKF_*, lb_view 1's fname order) by itself, whatever key it is on, or none. HAND: pressed (down 1) and let go (0), as its key
  * would (held or latched, its own settings), at the next millisecond; two down at once, ARP and NTE beside them; 1 done. 0: it isn't in this

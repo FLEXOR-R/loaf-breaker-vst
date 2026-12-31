@@ -1,6 +1,7 @@
 // lbwin live [DIR]: the keys' page and the drops' list with a real mouse; what the core holds after, one UNDO a gesture, the paints, the pictures (S/w47/d/e 6, 9).
 #include "Win.h"
 #include "../Source/win/Live.h"
+#include "../Source/win/Menu.h"
 
 namespace
 {
@@ -285,7 +286,7 @@ int drops(const juce::StringArray& args)
       r.down(f, f.getLocalBounds().toFloat().getCentre()); r.drag(f, to, 10); r.run(60.0); r.png("drops_carried"); r.up();
       check(r.until(6000.0, [&] { return b->d[5] == b->d[4]; }), "drop 5 carried onto drop 6: the same build");
       r.run(300.0); }
-    // (30 Dec 2026) its four parts: every row in the panel, none over another; EFFECT, the bank of kicks, how far each drop's kick moves
+    // (30 Dec 2026) its four parts: every row in the panel, none over another; EFFECT, what may come list by list (VERSION 45), how far each drop's kick moves
     const auto partIs = [&](int i, const char* png) {
         juce::Point<float> at;
         msg([&] { auto& t = dynamic_cast<Tabs&>(*d->named("PARTS")); at = t.cell(i).toFloat().getCentre(); });
@@ -312,23 +313,78 @@ int drops(const juce::StringArray& args)
     r.show(*d, 244, 415);
     { r.click(tile(2)), r.until(3000.0, [&] { return r.x.drop.sel == 2; }), r.until(2500.0, [&] { return WhiteJob::of(r.x)->now() == WhiteJob::Slices; });
       r.run(700.0);
-      partIs(3, "drops_kicks");
-      auto& k = named("BANK");
-      const auto kick = [&](int i) { return juce::Point<float>(((float) (i % 5) + 0.5f) * (float) k.getWidth() / 5.0f, ((float) (i / 5) + 0.5f) * (float) k.getHeight() / 4.0f); };
-      for (int i : { 6, 13, 19 }) r.click(k, kick(i));
-      check(r.until(1500.0, [&] { return r.x.drop.bank == (1u << 6 | 1u << 13 | 1u << 19); }), "KICK 7, 14 and 20 in the bank");
+      partIs(3, "drops_chance");
+      auto& k = named("BOXES");
+      const auto a = XModel::ad(3, 8, 2), e = XModel::ad(3, 8, 10), ch = XModel::ad(3, 8, 11);
+      r.until(3000.0, [&] { return r.x.list(a, 1) != nullptr && r.x.list(a, 2) != nullptr && r.x.list(e, 0) != nullptr && r.x.list(ch, 0) != nullptr; });
+      const auto set = [&](XModel::Ad q, int n, const char* w) { msg([&] { r.x.begin(q, n); r.x.setText(q, n, w); r.x.end(q, n); }); r.run(120.0); };
+      const auto box = [&](const juce::String& w) {      // (where the box with this word is, in the boxes)
+          int n = -1;
+          msg([&] { for (int i = 0; i < r.x.drop.of.n; ++i) if (juce::String::fromUTF8(r.x.drop.of.box[i]).trim() == w) n = i; });
+          return n; };
+      const auto press = [&](int i, bool rightOne = false) { juce::Point<float> at; msg([&] { at = d->boxAt(i).toFloat().getCentre(); }); if (rightOne) r.right(k, at); else r.click(k, at); r.run(60.0); };
+      const auto lit = [&] { uint32_t m = 0; msg([&] { m = r.x.drop.of.lit; }); return m; };
+      set(ch, 0, "KICK");
+      check(r.until(1500.0, [&] { return r.x.drop.list == LB_DR_KICK && r.x.drop.of.n == 21; }), "WHAT MAY COME on KICK: SAME and the twenty");
+      check(lit() == 1u, "SAME alone lit");
+      press(7);
+      check(r.until(1500.0, [&] { return r.x.drop.of.lit == 1u << 7 && ! r.x.drop.of.chance; }), "KICK 7 pressed: always it, SAME gone");
+      press(14), press(20);
+      check(r.until(1500.0, [&] { return r.x.drop.of.lit == (1u << 7 | 1u << 14 | 1u << 20) && r.x.drop.know[LB_DR_KICK] == 1; }), "14 and 20 with it: by chance");
       r.run(700.0);
-      r.click(k, kick(13));
-      check(r.until(1500.0, [&] { return r.x.drop.bank == (1u << 6 | 1u << 19); }), "KICK 14 out of it");
-      r.png("drops_kicks_in");
-      check(! r.x.drop.banked, "nothing else switched on: THEN KICK as it was");
+      press(14);
+      check(r.until(1500.0, [&] { return r.x.drop.of.lit == (1u << 7 | 1u << 20); }), "14 out of it");
+      r.png("drops_chance_kicks");
       r.run(700.0);
       r.undo();
-      check(r.until(1500.0, [&] { return r.x.drop.bank == (1u << 6 | 1u << 13 | 1u << 19); }), "UNDO: 14 back in it");
-      const auto a = XModel::ad(3, 8, 2), e = XModel::ad(3, 8, 10);
-      r.until(3000.0, [&] { return r.x.list(a, 1) != nullptr && r.x.list(e, 0) != nullptr; });
-      msg([&] { r.x.begin(a, 1); r.x.setText(a, 1, "BANK"); r.x.end(a, 1); r.x.begin(e, 0); r.x.setText(e, 0, "REVERSE"); r.x.end(e, 0); });
-      check(r.until(1500.0, [&] { return r.x.drop.banked != 0 && r.x.val(e, 0) == "REVERSE"; }), "THEN KICK on BANK, EFFECT on REVERSE");
+      check(r.until(1500.0, [&] { return r.x.drop.of.lit == (1u << 7 | 1u << 14 | 1u << 20); }), "UNDO: 14 back in it");
+      { juce::String v; msg([&] { d->part(2); }); r.until(1500.0, [&] { return r.x.val(a, 1) == "RANDOM 3"; }); msg([&] { v = r.x.val(a, 1); d->part(3); }); check(v == "RANDOM 3", "THEN KICK says it: " + v); }
+      set(ch, 3, "IN TURN");
+      check(r.until(1500.0, [&] { return r.x.drop.of.order == 1; }), "ORDER: IN TURN");
+      { juce::String v; msg([&] { d->part(2); }); r.until(1500.0, [&] { return r.x.val(a, 1) == "IN TURN 3"; }); msg([&] { v = r.x.val(a, 1); d->part(3); }); check(v == "IN TURN 3", "THEN KICK says it too: " + v); }
+      set(ch, 0, "PATTERN");
+      r.until(1500.0, [&] { return r.x.drop.list == LB_DR_PATTERN; });
+      { int none = -1; msg([&] { for (int i = 2; i < r.x.drop.of.n && none < 0; ++i) if (! (r.x.drop.of.there >> i & 1u)) none = i; });
+        const auto was = lit(); press(none); check(none > 0 && lit() == was, "an empty pattern isn't put in"); r.png("drops_chance_patterns"); }
+      set(ch, 0, "BREAK");
+      check(r.until(1500.0, [&] { return r.x.drop.list == LB_DR_BREAK; }), "WHAT MAY COME on BREAK");
+      { const int n0 = r.x.drop.of.n; press(2); press(n0 - 1);
+        check(r.until(1500.0, [&] { return r.x.drop.of.lit == (4u | 1u << (n0 - 1)); }), "two of the FM-1's breaks");
+        press(n0);                       // (+ BREAK: the library's)
+        Menu* m = nullptr; msg([&] { m = Menu::now(); });
+        check(m != nullptr, "+ BREAK opens the library's");
+        r.png("drops_chance_library");
+        if (m != nullptr) {
+            int i = -1; juce::String w; msg([&] { for (int q = juce::jmax(0, m->lit()); q < m->size() && i < 0; ++q) if (box(m->textOf(q).upToLastOccurrenceOf(" ", false, false)) < 0 && box(m->textOf(q)) < 0) i = q, w = m->textOf(q); });
+            juce::Rectangle<int> z; msg([&] { z = m->line(i); });
+            r.click(*m, z.toFloat().getCentre()), r.run(100.0);
+            r.run(200.0); if (box(w) < 0) w = w.upToLastOccurrenceOf(" ", false, false);
+            check(r.until(1500.0, [&] { return box(w) > 0 && (r.x.drop.of.lit >> box(w) & 1u) != 0; }), w + ", another of the library, may come");
+            const int at1 = box(w); r.png("drops_chance_breaks"); check(at1 > 0, "it has its box"); }
+        Cargo q; q.kind = Cargo::Break, q.index = 20, q.name = "A BREAK";
+        msg([&] { if (auto* t = dynamic_cast<Target*>(&k); t != nullptr && t->takes(q, { 5, 5 })) t->given(q, { 5, 5 }); });
+        check(r.until(1500.0, [&] { int n = 0; for (int i = 0; i < r.x.drop.of.n; ++i) if (r.x.drop.of.place[i] == 22 && (r.x.drop.of.lit >> i & 1u)) ++n; return n == 1; }), "one let go on the boxes too"); }
+      for (const char* w : { "ROLL", "SWEEP", "GAP", "EFFECT", "IN GAP", "ENTRY" }) {
+          set(ch, 0, w);
+          check(r.until(1500.0, [&] { return juce::String(r.x.drop.of.name) == w; }), juce::String("WHAT MAY COME on ") + w);
+          r.run(700.0);
+          press(1);
+          check(r.until(1500.0, [&] { return (r.x.drop.of.lit >> 1 & 1u) != 0; }), ".. its second box");
+          r.png((juce::String("drops_chance_") + juce::String(w).toLowerCase().replaceCharacter(' ', '_')).toRawUTF8());
+          r.run(700.0); r.undo(); r.run(100.0);
+      }
+      set(ch, 0, "DROPS");
+      check(r.until(1500.0, [&] { return r.x.drop.list == LB_DR_DROPS && r.x.drop.of.n == 8 && r.x.drop.of.lit == 1u << 2; }), "the DROPS themselves: the one in hand");
+      press(2); r.run(60.0);
+      check(lit() == 1u << 2, "the last one stays");
+      press(5);
+      check(r.until(1500.0, [&] { return r.x.drop.turns == (1u << 2 | 1u << 5); }), "DROP 3 and 6 come by chance");
+      r.click(tile(7));
+      check(r.until(1500.0, [&] { return r.x.drop.sel == 7 && r.x.drop.turns == (1u << 2 | 1u << 5); }), "DROP 8 looked at: 3 and 6 still come by chance");
+      r.png("drops_chance_drops");
+      r.click(tile(2)); r.until(1500.0, [&] { return r.x.drop.sel == 2; });
+      set(e, 0, "REVERSE");
+      check(r.until(1500.0, [&] { return r.x.val(e, 0) == "REVERSE"; }), "EFFECT on REVERSE");
       r.run(700.0); }
     partIs(2, "drops_lands");
     // the effects

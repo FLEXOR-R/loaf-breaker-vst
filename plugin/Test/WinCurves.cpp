@@ -1055,7 +1055,7 @@ void dropPart(Rig& r)
     msg([&] { q = std::make_unique<DropCurve>(r.c); });
     r.show(*q, 460, 150);
     const auto b = ad(3, 8, 4), s = ad(3, 8, 6), a = ad(3, 8, 2);
-    r.until(5000.0, [&] { bool ok = true; for (int k = 0; k < 4; ++k) ok = r.x.list(b, k) != nullptr && ok; return r.x.list(s, 0) != nullptr && r.x.list(s, 2) != nullptr && ok; });
+    r.until(5000.0, [&] { bool ok = true; for (int k = 0; k < 4; ++k) ok = r.x.list(b, k) != nullptr && ok; return r.x.list(s, 1) != nullptr && ok; });
     put(r, b, 0, "NONE");
     r.png("curves_drop_none", 2.0f);
     put(r, b, 0, "2"), put(r, b, 1, "SNARE ROLL"), put(r, b, 3, "NONE");
@@ -1069,14 +1069,14 @@ void dropPart(Rig& r)
     for (int i : { 0, 16, 32, 48, 64 }) worst = juce::jmax(worst, std::abs(std::log2(d[sw + (size_t) i] / (30.0 * std::exp2(i / 64.0 * 6.5)))));
     check(worst < 0.01, "its high-pass at five places as the engine's, octaves off: " + juce::String(worst, 4));
     r.png("curves_drop", 2.0f);
-    put(r, b, 0, "4"), put(r, b, 1, "KICK+SNARE"), put(r, b, 2, "ROLLS 1/2"), put(r, b, 3, "1 BEAT"), put(r, s, 0, "LOW-PASS");
+    put(r, b, 0, "4"), put(r, b, 1, "KICK+SNARE"), put(r, b, 2, "LOW-PASS"), put(r, b, 3, "1 BEAT");
     r.run(80.0);
     d = data(*q);
     check(d[0] == 64.0f && d[1] == 4.0f && d[3 + ((size_t) d[2] - 1) * 2] < 60.0f, "a gap of a beat: nothing in it, " + juce::String(d[3 + ((size_t) d[2] - 1) * 2]));
     pulled(r, *q, *q->riser, { 0.0f, -12.0f }, "RISER");
     r.png("curves_drop_pull", 2.0f);
     r.up();
-    check(soon(r, s, 1, [](double v) { return v > 100.0; }), "RISER up: " + val(r, s, 1));
+    check(soon(r, s, 0, [](double v) { return v > 100.0; }), "RISER up: " + val(r, s, 0));
     r.pull(*q, mid(*q->crash), { 0.0f, 14.0f });
     r.run(60.0);
     check(soon(r, a, 3, [](double v) { return v < 100.0; }), "CRASH down: " + val(r, a, 3));
@@ -1084,17 +1084,20 @@ void dropPart(Rig& r)
     { const auto e = ad(3, 8, 10);
       const size_t n0 = d.size();
       r.until(3000.0, [&] { return r.x.list(e, 0) != nullptr && r.x.list(e, 1) != nullptr && r.x.list(e, 2) != nullptr; });
-      put(r, b, 3, "1/2 BAR"), put(r, e, 0, "REVERSE"), put(r, e, 1, "1 BAR"), put(r, e, 2, "ON"), put(r, a, 1, "BANK"), put(r, a, 0, "RANDOM");
+      put(r, b, 3, "1/2 BAR"), put(r, e, 0, "REVERSE"), put(r, e, 1, "1 BAR"), put(r, e, 2, "FAKE");
+      msg([&] { r.p.hand("ANY", [](Core& k) { k.dropDo(LB_DR_PATTERN, LB_DR_ANY, 0), k.dropDo(LB_DR_KICK, LB_DR_ANY, 0); return true; }); });
+      r.until(1500.0, [&] { return r.x.drop.chance != 0 && r.x.drop.know[LB_DR_KICK] == 1; });
       r.run(80.0);
       d = data(*q);
       const size_t w0 = 3 + (size_t) d[2] * 2 + 1 + (size_t) d[3 + (size_t) d[2] * 2];
       check(n0 > 0 && d[w0 + 71] == 16.0f && d[w0 + 72] == 4.0f && d[w0 + 73] == 1.0f, "DROP: a bar of REVERSE up to the GAP, the FAKE a beat of it");
-      check(d[w0 + 74] == 1.0f && d[w0 + 75] == 1.0f, "DROP: any pattern, a kick of the bank");
+      check(d[w0 + 74] >= 1.0f && d[w0 + 75] == 1.0f, "DROP: any pattern, any kick");
       r.png("curves_drop_effect", 2.0f);
-      put(r, e, 1, "1 BEAT"), put(r, e, 0, "RANDOM"), put(r, b, 3, "RANDOM"), put(r, e, 2, "RANDOM");
+      put(r, e, 1, "1 BEAT");
+      msg([&] { r.p.hand("ANY", [](Core& k) { for (int l : { LB_DR_ROLL, LB_DR_GAP, LB_DR_EFFECT, LB_DR_IN_GAP }) k.dropDo(l, LB_DR_ANY, 0); return true; }); });
       r.run(80.0);
       r.png("curves_drop_random", 2.0f);
-      put(r, e, 0, "NONE"), put(r, e, 2, "OFF"), put(r, a, 1, "SAME"), put(r, a, 0, "SAME"); }
+      put(r, b, 1, "KICK+SNARE"), put(r, e, 0, "NONE"), put(r, e, 2, "NOTHING"), put(r, a, 1, "SAME"), put(r, a, 0, "SAME"); }
     // pressed while it plays: where the build is, moving; the rest of it stands still
     put(r, b, 0, "1"), put(r, b, 3, "1/8");
     auto play = [&] { r.p.send(P::CmdButton, LB_PLAY, 1); r.run(40.0); r.p.send(P::CmdButton, LB_PLAY, 0); r.run(40.0); };
