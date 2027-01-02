@@ -7,6 +7,24 @@ by `LBWIN_SCALE=2 lbwin allscenes|alljobs DIR` (never the BLACK's: it may show F
 banner-light.png: 7 Dec 2026, FLEXOR: "exactement pareil que sur le GitHub du firmware", not the face and LOAF LORD
 title in black boxes). Reply in French.
 
+## THE CLEAR WINDOW (decided 1 Jan 2027; branch `one`): one screen a task
+- FLEXOR, 1 Jan 2027: "Je change d'avis sur ONE VIEW : la fenêtre de la VST est trop chargée, je la veux beaucoup plus claire." "Quelqu'un qui ouvre la VST pour la première fois comprend quoi faire en 10 secondes, et fait un
+  kick puis un pattern sans aide." Their format: "Un écran par tâche : KICK, DRUMS, BREAK, PATTERN, FM-1. Une seule chose en grand par écran"; always in the same place PLAY, the tempo, UNDO, MENU, and the pattern small at the foot;
+  "Sept gros réglages au maximum par écran. Tout le reste à un clic, dans un panneau que j'ouvre et que je ferme moi-même"; "Un réglage qui ne sert pas à ce moment-là ne se montre pas"; "Gros textes, du vide entre les blocs, une
+  seule couleur forte à la fois". What stays: the sound and the transfers, to the byte; no function lost; LOAF LORD, the skins, English, the two editions.
+- Drawn first, at three levels, on the page « VST plus claire »; their boxes, 2 Jan 2027: **level 3 (« Plus complet ») for the five screens and the settings' panel**, VOLUME as the seventh dial, DROP "Sur PATTERN et sur les touches",
+  the help line on at first, and all eight places (KEYS, FX, MIX at the foot; the library in ALL KICKS; the 64 patterns behind MORE; BRK SEQ in BREAK; the rest in MENU). "On va commencer comme ça et on va voir si on change plus tard."
+- **Order, theirs**: "Construis un écran à la fois, KICK puis PATTERN d'abord. Après ces deux-là, donne-moi un TEST avec ses liens et attends mon retour avant de faire les autres. Garde la fenêtre actuelle disponible jusqu'à mon accord."
+  KICK and PATTERN are built (2 Jan 2027). DRUMS, BREAK, FM-1, KEYS, FX, MIX, DROP's own page, ABOUT: not yet; `Window::today(what, f)` opens ONE VIEW on the thing asked, under a line that says so, with its way back. ONE VIEW whole is in
+  MENU, and comes back from there; the setting kept is `oneClear` (`oneBefore`: the two windows of before).
+- *Where*: win/Clear (the frame: top, foot, keyboard, files, menu), ClearParts (the measures `Measure`, the words, the dials, the panels), ClearKick + ClearKickSet (KICK, its eleven pages), ClearPattern + ClearPatternSet (PATTERN, THIS PATTERN's
+  five pages, the 64). Namespace `win::clear`. Sizes come from `Measure::of(W, H)` alone. Colours: `hue(Role)`, not `col` (the break is green here, as drawn). The logic is ONE VIEW's own: Steps, Patterns, KickView (`calm`), LaneWave (`plain`).
+- *Its checks*: `lbwin clear|clearset|clearpat` (pictures and states), `clearkick|clearpages|clearsteps|clearpanels` (every control under a real mouse, what the core has after, UNDO), `clearlook` (each word whole, in its place, readable:
+  SKIN, SIZE, PNG=1), `clearsmall`; hands at random: `lbwin rough - SEED N MS daw,clear`.
+- *Traps*: a picture of a check can be empty and its check green: look at one. An editor kept at 800 x 520 opened empty, ONE VIEW's too, since 29 Dec 2026: `setResizeLimits` gives the smallest size before `made` (Editor.cpp).
+  A button whose click rebuilds its page goes only after its click (`dead`). `paintOverChildren` also covers the children: what must pass under the playhead is an `Overlay` of its own. A kick's picture differs from one opening to the next
+  (ONE VIEW too): compare several of each.
+
 ## ONE VIEW, the one window (decided 28 Dec 2026; branch `one`, on GitHub `one-view`: built and tried there on the three systems, no draft; then `next` and `perso/custom`)
 - FLEXOR: "tu peux lancer une maxi session refonte et amélioration du VST ... une VST pro et pensée intelligemment, le but sera de ne pas avoir une VST et une VST X, mais juste la VST principale, tout
   devra être fluide, autant pour faire avec une FM-1 que pour editer des kicks et préparer des patterns". Two windows were drawn and shown (page « Fenêtre du VST »), their answers: **ONE VIEW**; "Réglages à

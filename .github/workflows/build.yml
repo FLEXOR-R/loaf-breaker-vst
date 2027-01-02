@@ -337,7 +337,7 @@ jobs:
         if: ${{ !cancelled() && steps.bundles.outcome == 'success' }}
         run: |
           cp dist/THIRD-PARTY.txt build/cmake/lbwin_artefacts/Release/ && cd build/cmake/lbwin_artefacts/Release
-          LBWIN_SLOW=4 "$GITHUB_WORKSPACE/.github/within.sh" 4500 ./lbwin all > win.log 2>&1 || { grep -E "FAIL|ok," win.log | tail -160; tail -40 win.log; exit 1; }
+          LBWIN_SLOW=4 "$GITHUB_WORKSPACE/.github/within.sh" 6300 ./lbwin all > win.log 2>&1 || { grep -E "FAIL|ok," win.log | tail -160; tail -40 win.log; exit 1; }
           grep "ok," win.log
       - name: "Check: pluginval, its window opened and shut too"
         if: ${{ !cancelled() && steps.bundles.outcome == 'success' }}
