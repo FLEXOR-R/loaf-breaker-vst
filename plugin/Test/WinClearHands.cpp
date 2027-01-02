@@ -188,14 +188,13 @@ int kickPages(const juce::StringArray& a)
                 auto* w = static_cast<clear::Words*>(all[(size_t) i]);
                 const auto was = h.said(w);
                 int to = -1;
+                bool page = false;       // (a row that only chooses what the page shows: no step. Asked before the click: after it the row may have gone)
                 juce::Rectangle<int> r;
-                msg([&] { const int is = w->v->index(), cnt = w->v->list() != nullptr ? w->v->list()->size() : 0; for (int k = cnt - 1; k >= 0 && to < 0; --k) if (k != is && ! w->cell(k).isEmpty()) to = k, r = w->cell(k); });
+                msg([&] { page = w->v->address() == nullptr; const int is = w->v->index(), cnt = w->v->list() != nullptr ? w->v->list()->size() : 0; for (int k = cnt - 1; k >= 0 && to < 0; --k) if (k != is && ! w->cell(k).isEmpty()) to = k, r = w->cell(k); });
                 if (to < 0) continue;
                 const int w0 = h.steps();
                 h.at(w, r.toFloat().getCentre()), q.wait(200.0);
                 ++turned;
-                bool page = false;       // (a row that only chooses what the page shows: no step)
-                msg([&] { page = w->v->address() == nullptr; });
                 if (page) { q.wait(300.0); continue; }
                 h.stepped(w0, 1, where + ", a word clicked");
                 h.undo(), q.wait(250.0);
