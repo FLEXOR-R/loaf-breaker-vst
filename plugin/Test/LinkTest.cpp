@@ -742,7 +742,7 @@ static int run(const char* bakPath, const char* keep, const char* picsTo)
     juce::MemoryBlock bak;
     if (! juce::File(bakPath).loadFileAsData(bak)) { std::printf("no %s\n", bakPath); return 2; }
     std::unique_ptr<P> pp;
-    msg([&] { pp = std::make_unique<P>(); });
+    msg([&] { pp = std::make_unique<P>(); pp->setController(false); });   // (kept on from another program of this computer, it holds the FM-1)
     P& p = *pp;
     msg([&] { p.link.use(std::make_unique<Wire>()); });
     auto daw = std::make_unique<Daw>(p);
