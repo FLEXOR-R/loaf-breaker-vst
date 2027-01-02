@@ -464,6 +464,14 @@ int panelsHand(const juce::StringArray& a)
 }
 
 // ---- the eyes ----
+void judged()                            // what the looks found
+{
+    for (auto& [k, f] : faults()) {
+        // (not faults: the break's wave is longer than what is seen of it when fewer steps are in sight, and its place cuts it)
+        if (f.what.contains("OUT OF ITS PART") && f.what.contains("the break")) continue;
+        check(false, f.what + ", at " + f.where + " (" + String(f.n) + ")");
+    }
+}
 int looks(const juce::StringArray& a)
 {
     const int skin = juce::SystemStats::getEnvironmentVariable("SKIN", "0").getIntValue();
@@ -496,11 +504,7 @@ int looks(const juce::StringArray& a)
     msg([&] { pat(q).open(PS::Nothing); pat(q).look(16, 16); }), see("p-16"), msg([&] { pat(q).look(0, 0); });
     msg([&] { q.w().play(); }), see("plays", 700.0), msg([&] { q.w().patterns().go(1); }), see("waits", 100.0);
     msg([&] { pat(q).drop(); }), see("drop", 200.0);
-    for (auto& [k, f] : faults()) {
-        // (not faults: the break's wave is longer than what is seen of it when fewer steps are in sight, and its place cuts it)
-        if (f.what.contains("OUT OF ITS PART") && f.what.contains("the break")) continue;
-        check(false, f.what + ", at " + f.where + " (" + String(f.n) + ")");
-    }
+    judged();
     std::printf("   %d places looked at, skin %d, %d x %d\n", n, skin, W[z][0], W[z][1]);
     return 0;
 }
@@ -564,6 +568,7 @@ int first(const juce::StringArray& a)
         msg([&] { wins::look(*q.e, "first"); tight(*q.e, "first"); });
         q.r.png("first-" + String(z[0]));
     }
+    judged();
     press("START");
     check(! there(), "START: the first page stays");
     msg([&] { check(q.e->clear() != nullptr && q.e->clear()->task() == clear::Window::Kick, "START: not on KICK"); });

@@ -310,7 +310,8 @@ int main(int argc, char** argv)
         for (auto* t = list; t != nullptr; t = t->next) all.push_back(t);
         std::sort(all.begin(), all.end(), [](auto* a, auto* b) { return std::strcmp(a->name, b->name) < 0; });
         for (auto* t : all)
-            if (which == "all" || which == t->name) {
+            if (which == "all" || juce::StringArray::fromTokens(which, ",", "").contains(t->name)) {   // (one, or several: a,b)
+                if (! looksAtAll()) faults().clear();   // (each its own: what one saw and let pass isn't the next one's. 2 Jan 2027: it was)
                 const int o0 = oks, f0 = fails;
                 const double t0 = nowMs();
                 const int r = t->fn(args);
