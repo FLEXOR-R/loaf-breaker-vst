@@ -2,6 +2,8 @@
 //   clearkick   KICK: its dials, its buttons, its panels, every control of every page of ITS SETTINGS turned
 //   clearsteps  PATTERN: every gesture on the steps, the lanes' names, the step's line
 //   clearpanels PATTERN: THIS PATTERN's five tabs, the 64, the slices, the chain, DROP, the strip
+//   clearfirst  the first page and its buttons; what isn't built yet, opened in the window of one view, and back
+//   clearsmall  a window left at its smallest, opened again
 //   clearlook   every screen and panel under the eyes, in SKIN (0 to 5) at SIZE (0 to 3): each word whole, in its place, readable
 #include "WinClear.h"
 
@@ -516,6 +518,70 @@ int smallest(const juce::StringArray& a)
     return 0;
 }
 wins::Test a6("clearsmall", smallest);
+// a button of the clear window's by its words, one of the window's own by their start
+clear::Big* big(juce::Component& k, const String& t)
+{
+    for (auto* q : k.getChildren()) {
+        if (! q->isVisible()) continue;
+        if (auto* b = dynamic_cast<clear::Big*>(q)) if (b->words[0] == t) return b;
+        if (auto* b = big(*q, t)) return b;
+    }
+    return nullptr;
+}
+juce::Button* plain(juce::Component& k, const String& t)
+{
+    for (auto* q : k.getChildren()) {
+        if (! q->isVisible()) continue;
+        if (auto* b = dynamic_cast<juce::Button*>(q)) if (b->getButtonText().startsWith(t)) return b;
+        if (auto* b = plain(*q, t)) return b;
+    }
+    return nullptr;
+}
+// the first opening: its page, where each of its buttons leads; then what isn't built yet, opened in the window of one view, and back where the hand was
+int first(const juce::StringArray& a)
+{
+    Plain q(a);
+    const auto there = [&] { bool b = false; msg([&] { b = q.e->clear() != nullptr && big(*q.e->clear(), "START") != nullptr; }); return b; };
+    const auto again = [&](int w, int h) { msg([&] { kept().setValue("helloSeen", false), kept().setValue("importAsked", false), kept().setValue("oneClear", true), kept().setValue("oneW", w), kept().setValue("oneH", h); }); q.shut(); msg([&] { q.r.p.seen = {}; }); q.open(); q.wait(600.0); };   // (seen: what was in hand when it was shut; a first opening has none)
+    const auto press = [&](const String& t) { juce::Component* b = nullptr; msg([&] { b = q.e->clear() != nullptr ? (juce::Component*) big(*q.e->clear(), t) : nullptr; }); check(b != nullptr, "the first page has no " + t); if (b != nullptr) q.click(b); q.wait(500.0); };
+    const auto back = [&](const String& w, int task) {
+        juce::Component* b = nullptr;
+        bool visit = false;
+        msg([&] { visit = q.e->main() != nullptr && q.e->clear() == nullptr; b = plain(*q.e, "BACK TO "); });
+        check(visit, w + ": it doesn't open"), check(b != nullptr, w + ": no way back");
+        if (b == nullptr) return;
+        q.click(b), q.wait(500.0);
+        int at = -1;
+        msg([&] { if (q.e->clear() != nullptr) at = (int) q.e->clear()->task(); });
+        check(at == task, w + ", back: screen " + String(at) + ", not " + String(task));
+    };
+    const int sizes[3][2] = { { 800, 520 }, { 1200, 750 }, { 1600, 1000 } };
+    for (auto& z : sizes) {
+        again(z[0], z[1]);
+        check(there(), "a first opening at " + String(z[0]) + ": no first page");
+        q.wait(700.0);
+        msg([&] { wins::look(*q.e, "first"); tight(*q.e, "first"); });
+        q.r.png("first-" + String(z[0]));
+    }
+    press("START");
+    check(! there(), "START: the first page stays");
+    msg([&] { check(q.e->clear() != nullptr && q.e->clear()->task() == clear::Window::Kick, "START: not on KICK"); });
+    q.shut(), q.open();
+    check(! there(), "opened a second time: the first page again");
+    again(1200, 750), press("PATTERN");
+    msg([&] { check(q.e->clear() != nullptr && q.e->clear()->task() == clear::Window::Pattern, "PATTERN: not on PATTERN"); });
+    for (auto* n : { "DRUMS", "BREAK", "FROM MY FM-1" }) { again(1200, 750), press(n); back("the first page, " + String(n), (int) clear::Window::Kick); check(! there(), String(n) + ", back: the first page again"); }
+    // from each of the two screens, what isn't there yet
+    for (int t : { (int) clear::Window::Kick, (int) clear::Window::Pattern }) {
+        msg([&] { q.w().go((clear::Window::Task) t); });
+        q.wait();
+        for (auto* n : { "KEYS", "FX", "MIX" }) { q.click(n), q.wait(600.0); back(String(n) + " from " + String(t), t); }
+        for (int k : { 1, 2, 4 }) { clear::Heads* h = nullptr; juce::Rectangle<int> r; msg([&] { h = dynamic_cast<clear::Heads*>(q.w().named("TABS")); if (h != nullptr) r = h->cell(k); }); check(h != nullptr && ! r.isEmpty(), "no tab " + String(k)); if (h != nullptr) { q.r.click(*h, r.toFloat().getCentre()); q.wait(600.0); back("tab " + String(k) + " from " + String(t), t); } }
+    }
+    return 0;
+}
+wins::Test a7("clearfirst", first);
+
 wins::Test a1("clearkick", kickHand);
 wins::Test a2("clearpages", kickPages);
 wins::Test a3("clearsteps", stepsHand);

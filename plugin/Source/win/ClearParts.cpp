@@ -86,7 +86,9 @@ void Big::paint(juce::Graphics& g)
     if (ringed()) ring(g, r);
     if (picture) {
         auto in = r.reduced((float) z.g * 0.35f, (float) z.g * 0.22f);
-        text(g, words[0], in.removeFromTop(s * 1.15f), s, Bold, w);
+        const auto t = in.removeFromTop(s * 1.15f);
+        text(g, words[0], t, s, Bold, w);
+        if (const float x = width(words[0], s, Bold) + s * 0.5f; after.isNotEmpty() && x + width(after, s, Semi) <= t.getWidth()) text(g, after, t.withTrimmedLeft(x), s, Semi, second);
         picture(g, in.withTrimmedTop(1.0f));
         return;
     }

@@ -222,7 +222,7 @@ public:
     {
         painted(*this);
         g.fillAll(col(Role::bg));
-        if (const auto f = ui::face(); f.isValid()) { g.setOpacity(0.8f); g.drawImage(f, face.toFloat(), juce::RectanglePlacement::centred); g.setOpacity(1.0f); }
+        if (const auto f = lit(); f.isValid()) { g.setOpacity(0.85f); g.drawImage(f, face.toFloat(), juce::RectanglePlacement::centred); g.setOpacity(1.0f); }
         text(g, "READY TO PLAY", title.toFloat(), z.f1 * 1.35f, Bold, Role::ink);
         text(g, "START: MAKE A KICK. PLAY: A BREAK LOOPS", sub.toFloat(), z.f2, Bold, soft());
         says(g, "NO FM-1? PRESS START", no.toFloat(), z);
@@ -234,6 +234,21 @@ public:
         for (int l = 0; l < 4; ++l) for (int s = 0; s < 32; ++s) { g.setColour(mix(sheet(), col(Role::ink), s / 4 % 2 ? 0.06f : 0.13f)); g.fillRoundedRectangle(r.getX() + (float) s * cw, r.getY() + (float) l * (h + 4.0f), cw - 2.0f, h, 2.0f); }
     }
 private:
+    // the face: on a dark skin its light alone, in the ink, no square around it; on paper the picture as it is
+    juce::Image lit()
+    {
+        const auto ink = col(Role::ink);
+        if (col(Role::bg).getPerceivedBrightness() > 0.5f) return ui::face();
+        if (mine.isValid() && mineIn == ink) return mine;
+        const auto f = ui::face();
+        if (! f.isValid()) return {};
+        mine = f.convertedToFormat(juce::Image::ARGB), mineIn = ink;
+        juce::Image::BitmapData d(mine, juce::Image::BitmapData::readWrite);
+        for (int y = 0; y < d.height; ++y) for (int x = 0; x < d.width; ++x) { const auto p = d.getPixelColour(x, y); d.setPixelColour(x, y, ink.withAlpha(juce::jlimit(0.0f, 1.0f, (p.getBrightness() - 0.02f) * p.getFloatAlpha()))); }
+        return mine;
+    }
+    juce::Image mine;
+    juce::Colour mineIn;
     Window& w;
     const Measure& z;
     Big *big, *fm1, *bak, *four[4];
