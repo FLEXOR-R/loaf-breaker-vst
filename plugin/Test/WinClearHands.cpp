@@ -253,7 +253,7 @@ int stepsHand(const juce::StringArray& a)
     pull(Steps::Snare, 4, Steps::Snare, 12);
     check(! on(1, 4) && on(1, 12), "a hit pulled isn't where it was let go");
     msg([&] { s.none(); });
-    pull(Steps::Snare, 12, Steps::Snare, 20, juce::ModifierKeys::ctrlModifier);
+    pull(Steps::Snare, 12, Steps::Snare, 20, juce::ModifierKeys::commandModifier);   // (CMD on a Mac, where CTRL and a click are a right click)
     check(on(1, 12) && on(1, 20), "a hit pulled with CTRL isn't a copy");
     // SHIFT and a drag: framed; DELETE
     msg([&] { s.none(); });
