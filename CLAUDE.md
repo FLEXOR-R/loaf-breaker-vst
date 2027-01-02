@@ -20,7 +20,7 @@ title in black boxes). Reply in French.
 - *Where*: win/Clear (the frame: top, foot, keyboard, files, menu), ClearParts (the measures `Measure`, the words, the dials, the panels), ClearKick + ClearKickSet (KICK, its eleven pages), ClearPattern + ClearPatternSet (PATTERN, THIS PATTERN's
   five pages, the 64). Namespace `win::clear`. Sizes come from `Measure::of(W, H)` alone. Colours: `hue(Role)`, not `col` (the break is green here, as drawn). The logic is ONE VIEW's own: Steps, Patterns, KickView (`calm`), LaneWave (`plain`).
 - *Its checks*: `lbwin clear|clearset|clearpat` (pictures and states), `clearkick|clearpages|clearsteps|clearpanels` (every control under a real mouse, what the core has after, UNDO), `clearlook` (each word whole, in its place, readable:
-  SKIN, SIZE, PNG=1), `clearsmall`; hands at random: `lbwin rough - SEED N MS daw,clear`.
+  SKIN, SIZE, PNG=1), `clearsmall`, `clearfirst` (the first page, where each of its buttons leads, and every way out to the window of one view and back; SKIN); hands at random: `lbwin rough - SEED N MS daw,clear`.
 - *Traps*: a picture of a check can be empty and its check green: look at one. An editor kept at 800 x 520 opened empty, ONE VIEW's too, since 29 Dec 2026: `setResizeLimits` gives the smallest size before `made` (Editor.cpp).
   A button whose click rebuilds its page goes only after its click (`dead`). `paintOverChildren` also covers the children: what must pass under the playhead is an `Overlay` of its own. A kick's picture differs from one opening to the next
   (ONE VIEW too): compare several of each.
