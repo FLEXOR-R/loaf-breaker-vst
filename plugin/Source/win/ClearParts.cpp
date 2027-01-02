@@ -21,6 +21,7 @@ juce::Colour button(bool on) { return mix(ui::cur().panel2, ui::cur().ink, on ? 
 juce::Colour sheet() { return mix(ui::cur().panel, ui::cur().panel2, 0.72f); }
 juce::Colour faint() { return mix(ui::cur().panel2, ui::cur().ink, 0.078f); }
 juce::Colour soft() { return onto(mix(col(Role::dim), col(Role::ink), 0.12f), button(true), 4.5f); }
+juce::Colour hue(Role r) { return r == Role::brk ? onto(juce::Colour(0xff8fce5a), col(Role::panel), 4.5f) : col(r); }
 juce::Colour edge() { return mix(ui::cur().line, ui::cur().ink, 0.08f); }
 
 void says(juce::Graphics& g, const juce::String& s, juce::Rectangle<float> r, const Measure& z, juce::Justification j)
@@ -75,13 +76,13 @@ void Big::paint(juce::Graphics& g)
     else if (kind == Plus) fill = juce::Colours::transparentBlack, w = soft();
     else if (kind == Bare) fill = juce::Colours::transparentBlack;
     else fill = button(onPanel);
-    if (face.dim) w = second = onto(mix(w, fill.isTransparent() ? sheet() : fill, 0.45f), fill.isTransparent() ? sheet() : fill, 3.2f);
+    if (face.dim) w = second = onto(mix(w, fill.isTransparent() ? sheet() : fill, 0.45f), fill.isTransparent() ? sheet() : fill, 4.5f);
     else if (over || down) {
         if (fill.isTransparent()) fill = button(onPanel || kind == Plus), w = ink; else fill = mix(fill, lit || kind == Hot || kind == Own ? col(Role::bg) : ink, down ? 0.18f : 0.08f);
     }
     if (! fill.isTransparent()) { g.setColour(fill); tile(g, r, (float) z.r, join); }
     if (kind == Plus && ! face.dim) { g.setColour(edge()); g.drawRoundedRectangle(r.reduced(0.75f), (float) z.r - 0.5f, 1.5f); }
-    if (line) { g.setColour(col(colour)); g.drawRoundedRectangle(r.reduced(1.5f), (float) z.r - 1.0f, 3.0f); }
+    if (line) { g.setColour(hue(colour)); g.drawRoundedRectangle(r.reduced(1.5f), (float) z.r - 1.0f, 3.0f); }
     if (ringed()) ring(g, r);
     if (picture) {
         auto in = r.reduced((float) z.g * 0.35f, (float) z.g * 0.22f);
@@ -146,7 +147,7 @@ void Round::paint(juce::Graphics& g)
         p.clear();
         const float a = a0 + pi * 1.5f * juce::jlimit(0.0f, 1.0f, now.at), b = now.two ? pi * 2.0f : a0;
         p.addCentredArc(c0.x, c0.y, rad, rad, 0.0f, juce::jmin(a, b) - 0.004f, juce::jmax(a, b) + 0.004f, true);
-        g.setColour(dim ? edge() : col(colour));
+        g.setColour(dim ? edge() : hue(colour));
         g.strokePath(p, pen);
     }
     if (! isTyping()) {
@@ -182,6 +183,7 @@ int Small::wanted() const
     const auto n = called_.isNotEmpty() ? called_ : now.name;
     return juce::roundToInt(std::ceil(width(n, s, Semi) + q + width(value(), s, Bold) + (dot ? s * 0.5f + q : 0.0f) + (arrow || opens ? s * 0.5f + q : 0.0f) + (float) z.b * 0.84f));
 }
+int Small::nameWide() const { return juce::roundToInt(width(called_.isNotEmpty() ? called_ : now.name, z.f3, Semi) + z.f3 * 0.32f); }
 void Small::click(const juce::MouseEvent& e)
 {
     if (onOpen) { const auto f = onOpen; f(); return; }
@@ -343,8 +345,8 @@ void Heads::paint(juce::Graphics& g)
         const auto r = cell(i).toFloat();
         const bool is = i == at, hot = i == under;
         text(g, names[i], r.withTrimmedBottom(4.0f).expanded(2.0f, 0.0f), s, Bold, is || hot ? col(Role::ink) : soft(), juce::Justification::centred);
-        if (is) { g.setColour(col(colour)); g.fillRect(r.getX(), r.getBottom() - 4.0f, r.getWidth(), 4.0f); }
-        if (i < (int) marks.size() && marks[(size_t) i]) { g.setColour(col(colour)); const float d = z.t > 0.5f ? 7.0f : 6.0f; g.fillEllipse(r.getRight() + 3.0f, r.getCentreY() - 2.0f - s * 0.42f, d, d); }
+        if (is) { g.setColour(hue(colour)); g.fillRect(r.getX(), r.getBottom() - 4.0f, r.getWidth(), 4.0f); }
+        if (i < (int) marks.size() && marks[(size_t) i]) { g.setColour(hue(colour)); const float d = z.t > 0.5f ? 7.0f : 6.0f; g.fillEllipse(r.getRight() + 3.0f, r.getCentreY() - 2.0f - s * 0.42f, d, d); }
     }
     if (badge.isNotEmpty()) {
         const auto r = cell(names.size() - 1).toFloat();
@@ -420,7 +422,7 @@ void Sheet::paint(juce::Graphics& g)
     g.fillRoundedRectangle(r, (float) z.r);
     juce::Path p;
     p.addRoundedRectangle(0.0f, 0.0f, r.getWidth(), 12.0f, (float) z.r, (float) z.r, true, true, false, false);
-    { const juce::Graphics::ScopedSaveState keep(g); g.reduceClipRegion(0, 0, getWidth(), 3); g.setColour(col(colour)); g.fillPath(p); }
+    { const juce::Graphics::ScopedSaveState keep(g); g.reduceClipRegion(0, 0, getWidth(), 3); g.setColour(hue(colour)); g.fillPath(p); }
     face(g);
 }
 int wantedOf(juce::Component& k)

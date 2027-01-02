@@ -41,7 +41,10 @@ Editor::Editor(LoafBreakerProcessor& p) : AudioProcessorEditor(&p), proc(p)
         w = juce::jmin(w, a.getWidth() - 20), h = juce::jmin(h, a.getHeight() - 60);
     }
     made = true;
-    setSize(juce::jmax(800, w), juce::jmax(520, h));
+    w = juce::jmax(800, w), h = juce::jmax(520, h);
+    const bool already = getWidth() == w && getHeight() == h;
+    setSize(w, h);
+    if (already) resized();              // (2 Jan 2027: the limits above had given it its smallest size already, so that nothing was laid out: kept at 800 x 520, it opened empty)
     startTimerHz(30);
 }
 Editor::~Editor()

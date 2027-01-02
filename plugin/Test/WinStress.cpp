@@ -1,6 +1,6 @@
 // Rough hands (29 Dec 2026): the whole window under somebody who does anything, a seed at a time, always the same for the same seed.
 //   rough [DIR|- SEED N PACE WHAT]   N gestures, PACE ms at most between two; WHAT: "fm1" one plugged in and out, "daw" a DAW that starts, stops, jumps and sends notes, "before" the
-//                                    windows of before too, "aside" the sound card on a thread of its own. After it: nothing fell, what the window shows is the core's, no note is
+//                                    windows of before too, "clear" the clear window, and the one of one view when it is gone to (2 Jan 2027), "aside" the sound card on a thread of its own. After it: nothing fell, what the window shows is the core's, no note is
 //                                    left hanging, no sample is wrong, UNDO all the way is the project of the start.
 // LB_SAY=1 each gesture as it is done.
 #include "Win.h"
@@ -105,7 +105,7 @@ struct Hands
         msg([&] {
             user = kept(), skin = ui::curIndex(), zoomed = zoom::get();
             home.createDirectory(), Fm1Desk::homeAt = home;
-            kept().setValue("oneBefore", false), kept().setValue("oneClear", false), kept().setValue("helloSeen", true), kept().setValue("importAsked", true), kept().setValue("oneW", 1200), kept().setValue("oneH", 750);
+            kept().setValue("oneBefore", false), kept().setValue("oneClear", has("clear")), kept().setValue("helloSeen", true), kept().setValue("importAsked", true), kept().setValue("oneW", 1200), kept().setValue("oneH", 750);
             zoom::set(0);
             Carry::out = [this](const juce::StringArray& f, juce::Component&) { taken += f.size(); return true; };
             if (has("daw")) r.p.setPlayHead(&daw);
@@ -252,13 +252,13 @@ struct Hands
         else if (g < 84) { static const P::Hist H[] = { P::HistUndo, P::HistUndo, P::HistRedo, P::HistAB, P::HistCopy }; const int n = 1 + rnd.nextInt(3); for (int k = 0; k < n; ++k) { const auto h = H[rnd.nextInt(5)]; msg([&] { r.p.history(h); }); } }
         else if (g < 87) { const int w = 800 + rnd.nextInt(1120), h = 520 + rnd.nextInt(560); msg([&] { e->setSize(w, h); }); }
         else if (g == 87) { const int s = rnd.nextInt(ui::fm1First()); msg([&] { ui::setSkin(s), skinChanged(*e); }); }
-        else if (g == 88) { const int z = rnd.nextInt(4); msg([&] { zoom::set(z == 0 ? 0 : 50 + 50 * z); if (m() != nullptr) m()->outside.zoomed(); }); }
+        else if (g == 88) { const int z = rnd.nextInt(4); msg([&] { zoom::set(z == 0 ? 0 : 50 + 50 * z); if (m() != nullptr) m()->outside.zoomed(); else if (e->clear() != nullptr) e->clear()->outside.zoomed(); }); }
         else if (g < 91) { shut(), r.run(rnd.nextInt(60)), open(); }
         else if (g < 95) {
             juce::StringArray f;
             for (int k = rnd.nextInt(4) == 0 ? 3 : 1; --k >= 0;) f.add(files[rnd.nextInt(files.size())]);
             if (say) std::printf("      %s\n", juce::File(f[0]).getFileName().toRawUTF8());
-            msg([&] { if (m() != nullptr && m()->isInterestedInFileDrag(f)) { m()->fileDragEnter(f, 400, 300); if (rnd.nextInt(6) == 0) m()->fileDragExit(f); else m()->filesDropped(f, 400, 300); } });
+            msg([&] { juce::FileDragAndDropTarget* t = m(); if (t == nullptr) t = e->clear(); if (t != nullptr && t->isInterestedInFileDrag(f)) { t->fileDragEnter(f, 400, 300); if (rnd.nextInt(6) == 0) t->fileDragExit(f); else t->filesDropped(f, 400, 300); } });
             r.run(40.0), list();
         }
         else if (g == 95) { juce::MemoryBlock b; msg([&] { r.p.getStateInformation(b); }); check(b.getSize() > 1000, "the DAW saves the project meanwhile"); }
@@ -275,7 +275,8 @@ struct Hands
         }
         else if (g == 99 && has("fm1")) M.plugged = ! M.plugged;
         else key(juce::KeyPress(juce::KeyPress::spaceKey, {}, ' '));
-        if (m() == nullptr) msg([&] { if (e != nullptr) e->before(false); });
+        if (! has("clear")) { if (m() == nullptr) msg([&] { if (e != nullptr) e->before(false); }); }
+        else if (e != nullptr && e->clear() == nullptr && rnd.nextInt(5) == 0) msg([&] { e->window(Editor::InClear); });   // (a while in the window of one view, then back)
     }
     // what each setting in sight says beside what the core says of it
     int truth(juce::StringArray& wrong)

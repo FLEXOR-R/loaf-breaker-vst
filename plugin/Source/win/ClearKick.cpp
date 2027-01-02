@@ -33,12 +33,13 @@ void Tile::paint(juce::Graphics& g)
     painted(*this);
     const auto r = getLocalBounds().toFloat();
     const float s = size_(), pad = s * 0.55f;
-    g.setColour(over || down || lit ? mix(button(true), col(Role::ink), down ? 0.12f : 0.06f) : mix(sheet(), button(true), 0.5f));
+    const auto fill = over || down || lit ? mix(button(true), col(Role::ink), down ? 0.12f : 0.06f) : mix(sheet(), button(true), 0.5f);
+    g.setColour(fill);
     g.fillRoundedRectangle(r, (float) z.r);
-    if (in || lit) { g.setColour(col(lit ? Role::good : colour)); g.drawRoundedRectangle(r.reduced(1.5f), (float) z.r - 1.0f, 3.0f); }
+    if (in || lit) { g.setColour(hue(lit ? Role::good : colour)); g.drawRoundedRectangle(r.reduced(1.5f), (float) z.r - 1.0f, 3.0f); }
     auto t = r.reduced(pad, s * 0.3f).withHeight(s * 1.25f);
     if (ear) { const auto q = t.removeFromLeft(s * 1.1f); juce::Path p; const float h = s * 0.42f; p.addTriangle(q.getX() + 1.0f, q.getCentreY() - h, q.getX() + 1.0f, q.getCentreY() + h, q.getX() + 1.0f + h * 1.7f, q.getCentreY()); g.setColour(in ? col(Role::ink) : soft()); g.fillPath(p); t.removeFromLeft(s * 0.25f); }
-    if (number.isNotEmpty()) { text(g, number, t, s, Bold, in ? col(colour) : soft()); t.removeFromLeft(width(number, s, Bold) + s * 0.5f); }
+    if (number.isNotEmpty()) { text(g, number, t, s, Bold, in ? onto(hue(colour), fill) : soft()); t.removeFromLeft(width(number, s, Bold) + s * 0.5f); }
     text(g, fit({ name }, t.getWidth(), s, Bold), t, s, Bold, in || ! draw || over ? col(Role::ink) : mix(soft(), col(Role::ink), 0.5f));
     if (under.isNotEmpty()) clear::says(g, under, r.reduced(pad, s * 0.3f).withTrimmedTop(s * 1.25f).withHeight(s * 1.25f), z);
     if (draw) draw(g, body().toFloat().withTrimmedBottom(s * 0.15f), in);

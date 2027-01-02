@@ -64,7 +64,7 @@ void patternSmall(juce::Graphics& g, juce::Rectangle<float> r, const PatternScre
     const auto& s = sc.s;
     const int N = s.longest();
     const float q = r.getHeight() < 60.0f ? 1.5f : 4.0f, h = (r.getHeight() - 4.0f * q) / 5.0f, w = r.getWidth() / (float) N;
-    auto pen = [&](int l, int st) { const bool lit = part == 0 || (l == s.hand && (part == 1 || st < 16)); g.setColour(lit ? col(Steps::role(l)) : mix(button(true), col(Role::ink), 0.14f)); };
+    auto pen = [&](int l, int st) { const bool lit = part == 0 || (l == s.hand && (part == 1 || st < 16)); g.setColour(lit ? hue(Steps::role(l)) : mix(button(true), col(Role::ink), 0.14f)); };
     for (int l = 0; l < 4; ++l) for (int i = 0; i < N; ++i) if (s.on(l, i)) { pen(l, i); g.fillRect(r.getX() + (float) i * w, r.getY() + (float) l * (h + q) + (notes ? h * 0.15f : 0.0f), juce::jmax(1.0f, w * 0.86f), notes ? h * 0.7f : h); }
     const float y = r.getY() + 4.0f * (h + q);
     const auto& L = sc.c.x.look;
@@ -92,7 +92,7 @@ void rollPicture(juce::Graphics& g, juce::Rectangle<float> r, int roll, int bars
 {
     // (the build on its first three quarters, the silence, then what it lands on)
     const float w = r.getWidth(), x1 = w * 0.74f, x2 = w * 0.82f, n = (float) (16 * juce::jmax(1, bars)), h = r.getHeight();
-    const auto red = col(roll == 0 || roll == 5 ? Role::snare : roll == 6 || roll == 8 ? Role::brk : Role::kick);
+    const auto red = hue(roll == 0 || roll == 5 ? Role::snare : roll == 6 || roll == 8 ? Role::brk : Role::kick);
     if (bars > 0 && roll != 4) {
         static const float PART[4][3] = { { 0.0f, 0.34f, 4.0f }, { 0.34f, 0.67f, 2.0f }, { 0.67f, 0.84f, 1.0f }, { 0.84f, 1.0f, 0.5f } };
         for (auto& q : PART) for (float t = std::round(q[0] * n); t < std::round(q[1] * n) - 0.001f; t += q[2]) {
@@ -116,6 +116,8 @@ public:
         hold.setInterceptsMouseClicks(false, false), wave.setInterceptsMouseClicks(false, false);
         addAndMakeVisible(hold);
         hold.addAndMakeVisible(wave);
+        veil.setName("over the break");
+        addAndMakeVisible(veil);
         addChildComponent(head);
         head.setName("where it is");
         head.draw = [this](juce::Graphics& g, juce::Rectangle<float> r) {
@@ -140,6 +142,7 @@ public:
     void lay(int ruler)
     {
         top = ruler;
+        veil.setBounds(getLocalBounds());
         const int N = n();
         const float k = N > 32 ? 0.6f : 1.0f;
         cg = (float) sz(z, 3, 4) * k, be = (float) sz(z, 3, 5) * k, ba = (float) sz(z, 6, 5) * k;
@@ -169,7 +172,7 @@ public:
         hold.setBounds(pad(), r.y, getWidth() - 2 * pad(), h);
         wave.setBounds(-juce::roundToInt(at(sc.from)), sz(z, 3, 5), all, h - 2 * sz(z, 3, 5));
         wave.bars(N / 16);
-        const auto cc = mix(col(Role::bg), col(Role::brk), s.hand == Steps::Break && ! mute ? 1.0f : mute && s.hand == Steps::Break ? 0.5f : 0.45f);
+        const auto cc = mix(col(Role::bg), hue(Role::brk), s.hand == Steps::Break && ! mute ? 1.0f : mute && s.hand == Steps::Break ? 0.5f : 0.45f);
         wave.plain(cc, [this](double st, bool end) { const int i = (int) st; const float f = (float) (st - (double) i); return end && f == 0.0f ? std::round(at(i - 1) + sw) : std::round(at(i) + f * sw); });
     }
     void beat()
@@ -211,7 +214,7 @@ public:
         const float R = (float) sz(z, 3, 5), y = (float) row[l].y, h = (float) row[l].h;
         const int len = s.len(l), to = sc.from + n();
         const bool me = s.hand == l, ghosts = l == Steps::Kick && sc.empty() && ! mute;
-        const auto c0 = col(Steps::role(l));
+        const auto c0 = hue(Steps::role(l));
         for (int i = sc.from; i < to; ++i) {
             const auto r = cell(l, i);
             if (r.getRight() + sw + cg + 2.0f < (float) clip.getX() || r.getX() > (float) clip.getRight()) continue;
@@ -279,7 +282,8 @@ public:
         }
         return v;
     }
-    void paintOverChildren(juce::Graphics& g) override
+    // over the break's wave and under the white line: the gaps, the names, what is framed, what is pulled
+    void above(juce::Graphics& g)
     {
         const auto clip = g.getClipBounds();
         const auto& r = row[Steps::Break];
@@ -296,7 +300,9 @@ public:
                 if (! (m >> i & 1)) { ++i; continue; }
                 int b = i;
                 while (b < to && (m >> b & 1)) ++b;
-                const auto q = cell(l, i).withRight(e(b - 1)).expanded(o).reduced(t * 0.5f);
+                auto q = cell(l, i).withRight(e(b - 1));
+                if (l == Steps::Break && names() > 0) q.removeFromBottom((float) names() + o - 1.0f);   // (the names keep their line)
+                q = q.expanded(o).reduced(t * 0.5f);
                 g.setColour(col(Role::ink));
                 if (dashed) { juce::Path p, d; p.addRoundedRectangle(q, R); const float D[2] = { 8.0f, 6.0f }; juce::PathStrokeType(t).createDashedStroke(d, p, D, 2); g.fillPath(d); }
                 else g.drawRoundedRectangle(q, R, t);
@@ -316,6 +322,7 @@ public:
     void written(juce::Graphics& g) const
     {
         const auto& r = row[Steps::Break];
+        const auto clip = g.getClipBounds();
         const float h = (float) names(), y = (float) (r.y + r.h) - h;
         static const char* const WHO[6] = { "", "", "BRK SEQ", "SPLIT", "CHAOS", "FILL" };
         for (int lp = 0; lp < juce::jmax(1, s.longest() / 32); ++lp)
@@ -323,10 +330,11 @@ public:
                 const int a = q.a + 32 * lp, b = q.e + 32 * lp - 1;
                 if (a < sc.from || b >= sc.from + n()) continue;
                 const float x0 = x(a), w = e(b) - x0;
+                if (x0 - 4.0f > (float) clip.getRight() || x0 + w + 4.0f < (float) clip.getX()) continue;
                 juce::StringArray t;
                 auto ink = lp > 0 ? soft() : col(Role::ink);
                 if (q.slice == -1) t = { "REST", "-" }, ink = soft();
-                else if (q.who == 1) { const auto m = juce::String(q.slice + 1) + (q.reps > 1 ? " X" + juce::String(q.reps) : juce::String()) + (q.rev ? " <" : ""); t = { m, juce::String(q.slice + 1) }; ink = lp > 0 ? soft() : col(Role::brk); }
+                else if (q.who == 1) { const auto m = juce::String(q.slice + 1) + (q.reps > 1 ? " X" + juce::String(q.reps) : juce::String()) + (q.rev ? " <" : ""); t = { m, juce::String(q.slice + 1) }; ink = lp > 0 ? soft() : hue(Role::brk); }
                 else if (q.who > 1) t = { WHO[juce::jlimit(0, 5, q.who)], juce::String(WHO[juce::jlimit(0, 5, q.who)]).substring(0, 2) };
                 else { const auto ro = roleOf(sc.roleAt(q.slice)); t = { roleName(ro, false), roleName(ro, true) }; ink = lp > 0 ? soft() : soft(); }
                 const auto said = fit(t, w + 2.0f, z.f4, q.who == 1 ? Bold : Semi);
@@ -518,6 +526,7 @@ protected:
     juce::String said() override { return "THE STEPS, " + sc.lane(); }
 private:
     juce::Component hold;
+    Overlay veil { [this](juce::Graphics& g, juce::Rectangle<float>) { above(g); } };
     LaneWave wave;
     enum Mode : uint8_t { None, Draw, Frame, Held, OnBreak, Pitch } mode = None;
     int l0 = 0, s0 = 0, last = -1, gl = -1, gs = 0, was = 0, aim = -1, hs = -1;
@@ -563,7 +572,7 @@ public:
         painted(*this);
         const auto r = getLocalBounds().toFloat();
         const bool me = sc.s.hand == l && ! mute;
-        const auto c0 = col(Steps::role(l)), b = mix(col(Role::bg), col(Role::ink), me ? 0.085f : over && ! mute ? 0.075f : 0.045f);
+        const auto c0 = hue(Steps::role(l)), b = mix(col(Role::bg), col(Role::ink), me ? 0.085f : over && ! mute ? 0.075f : 0.045f);
         const float R = (float) z.r, w = (float) sz(z, 4, 6);
         g.setColour(b);
         g.fillRoundedRectangle(r, R);
@@ -1132,6 +1141,7 @@ bool PatternScreen::key(const juce::KeyPress& k)
     }
     return false;
 }
+juce::Rectangle<int> PatternScreen::cell(int l, int i) const { return area->cell(l, i).getSmallestIntegerContainer(); }
 juce::Component* PatternScreen::named(const juce::String& n)
 {
     const std::pair<const char*, juce::Component*> q[] = { { "MORE", more }, { "THIS PATTERN", all }, { "RHYTHM", rhythms }, { "BARS", bars }, { "ROTATE<", rotL }, { "ROTATE>", rotR }, { "LOOP PLAYS", loops }, { "KEEP", keep }, { "HITS", hits },
@@ -1215,11 +1225,16 @@ void PatternScreen::lay(juce::Rectangle<int> t, juce::Rectangle<int> f)
     pic = sayAt = {};
     auto x = f;
     if (l == Next) { shut->setBounds(x.removeFromRight(shut->wanted())); x.removeFromRight(z.g); } else { all->setBounds(x.removeFromRight(all->wanted())); x.removeFromRight(z.g); }
-    const int lw = juce::roundToInt(std::ceil(width(label, z.f2, Bold))) + z.g;
+    const int lw = juce::roundToInt(std::ceil(juce::jmax(width(label, z.f2, Bold), l == Blank ? width("A HIT GOES IN.  OR:", z.f4, Semi) : 0.0f))) + z.g;
     lab = x.removeFromLeft(l == Waits || l == Next || l == Blank ? lw : juce::jmax(HW, lw));
     auto put = [&](juce::Component* k) { if (! k->isVisible()) return; const int w_ = juce::jmin(wantedOf(*k), x.getWidth()); k->setBounds(x.removeFromLeft(w_)); x.removeFromLeft(gap); };
     if (dr) { put(hits); x.removeFromLeft(gap / 2); put(note), put(hat), put(chance), put(nudge); }
-    else if (bs) { put(slice), put(pitch), put(times); x.removeFromLeft(gap / 2); put(reverse), put(rest), put(loop); }
+    else if (bs) {
+        // (in a small window the slice's number says enough without its word, rather than the last button's letters against its edges)
+        int all_ = gap / 2;
+        for (auto* k : { (juce::Component*) slice, (juce::Component*) pitch, (juce::Component*) times, (juce::Component*) reverse, (juce::Component*) rest, (juce::Component*) loop }) all_ += wantedOf(*k) + gap;
+        if (all_ - gap > x.getWidth()) { slice->setBounds(x.removeFromLeft(slice->wanted() - slice->nameWide())); x.removeFromLeft(gap); } else put(slice);
+        put(pitch), put(times); x.removeFromLeft(gap / 2); put(reverse), put(rest), put(loop); }
     else if (l == Blank) {
         // (the two large ones are a little higher than the line)
         const int hh = sz(z, 44, 64);
@@ -1247,8 +1262,9 @@ void PatternScreen::paint(juce::Graphics& g)
     text(g, s.hand == Steps::Break ? juce::String("THE LOOP PLAYS") : several ? juce::String("THESE STEPS") : lane() + " LANE", toolLab.toFloat(), z.f3, Bold, soft());
     text(g, "ROTATE", rotLab.toFloat(), z.f4, Semi, soft(), juce::Justification::centredRight);
     const auto l = line();
+    if (l == Blank) says(g, "A HIT GOES IN.  OR:", juce::Rectangle<int>(lab.getX(), lab.getCentreY() + juce::roundToInt(z.f2 * 0.42f), lab.getWidth(), juce::roundToInt(z.f4 * 1.5f)).toFloat(), z);
     const bool cold = l == DrumNext || l == BrkNext || l == Blank || l == Next || l == Waits;
-    text(g, label, lab.toFloat(), z.f2, Bold, cold ? col(Role::ink) : col(l == Coming ? Role::kick : role()));
+    text(g, label, (l == Blank ? lab.translated(0, -juce::roundToInt(z.f4 * 0.75f)) : lab).toFloat(), z.f2, Bold, cold ? col(Role::ink) : hue(l == Coming ? Role::kick : role()));
     if (! sayAt.isEmpty()) clear::says(g, fit({ says_, says_.upToFirstOccurrenceOf(".", false, false) }, (float) sayAt.getWidth(), z.f4, Semi), sayAt.toFloat(), z);
     if (l == Coming && ! pic.isEmpty()) {
         int roll = 0;

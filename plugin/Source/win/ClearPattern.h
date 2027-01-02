@@ -68,6 +68,7 @@ public:
     void pick(bool);                                 // WHICH ONE COMES NEXT in the chain, in place of the line under the lanes
     bool picking() const { return picks; }
     Lanes& lanes() { return *area; }
+    juce::Rectangle<int> cell(int lane, int step) const;   // in "STEPS" (the checks')
 
     // ---- what its parts share ----
     int p() const { return pats.inHand(); }

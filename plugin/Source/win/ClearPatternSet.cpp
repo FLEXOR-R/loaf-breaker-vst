@@ -93,11 +93,11 @@ public:
         const bool me = sc.s.hand == l;
         g.setColour(over ? mix(button(true), col(Role::ink), 0.06f) : mix(sheet(), button(true), me ? 0.8f : 0.5f));
         g.fillRoundedRectangle(r, (float) z.r);
-        if (me) { g.setColour(col(Steps::role(l))); g.drawRoundedRectangle(r.reduced(1.5f), (float) z.r - 1.0f, 3.0f); }
+        if (me) { g.setColour(hue(Steps::role(l))); g.drawRoundedRectangle(r.reduced(1.5f), (float) z.r - 1.0f, 3.0f); }
         const float nw = (float) sz(z, 54, 84), pad = (float) sz(z, 8, 12);
         text(g, Steps::name(l), r.withLeft(pad), juce::jmin(z.f4, r.getHeight() * 0.8f), Bold, me || over ? col(Role::ink) : soft());
         const auto p = r.withLeft(nw).withTrimmedRight(pad).reduced(0.0f, r.getHeight() * 0.22f);
-        const auto cc = mix(sheet(), col(Steps::role(l)), me ? 1.0f : 0.65f);
+        const auto cc = mix(sheet(), hue(Steps::role(l)), me ? 1.0f : 0.65f);
         const int N = sc.s.longest();
         const float w = p.getWidth() / (float) N;
         if (l < Steps::Break) {
@@ -133,7 +133,7 @@ public:
         for (int i = 0; i < 4; ++i) {
             auto& t = board.add<Tile>(z);
             t.name = N[i], t.under = U[i], t.em = z.f2;
-            t.draw = [&s, i](juce::Graphics& g, juce::Rectangle<float> r, bool in) { sixteen(g, r, B[i], in ? col(s.role()) : mix(sheet(), col(Role::ink), 0.68f)); };
+            t.draw = [&s, i](juce::Graphics& g, juce::Rectangle<float> r, bool in) { sixteen(g, r, B[i], in ? hue(s.role()) : mix(sheet(), col(Role::ink), 0.68f)); };
             t.onClick = [&s, i] { s.rhythm(i); };
             t.help = { N[i], "The lane whole, in one click. UNDO: as it was.", {}, {}, {} };
             four[i] = &t;
@@ -141,7 +141,7 @@ public:
         for (int i = 0; i < 2; ++i) {
             auto& t = board.add<Tile>(z, Role::brk);
             t.name = i == 0 ? "AS RECORDED" : "YOURS", t.em = z.f2;
-            t.draw = [this, i](juce::Graphics& g, juce::Rectangle<float> r, bool in) { stairs(g, r.reduced(0.0f, 2.0f), c.x, i == 0, in ? col(Role::brk) : mix(sheet(), col(Role::ink), 0.4f)); };
+            t.draw = [this, i](juce::Graphics& g, juce::Rectangle<float> r, bool in) { stairs(g, r.reduced(0.0f, 2.0f), c.x, i == 0, in ? hue(Role::brk) : mix(sheet(), col(Role::ink), 0.4f)); };
             t.onClick = [this, i] { auto v = sc.pats.value(Patterns::ItsSteps); if (v->index() != i) v->set(i); };
             t.help = { t.name, i == 0 ? "The pieces of the break in their own order: the steps written on it go. UNDO gives them back." : "In the order written on its lane.", {}, {}, {} };
             two[i] = &t;
@@ -295,7 +295,7 @@ public:
             text(g, cut(value[i], w, e, Bold), { r.getX() + pad, y + a, w, a }, e, Bold, col(Role::ink));
         }
         const bool own_ = c.x.owns[sc.p()][2] != 0, rec_ = value[2] == "THE BREAK";
-        if (! own_ || rec_) stairs(g, pic[2].toFloat(), c.x, rec_, own_ ? col(Role::brk) : mix(sheet(), col(Role::ink), 0.35f));
+        if (! own_ || rec_) stairs(g, pic[2].toFloat(), c.x, rec_, own_ ? hue(Role::brk) : mix(sheet(), col(Role::ink), 0.35f));
         // what its motion holds: where its four dials go; flat: nothing recorded
         const auto& q = c.x.page[2];
         const auto m = pic[3].toFloat();
@@ -305,7 +305,7 @@ public:
             juce::Path p;
             bool on = false;
             for (int i = 0; i < n; ++i) if (q.mo_v[l][i] != 255) { const juce::Point<float> at(m.getX() + m.getWidth() * (float) i / (float) n, m.getBottom() - m.getHeight() * (float) q.mo_v[l][i] / 200.0f); if (on) p.lineTo(at); else p.startNewSubPath(at); on = true; }
-            if (on) { any = true; g.setColour(col(l == 0 ? Role::kick : l == 1 ? Role::hat : l == 2 ? Role::brk : Role::clap)); g.strokePath(p, juce::PathStrokeType(2.0f)); }
+            if (on) { any = true; g.setColour(hue(l == 0 ? Role::kick : l == 1 ? Role::hat : l == 2 ? Role::brk : Role::clap)); g.strokePath(p, juce::PathStrokeType(2.0f)); }
         }
         if (! any) { g.setColour(mix(sheet(), col(Role::ink), 0.3f)); g.fillRect(m.getX(), m.getCentreY(), m.getWidth(), 1.5f); }
     }
@@ -548,7 +548,7 @@ public:
                 }
             }
             std::sort(at.begin(), at.end(), [](auto& a, auto& b_) { return a.first > b_.first; });
-            for (auto& [a, ro] : at) { const float h = juce::jmax(1.0f, r.getHeight() * juce::jlimit(0.0f, 1.0f, a)); g.setColour(col(ro)); g.fillRect(r.getX() + (float) px, r.getCentreY() - h * 0.5f, 1.0f, h); }
+            for (auto& [a, ro] : at) { const float h = juce::jmax(1.0f, r.getHeight() * juce::jlimit(0.0f, 1.0f, a)); g.setColour(hue(ro)); g.fillRect(r.getX() + (float) px, r.getCentreY() - h * 0.5f, 1.0f, h); }
         }
     }
 protected:

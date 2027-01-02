@@ -102,24 +102,29 @@ public:
 };
 
 // ---- the pattern, small: what plays. A click opens PATTERN ----
-class Window::Loop : public Touch
+class Window::Loop : public Touch, public Target
 {
 public:
     explicit Loop(Window& ww) : Touch(ww.c), w(ww), brk(ww.c, LaneWave::Break)
     {
         setName("loop");
-        help.name = "WHAT PLAYS", help.sentence = "The pattern in hand, small: kick, snare, hat, clap, and the break under them. A click opens it large.";
+        help.name = "WHAT PLAYS", help.sentence = "The pattern in hand, small: kick, snare, hat, clap, and the break under them. A click opens it large. A kick or a break let go on it: this pattern brings it.";
         onClick = [this] { w.go(Pattern); };
         addAndMakeVisible(brk);
         addChildComponent(head);
         head.draw = [](juce::Graphics& g, juce::Rectangle<float> r) { g.setColour(col(Role::ink)); g.fillRect(r); };
     }
+    // what is let go on it goes into the pattern in hand, as on its place in PATTERN's row
+    bool takes(const Cargo& k, juce::Point<int>) override { return k.kind != Cargo::Link && w.patterns().takes(w.patterns().inHand(), k); }
+    juce::String would(const Cargo& k, juce::Point<int>) override { return w.patterns().would(w.patterns().inHand(), k); }
+    void aimed(const Cargo* k, juce::Point<int>) override { if (aim != (k != nullptr)) { aim = k != nullptr; repaint(); } }
+    void given(const Cargo& k, juce::Point<int>) override { aim = false; w.patterns().given(w.patterns().inHand(), k); repaint(); }
     int n() const { return juce::jmax(1, w.hands.longest()); }
     float x(double s) const { return (float) s * ((float) getWidth() + 3.0f) / (float) n(); }
     void look()                          // the lane in hand, the break's colour
     {
         const auto r = w.screen(w.at).role();
-        const auto b = mix(bar(), col(Role::brk), r == Role::brk ? 1.0f : 0.5f);
+        const auto b = mix(bar(), hue(Role::brk), r == Role::brk ? 1.0f : 0.5f);
         if (b != was || n() != shown) { was = b, shown = n(); brk.bars(shown / 16); brk.plain(b, [this](double s, bool end) { return x(s) - (end ? 3.0f : 0.0f); }); }
         repaint();
     }
@@ -140,13 +145,15 @@ public:
             for (int s = 0; s < N; ++s) {
                 const bool on = w.hands.on(l, s);
                 const float h = l == Steps::Kick && on ? 1.0f : 1.0f;
-                g.setColour(on ? mix(bar(), col(Steps::role(l)), role == Steps::role(l) ? 1.0f : 0.5f) : mix(bar(), col(Role::ink), s / 4 % 2 ? 0.035f : over ? 0.11f : 0.08f));
+                g.setColour(on ? mix(bar(), hue(Steps::role(l)), role == Steps::role(l) ? 1.0f : 0.5f) : mix(bar(), col(Role::ink), s / 4 % 2 ? 0.035f : over ? 0.11f : 0.08f));
                 g.fillRoundedRectangle(x(s), (float) l * (rh + 4.0f), cw, rh * h, juce::jmin(3.0f, cw * 0.3f));
             }
         if (ringed()) ring(g, getLocalBounds().toFloat());
+        if (aim) { g.setColour(col(Role::ink)); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1.5f), 4.0f, 3.0f); }
     }
 private:
     Window& w;
+    bool aim = false;
     LaneWave brk;
     Overlay head;
     juce::Colour was;
@@ -178,7 +185,7 @@ public:
         }
         pics[0]->kick(-1), pics[1]->drum(1), pics[2]->brk(juce::String(w.x.m.brk));
         addAndMakeVisible(wave);
-        wave.plain(mix(col(Role::bg), col(Role::brk), 0.6f));
+        wave.plain(mix(col(Role::bg), hue(Role::brk), 0.6f));
     }
     void leave(Task t) { kept().setValue("helloSeen", true); juce::MessageManager::callAsync([q = juce::Component::SafePointer<Window>(&w), t] { if (q != nullptr) { q->first.reset(); q->go(t); } }); }
     void told() { const juce::String b(w.x.m.brk); if (b.isNotEmpty() && b != shown) pics[2]->brk(shown = b); }
@@ -422,6 +429,7 @@ void Window::strip()
     const auto p = "P" + juce::String(pats->inHand() + 1);
     const auto t = ask ? "THIS KICK ISN'T IN " + p + " YET" : juce::String();
     if (hot->isVisible() != ask || tells != t) { hot->setVisible(ask); tells = t; if (getWidth() > 0) resized(); }
+    if (const auto r = screen(at).role(); tabs->colour != r) tabs->colour = r, tabs->repaint();   // (one strong colour at a time: the lane's in hand)
     loop->look();
     repaint(0, getHeight() - z.strip - z.help(), getWidth(), z.strip + z.help());
 }

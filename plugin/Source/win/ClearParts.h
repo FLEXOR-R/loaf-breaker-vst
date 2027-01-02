@@ -25,6 +25,7 @@ juce::Colour button(bool onPanel);
 juce::Colour sheet();                    // a panel
 juce::Colour faint();                    // a dial's rail
 juce::Colour soft();                     // the words that come second
+juce::Colour hue(Role);                  // a sound's or a part's colour here: col()'s, but for the break, which has one of its own in this window (the drawings' green; the skin's ink in the others)
 juce::Colour edge();                     // the line round what isn't there yet (+ TOK)
 
 class Big : public Button                // words in a box as high as all the others
@@ -87,6 +88,7 @@ public:
     std::function<void()> onOpen;
     std::function<juce::String(const juce::String&)> as;   // its value, said otherwise
     int wanted() const;
+    int nameWide() const;                // its name's part of it: what it can do without where there is no room
     void paint(juce::Graphics&) override;
 protected:
     void click(const juce::MouseEvent&) override;
