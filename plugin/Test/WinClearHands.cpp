@@ -555,6 +555,7 @@ int first(const juce::StringArray& a)
         msg([&] { if (q.e->clear() != nullptr) at = (int) q.e->clear()->task(); });
         check(at == task, w + ", back: screen " + String(at) + ", not " + String(task));
     };
+    q.r.skin(juce::SystemStats::getEnvironmentVariable("SKIN", "0").getIntValue());
     const int sizes[3][2] = { { 800, 520 }, { 1200, 750 }, { 1600, 1000 } };
     for (auto& z : sizes) {
         again(z[0], z[1]);

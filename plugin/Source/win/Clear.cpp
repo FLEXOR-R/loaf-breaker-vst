@@ -222,7 +222,7 @@ public:
     {
         painted(*this);
         g.fillAll(col(Role::bg));
-        if (const auto f = lit(); f.isValid()) { g.setOpacity(0.85f); g.drawImage(f, face.toFloat(), juce::RectanglePlacement::centred); g.setOpacity(1.0f); }
+        if (const auto f = lit(); f.isValid()) { g.setOpacity(0.85f); g.drawImage(f, face.translated(col(Role::bg).getPerceivedBrightness() > 0.5f ? -10 : 0, 0).toFloat(), juce::RectanglePlacement::centred); g.setOpacity(1.0f); }   // (on paper its square stops at the margin)
         text(g, "READY TO PLAY", title.toFloat(), z.f1 * 1.35f, Bold, Role::ink);
         text(g, "START: MAKE A KICK. PLAY: A BREAK LOOPS", sub.toFloat(), z.f2, Bold, soft());
         says(g, "NO FM-1? PRESS START", no.toFloat(), z);
