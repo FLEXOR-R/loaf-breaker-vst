@@ -1,7 +1,9 @@
 // The patterns (28 Dec 2026): sixteen in sight, each with its picture; under them what the one in hand brings with it (its kick, its break, its BRK SEQ, its MOTION) and
 // the chain. A click: it plays next (at once when stopped); one carried onto another is copied there; carried into the chain, it is played after the others.
 #pragma once
+#include "Carry.h"
 #include "Controls.h"
+#include "Menu.h"
 
 namespace win
 {
@@ -31,6 +33,22 @@ public:
     void playChain();
     void link(int at, int p);            // the pattern put at that place of the chain (at its end: after the others)
     void unlink(int at);
+    void placed(int at, const Cargo&);   // a pattern, or one of its own places, let go there
+    void emptyChain();
+    void takeChain(int);                 // the chain in hand
+    std::vector<uint8_t> byHand(bool now = false) const;   // its places a hand put (0..63), without those that fill it up to four or eight
+    // ---- what a pattern says and takes, wherever it is drawn (2 Jan 2027: the clear window's row too) ----
+    bool written(int p) const;
+    static juce::String copied();        // the pattern COPY took, "" none
+    juce::String brings(int p);          // "KICK 3, AMEN 170"
+    Help help(int p);
+    MenuAsk menu(int p);
+    bool takes(int p, const Cargo&) const;
+    juce::String would(int p, const Cargo&) const;
+    void given(int p, const Cargo&);
+    enum Field : uint8_t { ItsKick, ItsBreak, ItsSeq, ItsSteps, ItsMotion, Then };
+    ValueRef value(Field);               // of the one in hand, its list read again
+    juce::String kickName(int v), breakName(int v), seqName(int v);   // (1..)
     void resized() override;
     void paint(juce::Graphics&) override;
 private:
@@ -44,8 +62,6 @@ private:
     void show();
     juce::StringArray kicks(), breaks(), seqs();
     void write(const juce::String& name, const std::vector<uint8_t>& byHand);
-    std::vector<uint8_t> byHand(bool now = false) const;
-    juce::String seqName(int v), kickName(int v), breakName(int v), brings(int p);
     void thenNames(Own&);
     Ctx& c;
     Board board;
@@ -56,7 +72,7 @@ private:
     int first = 0, count = 16, ch = 0, shown = -1, want = -1, chOn = -1, chPos = -1;
     double wantAt = 0.0;
     int nameX = 0, ownY = 0, dropW = 0, dropX = 0;
-    bool blink = false;
+    bool blink = false, goes = false;
     bool named20 = false;                // the twenty kicks said again since they were read
     juce::StringArray kickNames, brkNames, seqNames;
     juce::String kickOf;

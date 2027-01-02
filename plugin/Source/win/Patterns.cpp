@@ -23,7 +23,7 @@ public:
             k.kind = Cargo::Pattern, k.index = p(), k.name = P_(p());
             return k;
         };
-        acts = [this] { return menu(); };
+        acts = [this] { return all.menu(p()); };
         addChildComponent(bar);
         bar.setName("pattern's place");
         bar.draw = [](juce::Graphics& g, juce::Rectangle<float> r) { g.setColour(col(Role::accent)); g.fillRect(r); };
@@ -34,7 +34,7 @@ public:
     Overlay bar;                         // where the one that plays is
     int p() const { return all.first + index; }
     const uint8_t* pic() const { return c.x.pats[p()]; }
-    bool written() const { return XModel::written(pic()) || c.x.owns[p()][0] || c.x.owns[p()][1] || c.x.owns[p()][2]; }
+    bool written() const { return all.written(p()); }
     uint64_t seen = 0;
     void look()                          // painted again only if what it shows moved
     {
@@ -76,59 +76,63 @@ public:
         for (int i = 0; i < 3; ++i) if (c.x.owns[p()][i]) { mark(g, { r.getRight() - 7.0f, y, 3.0f, low ? 2.0f : 3.0f }, col(R3[i])); y += low ? 3.0f : 4.0f; }
         if (ringed()) ring(g, r);
     }
-    Help helpNow() override
-    {
-        Help h;
-        h.name = "PATTERN " + juce::String(p() + 1);
-        const auto b = all.brings(p());
-        h.value = written() ? b : juce::String("EMPTY");
-        h.sentence = c.x.seq.pat == p() ? "It is the one in hand." : c.x.beat.playing ? "A click: it plays from the loop's end." : "A click: it is in hand.";
-        h.key = { "CARRY", "A COPY, OR INTO THE CHAIN", "RIGHT CLICK", "COPY, PASTE, CLEAR" };
-        return h;
-    }
-    MenuAsk menu()
-    {
-        MenuAsk a;
-        const int q = p();
-        auto& t = all;
-        a.title = P_(q);
-        a.head = { { .text = "COPY", .act = [&t, q] { t.copy(q); } }, { .text = "PASTE", .act = [&t, q] { t.paste(q); }, .dim = patClip.b.isEmpty(), .why = "NO PATTERN IS COPIED YET" }, { .text = "CLEAR", .act = [&t, q] { t.clear(q); } } };
-        a.items.push_back({ .text = "INTO CHAIN C" + juce::String(t.ch + 1), .act = [&t, q] { t.link(8, q); } });
-        auto branch = [&](const char* n, int what, const juce::StringArray& v, const std::function<int(int)>& code) {
-            Item i { .text = n, .right = c.x.owns[q][what] == 0 ? juce::String("SAME") : what == 0 ? t.kickName(c.x.owns[q][0]) : what == 1 ? t.breakName(c.x.owns[q][1]) : t.seqName(c.x.owns[q][2]) };
-            for (int k = 0; k < v.size(); ++k) i.sub.push_back({ .text = v[k], .act = [&t, q, what, x = code(k)] { t.own(q, what, x); }, .on = code(k) == c.x.owns[q][what] });
-            i.rule = what == 0;
-            a.items.push_back(std::move(i));
-        };
-        branch("ITS KICK", 0, t.kicks(), [](int k) { return k; });
-        branch("ITS BREAK", 1, t.breaks(), [](int k) { return k; });
-        branch("ITS BRK SEQ", 2, t.seqs(), [&t](int k) { return k == 1 ? 255 : k == 0 ? 0 : k - 1; });
-        return a;
-    }
-    bool takes(const Cargo& k, juce::Point<int>) override
-    {
-        if (k.kind == Cargo::Pattern) return k.from == Cargo::Here ? k.index != p() : k.block != nullptr;
-        if (k.kind == Cargo::Link) return true;
-        return k.from == Cargo::Here ? (k.kind == Cargo::Kick || k.kind == Cargo::Break || k.kind == Cargo::BrkSeq) && k.index >= 0 : k.kind == Cargo::Break && k.index >= 0;
-    }
-    juce::String would(const Cargo& k, juce::Point<int>) override
-    {
-        const auto me = P_(p());
-        if (k.kind == Cargo::Pattern) return "Let go: " + k.name + " is copied to " + me + (written() ? ", in place of what is there." : ".");
-        if (k.kind == Cargo::Link) return "Let go: the chain has " + me + " there.";
-        return "Let go: " + me + " brings " + k.name + " with it.";
-    }
+    Help helpNow() override { return all.help(p()); }
+    bool takes(const Cargo& k, juce::Point<int>) override { return all.takes(p(), k); }
+    juce::String would(const Cargo& k, juce::Point<int>) override { return all.would(p(), k); }
     void aimed(const Cargo* k, juce::Point<int>) override { if (aim != (k != nullptr)) { aim = k != nullptr; look(); } }
-    void given(const Cargo& k, juce::Point<int>) override
-    {
-        aimed(nullptr, {});
-        const int q = p();
-        if (k.kind == Cargo::Pattern && k.from == Cargo::Here) all.onto(k.index, q);
-        else if (k.kind == Cargo::Pattern) { const auto b = k.block; if (c.proc.hand(k.name + " IN " + P_(q), [&](Core& x) { return x.patPut(q, static_cast<const uint8_t*>(b->getData())) != 0; })) c.go.say(k.name + " IS IN " + P_(q), Tone::Good); }
-        else if (k.kind == Cargo::Link) { all.unlink(k.index); all.link(k.index, q); }
-        else all.own(q, k.kind == Cargo::Kick ? 0 : k.kind == Cargo::Break ? 1 : 2, k.index + 1);
-    }
+    void given(const Cargo& k, juce::Point<int>) override { aimed(nullptr, {}); all.given(p(), k); }
 };
+// what a pattern says, what it takes (wherever it is drawn: the clear window's row too, 2 Jan 2027)
+bool Patterns::written(int p) const { return XModel::written(c.x.pats[p]) || c.x.owns[p][0] || c.x.owns[p][1] || c.x.owns[p][2]; }
+juce::String Patterns::copied() { return patClip.b.isEmpty() ? juce::String() : patClip.name; }
+Help Patterns::help(int p)
+{
+    Help h;
+    h.name = "PATTERN " + juce::String(p + 1);
+    const auto b = brings(p);
+    h.value = written(p) ? b : juce::String("EMPTY");
+    h.sentence = c.x.seq.pat == p ? "It is the one in hand." : c.x.beat.playing ? "A click: it plays from the loop's end." : "A click: it is in hand.";
+    h.key = { "CARRY", "A COPY, OR INTO THE CHAIN", "RIGHT CLICK", "COPY, PASTE, CLEAR" };
+    return h;
+}
+MenuAsk Patterns::menu(int q)
+{
+    MenuAsk a;
+    auto& t = *this;
+    a.title = P_(q);
+    a.head = { { .text = "COPY", .act = [&t, q] { t.copy(q); } }, { .text = "PASTE", .act = [&t, q] { t.paste(q); }, .dim = patClip.b.isEmpty(), .why = "NO PATTERN IS COPIED YET" }, { .text = "CLEAR", .act = [&t, q] { t.clear(q); } } };
+    a.items.push_back({ .text = "INTO CHAIN C" + juce::String(t.ch + 1), .act = [&t, q] { t.link(8, q); } });
+    auto branch = [&](const char* n, int what, const juce::StringArray& v, const std::function<int(int)>& code) {
+        Item i { .text = n, .right = c.x.owns[q][what] == 0 ? juce::String("SAME") : what == 0 ? t.kickName(c.x.owns[q][0]) : what == 1 ? t.breakName(c.x.owns[q][1]) : t.seqName(c.x.owns[q][2]) };
+        for (int k = 0; k < v.size(); ++k) i.sub.push_back({ .text = v[k], .act = [&t, q, what, x = code(k)] { t.own(q, what, x); }, .on = code(k) == c.x.owns[q][what] });
+        i.rule = what == 0;
+        a.items.push_back(std::move(i));
+    };
+    branch("ITS KICK", 0, t.kicks(), [](int k) { return k; });
+    branch("ITS BREAK", 1, t.breaks(), [](int k) { return k; });
+    branch("ITS BRK SEQ", 2, t.seqs(), [](int k) { return k == 1 ? 255 : k == 0 ? 0 : k - 1; });
+    return a;
+}
+bool Patterns::takes(int p, const Cargo& k) const
+{
+    if (k.kind == Cargo::Pattern) return k.from == Cargo::Here ? k.index != p : k.block != nullptr;
+    if (k.kind == Cargo::Link) return true;
+    return k.from == Cargo::Here ? (k.kind == Cargo::Kick || k.kind == Cargo::Break || k.kind == Cargo::BrkSeq) && k.index >= 0 : k.kind == Cargo::Break && k.index >= 0;
+}
+juce::String Patterns::would(int p, const Cargo& k) const
+{
+    const auto me = P_(p);
+    if (k.kind == Cargo::Pattern) return "Let go: " + k.name + " is copied to " + me + (written(p) ? ", in place of what is there." : ".");
+    if (k.kind == Cargo::Link) return "Let go: the chain has " + me + " there.";
+    return "Let go: " + me + " brings " + k.name + " with it.";
+}
+void Patterns::given(int q, const Cargo& k)
+{
+    if (k.kind == Cargo::Pattern && k.from == Cargo::Here) onto(k.index, q);
+    else if (k.kind == Cargo::Pattern) { const auto b = k.block; if (c.proc.hand(k.name + " IN " + P_(q), [&](Core& x) { return x.patPut(q, static_cast<const uint8_t*>(b->getData())) != 0; })) c.go.say(k.name + " IS IN " + P_(q), Tone::Good); }
+    else if (k.kind == Cargo::Link) { unlink(k.index); link(k.index, q); }
+    else own(q, k.kind == Cargo::Kick ? 0 : k.kind == Cargo::Break ? 1 : 2, k.index + 1);
+}
 
 // ---- a place of the chain: a pattern a hand put, then all that is AUTO as one, or a + ----
 class Patterns::Place : public Touch, public Target
@@ -181,7 +185,7 @@ public:
             a.items.push_back({ .text = P_(t0.inHand()) + " IN ITS PLACE", .act = [&t0, i] { t0.link(i, t0.inHand()); } });
         }
         a.items.push_back({ .text = P_(t0.inHand()) + " AT THE END", .act = [&t0] { t0.link(8, t0.inHand()); }, .dim = t0.byHand().size() > 7, .why = "THE CHAIN IS FULL: EIGHT PATTERNS" });
-        a.items.push_back({ .text = "EMPTY THE CHAIN", .act = [&t0] { t0.write("CHAIN EMPTIED", {}); }, .dim = t0.byHand().empty(), .why = "IT IS EMPTY", .rule = true });
+        a.items.push_back({ .text = "EMPTY THE CHAIN", .act = [&t0] { t0.emptyChain(); }, .dim = t0.byHand().empty(), .why = "IT IS EMPTY", .rule = true });
         return a;
     }
     bool takes(const Cargo& k, juce::Point<int>) override { return (k.kind == Cargo::Pattern && k.from == Cargo::Here) || k.kind == Cargo::Link; }
@@ -190,14 +194,7 @@ public:
     void given(const Cargo& k, juce::Point<int>) override
     {
         aimed(nullptr, {});
-        const int at = kind == Written ? index : 8;
-        if (k.kind == Cargo::Pattern) { all.link(at, k.index); return; }
-        auto v = all.byHand();           // (one of its own, moved)
-        if (k.index >= (int) v.size()) return;
-        const auto w = v[(size_t) k.index];
-        v.erase(v.begin() + k.index);
-        v.insert(v.begin() + juce::jmin(at, (int) v.size()), w);
-        all.write("CHAIN C" + juce::String(all.ch + 1), v);
+        all.placed(kind == Written ? index : 8, k);
     }
 };
 // MOTION's field: its line drawn between its name and its value
@@ -350,7 +347,8 @@ juce::Component* Patterns::named(const juce::String& n) const
 // ---- acts ----
 void Patterns::go(int p)
 {
-    c.go.take({ Hand::Pattern, p, 0, {} });
+    if (goes) return;                    // (the window, told that it is in hand, asks for it in its turn)
+    { const juce::ScopedValueSetter<bool> s(goes, true); c.go.take({ Hand::Pattern, p, 0, {} }); }
     if (p == c.x.seq.pat && asked() < 0) return;
     c.proc.step(5, p, 0, 0, 0);
     if (c.x.beat.playing) want = p, wantAt = nowMs();
@@ -427,6 +425,32 @@ void Patterns::unlink(int at)
     if (at < 0 || at >= (int) v.size()) return;
     v.erase(v.begin() + at);
     write("CHAIN C" + juce::String(ch + 1), v);
+}
+void Patterns::placed(int at, const Cargo& k)
+{
+    if (k.kind == Cargo::Pattern) { link(at, k.index); return; }
+    auto v = byHand();                   // (one of its own, moved)
+    if (k.index >= (int) v.size()) return;
+    const auto w = v[(size_t) k.index];
+    v.erase(v.begin() + k.index);
+    v.insert(v.begin() + juce::jmin(at, (int) v.size()), w);
+    write("CHAIN C" + juce::String(ch + 1), v);
+}
+void Patterns::emptyChain() { write("CHAIN EMPTIED", {}); }
+void Patterns::takeChain(int i) { ch = juce::jlimit(0, 7, i); show(); }
+// one of its fields, its list as it is now
+ValueRef Patterns::value(Field f)
+{
+    auto fresh = [this](Pick* p, auto list) { readNames(c.proc, kickNames, seqNames); brkNames = breaks(); static_cast<Own*>(p->v.get())->values = list(); return p->v; };
+    switch (f) {
+    case ItsKick: return fresh(kick, [this] { return kicks(); });
+    case ItsBreak: return fresh(brk, [this] { return breaks(); });
+    case ItsSeq: return fresh(seq, [this] { return seqs(); });
+    case ItsSteps: return steps->v;
+    case ItsMotion: return motion->v;
+    case Then: thenNames(*static_cast<Own*>(then->v.get())); return then->v;
+    }
+    return then->v;
 }
 void Patterns::playChain()
 {

@@ -191,7 +191,7 @@ void Small::click(const juce::MouseEvent& e)
 void Small::paint(juce::Graphics& g)
 {
     painted(*this);
-    const auto r = getLocalBounds().toFloat();
+    auto r = getLocalBounds().toFloat();
     const float s = z.f3, q = s * 0.32f;
     auto fill = button(onPanel);
     if (dot) fill = mix(fill, col(Role::ink), 0.06f);
@@ -206,6 +206,16 @@ void Small::paint(juce::Graphics& g)
     const float vw = width(v, s, Bold), tail = (arrow || opens ? s * 0.5f + q : 0.0f), dw = dot ? s * 0.5f + q : 0.0f;
     float nw = width(n, s, Semi) + q;
     if (nw + vw + tail + dw > r.getWidth() - 8.0f) n = {}, nw = 0.0f;
+    if (rail) {                          // (where it is, under its value: the drawings' own measures)
+        const float b = z.t > 0.5f ? 3.0f : 2.0f, x0 = r.getX() + (float) z.b * 0.42f, w = r.getWidth() - (float) z.b * 0.84f, y = r.getBottom() - 4.0f - 2.0f * z.t - b;
+        const float f = juce::jlimit(0.0f, 1.0f, now.at), a = middle ? 0.5f : 0.0f;
+        g.setColour(mix(fill, col(Role::ink), 0.12f));
+        g.fillRoundedRectangle(x0, y, w, b, b * 0.5f);
+        g.setColour(now.state == 1 || now.state == 2 ? soft() : col(dotColour));
+        if (std::abs(f - a) * w > b) g.fillRoundedRectangle(x0 + w * juce::jmin(a, f), y, w * std::abs(f - a), b, b * 0.5f);
+        else g.fillEllipse(x0 + w * f - b - 0.5f, y + b * 0.5f - b - 0.5f, 2.0f * b + 1.0f, 2.0f * b + 1.0f);
+        r = r.withTrimmedBottom(3.0f + z.t);
+    }
     float x = std::round(r.getCentreX() - (nw + vw + tail + dw) * 0.5f);
     if (dot) { const float d = z.t > 0.5f ? 9.0f : 8.0f; g.setColour(col(dotColour)); g.fillEllipse(x, r.getCentreY() - d * 0.5f, d, d); x += dw; }
     if (nw > 0.0f) { text(g, n, r.withLeft(x), s, Semi, soft()); x += nw; }

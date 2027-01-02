@@ -82,7 +82,8 @@ public:
     const Measure& z;
     juce::String called_;                // its name, said softly (none: the setting's)
     bool dot = false, arrow = false, opens = false, onPanel = false, line = false;
-    Role dotColour = Role::kick;
+    bool rail = false, middle = false;   // where it is, a thin line under its value; from its middle
+    Role dotColour = Role::kick;         // (its dot's, its line's, its gauge's)
     std::function<void()> onOpen;
     std::function<juce::String(const juce::String&)> as;   // its value, said otherwise
     int wanted() const;

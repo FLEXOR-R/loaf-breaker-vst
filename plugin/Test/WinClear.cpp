@@ -6,6 +6,7 @@
 #include "../Source/win/Ask.h"
 #include "../Source/win/Clear.h"
 #include "../Source/win/ClearKick.h"
+#include "../Source/win/ClearPattern.h"
 #include "../Source/win/Editor.h"
 #include "../Source/win/Help.h"
 #include "../Source/win/MainMenu.h"
@@ -107,6 +108,85 @@ int settings(const juce::StringArray& a)
     }
     return 0;
 }
+// PATTERN: each of its states, as it was drawn
+using PS = clear::PatternScreen;
+PS& pat(Plain& q) { return static_cast<PS&>(q.w().screen(clear::Window::Pattern)); }
+// P1 as the drawings have it: a kick on every beat, snares, hats between, one clap; P2 and P3 after it, a chain of them
+void drawn(Plain& q)
+{
+    msg([&] { q.w().go(clear::Window::Pattern); });
+    q.wait(300.0);
+    msg([&] {
+        auto& s = q.w().steps();
+        for (int i = 0; i < 32; i += 4) { s.put(Steps::Kick, i, true); s.put(Steps::Hat, i + 2, true); if (i % 8 == 4) s.put(Steps::Snare, i, true); }
+        s.put(Steps::Clap, 28, true);
+        s.none(), s.take(Steps::Kick);
+    });
+    q.wait(300.0);
+    msg([&] { q.w().patterns().onto(0, 1); q.w().patterns().onto(0, 2); });
+    q.wait(300.0);
+    msg([&] { auto& p = q.w().patterns(); for (int i : { 0, 0, 1, 2 }) p.link(8, i); });
+    q.wait(300.0);
+}
+int patterns(const juce::StringArray& a)
+{
+    const bool big = juce::SystemStats::getEnvironmentVariable("BIG", "1") != "0";
+    Plain q(a, big ? 1600 : 1000, big ? 1000 : 650);
+    const auto only = juce::SystemStats::getEnvironmentVariable("ONLY", "");
+    auto frame = [&](int l, int st) { msg([&] { auto& s = q.w().steps(); s.none(); s.take(l); s.frame(l, l, st, st); s.cursor = st; }); q.wait(250.0); };
+    if (only != "panels") {
+        msg([&] { q.w().go(clear::Window::Pattern); });
+        q.wait(600.0);
+        q.picture("p-empty");
+        drawn(q);
+        q.picture("p-next");
+        frame(Steps::Snare, 4);
+        q.picture("p-snare5");
+        frame(Steps::Kick, 8);
+        msg([&] { pat(q).knob(StepKnob::Note)->set(15); });
+        q.picture("p-kick9");
+        frame(Steps::Hat, 2);
+        q.picture("p-hat3");
+        msg([&] { auto& s = q.w().steps(); s.none(); s.take(Steps::Break); });
+        q.picture("p-break");
+        frame(Steps::Break, 10);
+        q.picture("p-break11");
+        msg([&] { pat(q).knob(StepKnob::Slice)->set(5); pat(q).knob(StepKnob::Times)->set(1); });
+        q.wait(200.0);
+        q.picture("p-slice5");
+        msg([&] { auto& s = q.w().steps(); s.none(); s.take(Steps::Snare); s.length(1); });
+        q.picture("p-again");
+        msg([&] { pat(q).pick(true); });
+        q.picture("p-pick");
+        msg([&] { pat(q).pick(false); q.w().play(); });
+        q.wait(900.0);
+        q.picture("p-plays");
+        msg([&] { q.w().patterns().go(1); });
+        q.picture("p-waits");
+        q.wait(3500.0);
+        msg([&] { pat(q).drop(); });
+        q.picture("p-drop");
+    }
+    if (only != "states") {
+        if (only == "panels") drawn(q);
+        static const char* const T[] = { "lane", "sounds", "copy", "daw", "chains" };
+        msg([&] { auto& s = q.w().steps(); s.none(); s.take(Steps::Kick); });
+        for (int i = 0; i < 5; ++i) { msg([&] { pat(q).open(PS::This, i); }); q.wait(700.0); q.picture("t-" + juce::String(T[i])); }
+        for (int i = 0; i < 3; ++i) { msg([&] { pat(q).open(PS::This, PS::Sounds, i); }); q.wait(1800.0); q.picture("l-" + juce::String(i)); }
+        msg([&] { pat(q).open(PS::More); });
+        q.picture("t-more");
+        msg([&] { auto& s = q.w().steps(); s.none(); s.take(Steps::Break); pat(q).open(PS::This, PS::Lane); });
+        q.picture("t-break");
+        frame(Steps::Break, 4);
+        msg([&] { pat(q).open(PS::Slice); });
+        q.wait(600.0);
+        q.picture("t-slice");
+        msg([&] { pat(q).open(PS::Nothing); pat(q).look(16, 16); });
+        q.picture("p-16");
+    }
+    return 0;
+}
 wins::Test a1("clear", pictures);
+wins::Test a3("clearpat", patterns);
 wins::Test a2("clearset", settings);
 } // namespace

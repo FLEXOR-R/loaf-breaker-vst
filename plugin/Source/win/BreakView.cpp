@@ -383,8 +383,8 @@ float LaneWave::xOf(double s) const { return (float) std::round(s * (double) get
 void LaneWave::plain(juce::Colour one, std::function<float(double, bool)> at)
 {
     atX = std::move(at);
-    if (only != one) only = one;
-    setInterceptsMouseClicks(false, false);
+    only = one;
+    setOpaque(false);                    // (what is behind it stays in sight)
     ++rev;
     repaint();
 }
@@ -424,7 +424,7 @@ void LaneWave::paint(juce::Graphics& g)
 {
     painted(*this);
     if (looks != wave::stamp()) looks = wave::stamp(), ++rev;
-    still.draw(g, getLocalBounds(), rev, [this](juce::Graphics& q) { if (lane == Kick) kicks(q); else pieces(q); }, true);
+    still.draw(g, getLocalBounds(), rev, [this](juce::Graphics& q) { if (lane == Kick) kicks(q); else pieces(q); }, only.isTransparent());
 }
 void LaneWave::kicks(juce::Graphics& g)
 {
