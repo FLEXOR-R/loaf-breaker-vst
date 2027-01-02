@@ -105,7 +105,7 @@ struct Hands
         msg([&] {
             user = kept(), skin = ui::curIndex(), zoomed = zoom::get();
             home.createDirectory(), Fm1Desk::homeAt = home;
-            kept().setValue("oneBefore", false), kept().setValue("helloSeen", true), kept().setValue("importAsked", true), kept().setValue("oneW", 1200), kept().setValue("oneH", 750);
+            kept().setValue("oneBefore", false), kept().setValue("oneClear", false), kept().setValue("helloSeen", true), kept().setValue("importAsked", true), kept().setValue("oneW", 1200), kept().setValue("oneH", 750);
             zoom::set(0);
             Carry::out = [this](const juce::StringArray& f, juce::Component&) { taken += f.size(); return true; };
             if (has("daw")) r.p.setPlayHead(&daw);
@@ -489,7 +489,7 @@ int leftovers(const juce::StringArray&)
             r.run(500.0);
             check(! h.playing(), juce::String(before ? "the window of before" : "a chain") + ": PLAY stayed down when the window was shut");
             h.still();
-            kept().setValue("oneBefore", false);
+            kept().setValue("oneBefore", false), kept().setValue("oneClear", false);
             h.open(), r.run(400.0);
         }
     }
@@ -539,7 +539,7 @@ int leftovers(const juce::StringArray&)
             else r.run(900.0);
             r.up(), r.run(50.0);
             if (p.handsOn != 0) bad.add(juce::String(i) + ": " + juce::String(p.handsOn.load())), p.handsOn = 0;
-            if (h.e == nullptr) { kept().setValue("oneBefore", false); h.open(), r.run(300.0); } else msg([&] { h.e->before(false); }), r.run(100.0);
+            if (h.e == nullptr) { kept().setValue("oneBefore", false), kept().setValue("oneClear", false); h.open(), r.run(300.0); } else msg([&] { h.e->before(false); }), r.run(100.0);
         }
         check(bad.isEmpty(), "the window of before: hands left, or missing: " + bad.joinIntoString(", "));
     }

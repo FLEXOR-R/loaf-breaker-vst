@@ -180,7 +180,7 @@ struct Tour                              // the plugin's own editor, its Documen
     {
         msg([&] {
             home.createDirectory(), Fm1Desk::homeAt = home;
-            kept().setValue("oneBefore", false), kept().setValue("helloSeen", ! first), kept().setValue("importAsked", ! first), kept().setValue("oneW", 1200), kept().setValue("oneH", 750);
+            kept().setValue("oneBefore", false), kept().setValue("oneClear", false), kept().setValue("helloSeen", ! first), kept().setValue("importAsked", ! first), kept().setValue("oneW", 1200), kept().setValue("oneH", 750);
             zoom::set(0);
             e.reset(dynamic_cast<win::Editor*>(r.p.createEditor())); e->addToDesktop(ALONE); e->setTopLeftPosition(0, 0); e->setVisible(true);
         });

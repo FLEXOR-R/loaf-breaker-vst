@@ -32,7 +32,7 @@ struct Open                              // the plugin's own window, as a DAW op
     {
         msg([&] {
             auto& s = *ui::settings().getUserSettings();
-            s.setValue("oneBefore", false), s.setValue("helloSeen", true), s.setValue("oneW", 1200), s.setValue("oneH", 750);
+            s.setValue("oneBefore", false), s.setValue("oneClear", false), s.setValue("helloSeen", true), s.setValue("oneW", 1200), s.setValue("oneH", 750);
             e.reset(dynamic_cast<win::Editor*>(r.p.createEditor()));
             e->addToDesktop(0), e->setTopLeftPosition(0, 0), e->setVisible(true);
         });

@@ -25,7 +25,15 @@ public:
     void zoom(float times);              // 1: as it opens; more: closer
     float zoom() const { return z; }
     void inMs(bool);                     // the ruler in ms, or in steps and beats
-    void stretch(bool on) { rulerOn = on; resized(); }
+    void stretch(bool on) { rulerOn = on; if (still_.on) { const auto q = still_; still_ = {}; calm(q); } else resized(); }
+    // (2 Jan 2027, the clear window) the kick alone, large: no grid, no line, no button; the handles asked for, each a large dot with its name
+    enum Spot : uint32_t { Hit = 1, Punch = 2, Drop = 4, Time = 8, Sub = 16, Tail = 32, Split = 64, End = 128, Grit = 256, Cross = 512 };
+    struct Calm { bool on = false; uint32_t spots = 0; float em = 18.0f, inset = 12.0f; bool dim = false; bool operator==(const Calm&) const = default; };
+    void calm(const Calm&);
+    const Calm& calm() const { return still_; }
+    bool nextShown() const { return showNext; }
+    bool ruled() const { return rulerOn; }
+    bool isInMs() const { return isMs; }
 
     double nextMs() const { return gap; }            // from a kick to the one that cuts it
     float xAt(double ms) const { return x0 + (float) (ms - from) * px; }
@@ -43,7 +51,7 @@ public:
 protected:
     void click(const juce::MouseEvent&) override;
     void pull(const juce::MouseEvent&) override;
-    bool pulls() const override { return onRuler; }
+    bool pulls() const override { return onRuler || slides(); }
     juce::String said() override { return "THE KICK, AS HEARD"; }
 private:
     void told(const XModel::Moved&);
@@ -58,7 +66,8 @@ private:
     Fall pitch();
     float yPitch(double semi) const;
     double whole() const;                // its last ms
-    static constexpr float x0 = 14.0f, TOP = 20.0f, FOOT = 18.0f, SHAPE = 1.6f;   // (SHAPE: a layer's fall as it is drawn, flatter than the layer's own: the drive holds it up)
+    float x0 = 14.0f, TOP = 20.0f, FOOT = 18.0f;   // (its margins)
+    static constexpr float SHAPE = 1.6f;   // (SHAPE: a layer's fall as it is drawn, flatter than the layer's own: the drive holds it up)
     float cy() const { return TOP + ((float) getHeight() - TOP - FOOT) * 0.5f; }
     float amp() const { return juce::jmax(4.0f, ((float) getHeight() - TOP - FOOT) * 0.5f - 2.0f); }
     float ground() const { return (float) getHeight() - FOOT; }
@@ -74,6 +83,12 @@ private:
     bool cut = false, showNext = true, isMs = false, holdBefore = false, onRuler = false, rulerOn = true;
     int slot = -1;
     uint32_t looks = 0;
+    Calm still_;
+    bool other = true;                   // another kick's attack is on
+    void tags();                         // the dots' names, each where it covers nothing
+    bool wants(uint32_t spot) const { return ! still_.on || (still_.spots & spot) != 0; }
+    bool slides() const { return still_.on && ! onRuler && z > 1.01f; }   // (closer, and calm: a pull moves along it)
+    float edge() const { return still_.on ? (float) getWidth() - x0 : (float) getWidth(); }
 };
 
 // ---- the break in hand: its two bars, its slices (28 Dec 2026) ----
@@ -187,11 +202,15 @@ public:
     void named(bool);                                // the pieces' names under them (the lane in hand)
     void hold(int fromStep, int toStep);             // the piece in hand, its white edge (-1: none)
     float xOf(double step) const;                    // where a 16th begins
+    // (2 Jan 2027, the clear window) the break's wave alone, in one colour, over what is behind it; at: a 16th's place, when they have gaps between
+    void plain(juce::Colour, std::function<float(double step, bool end)> at = {});
     int drawn() const { return still.made(); }
     void paint(juce::Graphics&) override;
 private:
     void told(const XModel::Moved&);
     void kicks(juce::Graphics&);
+    juce::Colour only;
+    std::function<float(double, bool)> atX;
     void pieces(juce::Graphics&);
     Ctx& c;
     Lane lane;
@@ -253,6 +272,7 @@ public:
     explicit Thumb(Ctx&);
     void kick(int memory);               // KICK 0..19 (-1: the one in hand)
     void drum(int d);                    // 1 SNARE, 2 HAT, 3 CLAP
+    void word(int knob, int i);          // (2 Jan 2027) the one in hand with its BASE (0) or its DIRT (1) at the i-th of the list
     void kick(std::shared_ptr<const juce::MemoryBlock>);   // one of the library's (lb_kick_read's bytes)
     void brk(const juce::String& name);  // a break of the bank
     void slice(int s);                   // of the break in hand

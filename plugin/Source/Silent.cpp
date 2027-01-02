@@ -571,6 +571,18 @@ static void alone(Core& c, int slot, int part, std::vector<uint8_t>& blob)
     c.kickPut(-1, whole.data());
 }
 
+// .. with another BASE or another DIRT (2 Jan 2027, the clear window's tiles): turned there in the silent core, read, and the kick put back as it was
+static void worded(Core& c, int slot, int word, std::vector<uint8_t>& blob)
+{
+    const auto whole = blob;
+    const int k = word >= 32 ? 1 : 0, i = word & 31;
+    auto l = std::make_unique<lb_xlist_t>();
+    if (c.xList == nullptr || c.xPick == nullptr || ! c.xList({ 1, 65, 0, 0 }, k, l.get()) || i >= l->o.n) return;
+    c.xPick({ 1, 65, 0, 0 }, k, l->o.v[i], nullptr);
+    if (c.kickRead(nullptr, 0, slot, blob.data()) == 0) blob = whole;
+    c.kickPut(-1, whole.data());
+}
+
 static void measure(LoafBreakerProcessor::Pic& p)   // its peak and its length
 {
     for (int i = 0; i < p.n; ++i) p.peak = juce::jmax(p.peak, -p.c[(size_t) i * 5], p.c[(size_t) i * 5 + 1]);
@@ -662,6 +674,7 @@ bool LoafBreakerProcessor::drawPictures(Core& c, uint32_t cmds)
             if (q.of != PicAsk::Drum) {
                 if (q.of == PicAsk::Block ? q.block != nullptr : c.kickRead(nullptr, 0, slot, v.blob.data()) != 0) {
                     if (q.of == PicAsk::InHand && q.part > 0 && q.part <= 4) alone(c, slot, q.part, v.blob);
+                    if (q.of == PicAsk::InHand && q.part >= PicAsk::WORDED) worded(c, slot, q.part - PicAsk::WORDED, v.blob);
                     c.kickRender(q.of == PicAsk::Block ? static_cast<const uint8_t*>(q.block->getData()) : v.blob.data(), v.lr.data(), (uint32_t) f);
                     p = soundPicture(v.lr.data(), f, q.ms, q.n);
                 }

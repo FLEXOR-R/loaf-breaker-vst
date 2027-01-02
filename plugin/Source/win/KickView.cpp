@@ -221,10 +221,12 @@ void KickView::told(const XModel::Moved& m)
         if (n) { ++rev; again = again || ! showNext; repaint(); }
     }
     const bool st = c.x.val(kick(79), 0) != "OFF" && c.x.val(kick(79), 0).isNotEmpty(), sp = c.x.state(kick(76), 1) < 3 && XModel::read(c.x.val(kick(76), 1)).ok;
-    if (cross->isVisible() != st) cross->setVisible(st), hit->setVisible(! st), again = true;
-    if (split->isVisible() != sp) split->setVisible(sp), again = true;
+    if (other != st) other = st, again = true;
+    if (const bool v = st && wants(Cross); cross->isVisible() != v) cross->setVisible(v), again = true;
+    if (const bool v = ! st && wants(Hit); hit->isVisible() != v) hit->setVisible(v), again = true;
+    if (const bool v = sp && wants(Split); split->isVisible() != v) split->setVisible(v), again = true;
     if (again) lay();
-    else if (m.settings || m.all) { for (auto* h : { grit, punch, hit, sub, tail, drop, time, split, cross, end }) h->place(); }
+    else if (m.settings || m.all) { for (auto* h : { grit, punch, hit, sub, tail, drop, time, split, cross, end }) h->place(); tags(); }
     repaint();
 }
 void KickView::ask()
@@ -245,14 +247,15 @@ void KickView::lay()
     if (getWidth() < 40 || getHeight() < 20) return;
     const float w = (float) getWidth();
     const double span = showNext ? gap : juce::jmax(whole(), gap) * 1.02;
-    px = (float) ((showNext ? 0.76 * (double) w : (double) w - x0 - 8.0) / span) * z;
+    px = (float) ((still_.on ? (showNext ? 0.86 : 1.0) * (double) (w - 2.0f * x0) : showNext ? 0.76 * (double) w : (double) w - x0 - 8.0) / span) * z;
     // (never past the longest picture there is: 4 s)
     from = juce::jlimit(0.0, juce::jmax(0.0, 4000.0 - (double) (w - x0) / px), from);
     ask();
     for (auto* h : { grit, punch, hit, sub, tail, drop, time, split, cross, end }) {
-        if (h->foot >= 0 || h == end || h == cross) h->stem = 2, h->foot = getHeight() - 2;
+        if (still_.on) h->stem = h->foot = -1; else if (h->foot >= 0 || h == end || h == cross) h->stem = 2, h->foot = getHeight() - 2;
         h->place();
     }
+    tags();
     ++rev;
     repaint();
 }
@@ -260,6 +263,7 @@ void KickView::resized()
 {
     const bool room = getWidth() >= 560 && rulerOn;
     int x = getWidth() - 4;
+    if (still_.on) for (auto* b : { bPlus, bMinus, bParts, bNext }) b->setVisible(false); else
     for (auto* b : { bPlus, bMinus, bParts, bNext }) {
         const int w = b == bPlus || b == bMinus ? 20 : b->wantedWidth() - 4;
         b->setBounds(x - w, getHeight() - 18, w, 17);
@@ -281,6 +285,53 @@ void KickView::zoom(float t)
     from = from > 0.0 || z > 2.0f ? juce::jmax(0.0, mid - (double) (at - x0) / px) : 0.0;
     lay();
 }
+void KickView::calm(const Calm& q)
+{
+    if (still_ == q) return;
+    still_ = q;
+    x0 = q.on ? q.inset : 14.0f, TOP = q.on ? q.inset * 0.7f : 20.0f, FOOT = ! q.on ? 18.0f : rulerOn ? juce::jmax(18.0f, q.inset) : q.inset * 0.7f;
+    const auto sp = XModel::read(c.x.val(kick(76), 1)).ok && c.x.state(kick(76), 1) < 3;
+    const std::pair<Handle*, std::pair<uint32_t, const char*>> all[] = { { hit, { Hit, "HIT" } }, { punch, { Punch, "PUNCH" } }, { drop, { Drop, "PITCH DROP" } }, { time, { Time, "TIME" } }, { sub, { Sub, "SUB" } },
+        { tail, { Tail, "TAIL" } }, { split, { Split, "" } }, { end, { End, "END" } }, { grit, { Grit, "GRIT" } }, { cross, { Cross, "CROSS" } } };
+    for (auto& [h, w] : all) {
+        h->colour = q.on ? Role::kick : h == hit ? Role::hit : h == punch ? Role::punch : h == sub ? Role::sub : h == tail || h == split ? Role::tail : h == grit ? Role::grit : Role::ink;
+        h->spot.em = q.on ? q.em : 0.0f, h->spot.tag = w.second;
+        h->setVisible(wants(w.first) && (h != split || sp) && (h != cross || other) && (h != hit || ! other));
+    }
+    resized();
+    ++rev;
+    repaint();
+}
+// each name beside its dot, at the right, at the left, over or under it: the first place where it covers neither a dot nor another name
+void KickView::tags()
+{
+    if (! still_.on) return;
+    std::vector<juce::Rectangle<float>> taken;
+    const auto in = getLocalBounds().toFloat().reduced(3.0f);
+    Handle* const all[] = { hit, drop, punch, cross, grit, sub, time, split, tail, end };
+    for (auto* h : all) if (h->isVisible() && h->where) taken.push_back(juce::Rectangle<float>(24.0f, 24.0f).withCentre(h->where()));
+    for (auto* h : all) {
+        if (! h->isVisible() || ! h->where) continue;
+        if (h == split) h->spot.tag = c.x.name(kick(76), 1);
+        const auto p = h->where();
+        const float em = still_.em, w = width(h->spot.tag, em, Bold) + em * 0.9f, t = em * 1.35f;
+        const juce::Rectangle<float> at[] = { { 20.0f, -t * 0.5f, w, t }, { -20.0f - w, -t * 0.5f, w, t }, { -w * 0.5f, 18.0f, w, t }, { -w * 0.5f, -18.0f - t, w, t }, { 16.0f, 14.0f, w, t }, { 16.0f, -14.0f - t, w, t },
+                                              { -16.0f - w, 14.0f, w, t }, { -16.0f - w, -14.0f - t, w, t } };
+        juce::Rectangle<float> best;
+        float least = 1.0e9f;
+        for (int k = h == tail || h == end ? 1 : 0, i = 0; i < 8; ++i) {   // (the last ones at their left first: the next kick is at their right)
+            const auto& q = at[i < 2 ? (i ^ k) : i];
+            const auto r = q.translated(p.x, p.y);
+            float bad = (float) i * 0.01f;
+            if (! in.contains(r)) bad += 1000.0f;
+            for (auto& o : taken) if (const auto x = o.getIntersection(r); ! x.isEmpty() && ! (o.getCentre().getDistanceFrom(p) < 0.5f)) bad += 1.0f + x.getWidth() * x.getHeight();
+            if (bad < least) least = bad, best = q;
+        }
+        taken.push_back(best.translated(p.x, p.y));
+        if (h->spot.at != best) h->spot.at = best;
+        h->place();
+    }
+}
 void KickView::inMs(bool b) { if (isMs == b) return; isMs = b; ++rev; repaint(); }
 
 // ---- a hand on it ----
@@ -294,6 +345,12 @@ void KickView::mouseDown(const juce::MouseEvent& e)
 void KickView::click(const juce::MouseEvent&) { if (onRuler) inMs(! isMs); else c.proc.hear(0); }
 void KickView::pull(const juce::MouseEvent& e)
 {
+    if (slides()) {                      // (handMs: the time that was taken, under the hand still)
+        const double seen = (double) (edge() - x0) / px, all = showNext ? gap * 1.32 : juce::jmax(whole(), gap) * 1.02;
+        from = juce::jlimit(0.0, juce::jmax(0.0, all - seen), handMs - (double) (e.position.x - x0) / px);
+        lay();
+        return;
+    }
     if (! onRuler) return;
     // (the time that was taken stays under the hand)
     const float one = px / z, want = juce::jmax(4.0f, e.position.x - x0) / (float) (handMs - from);
@@ -317,6 +374,7 @@ void KickView::paint(juce::Graphics& g)
     painted(*this);
     if (looks != wave::stamp()) looks = wave::stamp(), ++rev;
     still.draw(g, getLocalBounds(), rev, [this](juce::Graphics& q) { waves(q); }, true);
+    if (still_.on) return;
     lines(g);
     labels(g);
 }
@@ -327,9 +385,11 @@ void KickView::waves(juce::Graphics& g)
     // the grid: a step each
     const double stepPx = step * px, every = stepPx * 4.0 < 70.0 ? step * 4.0 : stepPx > 460.0 ? step * 0.5 : step;
     g.setColour(mix(col(Role::well), col(Role::ink), 0.09f));
-    for (double t = std::ceil(from / every) * every; xAt(t) < w; t += every) g.fillRect(std::round(xAt(t)), top - 4.0f, 1.0f, h - top + 4.0f);
-    g.setColour(mix(col(Role::well), col(Role::ink), 0.15f));
-    g.fillRect(0.0f, std::round(cy()), w, 1.0f);
+    if (! still_.on) {
+        for (double t = std::ceil(from / every) * every; xAt(t) < w; t += every) g.fillRect(std::round(xAt(t)), top - 4.0f, 1.0f, h - top + 4.0f);
+        g.setColour(mix(col(Role::well), col(Role::ink), 0.15f));
+        g.fillRect(0.0f, std::round(cy()), w, 1.0f);
+    }
     const auto p = holdBefore && kept != nullptr ? kept : pic;
     const float xn = xAt(gap);
     if (p != nullptr) {
@@ -367,12 +427,12 @@ void KickView::waves(juce::Graphics& g)
         wave::Canvas cv(g, r);
         const double last = showNext ? gap : 1.0e9;
         auto part = [&](float a, float b, double at, const wave::Ink& k) {   // (the sound's 0 at `at`)
-            a = juce::jmax(0.0f, a), b = juce::jmin(w, b);
+            a = juce::jmax(still_.on ? x0 : 0.0f, a), b = juce::jmin(edge(), b);
             if (b <= a) return;
             t0 = msAt(a) - at;
             cv.wave(r.withX(a).withRight(b), p->c.data(), p->n, (msAt(a) - at + late) * per, (msAt(b) - at + late) * per, st, k);
         };
-        const bool seam = cross->isVisible() && ! holdBefore && ! pt;
+        const bool seam = other && ! holdBefore && ! pt;
         if (seam) {
             auto k = ink;
             k.flat = col(Role::hit), k.body = 0.4f;
@@ -381,7 +441,7 @@ void KickView::waves(juce::Graphics& g)
         part(seam ? xAt(ms(79, 1, 10.0)) : xAt(0.0), (float) juce::jmin((double) w, (double) xAt(last)), 0.0, ink);
         if (showNext) {
             auto k = ink;
-            k.alpha = 0.5f;
+            k.alpha = still_.on ? 0.35f : 0.5f;
             for (int i = 1; i < 12 && xAt(gap * i) < w; ++i) part(xAt(gap * i), xAt(gap * (i + 1)), gap * i, k);
         }
     } else text(g, "THE KICK IS BEING DRAWN", { x0, cy() - 20.0f, 220.0f, 18.0f }, 13.0f, Medium, Role::dim);
@@ -430,7 +490,8 @@ void KickView::waves(juce::Graphics& g)
         if (showNext) word(gap, nx, Semi, Role::mid);
     }
     // where the next one cuts it
-    if (xn > 0.0f && xn < w) { g.setColour(col(Role::ink)); dots(g, std::round(xn) - 1.0f, 2.0f, h); }
+    if (xn > 0.0f && xn < w) { g.setColour(col(Role::ink)); if (! still_.on) dots(g, std::round(xn) - 1.0f, 2.0f, h); else for (float y = x0; y < h - x0; y += 10.0f) g.fillRect(std::round(xn) - 1.0f, y, 2.0f, 5.0f); }
+    if (still_.on && still_.dim) { g.setColour(col(Role::well).withAlpha(0.5f)); g.fillRect(0.0f, 0.0f, w, h); }
 }
 void KickView::lines(juce::Graphics& g)
 {

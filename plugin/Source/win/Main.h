@@ -30,6 +30,7 @@ public:
     {
         std::function<void()> zoomed;                // the zoom is another
         std::function<void()> before;                // THE WINDOW OF BEFORE
+        std::function<void()> clear;                 // (2 Jan 2027) THE CLEAR WINDOW
         std::function<void(bool)> screen;            // the whole screen, or as it was
         std::function<bool()> whole;
     } outside;
@@ -51,6 +52,7 @@ public:
     Ctx& ctx() { return c; }
     const Zones& zones() const { return z; }
     TopBar& bar() { return *top; }
+    juce::Component& sign();                         // (where MENU's own questions hang)
     Shelf& shelf() { return *list; }
     Grid& grid() { return *lanes; }
     Patterns& patterns() { return *pats; }

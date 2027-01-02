@@ -198,6 +198,7 @@ void Thumb::set(What w, Pics::PicAsk a, const juce::String& n, int i)
     repaint();
 }
 void Thumb::kick(int k) { set(Sound, { .of = k < 0 ? Pics::PicAsk::InHand : Pics::PicAsk::Memory, .i = juce::jmax(0, k), .ms = 500, .n = 240 }, {}, k); }
+void Thumb::word(int k, int i) { set(Sound, { .of = Pics::PicAsk::InHand, .ms = 360, .n = 200, .part = (uint8_t) (Pics::PicAsk::WORDED + 32 * (k & 1) + (i & 31)) }, {}, -3); }
 void Thumb::drum(int k) { set(Sound, { .of = Pics::PicAsk::Drum, .i = juce::jlimit(1, 3, k), .ms = 300, .n = 240 }, {}, k); }
 void Thumb::kick(std::shared_ptr<const juce::MemoryBlock> b) { if (b == nullptr) nothing(); else set(Sound, { .of = Pics::PicAsk::Block, .ms = 500, .n = 240, .block = std::move(b) }, {}, -2); }
 void Thumb::brk(const juce::String& n) { set(Bank, {}, n, 0); }

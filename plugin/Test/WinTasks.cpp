@@ -33,7 +33,7 @@ struct Window                            // the plugin's own editor, as a DAW op
     {
         msg([&] {
             home.createDirectory(), Fm1Desk::homeAt = home;
-            kept().setValue("oneBefore", false), kept().setValue("helloSeen", ! first), kept().setValue("importAsked", ! first), kept().setValue("oneW", w), kept().setValue("oneH", h);
+            kept().setValue("oneBefore", false), kept().setValue("oneClear", false), kept().setValue("helloSeen", ! first), kept().setValue("importAsked", ! first), kept().setValue("oneW", w), kept().setValue("oneH", h);
             zoom::set(0);
             e.reset(dynamic_cast<win::Editor*>(r.p.createEditor())); e->addToDesktop(0); e->setTopLeftPosition(0, 0); e->setVisible(true);
         });

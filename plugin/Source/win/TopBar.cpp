@@ -85,6 +85,7 @@ struct TempoValue : Value
     void step(int n) override { set(index() + n); }
     int nearest(const juce::String& t) override { const double b = t.retainCharacters("0123456789.,").replaceCharacter(',', '.').getDoubleValue(); return b >= 20.0 && b <= 999.0 ? juce::jlimit(0, 260, juce::roundToInt(b) - 40) : -1; }
 };
+ValueRef tempoValue(Ctx& c) { return std::make_shared<TempoValue>(c); }
 class TopBar::Tempo : public Control
 {
 public:

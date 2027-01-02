@@ -167,7 +167,9 @@ public:
         enum Of : uint8_t { InHand, Drum, Memory, Block } of = InHand;   // the kick in hand as it is heard; i 1..3 SN HH CP; a kick's memory i 0..19; `block`
         int i = 0, ms = 400, n = 200;    // how long, in how many columns
         std::shared_ptr<const juce::MemoryBlock> block;   // (Block: a kick as lb_kick_read gives it: the browser's)
-        uint8_t part = 0;                // (InHand) 0 the whole kick; one of its layers as it is heard alone, through the same drive: 1 HIT (its TOK with it), 2 PUNCH, 3 SUB, 4 GRIT
+        uint8_t part = 0;                // (InHand) 0 the whole kick; one of its layers as it is heard alone, through the same drive: 1 HIT (its TOK with it), 2 PUNCH, 3 SUB, 4 GRIT;
+                                         // (2 Jan 2027) from WORDED on: the kick as it would be with BASE (WORDED + i) or DIRT (WORDED + 32 + i) at the i-th of its list
+        static constexpr int WORDED = 16;
         uint64_t key() const;
     };
     struct Pic {

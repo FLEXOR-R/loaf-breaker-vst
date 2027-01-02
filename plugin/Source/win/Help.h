@@ -29,6 +29,7 @@ public:
     static bool isOn();
     void nameWidth(int w) { if (nw != w) { nw = w; repaint(); } }   // the names stand under the list, the sentences under the picture
     static int wantedHeight(bool tall) { return tall ? 26 : 24; }
+    void letters(float em) { if (big != em) { big = em; repaint(); } }   // (2 Jan 2027, the clear window: larger ones; 0: as ever)
     const Help& now() const { return h; }                // (for tests)
     juce::String message() const { return msg; }
     void paint(juce::Graphics&) override;
@@ -40,6 +41,7 @@ private:
     Tone tone = Tone::Said;
     double msgAt = 0.0;
     int nw = 252;
+    float big = 0.0f;
     std::unique_ptr<Tick> tick;
 };
 } // namespace win

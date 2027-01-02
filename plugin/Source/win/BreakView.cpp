@@ -380,6 +380,14 @@ LaneWave::LaneWave(Ctx& cc, Lane l) : c(cc), lane(l), view(cc.x, [this](const XM
     view.show({}, Pics::PcModel | Pics::PcSeq | (l == Break ? Pics::PcLook | Pics::PcWave | Pics::PcView << 3 | Pics::PcView << 4 : 0u));
 }
 float LaneWave::xOf(double s) const { return (float) std::round(s * (double) getWidth() / (16.0 * nBars)); }
+void LaneWave::plain(juce::Colour one, std::function<float(double, bool)> at)
+{
+    atX = std::move(at);
+    if (only != one) only = one;
+    setInterceptsMouseClicks(false, false);
+    ++rev;
+    repaint();
+}
 void LaneWave::named(bool b) { if (names == b) return; names = b; ++rev; repaint(); }
 void LaneWave::hold(int a, int b) { if (h0 == a && h1 == b) return; h0 = a, h1 = b; ++rev; repaint(); }
 void LaneWave::told(const XModel::Moved& m)
@@ -466,7 +474,8 @@ void LaneWave::pieces(juce::Graphics& g)
 {
     const auto well = col(Role::well), ink = col(Role::ink);
     const float h = (float) getHeight(), w = (float) getWidth(), sw = w / (16.0f * (float) nBars);
-    g.fillAll(well);
+    const bool bare = ! only.isTransparent();
+    if (! bare) g.fillAll(well);
     const int n = (int) pics.cuts.size() - 1;
     const auto& L = c.x.look;
     const auto& q = c.x.seq;
@@ -481,12 +490,13 @@ void LaneWave::pieces(juce::Graphics& g)
         const auto* k = q.brk[s];
         v.push_back({ s, s + 1, t.slice == -2 ? juce::jmin(n - 1, s * n / 32) : (int) t.slice, juce::jmax(1, (int) t.reps), t.rev != 0, t.b != 0, t.who != 0 || k[0] != 1 || (k[2] & 7) != 0, t.stop != 0, t.roll });
     }
-    const float top = h > 34.0f ? 14.0f : 0.0f, foot = names && h > 34.0f ? 16.0f : 3.0f;
+    const float top = bare ? 0.0f : h > 34.0f ? 14.0f : 0.0f, foot = bare ? 0.0f : names && h > 34.0f ? 16.0f : 3.0f;
     const juce::Rectangle<float> r(0.0f, top, w, h - top - foot);
+    auto X = [&](double step, bool end) { return bare && atX ? atX(step, end) : xOf(step); };
     const int st = wave::style(wave::Breaks, c.x.m.wstyle);
     const int loops = juce::jmax(1, nBars / 2);
     auto role = [&](int s) { return s < 0 ? Role::N : roleOf(s < rl.nsl ? rl.role[s] : 8); };
-    for (int lp = 0; lp < loops; ++lp)
+    for (int lp = 0; lp < loops && ! bare; ++lp)
         for (auto& p : v) {
             const float x0 = xOf(lp * 32 + p.a), x1 = xOf(lp * 32 + p.e);
             g.setColour(mix(well, ink, p.own ? 0.17f : (p.a / 2) % 2 ? 0.015f : 0.035f));
@@ -498,9 +508,10 @@ void LaneWave::pieces(juce::Graphics& g)
             for (auto& p : v) {
                 if (p.slice < 0 || p.slice >= n) continue;
                 const auto& cols = p.b && pics.b != nullptr ? *pics.b : *pics.a;
-                const float x0 = xOf(lp * 32 + p.a), x1 = xOf(lp * 32 + p.e);
+                const float x0 = X(lp * 32 + p.a, false), x1 = X(lp * 32 + p.e, true);
                 wave::Ink k;
-                k.solid = false, k.alpha = lp > 0 ? 0.5f : 1.0f, k.gain = p.b && pics.b != nullptr ? pics.gainB : pics.gainA;
+                k.flat = only;
+                k.solid = false, k.alpha = lp > 0 && ! bare ? 0.5f : 1.0f, k.gain = p.b && pics.b != nullptr ? pics.gainB : pics.gainA;
                 const double len = (double) (p.e - p.a) / 32.0 / p.reps, a = pics.cuts[(size_t) p.slice], b = juce::jmin(1.0, a + len);
                 for (int j = 0; j < p.reps; ++j) {
                     const float y0 = x0 + (x1 - x0) * (float) j / (float) p.reps, y1 = x0 + (x1 - x0) * (float) (j + 1) / (float) p.reps;
@@ -508,6 +519,7 @@ void LaneWave::pieces(juce::Graphics& g)
                 }
             }
     }
+    if (bare) return;
     for (int lp = 0; lp < loops; ++lp)
         for (auto& p : v) {
             const float x0 = xOf(lp * 32 + p.a), x1 = xOf(lp * 32 + p.e), a = lp > 0 ? 0.5f : 1.0f;

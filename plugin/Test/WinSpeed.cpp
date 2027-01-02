@@ -88,7 +88,7 @@ struct Open
     {
         msg([&] {
             auto& s = *ui::settings().getUserSettings();
-            s.setValue("oneBefore", false), s.setValue("helloSeen", true), s.setValue("oneW", w), s.setValue("oneH", h);
+            s.setValue("oneBefore", false), s.setValue("oneClear", false), s.setValue("helloSeen", true), s.setValue("oneW", w), s.setValue("oneH", h);
             zoom::set(0);
             const double t0 = ms();
             e.reset(dynamic_cast<win::Editor*>(r.p.createEditor()));

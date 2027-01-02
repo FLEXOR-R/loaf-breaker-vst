@@ -43,7 +43,7 @@ struct Whole                             // the plugin's own editor on the scree
     explicit Whole(const juce::StringArray& a, int w = 1200, int h = 750, const juce::MemoryBlock* project = nullptr) : r(a.isEmpty() ? juce::File() : juce::File(a[0]), project)
     {
         msg([&] {
-            kept().setValue("oneBefore", false), kept().setValue("helloSeen", true), kept().setValue("oneW", w), kept().setValue("oneH", h);
+            kept().setValue("oneBefore", false), kept().setValue("oneClear", false), kept().setValue("helloSeen", true), kept().setValue("oneW", w), kept().setValue("oneH", h);
             zoom::set(0);
         });
         open();

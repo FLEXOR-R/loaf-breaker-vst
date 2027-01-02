@@ -795,6 +795,13 @@ void Handle::place()
     if (! where || getParentComponent() == nullptr) return;
     const auto p = where();
     auto r = juce::Rectangle<float>(p.x, p.y, 0.0f, 0.0f).expanded(shape == Bar ? 11.0f : 12.0f, shape == Bar ? 22.0f : 12.0f);
+    if (spot.em > 0.0f) {                // (the clear window's)
+        r = juce::Rectangle<float>(p.x, p.y, 0.0f, 0.0f).expanded(16.0f).getUnion(spot.at.translated(p.x, p.y));
+        if (pulled) r = r.getUnion(said_().translated(p.x, p.y));
+        setBounds(r.getSmallestIntegerContainer());
+        repaint();
+        return;
+    }
     if (stem >= 0) r = r.withTop(juce::jmin(r.getY(), (float) stem));
     if (foot >= 0) r = r.withBottom(juce::jmax(r.getBottom(), (float) foot));
     if (pulled) {                        // (its box of words beside it, inside the picture)
@@ -804,9 +811,20 @@ void Handle::place()
     setBounds(r.getSmallestIntegerContainer());
     repaint();
 }
+// (the words of the value under a hand, where the name was; on its other side when the picture ends there)
+juce::Rectangle<float> Handle::said_() const
+{
+    const auto w = words.isNotEmpty() ? words : v->text();
+    const float ww = width(w, spot.em, Bold) + spot.em * 0.9f, h = spot.em * 1.35f;
+    const bool left = spot.at.getX() < 0.0f;
+    const float x = where ? where().x : 0.0f, all = (float) getParentWidth();
+    const bool l = left ? x - 20.0f - ww >= 0.0f : x + 20.0f + ww > all;
+    return { l ? -20.0f - ww : 20.0f, spot.at.isEmpty() ? -h * 0.5f : spot.at.getCentreY() - h * 0.5f, ww, h };
+}
 bool Handle::hitTest(int x, int y)
 {
     const auto m = middle();
+    if (spot.em > 0.0f) return juce::Point<float>((float) x, (float) y).getDistanceFrom(m) <= 15.0f || spot.at.translated(m.x, m.y).contains((float) x, (float) y);
     const float dx = std::abs((float) x - m.x), dy = std::abs((float) y - m.y);
     return shape == Bar ? dx <= 9.0f && (dy <= 21.0f || (float) y >= m.y - (stem >= 0 ? 4000.0f : 21.0f)) && dx <= (dy <= 21.0f ? 9.0f : 5.0f) : dx * dx + dy * dy <= 121.0f;
 }
@@ -815,6 +833,20 @@ void Handle::paint(juce::Graphics& g)
     painted(*this);
     const auto m = middle();
     const auto c0 = col(colour == Role::ink ? Role::value : colour), k = juce::Colour(0xff0b0b0a);
+    if (spot.em > 0.0f) {
+        auto disc = [&](float r) { g.fillEllipse(m.x - r, m.y - r, 2.0f * r, 2.0f * r); };
+        const float more = over || down ? 1.5f : 0.0f;
+        g.setColour(c0); disc(14.0f + more);
+        g.setColour(k); disc(12.0f + more);
+        g.setColour(c0); disc(8.0f + more);
+        const auto b = (pulled ? said_() : spot.at).translated(m.x, m.y);
+        if (! b.isEmpty()) {
+            g.setColour(k); g.fillRoundedRectangle(b, 4.0f);
+            text(g, pulled ? words.isNotEmpty() ? words : v->text() : spot.tag, b, spot.em, Bold, juce::Colour(0xfff4efe4), juce::Justification::centred);
+        }
+        if (ringed()) ring(g, juce::Rectangle<float>(m.x, m.y, 0.0f, 0.0f).expanded(15.0f));
+        return;
+    }
     auto rod = [&](float y0, float y1) {
         const float w = shape == Bar ? 2.0f : 1.0f, x = shape == Bar ? std::round(m.x) - 1.0f : std::round(m.x);
         if (y1 - y0 < 1.0f) return;
@@ -1126,14 +1158,15 @@ Search::Search(Ctx& cc, const juce::String& h, std::function<void(juce::String)>
 Search::~Search() = default;
 void Search::lookAndFeelChanged()
 {
-    dress(*field, 15.0f, Semi);
+    dress(*field, em > 0.0f ? em : 15.0f, Semi);
     for (auto id : { juce::TextEditor::backgroundColourId, juce::TextEditor::outlineColourId, juce::TextEditor::focusedOutlineColourId }) field->setColour(id, juce::Colours::transparentBlack);
     field->setSelectAllWhenFocused(false);
 }
+void Search::letters(float e) { if (em == e) return; em = e; lookAndFeelChanged(); resized(); repaint(); }
 juce::String Search::text() const { return field->getText().trim(); }
 void Search::clear() { field->setText({}, true); field->grabKeyboardFocus(); }
 void Search::take() { field->grabKeyboardFocus(); field->selectAll(); }
-void Search::resized() { field->setBounds(getLocalBounds().withTrimmedLeft(24).withTrimmedRight(24).reduced(0, 1)); }
+void Search::resized() { const int q = em > 0.0f ? juce::roundToInt(em * 2.2f) : 24; field->setBounds(getLocalBounds().withTrimmedLeft(q).withTrimmedRight(24).reduced(0, em > 0.0f ? juce::jmax(1, (getHeight() - juce::roundToInt(em * 1.5f)) / 2) : 1)); }
 void Search::mouseUp(const juce::MouseEvent& e) { if (e.x > getWidth() - 24 && ! field->isEmpty()) clear(); else field->grabKeyboardFocus(); }
 void Search::paint(juce::Graphics& g)
 {
@@ -1141,8 +1174,8 @@ void Search::paint(juce::Graphics& g)
     const auto r = getLocalBounds().toFloat();
     const bool in = field->hasKeyboardFocus(true);
     box(g, r, Role::well, in ? Role::value : Role::line);
-    icon(g, Icon::search, iconIn(Icon::search, r.withWidth(26.0f)), col(in ? Role::ink : Role::dim));
-    if (field->isEmpty()) win::text(g, hint, r.withTrimmedLeft(29.0f), 14.0f, Medium, Role::dim);
+    icon(g, Icon::search, iconIn(Icon::search, r.withWidth(em > 0.0f ? em * 2.2f : 26.0f)), col(in ? Role::ink : Role::dim));
+    if (field->isEmpty()) win::text(g, hint, r.withTrimmedLeft(em > 0.0f ? em * 2.2f + 2.0f : 29.0f), em > 0.0f ? em : 14.0f, em > 0.0f ? Semi : Medium, Role::dim);
     else icon(g, Icon::close, iconIn(Icon::close, r.withLeft(r.getRight() - 24.0f)), col(Role::mid));
 }
 

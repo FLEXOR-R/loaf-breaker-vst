@@ -109,7 +109,7 @@ public:
     {
         setName("no engine");
         setOpaque(true);
-        report = &board.add<Button>("COPY WHAT TO SEND FLEXOR", [this] { juce::SystemClipboard::copyTextToClipboard(MainMenu::report(m)); m.say("COPIED: PASTE IT IN A MESSAGE", Tone::Good); });
+        report = &board.add<Button>("COPY WHAT TO SEND FLEXOR", [this] { juce::SystemClipboard::copyTextToClipboard(MainMenu::report(m.proc)); m.say("COPIED: PASTE IT IN A MESSAGE", Tone::Good); });
         report->help.sentence = "Which version, which DAW, which computer, and what went wrong.";
         site = &board.add<Button>("DOWNLOAD IT AGAIN", [] { juce::URL("https://flexor-r.github.io/loaf-breaker/").launchInDefaultBrowser(); });
         site->face.main = true;
@@ -371,6 +371,7 @@ void Main::ask(juce::Component& over, const juce::String& t, const juce::String&
 void Main::rename(juce::Component& over, const juce::String& now, std::function<void(juce::String)> f) { Ask::name(over, "ITS NAME", now, 24, std::move(f)); }
 juce::Component* Main::hello() { return first.get(); }
 void Main::menu() { MainMenu::open(*this); }
+juce::Component& Main::sign() { return *top; }
 
 void Main::changeListenerCallback(juce::ChangeBroadcaster*)
 {

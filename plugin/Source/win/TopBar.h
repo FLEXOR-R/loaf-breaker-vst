@@ -39,5 +39,6 @@ private:
 };
 // where its tempo comes from (the same three for the bar and for MENU)
 std::shared_ptr<Own> tempoFrom(Ctx&);
+ValueRef tempoValue(Ctx&);                           // the tempo itself, 40 to 300 (its index: from 40)
 void press(LoafBreakerProcessor&, int button);       // one of the FM-1's buttons, pressed and let go (LB_PLAY ..)
 } // namespace win

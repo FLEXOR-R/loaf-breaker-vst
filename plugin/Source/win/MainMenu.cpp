@@ -1,5 +1,6 @@
 // MainMenu.h says what this is
 #include "MainMenu.h"
+#include "Clear.h"
 #include "Help.h"
 #include "Sheets.h"
 #include "Shelf.h"
@@ -131,10 +132,10 @@ protected:
     }
 };
 
-juce::String MainMenu::report(Main& m)
+juce::String MainMenu::report(LoafBreakerProcessor& p)
 {
-    auto s = about::report(m.ctx().proc.wrapperType);
-    if (m.ctx().proc.coreError().isNotEmpty()) s << "\n" << m.ctx().proc.coreError();
+    auto s = about::report(p.wrapperType);
+    if (p.coreError().isNotEmpty()) s << "\n" << p.coreError();
     return s;
 }
 void MainMenu::about(Main& m)
@@ -147,7 +148,7 @@ void MainMenu::about(Main& m)
     for (auto& q : about::links()) { l.push_back({ q.text, q.link, Role::ink, 15.0f, Semi, gap }); gap = 0.0f; }
     auto w = std::make_unique<Words>(m, "ABOUT", std::move(l), m.getWidth() < 1160 ? 2 : 2);
     const auto q = juce::Component::SafePointer<Main>(&m);
-    w->top("COPY WHAT I HAVE", "Which version, which DAW, which computer: to paste in a message when something is wrong.", [q] { if (q != nullptr) { juce::SystemClipboard::copyTextToClipboard(report(*q)); q->say("COPIED: PASTE IT IN YOUR MESSAGE", Tone::Good); } });
+    w->top("COPY WHAT I HAVE", "Which version, which DAW, which computer: to paste in a message when something is wrong.", [q] { if (q != nullptr) { juce::SystemClipboard::copyTextToClipboard(report(q->ctx().proc)); q->say("COPIED: PASTE IT IN YOUR MESSAGE", Tone::Good); } });
     if (const auto f = about::licences(); f != juce::File()) w->top("ALL THE LICENCES", "Of everything that is inside, in full.", [f] { f.startAsProcess(); });
     w->top("WHAT'S NEW", "What changed in this version.", [q] { if (q != nullptr) juce::MessageManager::callAsync([q] { if (q != nullptr) news(*q); }); });
     m.page(std::move(w));
@@ -350,49 +351,53 @@ protected:
 void MainMenu::oldSaves(Main& m) { m.page(std::make_unique<OldPage>(m)); }
 
 // ---- the menu ----
-MenuAsk MainMenu::items(Main& m)
+// (what opens a page: in the window of one view itself; from the clear one, over there, until its own screens are built)
+static void there(Main& w, const char*, std::function<void(Main&)> f) { f(w); }
+static void there(clear::Window& w, const char* what, std::function<void(Main&)> f) { w.today(what, std::move(f)); }
+template <class W> MenuAsk MainMenu::all(W& m)
 {
-    const auto q = juce::Component::SafePointer<Main>(&m);
+    constexpr bool isClear = std::is_same_v<W, clear::Window>;
+    const auto q = juce::Component::SafePointer<W>(&m);
     auto& p = m.proc;
-    auto at = [q](std::function<void(Main&)> f) { return [q, f] { if (q != nullptr) f(*q); }; };
+    auto at = [q](std::function<void(W&)> f) { return [q, f] { if (q != nullptr) f(*q); }; };
     auto sub = [](const char* n, std::vector<Item> v, bool rule = false) { Item i; i.text = n, i.sub = std::move(v), i.rule = rule; return i; };
     const auto presets = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("LOAF BREAKER").getChildFile("Presets");
     MenuAsk a;
     a.least = 260;
     auto& v = a.items;
     v.push_back(sub("PROJECT", {
-        { .text = "OPEN ..", .act = at([](Main& w) { w.choose("OPEN A PROJECT", "*.lbpreset", false, [q = juce::Component::SafePointer<Main>(&w)](juce::File f) {
+        { .text = "OPEN ..", .act = at([](W& w) { w.choose("OPEN A PROJECT", "*.lbpreset", false, [q = juce::Component::SafePointer<W>(&w)](juce::File f) {
               juce::MemoryBlock b;
               if (q == nullptr) return;
               const auto n = f.getFileNameWithoutExtension();
               const bool ok = f.loadFileAsData(b) && q->proc.openProject(b, n);
               q->say(ok ? n + " IS OPEN" : n + " ISN'T A PROJECT OF THIS PLUGIN", ok ? Tone::Good : Tone::Bad); }); }) },
-        { .text = "SAVE AS ..", .act = at([](Main& w) { w.choose("SAVE THE PROJECT", "*.lbpreset", true, [q = juce::Component::SafePointer<Main>(&w)](juce::File f) {
+        { .text = "SAVE AS ..", .act = at([](W& w) { w.choose("SAVE THE PROJECT", "*.lbpreset", true, [q = juce::Component::SafePointer<W>(&w)](juce::File f) {
               juce::MemoryBlock b;
               if (q == nullptr) return;
               f = ui::savedAs(f, "lbpreset");
               q->proc.getStateInformation(b);
               const bool ok = written(f, b);
               q->say(ok ? "SAVED: " + f.getFileNameWithoutExtension() : "THE DISK REFUSED IT: NOTHING IS SAVED", ok ? Tone::Good : Tone::Bad); }); }) },
-        { .text = "SAVE AS AN FM-1'S .BAK ..", .act = at([](Main& w) {
+        { .text = "SAVE AS AN FM-1'S .BAK ..", .act = at([](W& w) {
               juce::MemoryBlock b;
               juce::String said;
               if (! w.proc.exportFm1(b, said)) { w.say(said.isNotEmpty() ? said : "IT COULDN'T BE MADE", Tone::Bad); return; }
-              w.choose("SAVE FOR THE FM-1", "*.bak", true, [q = juce::Component::SafePointer<Main>(&w), b](juce::File f) {
+              w.choose("SAVE FOR THE FM-1", "*.bak", true, [q = juce::Component::SafePointer<W>(&w), b](juce::File f) {
                   f = ui::savedAs(f, "bak");
                   const bool ok = written(f, b);
                   if (q != nullptr) q->say(ok ? "SAVED: " + f.getFileName() : "THE DISK REFUSED IT: NOTHING IS SAVED", ok ? Tone::Good : Tone::Bad); }); }), .rule = true },
-        { .text = "OPEN AN FM-1'S .BAK ..", .act = at([](Main& w) { w.choose("AN FM-1'S COPY", "*.bak", false, [q = juce::Component::SafePointer<Main>(&w)](juce::File f) { if (q != nullptr) q->backupIn(f); }); }) } }));
+        { .text = "OPEN AN FM-1'S .BAK ..", .act = at([](W& w) { w.choose("AN FM-1'S COPY", "*.bak", false, [q = juce::Component::SafePointer<W>(&w)](juce::File f) { if (q != nullptr) q->backupIn(f); }); }) } }));
     v.push_back(sub("PRESETS", {
-        { .text = "THE LIST", .act = at([](Main& w) { w.take({ Hand::Out }); w.shelf().open(Shelf::Presets); }) },
-        { .text = "KEEP THIS AS A PRESET", .act = at([](Main& w) { w.rename(*w.top, "MY PRESET", [q = juce::Component::SafePointer<Main>(&w)](juce::String n) {
+        { .text = "THE LIST", .act = at([](W& w) { there(w, "PRESETS", [](Main& o) { o.take({ Hand::Out }); o.shelf().open(Shelf::Presets); }); }) },
+        { .text = "KEEP THIS AS A PRESET", .act = at([](W& w) { w.rename(w.sign(), "MY PRESET", [q = juce::Component::SafePointer<W>(&w)](juce::String n) {
               if (q != nullptr) q->proc.library->keepPreset(n, [q](bool ok, const juce::String& s) { if (q != nullptr) q->say(s, ok ? Tone::Good : Tone::Bad); }); }); }) },
         { .text = "THEIR FOLDER", .act = [presets] { presets.createDirectory(); presets.startAsProcess(); } } }));
-    v.push_back({ .text = "THE SOUNDS KEPT", .act = at([](Main& w) { w.take({ Hand::Library }); }) });
-    v.push_back({ .text = "THE PATTERNS KEPT", .act = at([](Main& w) { if (w.h.kind > Hand::Out) w.back(); w.shelf().show({ Hand::Pattern, w.x.seq.pat }); w.shelf().open(Shelf::PatLib); }) });
+    v.push_back({ .text = "THE SOUNDS KEPT", .act = at([](W& w) { there(w, "THE SOUNDS KEPT", [](Main& o) { o.take({ Hand::Library }); }); }) });
+    v.push_back({ .text = "THE PATTERNS KEPT", .act = at([](W& w) { there(w, "THE PATTERNS KEPT", [](Main& o) { if (o.h.kind > Hand::Out) o.back(); o.shelf().show({ Hand::Pattern, o.x.seq.pat }); o.shelf().open(Shelf::PatLib); }); }) });
     v.push_back({ .text = "THE FM-1", .right = KeyMap::keyName(KeyMap::get().keyOf([] { const auto& l = KeyMap::get().actions(); for (size_t i = 0; i < l.size(); ++i) if (l[i].kind == KeyAction::Nav && l[i].index == KeyAction::NavManager) return (int) i; return 0; }())),
-                  .act = at([](Main& w) { w.take({ Hand::Fm1 }); }) });
-    v.push_back({ .text = "PLAY THIS WITH THE FM-1", .right = p.controller() ? "ON" : "OFF", .act = at([](Main& w) {
+                  .act = at([](W& w) { there(w, "THE FM-1", [](Main& o) { o.take({ Hand::Fm1 }); }); }) });
+    v.push_back({ .text = "PLAY THIS WITH THE FM-1", .right = p.controller() ? "ON" : "OFF", .act = at([](W& w) {
               const bool on = ! w.proc.controller();
               w.proc.setController(on);
               if (! on) w.say("THE FM-1 NO LONGER PLAYS THIS"); }), .on = p.controller() });
@@ -413,18 +418,23 @@ MenuAsk MainMenu::items(Main& m)
     }
     v.push_back(sub("WAVES", waves));
     std::vector<Item> zooms;
-    for (int s : zoom::steps()) zooms.push_back({ .text = s == 0 ? juce::String("AUTO") : juce::String(s) + "%", .right = s == 0 ? "WITH THE WINDOW" : "", .act = at([s](Main& w) { zoom::set(s); if (w.outside.zoomed) w.outside.zoomed(); }), .on = zoom::get() == s });
+    for (int s : zoom::steps()) zooms.push_back({ .text = s == 0 ? juce::String("AUTO") : juce::String(s) + "%", .right = s == 0 ? "WITH THE WINDOW" : "", .act = at([s](W& w) { zoom::set(s); if (w.outside.zoomed) w.outside.zoomed(); }), .on = zoom::get() == s });
     v.push_back(sub("ZOOM", zooms));
-    if (m.outside.screen) v.push_back({ .text = m.outside.whole() ? "THE WINDOW AS IT WAS" : p.wrapperType == juce::AudioProcessor::wrapperType_Standalone ? "THE WHOLE SCREEN" : "AS LARGE AS THE SCREEN", .right = "F11", .act = at([](Main& w) { w.outside.screen(! w.outside.whole()); }) });
-    v.push_back({ .text = "THE HELP AT THE FOOT", .right = HelpLine::isOn() ? "F1  ON" : "F1  OFF", .act = at([](Main& w) { w.help().on(! HelpLine::isOn()); }), .on = HelpLine::isOn() });
-    v.push_back({ .text = "THE COMPUTER'S KEYS", .act = at([](Main& w) { keys(w); }) });
-    v.push_back({ .text = "THE DAW: MACROS, CLOCK, OUTPUTS", .act = at([](Main& w) { daw(w); }) });
-    if (hasOld(m.x)) v.push_back({ .text = "OLD SAVES", .right = "THIS PROJECT HAS SOME", .act = at([](Main& w) { oldSaves(w); }) });
-    v.push_back({ .text = "WHAT'S NEW", .act = at([](Main& w) { news(w); }), .rule = true });
+    if (m.outside.screen) v.push_back({ .text = m.outside.whole() ? "THE WINDOW AS IT WAS" : p.wrapperType == juce::AudioProcessor::wrapperType_Standalone ? "THE WHOLE SCREEN" : "AS LARGE AS THE SCREEN", .right = "F11", .act = at([](W& w) { w.outside.screen(! w.outside.whole()); }) });
+    v.push_back({ .text = "THE HELP AT THE FOOT", .right = HelpLine::isOn() ? "F1  ON" : "F1  OFF", .act = at([](W& w) { w.help().on(! HelpLine::isOn()); w.resized(); }), .on = HelpLine::isOn() });
+    v.push_back({ .text = "THE COMPUTER'S KEYS", .act = at([](W& w) { there(w, "THE COMPUTER'S KEYS", [](Main& o) { keys(o); }); }) });
+    v.push_back({ .text = "THE DAW: MACROS, CLOCK, OUTPUTS", .act = at([](W& w) { there(w, "THE DAW", [](Main& o) { daw(o); }); }) });
+    if (hasOld(m.x)) v.push_back({ .text = "OLD SAVES", .right = "THIS PROJECT HAS SOME", .act = at([](W& w) { there(w, "OLD SAVES", [](Main& o) { oldSaves(o); }); }) });
+    v.push_back({ .text = "WHAT'S NEW", .act = at([](W& w) { there(w, "WHAT'S NEW", [](Main& o) { news(o); }); }), .rule = true });
     v.push_back({ .text = "THE MANUAL", .act = [] { juce::URL("https://flexor-r.github.io/loaf-breaker/manual/").launchInDefaultBrowser(); } });
-    v.push_back({ .text = "ABOUT", .right = about::version(), .act = at([](Main& w) { about(w); }) });
-    if (m.outside.before) v.push_back({ .text = "THE WINDOW OF BEFORE", .act = at([](Main& w) { w.outside.before(); }), .rule = true });
+    v.push_back({ .text = "ABOUT", .right = about::version(), .act = at([](W& w) { there(w, "ABOUT", [](Main& o) { about(o); }); }) });
+    if constexpr (isClear) { if (m.outside.one) v.push_back({ .text = "THE WINDOW WITH EVERYTHING IN SIGHT", .act = at([](W& w) { w.outside.one(); }), .rule = true }); }
+    else if (m.outside.clear) v.push_back({ .text = "THE CLEAR WINDOW", .right = "NEW", .act = at([](W& w) { w.outside.clear(); }), .rule = true });
+    if (m.outside.before) v.push_back({ .text = "THE WINDOW OF BEFORE", .act = at([](W& w) { w.outside.before(); }), .rule = ! isClear });
     return a;
 }
+MenuAsk MainMenu::items(Main& m) { return all(m); }
+MenuAsk MainMenu::items(clear::Window& m) { return all(m); }
 void MainMenu::open(Main& m) { Menu::open(*m.top->named("MENU"), items(m), m.line.get()); }
+void MainMenu::open(clear::Window& m, juce::Component& under) { Menu::open(under, items(m), m.line.get()); }
 } // namespace win

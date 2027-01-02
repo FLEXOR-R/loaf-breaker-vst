@@ -281,6 +281,7 @@ public:
     bool before = false;                                     // that box at its left (what stands at its right is not to be covered)
     int stem = -1, foot = -1;                                // a thin line up to this y of its parent, and one down to that (-1: none)
     std::function<void(juce::Point<float>)> onPull;          // where the hand is, at once: the picture's own drawing follows it
+    struct Spot { float em = 0.0f; juce::String tag; juce::Rectangle<float> at; } spot;   // (2 Jan 2027, the clear window) a large dot, its name beside it: its letters (0: as ever), the name, its place from the dot's middle
     void place();                                            // put where `where` says (after the values moved, or the size)
     bool hitTest(int x, int y) override;
     void refreshed() override { place(); }
@@ -297,6 +298,7 @@ protected:
     bool hides() const override { return false; }
 private:
     juce::Point<float> middle() const;
+    juce::Rectangle<float> said_() const;
     bool side = false;                                       // it has a sideways
     juce::Point<float> hand, lastAt;                         // where it would be without catching on a value, the mouse's last place
     bool pulled = false;
@@ -404,6 +406,7 @@ public:
     juce::String text() const;
     void clear();
     void take();                         // the keyboard in it (CTRL F)
+    void letters(float);                 // (2 Jan 2027, the clear window) as large as this (0: as ever)
     std::function<void()> onEnter, onDown;   // ENTER; the down arrow: into what was found
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -415,6 +418,7 @@ private:
     juce::String hint;
     std::function<void(juce::String)> changed;
     std::unique_ptr<Field> field;
+    float em = 0.0f;
 };
 void dress(juce::TextEditor&, float size, int weight = Bold);   // the skin's letters and colours on a text field
 
